@@ -16,7 +16,7 @@ test("a bill goes from the clinic to the patient", async ({ page, browser }) => 
   const mine = options.findIndex((t) => /e2e/i.test(t));
   await patient.selectOption({ index: mine > 0 ? mine : 1 });
   const service = page.locator("label", { hasText: /^Service/ }).locator("select");
-  await expect(service.locator("option", { hasText: SERVICE })).toHaveCount(1);   // loaded before choosing
+  await expect(service.locator("option", { hasText: SERVICE })).toHaveCount(1, { timeout: 30_000 });   // loaded first (slow on a cold CI start)
   await service.selectOption({ label: SERVICE });
   await page.getByRole("button", { name: "Make the invoice" }).click();
 

@@ -15,3 +15,11 @@ class EvidenceConfig(AppConfig):
 
         retention.register("audit_log", "The audit log", "when it happened", count_older,
                            suggested_days=10 * retention.YEAR)
+
+        # Daily: every customer's whole audit chain, from the first event (DEV-414). Screens check
+        # only what came after the last proven point.
+        from foundation import periodic
+
+        from .audit import full_check_all_tenants
+
+        periodic.register("evidence.audit_full_check", 86400.0, full_check_all_tenants)
