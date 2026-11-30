@@ -190,7 +190,7 @@ function JourneyRow({ item, canAct, busy, onResolve }: {
         <small>{item.journey}, still at "{item.journey_state}". The deadline passed {when(item.raised_at)}. Nothing was changed for you: a person decides what happens next.</small>
       </div>
       <Pill kind="warn">Deadline passed</Pill>
-      {canAct && <button className="btn ghost" disabled={busy} onClick={onResolve}>Mark as dealt with<span className="sr-only"> {what} for {item.subject_ref}</span></button>}
+      {item.pathway ? <small>A clinic pathway: record who was reached on the Workflow engine page.</small> : canAct && <button className="btn ghost" disabled={busy} onClick={onResolve}>Mark as dealt with<span className="sr-only"> {what} for {item.subject_ref}</span></button>}
     </div>
   );
 }

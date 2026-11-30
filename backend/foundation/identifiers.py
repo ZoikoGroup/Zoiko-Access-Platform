@@ -122,7 +122,7 @@ IDENTIFIERS: dict[str, Kind] = {
     "case_ref": _ref("a data rights case (rights RightsCase)", in_models=False),
     "grant_ref": _ref("a family or delegation grant (trust ProxyGrant)", in_models=False),
     "assignment_ref": _ref("a role given to a login (trust RoleAssignment)", in_models=False),
-    "instance_ref": _ref("a running workflow (orchestration WorkflowInstance)", in_models=False),
+    "instance_ref": _ref("a running workflow (WorkflowInstance)", in_models=False),
     "consent_ref": _ref(
         "a consent a person gave or withdrew (consent ConsentGrant)", in_models=False),
     "client_ref": _ref("an API client (developer ApiClient)", leaves=False),
@@ -140,7 +140,7 @@ IDENTIFIERS: dict[str, Kind] = {
         format="lower-case slug, 3-61 characters", scope="global", leaves_cell=True,
         pattern=SLUG),
     "definition_key": Kind(
-        names="a workflow definition (orchestration WorkflowDefinition)",
+        names="a workflow definition (journey or pathway)",
         format="short code", scope="global", leaves_cell=True),
     "feature_id": Kind(
         names="an AI feature a permit allows", format="lower-case dotted code",
@@ -227,7 +227,7 @@ FIELDS: dict[str, str] = {
     "assignment_ref": "assignment_ref", "instance_ref": "instance_ref",
     "consent_ref": "consent_ref", "client_ref": "client_ref",
     "ref_no": "ref_no", "claim_no": "ref_no", "pack_ref": "pack_ref",
-    "definition_key": "definition_key",
+    "definition_key": "definition_key", "pathway_key": "definition_key",
     "feature_id": "feature_id", "release_ref": "release_ref", "req_id": "req_id",
     "key_id": "key_id", "signing_key_id": "key_id",
     "event_id": "event_id", "source_event_id": "event_id",
@@ -250,7 +250,7 @@ FIELDS.update(dict.fromkeys((
     "actor_ref", "delegate_ref", "acknowledged_by_ref", "added_by_ref", "approved_by_ref",
     "approver_ref", "approver_refs", "assessed_by_ref", "assigned_to_ref", "attendance_by_ref",
     "author_ref", "blocked_owner_ref", "booked_by_ref", "cancelled_by_ref", "changed_by_ref",
-    "checked_by_ref", "clinical_owner_ref", "closed_by_ref", "consent_by_ref", "signed_by_ref",
+    "checked_by_ref", "clinical_owner_ref", "consent_by_ref", "signed_by_ref",
     "created_by_ref", "decided_by_ref",
     "ended_by_ref", "fallback_ref", "first_reviewer_ref", "handoff_by_ref", "hold_by_ref",
     "identity_checked_by_ref", "joined_by_ref", "on_hold_owner_ref", "owner_ref",

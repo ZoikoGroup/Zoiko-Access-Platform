@@ -165,10 +165,18 @@ def _scope() -> dict[str, Any]:
     return {"cell_id": ctx.cell_id, "tenant_id": ctx.tenant_id}
 
 
+def _definition(i: WorkflowInstance) -> WorkflowDefinition:
+    """The released journey an instance runs on (pathways are read in pathways.py)."""
+    if i.definition is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    return i.definition
+
+
 def instance_dict(i: WorkflowInstance) -> dict[str, Any]:
+    d = _definition(i)
     return {
-        "public_id": i.public_id, "definition_key": i.definition.key,
-        "definition_version": i.definition.version, "subject_ref": i.subject_ref,
+        "public_id": i.public_id, "definition_key": d.key,
+        "definition_version": d.version, "subject_ref": i.subject_ref,
         "organization_ref": i.organization_ref, "state": i.state, "status": i.status,
         "owner_ref": i.owner_ref, "zone": i.zone, "entity_version": i.entity_version,
         "completed_at": i.completed_at.isoformat() if i.completed_at else None,
@@ -334,14 +342,15 @@ class DbWorkflowEngine:
         with transaction.atomic():
             instance = (WorkflowInstance.objects.select_for_update(of=("self",))
                         .select_related("definition")
-                        .filter(public_id=instance_ref, **_scope()).first())
+                        .filter(public_id=instance_ref, definition__isnull=False,
+                                **_scope()).first())
             if instance is None:
                 raise ZoikoError(ErrorCode.NOT_FOUND)
             if instance.entity_version != expected_version:
                 raise ZoikoError(ErrorCode.CONFLICT_VERSION)
             if instance.status != InstanceStatus.RUNNING:
                 raise ZoikoError(ErrorCode.CONFLICT_VERSION)            # the journey has ended
-            body = instance.definition.body             # the version it started on, always
+            body = _definition(instance).body           # the version it started on, always
             spec = body["transitions"].get(transition)
             if spec is None or instance.state not in spec["from"]:
                 raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["transition"])
@@ -379,45 +388,61 @@ class DbWorkflowEngine:
         return instance_dict(instance)
 
     def fire_due_timers(self, *, clock: Clock | None = None, limit: int = 100) -> int:
-        """Raise an exception for each timer that has run out. Returns how many were raised. A
-        timer whose journey ended or moved on is quietly cancelled instead (stale: a no-op)."""
-        now = utc_now(clock)
-        raised = 0
-        with transaction.atomic():
-            due = list(
-                WorkflowTimer.objects.select_for_update(skip_locked=True, of=("self",))
-                .select_related("instance")
-                .filter(status=TimerStatus.PENDING, deadline_at__lte=now, **_scope())
-                .order_by("deadline_at")[:limit])
-            for timer in due:
-                instance = timer.instance
-                if instance.status != InstanceStatus.RUNNING or instance.state != timer.state_name:
-                    timer.status = TimerStatus.CANCELLED
-                    timer.save(update_fields=["status", "updated_at"])
-                    continue
-                timer.status = TimerStatus.FIRED
-                timer.fired_at = now
-                timer.save(update_fields=["status", "fired_at", "updated_at"])
-                WorkflowException.objects.create(
-                    instance=instance, kind="timer_expired", detail=timer.name, raised_at=now,
-                    **_scope())
-                record(actor_ref="system", action="workflow.timer_fired",
-                       object_type="workflow_instance", object_ref=instance.public_id,
-                       outcome=AuditOutcome.ALLOWED)
-                emit(event_type="workflow.timer.fired.v1", aggregate_type="workflow_instance",
-                     aggregate_ref=instance.public_id,
-                     payload={"instance_ref": instance.public_id, "timer": timer.name,
-                              "state": timer.state_name},
-                     dedupe_key=f"timer:{timer.public_id}")
-                raised += 1
-        return raised
+        """Raise an exception for each timer that has run out, journeys and pathways alike.
+        Returns how many fired. A timer whose journey ended or moved on is quietly cancelled."""
+        counts = fire_timers(clock=clock, limit=limit)
+        return counts["journey_raised"] + counts["pathway_fired"]
 
     def get_instance(self, instance_ref: str) -> dict[str, Any]:
         row = (WorkflowInstance.objects.select_related("definition")
-               .filter(public_id=instance_ref, **_scope()).first())
+               .filter(public_id=instance_ref, definition__isnull=False, **_scope()).first())
         if row is None:
             raise ZoikoError(ErrorCode.NOT_FOUND)
         return instance_dict(row)
+
+
+def fire_timers(*, clock: Clock | None = None, limit: int = 100) -> dict[str, int]:
+    """THE timer job of the one engine (DEV-370), in the current customer. A journey's timer raises
+    an exception for a person to look at; a pathway's marks it at risk and opens an escalation for
+    its named owner (pathways.fire_one). Neither ever moves the work on."""
+    from .pathways import fire_one
+
+    now = utc_now(clock)
+    counts = {"journey_raised": 0, "pathway_fired": 0, "pathway_stale": 0}
+    with transaction.atomic():
+        due = list(
+            WorkflowTimer.objects.select_for_update(skip_locked=True, of=("self",))
+            .select_related("instance")
+            .filter(status=TimerStatus.PENDING, deadline_at__lte=now, **_scope())
+            .order_by("deadline_at")[:limit])
+        for timer in due:
+            if timer.instance.pathway_id is not None:
+                inst = (WorkflowInstance.objects.select_for_update(of=("self",))
+                        .select_related("pathway").get(id=timer.instance_id))
+                key = "pathway_fired" if fire_one(timer, inst, now) else "pathway_stale"
+                counts[key] += 1
+                continue
+            instance = timer.instance
+            if instance.status != InstanceStatus.RUNNING or instance.state != timer.state_name:
+                timer.status = TimerStatus.CANCELLED
+                timer.save(update_fields=["status", "updated_at"])
+                continue
+            timer.status = TimerStatus.FIRED
+            timer.fired_at = now
+            timer.save(update_fields=["status", "fired_at", "updated_at"])
+            WorkflowException.objects.create(
+                instance=instance, kind="timer_expired", detail=timer.name, raised_at=now,
+                **_scope())
+            record(actor_ref="system", action="workflow.timer_fired",
+                   object_type="workflow_instance", object_ref=instance.public_id,
+                   outcome=AuditOutcome.ALLOWED)
+            emit(event_type="workflow.timer.fired.v1", aggregate_type="workflow_instance",
+                 aggregate_ref=instance.public_id,
+                 payload={"instance_ref": instance.public_id, "timer": timer.name,
+                          "state": timer.state_name},
+                 dedupe_key=f"timer:{timer.public_id}")
+            counts["journey_raised"] += 1
+    return counts
 
 
 engine: WorkflowEngine = DbWorkflowEngine()
@@ -432,7 +457,7 @@ def instance_history(instance_ref: str, organization_ref: str = "") -> dict[str,
     found = WorkflowInstance.objects.filter(public_id=instance_ref, **scope)
     if organization_ref:
         found = found.filter(organization_ref=organization_ref)
-    instance = found.first()
+    instance = found.filter(definition__isnull=False).first()
     if instance is None:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     rows = list(WorkflowTransition.objects.select_related("instance")
@@ -452,7 +477,7 @@ def list_exceptions(
     *, open_only: bool = True, organization_ref: str = "", limit: int = 200
 ) -> list[dict[str, Any]]:
     rows = WorkflowException.objects.select_related(
-        "instance", "instance__definition").filter(**_scope())
+        "instance", "instance__definition", "instance__pathway").filter(**_scope())
     if open_only:
         rows = rows.filter(status=ExceptionStatus.OPEN)
     if organization_ref:
@@ -462,9 +487,16 @@ def list_exceptions(
          "detail": r.detail, "status": r.status, "raised_at": r.raised_at.isoformat(),
          "resolved_at": r.resolved_at.isoformat() if r.resolved_at else None,
          "resolved_by_ref": r.resolved_by_ref, "subject_ref": r.instance.subject_ref,
-         "journey": f"{r.instance.definition.key} v{r.instance.definition.version}",
-         "journey_state": r.instance.state}
+         "journey": _journey_name(r.instance), "journey_state": r.instance.state,
+         # a pathway's escalation is settled where the pathway is (who was reached), not here
+         "pathway": r.instance.pathway_id is not None, "owner_ref": r.owner_ref}
         for r in rows.order_by("raised_at")[:limit]]
+
+
+def _journey_name(i: WorkflowInstance) -> str:
+    if i.definition is not None:
+        return f"{i.definition.key} v{i.definition.version}"
+    return f"{i.pathway_key} v{i.pathway.version if i.pathway else 0}"
 
 
 def running_instance_for(subject_ref: str, definition_key: str) -> dict[str, Any] | None:
@@ -493,7 +525,8 @@ def list_instances(
 ) -> list[dict[str, Any]]:
     """Journeys of this customer, newest first (one clinic only, when `organization_ref` is
     given)."""
-    rows = WorkflowInstance.objects.select_related("definition").filter(**_scope())
+    rows = WorkflowInstance.objects.select_related("definition").filter(
+        definition__isnull=False, **_scope())
     if organization_ref:
         rows = rows.filter(organization_ref=organization_ref)
     if status:
@@ -514,6 +547,10 @@ def resolve_exception(
         row = found.first()
         if row is None:
             raise ZoikoError(ErrorCode.NOT_FOUND)
+        if row.kind == "escalation":
+            # Only a person recording who was reached settles an escalation (WF-08): on the
+            # Workflow engine page, never with a plain "resolved" here.
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         if row.status == ExceptionStatus.RESOLVED:
             return
         row.status = ExceptionStatus.RESOLVED

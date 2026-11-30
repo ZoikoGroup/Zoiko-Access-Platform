@@ -11,10 +11,10 @@ from django.db import DatabaseError, transaction
 from foundation.cell_context import tenant_transaction
 from foundation.timeutil import FixedClock
 from modules.evidence.models import AuditEvent
-from modules.orchestration import api as orchestration
-from modules.orchestration.engine import EDGE_EVIDENCE, REFUSED_KINDS
-from modules.orchestration.models import Transition
 from modules.trust import api as trust
+from modules.workflow.api import pathways as orchestration
+from modules.workflow.models import WorkflowTransition as Transition
+from modules.workflow.pathways import EDGE_EVIDENCE, REFUSED_KINDS
 from tests.test_api import Web
 from tests.test_clinician import Practice
 
@@ -524,9 +524,9 @@ def test_an_expired_timer_marks_it_at_risk_and_opens_an_escalation_for_the_named
 def test_a_timer_for_a_step_that_is_over_does_nothing(p):
     inst = accepted(p)
     with tenant_transaction(p.clinic.ctx):
-        from modules.orchestration.models import WorkflowTimer
+        from modules.workflow.models import WorkflowTimer
         WorkflowTimer.objects.filter(status="pending").update(
-            due_at=dt.datetime.now(dt.UTC) - dt.timedelta(minutes=1))
+            deadline_at=dt.datetime.now(dt.UTC) - dt.timedelta(minutes=1))
     go(p, inst, "in_progress")                                            # the step is left
     assert tick(p, 0)["fired"] == 0 and escalations(p) == []
     assert current(p, inst)["overlay"] == "clear"
@@ -666,10 +666,10 @@ def test_changes_are_audited(p):
     inst = walk(p, started(p), PATH, upto="validated")
     with tenant_transaction(p.clinic.ctx):
         actions = [e.action for e in AuditEvent.objects.filter(
-            action__startswith="orchestration.").order_by("chain_seq")]
+            action__startswith="workflow.").order_by("chain_seq")]
     assert actions == [
-        "orchestration.definition_created", "orchestration.definition_published",
-        "orchestration.requested", "orchestration.validated"]
+        "workflow.definition_created", "workflow.definition_published",
+        "workflow.requested", "workflow.validated"]
     assert d["public_id"] and inst["public_id"]
 
 
@@ -713,7 +713,7 @@ def test_the_state_can_be_rebuilt_from_the_history_alone_and_agrees(p):
     ("state", "closed", "state"), ("overlay", "exception", "overlay"),
     ("entity_version", 40, "version")])
 def test_a_workflow_that_disagrees_with_its_history_is_found_and_frozen(p, field, value, problem):
-    from modules.orchestration.models import WorkflowInstance
+    from modules.workflow.models import WorkflowInstance
     define(p)
     inst = walk(p, started(p), PATH, upto="validated")
     with tenant_transaction(p.clinic.ctx):
@@ -869,8 +869,8 @@ def test_an_ordinary_workflow_is_not_affected_by_the_clinical_flag(p, settings):
 def test_a_deadline_is_a_fixed_number_of_minutes_so_a_clock_change_cannot_move_it(p):
     """Timers are absolute UTC instants. Starting one just before a spring-forward or fall-back
     (Europe and the US, 2027) gives exactly start + the stated minutes, never an hour off."""
-    from modules.orchestration import engine
-    from modules.orchestration.models import WorkflowInstance, WorkflowTimer
+    from modules.workflow import pathways as engine
+    from modules.workflow.models import WorkflowInstance, WorkflowTimer
     inst = accepted(p)
     edges = (
         dt.datetime(2027, 3, 14, 6, 30, tzinfo=dt.UTC),     # US springs forward at 07:00 UTC
@@ -880,17 +880,17 @@ def test_a_deadline_is_a_fixed_number_of_minutes_so_a_clock_change_cannot_move_i
     )
     for start in edges:
         with tenant_transaction(p.clinic.ctx):
-            row = WorkflowInstance.objects.select_related("definition").get(
+            row = WorkflowInstance.objects.select_related("pathway").get(
                 public_id=inst["public_id"])
             before = set(WorkflowTimer.objects.values_list("id", flat=True))
             engine._start_timers(row, start)
-            made = sorted(WorkflowTimer.objects.exclude(id__in=before), key=lambda t: t.due_at)
-            wanted = sorted(t["after_minutes"] for t in row.definition.timer_policies
+            made = sorted(WorkflowTimer.objects.exclude(id__in=before), key=lambda t: t.deadline_at)
+            wanted = sorted(t["after_minutes"] for t in row.pathway.timer_policies
                             if t["state"] == row.state)
         assert wanted and len(made) == len(wanted)
         for timer, minutes in zip(made, wanted, strict=True):
-            assert timer.due_at == start + dt.timedelta(minutes=minutes)
-            assert timer.due_at.utcoffset() == dt.timedelta(0)
+            assert timer.deadline_at == start + dt.timedelta(minutes=minutes)
+            assert timer.deadline_at.utcoffset() == dt.timedelta(0)
 
 
 # ---------------------------------------------------- WF-T10: a revoked role cannot move a step

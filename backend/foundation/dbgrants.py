@@ -43,7 +43,6 @@ APPEND_ONLY = frozenset({
     "coverage_covercheck",
     "stages_stagestep",
     "foundation_emailattempt",
-    "orchestration_transition",
     "readiness_evidence",
     "readiness_gatedecision",
     "billing_invoiceevent",

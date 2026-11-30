@@ -4,8 +4,9 @@ from django.apps import AppConfig
 class WorkflowConfig(AppConfig):
     """D05: Workflow fabric: definitions, instances, transitions, tasks, timers, exceptions.
 
-    Built so far: the staff work queue (work items opened and closed by events) and the
-    durable workflow engine (versioned definitions, instances, chained transitions, timers)."""
+    Built so far: the staff work queue (work items opened and closed by events) and the ONE
+    durable workflow engine (versioned definitions, instances, chained transitions, timers), which
+    runs both the product's journeys and the pathways clinic administrators write (DEV-370)."""
 
     name = "modules.workflow"
     label = "workflow"

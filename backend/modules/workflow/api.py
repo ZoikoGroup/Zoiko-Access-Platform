@@ -3,6 +3,7 @@
 This is the ONLY module other domain modules may import from `modules.workflow`.
 Everything else (models, services, domain rules) is private. Enforced by import-linter.
 """
+from . import pathways
 from .definitions import EVIDENCE_KINDS, validate_definition
 from .engine import (
     DbWorkflowEngine,
@@ -26,7 +27,8 @@ from .services import MAX_CLOSED_DAYS, claim, list_closed, list_items, release
 from .subscribers import register_subscribers
 
 __all__ = [
-    "DbWorkflowEngine", "EVIDENCE_KINDS", "Evidence", "MAX_CLOSED_DAYS", "WorkflowEngine",
+    "pathways", "DbWorkflowEngine", "EVIDENCE_KINDS", "Evidence", "MAX_CLOSED_DAYS",
+    "WorkflowEngine",
     "ensure_bundled_definitions", "instances_for", "running_instance_for",
     "claim", "engine", "instance_history", "item_history", "list_closed", "list_definitions",
     "list_exceptions", "list_instances", "list_items", "load_bundled_definitions",

@@ -118,6 +118,45 @@ class WorkflowDefinition(models.Model):
         return f"{self.key} v{self.version}"
 
 
+class PathwayStatus(models.TextChoices):
+    DRAFT = "draft", "Draft"
+    PUBLISHED = "published", "Published (cannot change)"
+    RETIRED = "retired", "Retired (no new instances)"
+
+
+class Overlay(models.TextChoices):
+    """Operational health of a pathway, a separate dimension that never replaces the state."""
+
+    CLEAR = "clear", "Clear"
+    AT_RISK = "at_risk", "At risk"
+    EXCEPTION = "exception", "Exception"
+    RECONCILING = "reconciling", "Reconciling with the source"
+
+
+class PathwayDefinition(CellScopedModel):
+    """A pathway a clinic administrator wrote: the universal states in order, its timers and the
+    country-pack capabilities it needs (pathways.py). Published versions never change."""
+
+    key = models.CharField(max_length=64)
+    version = models.PositiveIntegerField(default=1)
+    journey = models.CharField(max_length=64)
+    path = models.JSONField(default=list)                     # the states it goes through
+    timer_policies = models.JSONField(default=list)           # [{state, kind, after_minutes}]
+    required_capabilities = models.JSONField(default=list)
+    status = models.CharField(max_length=10, choices=PathwayStatus.choices,
+                              default=PathwayStatus.DRAFT)
+    content_hash = models.CharField(max_length=64)
+    created_by_ref = models.CharField(max_length=22)
+    published_by_ref = models.CharField(max_length=22, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["tenant_id", "key", "version"],
+                                    name="wfpath_key_version_unique"),
+        ]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="wfpath_scope_idx")]
+
+
 class InstanceStatus(models.TextChoices):
     RUNNING = "running", "Running"
     COMPLETED = "completed", "Completed"
@@ -125,8 +164,24 @@ class InstanceStatus(models.TextChoices):
 
 
 class WorkflowInstance(CellScopedModel):
+    """One journey (`definition`, a released journey) or one pathway (`pathway`, written by a clinic
+    administrator). Exactly one of the two is set."""
+
     definition = models.ForeignKey(
-        WorkflowDefinition, on_delete=models.PROTECT, related_name="instances")
+        WorkflowDefinition, on_delete=models.PROTECT, related_name="instances",
+        null=True, blank=True)
+    pathway = models.ForeignKey(
+        PathwayDefinition, on_delete=models.PROTECT, related_name="instances",
+        null=True, blank=True)
+    pathway_key = models.CharField(max_length=64, blank=True, default="")
+    overlay = models.CharField(max_length=12, choices=Overlay.choices, default=Overlay.CLEAR)
+    blocked_from = models.CharField(max_length=40, blank=True, default="")
+    blocked_owner_ref = models.CharField(max_length=22, blank=True, default="")
+    closure_digest = models.CharField(max_length=64, blank=True, default="")
+    # The key a pathway was started with and a fingerprint of what was asked, so asking again is
+    # safe and asking something different under the same key is a conflict (DEV-145).
+    start_key = models.CharField(max_length=64, blank=True, default="")
+    start_digest = models.CharField(max_length=64, blank=True, default="")
     subject_ref = models.CharField(max_length=64)        # what the journey is about (an id)
     organization_ref = models.CharField(max_length=22, blank=True, default="")
     state = models.CharField(max_length=40)
@@ -151,6 +206,18 @@ class WorkflowInstance(CellScopedModel):
             models.UniqueConstraint(
                 fields=["tenant_id", "definition", "subject_ref"],
                 condition=Q(status="running"), name="wfinst_one_running_per_subject"),
+            # One live pathway of a kind (any version) for each subject.
+            models.UniqueConstraint(
+                fields=["tenant_id", "pathway_key", "subject_ref"],
+                condition=Q(status="running") & ~Q(pathway_key=""),
+                name="wfinst_one_live_pathway"),
+            models.UniqueConstraint(
+                fields=["tenant_id", "start_key"], condition=~Q(start_key=""),
+                name="wfinst_start_key_unique"),
+            models.CheckConstraint(
+                condition=Q(definition__isnull=False, pathway__isnull=True)
+                | Q(definition__isnull=True, pathway__isnull=False),
+                name="wfinst_journey_or_pathway"),
         ]
 
 
@@ -167,6 +234,16 @@ class WorkflowTransition(CellScopedModel):
     actor_ref = models.CharField(max_length=64)
     actor_kind = models.CharField(max_length=10)
     evidence = models.JSONField(default=list)            # [{"kind": ..., "ref": ...}]
+    # A pathway's step also keeps its health after the step, who acted in which role and for what
+    # purpose, a note, the request's key, the definition version, and the access decision.
+    overlay_after = models.CharField(max_length=12, blank=True, default="")
+    role_code = models.CharField(max_length=8, blank=True, default="")
+    purpose = models.CharField(max_length=32, blank=True, default="")
+    note = models.CharField(max_length=300, blank=True, default="")
+    idempotency_key = models.CharField(max_length=64, blank=True, default="")
+    definition_version = models.PositiveIntegerField(default=0)
+    policy_digest = models.CharField(max_length=64, blank=True, default="")
+    decision_ref = models.CharField(max_length=40, blank=True, default="")
     occurred_at = models.DateTimeField()
     prev_digest = models.CharField(max_length=64)
     record_digest = models.CharField(max_length=64)
@@ -175,6 +252,9 @@ class WorkflowTransition(CellScopedModel):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="wftrans_scope_idx")]
         constraints = [
             models.UniqueConstraint(fields=["instance", "seq"], name="wftrans_one_per_seq"),
+            models.UniqueConstraint(
+                fields=["instance", "idempotency_key"], condition=~Q(idempotency_key=""),
+                name="wftrans_idempotent"),
         ]
 
 
@@ -198,6 +278,8 @@ class WorkflowTimer(CellScopedModel):
     status = models.CharField(
         max_length=10, choices=TimerStatus.choices, default=TimerStatus.PENDING)
     fired_at = models.DateTimeField(null=True, blank=True)
+    kind = models.CharField(max_length=32, blank=True, default="")      # a pathway timer's kind
+    owner_ref = models.CharField(max_length=22, blank=True, default="")  # who answers it
 
     class Meta(CellScopedModel.Meta):
         indexes = [
@@ -214,13 +296,17 @@ class ExceptionStatus(models.TextChoices):
 class WorkflowException(CellScopedModel):
     instance = models.ForeignKey(
         WorkflowInstance, on_delete=models.PROTECT, related_name="exceptions")
-    kind = models.CharField(max_length=24)               # "timer_expired"
+    kind = models.CharField(max_length=24)               # "timer_expired", "escalation"
     detail = models.CharField(max_length=64, blank=True, default="")    # the timer's name
     status = models.CharField(
         max_length=10, choices=ExceptionStatus.choices, default=ExceptionStatus.OPEN)
     raised_at = models.DateTimeField()
     resolved_at = models.DateTimeField(null=True, blank=True)
     resolved_by_ref = models.CharField(max_length=64, blank=True, default="")
+    # An escalation (a pathway's timer ran out) is for a named person; tries that did not reach
+    # anyone are counted. Only a person recording that someone was reached resolves it (WF-08).
+    owner_ref = models.CharField(max_length=22, blank=True, default="")
+    attempts = models.PositiveSmallIntegerField(default=0)
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="wfexc_scope_idx")]

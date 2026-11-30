@@ -88,7 +88,6 @@ INSTALLED_APPS = [
     "modules.retention",
     "modules.clinicalref",
     "modules.clinicalnote",
-    "modules.orchestration",
     "modules.readiness",
     "modules.traceability",
     "modules.billing",

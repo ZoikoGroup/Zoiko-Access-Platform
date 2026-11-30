@@ -34,6 +34,8 @@ export interface JourneyException {
   subject_ref: string;
   journey: string;
   journey_state: string;
+  /** A staff pathway's escalation: settled on the Workflow engine page by recording who was reached. */
+  pathway?: boolean;
 }
 
 export interface ExceptionsData {

@@ -40,7 +40,6 @@ from modules.exchange import api as exchange
 from modules.integration import api as integration
 from modules.jurisdiction import api as jurisdiction
 from modules.messaging import api as messaging
-from modules.orchestration import api as orchestration
 from modules.policy import api as policy
 from modules.programme import api as programme
 from modules.readiness import api as readiness
@@ -53,6 +52,7 @@ from modules.traceability import api as traceability
 from modules.trust import api as trust
 from modules.waitlist import api as waitlist
 from modules.workflow import api as workflow
+from modules.workflow.api import pathways
 
 from .support import (
     endpoint,
@@ -1047,7 +1047,7 @@ def staff_dashboard(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
                 if r["state"] == "issued"
             ),
             "data_requests": 0 if org is None else rights.open_count(org),
-            "workflows_without_owner": 0 if org is None else orchestration.ownerless_count(org),
+            "workflows_without_owner": 0 if org is None else pathways.ownerless_count(org),
             "partner_results": partner_results,
             "partner_on_hold": partner_on_hold,
             "partner_held_mine": partner_held_mine,
@@ -6064,7 +6064,7 @@ def staff_workflow_definitions(request: HttpRequest, auth: trust.Authenticated) 
         body = json_body(request)
         decision = _authorize(auth, "write:workflow", organization_public_id=org)
         with tenant_transaction():
-            made = orchestration.create_definition(
+            made = pathways.create_definition(
                 key=text(body, "key"),
                 journey=text(body, "journey"),
                 path=body.get("path"),
@@ -6077,7 +6077,7 @@ def staff_workflow_definitions(request: HttpRequest, auth: trust.Authenticated) 
         return JsonResponse({"definition": made}, status=201)
     _authorize(auth, "read:workflow", organization_public_id=org)
     with tenant_transaction():
-        rows = orchestration.list_definitions()
+        rows = pathways.list_definitions()
     return JsonResponse({"definitions": rows, "can_write": "R13" in auth.roles})
 
 
@@ -6094,7 +6094,7 @@ def staff_workflow_definition_step(
     me = auth.actor_public_id
     with tenant_transaction():
         if step == "edit":
-            done = orchestration.edit_definition(
+            done = pathways.edit_definition(
                 definition_ref=definition_id,
                 path=body.get("path"),
                 timer_policies=body.get("timer_policies"),
@@ -6105,9 +6105,9 @@ def staff_workflow_definition_step(
             )
         else:
             action = {
-                "publish": orchestration.publish_definition,
-                "version": orchestration.new_version,
-                "retire": orchestration.retire_definition,
+                "publish": pathways.publish_definition,
+                "version": pathways.new_version,
+                "retire": pathways.retire_definition,
             }[step]
             done = action(
                 definition_ref=definition_id,
@@ -6129,7 +6129,7 @@ def staff_workflows(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
         decision = _authorize(auth, "write:workflow", organization_public_id=org)
         enabled = _enabled_capabilities(auth)
         with tenant_transaction():
-            made = orchestration.start(
+            made = pathways.start(
                 definition_key=text(body, "definition"),
                 subject_ref=text(body, "subject"),
                 organization_ref=org,
@@ -6146,7 +6146,7 @@ def staff_workflows(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     _authorize(auth, "read:workflow", organization_public_id=org)
     with tenant_transaction():
         rows = _owners(
-            orchestration.list_instances(
+            pathways.list_instances(
                 org,
                 workbench=request.GET.get("view") == "workbench",
                 state=request.GET.get("state") or None,
@@ -6164,7 +6164,7 @@ def staff_workflow_history(
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     _authorize(auth, "read:workflow", organization_public_id=org)
     with tenant_transaction():
-        out = orchestration.history(instance_id, org)
+        out = pathways.history(instance_id, org)
         labels = trust.actor_labels()
     out["instance"]["owner_name"] = labels.get(out["instance"]["owner"], "")
     for s in out["steps"]:
@@ -6190,7 +6190,7 @@ def staff_workflow_step(
     enabled = _enabled_capabilities(auth) if step == "advance" else frozenset()
     with tenant_transaction():
         if step == "advance":
-            done = orchestration.advance(
+            done = pathways.advance(
                 instance_ref=instance_id,
                 organization_ref=org,
                 expected_version=version,
@@ -6205,7 +6205,7 @@ def staff_workflow_step(
                 enabled_capabilities=enabled,
             )
         elif step == "resume":
-            done = orchestration.resume(
+            done = pathways.resume(
                 instance_ref=instance_id,
                 organization_ref=org,
                 expected_version=version,
@@ -6215,7 +6215,7 @@ def staff_workflow_step(
                 decision=decision,
             )
         elif step == "overlay":
-            done = orchestration.set_overlay(
+            done = pathways.set_overlay(
                 instance_ref=instance_id,
                 organization_ref=org,
                 expected_version=version,
@@ -6226,7 +6226,7 @@ def staff_workflow_step(
                 evidence=body.get("evidence"),
             )
         else:
-            done = orchestration.reassign(
+            done = pathways.reassign(
                 instance_ref=instance_id,
                 organization_ref=org,
                 expected_version=version,
@@ -6245,7 +6245,7 @@ def staff_workflow_escalations(request: HttpRequest, auth: trust.Authenticated) 
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     _authorize(auth, "read:workflow", organization_public_id=org)
     with tenant_transaction():
-        rows = orchestration.list_escalations(org, open_only=request.GET.get("all") != "1")
+        rows = pathways.list_escalations(org, open_only=request.GET.get("all") != "1")
     return JsonResponse({"escalations": rows})
 
 
@@ -6262,7 +6262,7 @@ def staff_workflow_escalation_record(
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["reached"])
     decision = _authorize(auth, "write:workflow", organization_public_id=org)
     with tenant_transaction():
-        done = orchestration.record_escalation(
+        done = pathways.record_escalation(
             escalation_ref=escalation_id,
             organization_ref=org,
             reached=body["reached"],
