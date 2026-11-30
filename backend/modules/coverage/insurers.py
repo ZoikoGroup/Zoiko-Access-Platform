@@ -95,11 +95,51 @@ def reset_adapters() -> None:
     _ADAPTERS.clear()
 
 
+# A payer on Zoiko Access keeps its plans and members here (modules/sponsor). Its answer, in the
+# reasons a patient can read (DEV-371).
+_PLAN_REASONS = {
+    "covered": (ELIGIBLE, "in_force"), "no_member": (NOT_ELIGIBLE, "member_not_found"),
+    "member_ended": (NOT_ELIGIBLE, "expired"), "outside_dates": (NOT_ELIGIBLE, "expired"),
+    "plan_inactive": (NOT_ELIGIBLE, "expired"), "not_covered": (NOT_ELIGIBLE, "not_covered"),
+}
+ZOIKO_PAYER = "zoiko_payer"
+
+
+class PayerOnZoiko(InsurerAdapter):
+    """The insurer is a payer that uses Zoiko Access: ask its own plans, in its own space."""
+
+    name = ZOIKO_PAYER
+
+    def __init__(self, tenant_public_id: str) -> None:
+        self.tenant_public_id = tenant_public_id
+
+    def check(self, *, member_id: str, category: str, on: dt.date) -> Answer:
+        from foundation.cell_context import tenant_transaction
+        from modules.sponsor import api as sponsor
+        from modules.trust import api as trust
+
+        # The clinic's binding is put back when this block ends (or rolled back with it).
+        with tenant_transaction(trust.context_for(self.tenant_public_id)):
+            found = sponsor.answer_for_clinic(member_id=member_id, category=category, on=on)
+        result, reason = _PLAN_REASONS.get(found["reason"], (UNKNOWN, "unclear"))
+        return Answer(result, reason, f"plan:{found['plan']}" if found["plan"] else "")
+
+
+def _payer_named(key: str) -> InsurerAdapter | None:
+    from modules.trust import api as trust
+
+    found = [t for t in trust.list_tenants()
+             if t["type"] == "payer" and t["status"] == "active" and _key(t["name"]) == key]
+    return PayerOnZoiko(found[0]["public_id"]) if len(found) == 1 else None   # never a guess
+
+
 def adapter_for(insurer_name: str) -> InsurerAdapter | None:
-    """The adapter that can ask this insurer, or None (then the answer is "unknown")."""
+    """The adapter that can ask this insurer, or None (then the answer is "unknown"). A registered
+    adapter wins; then, in development, the simulator; then a payer on Zoiko with exactly this
+    name (DEV-371)."""
     key = _key(insurer_name)
     if key in _ADAPTERS:
         return _ADAPTERS[key]()
     if getattr(settings, "COVER_SIMULATOR", False) and key.startswith("pretend insurer"):
         return SimulatedInsurer()
-    return None
+    return _payer_named(key) if key else None

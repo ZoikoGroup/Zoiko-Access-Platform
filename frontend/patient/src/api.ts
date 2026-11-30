@@ -109,6 +109,7 @@ export interface CoverCheck {
   id: string; coverage_ref: string; category: string;
   result: "eligible" | "not_eligible" | "unknown";
   reason: string; reason_text: string; checked_at: string; fresh: boolean; disclaimer: string;
+  answered_by?: "payer_plans" | "insurer" | "nobody"; plan?: string | null;
 }
 export const checkCover = async (coverageId: string, category = "") =>
   (await request<{ check: CoverCheck }>(`coverage/${encodeURIComponent(coverageId)}/check`, {
@@ -664,7 +665,18 @@ export interface MyRequest {
 // The measured values of a reviewed result, a day after the doctor's review (DEV-332).
 export interface MyValue { name: string; value: number | string; unit?: string; low?: number | null; high?: number | null; flag?: string }
 export const getMyValues = async (id: string) =>
-  (await request<{ result: { id: string; label: string; reviewed_at: string | null; values: MyValue[] } }>(`exchange/mine/${encodeURIComponent(id)}/values`)).body.result;
+  (await request<{ result: { id: string; label: string; reviewed_at: string | null; values: MyValue[]; files?: AttachmentRef[] } }>(`exchange/mine/${encodeURIComponent(id)}/values`)).body.result;
+/** Save a file of one of my results (DEV-372). */
+export async function downloadMyResultFile(requestId: string, f: AttachmentRef): Promise<void> {
+  const res = await fetch(`/api/v1/exchange/mine/${encodeURIComponent(requestId)}/files/${encodeURIComponent(f.id)}`, { headers: { ...authHeader() } });
+  if (!res.ok) throw new ApiError("Could not download the file", "ERROR", res.status);
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = f.name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 export const answerMyRequest = async (id: string, step: "agree" | "decline" | "withdraw") =>
   (await request<{ request: MyRequest }>(`exchange/mine/${encodeURIComponent(id)}/${step}`, { method: "POST", body: "{}" })).body.request;
 export interface MyNote {

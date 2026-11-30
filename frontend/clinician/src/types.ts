@@ -88,4 +88,6 @@ export interface ResultVersion { version: number; flag: string; summary: string;
 export interface ResultSummary {
   id: string; flag: string; summary: string; result_ref: string; delivered_at: string | null;
   version?: number; correction?: string | null; earlier?: ResultVersion[]; values?: ResultValue[];
+  /** Files the partner attached, every version (DEV-372). */
+  files?: { id: string; name: string; content_type: string; size: number; version: number }[];
 }

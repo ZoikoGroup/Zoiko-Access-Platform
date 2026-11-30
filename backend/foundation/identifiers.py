@@ -243,6 +243,7 @@ FIELDS: dict[str, str] = {
     "coverage_ref": "coverage_ref", "source_ref": "external_ref",
     "record_ref": "object_ref", "recipient_ref": "recipient_ref",
     "customer_a_ref": "tenant_ref", "customer_b_ref": "tenant_ref",
+    "applicant_tenant_ref": "tenant_ref",                           # DEV-373
     "person_a_ref": "person_ref", "person_b_ref": "person_ref",
 }
 # Every name for a login: who did, approved, checked, owns or watches something.
@@ -264,6 +265,7 @@ FIELDS.update(dict.fromkeys((
     "uploaded_by_ref",                                             # message attachments
     "granted_by_ref",                                              # DEV-357
     "a_answered_by_ref", "b_answered_by_ref",                      # DEV-363
+    "applicant_actor_ref",                                         # DEV-373
     "deputy_ref",                                                  # DEV-202
     "delivered_by_ref", "replaced_by_ref",                         # DEV-325
     "death_recorded_by_ref",                                       # DEV-333

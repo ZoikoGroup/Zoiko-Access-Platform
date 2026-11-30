@@ -108,6 +108,20 @@ export const addCustomer = (body: { customer: string; site: string; admin_email:
   });
 
 export const getOverview = () => v1<Overview>("platform/overview");
+/** What each customer still has to set up (DEV-376). */
+export interface CompletenessRow {
+  id: string; name: string; type: string; country: string; sites: number; sites_without_region: number;
+  sites_without_hours: number; roles_outside_table: number; missing: string[];
+}
+export interface CompletenessData { customers: CompletenessRow[]; complete: number }
+export const getCompleteness = () => v1<CompletenessData>("platform/completeness");
+/** Appointments across every clinic customer (DEV-375). Counts only. */
+export interface PlatformForecast {
+  method: string; waiting_now: number;
+  ahead: { week: string; booked: number; expected: number }[];
+  missed: { week: string; recorded: number; missed: number; rate: number | null }[];
+}
+export const getPlatformForecast = () => v1<PlatformForecast>("platform/forecast");
 
 /** Support opens or closes a customer's patient self-sign-up. */
 export const setCustomerSignUp = (customerId: string, enabled: boolean) =>
@@ -291,6 +305,13 @@ export interface PackRow {
 export interface PackCountry { country: string; on: string[]; customers: number }
 export interface PacksData { packs: PackRow[]; enforced: boolean; countries: PackCountry[] }
 export const getPacksData = () => v1<PacksData>("platform/packs");
+/** What signing a pack would change, without changing anything (DEV-178). */
+export interface PackPreflight {
+  pack_ref: string; revision: number; country: string; status: string; missing: string[];
+  would_enable: string[]; already_enabled: string[]; newly_enabled: string[]; changes_nothing: boolean;
+}
+export const getPackPreflight = async (id: string) =>
+  (await v1<{ preflight: PackPreflight }>(`platform/packs/${encodeURIComponent(id)}/preflight`)).preflight;
 export const getPacks = async () => (await getPacksData()).packs;
 export const createPack = (body: { pack_ref: string; country: string; service: string; manifest: PackManifest }) =>
   v1<{ pack: PackRow }>("platform/packs", { method: "POST", body: JSON.stringify(body) });
@@ -463,8 +484,16 @@ export interface ConnectorRow {
   source?: "built_in" | "plugin" | "http";
 }
 export interface NotLoaded { name: string; reason: string }
+/** A partner developer's application for certification (DEV-373). */
+export interface CertApplicationRow {
+  id: string; connector_key: string; profile_version: string; note: string;
+  status: "submitted" | "accepted" | "declined"; applicant: string; decision_note: string;
+  created_at: string; stage: string | null; known_here: boolean;
+}
 export const getConnectors = () =>
-  v1<{ connectors: ConnectorRow[]; can_write: boolean; can_attest: boolean; not_loaded?: NotLoaded[] }>("platform/connectors");
+  v1<{ connectors: ConnectorRow[]; can_write: boolean; can_attest: boolean; not_loaded?: NotLoaded[]; applications?: CertApplicationRow[] }>("platform/connectors");
+export const decideCertApplication = (id: string, step: "accept" | "decline", note = "") =>
+  v1<{ application: CertApplicationRow }>(`platform/certification-applications/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify({ note }) });
 export const connectorStep = (key: string, step: "enrol" | "certify" | "live" | "suspend", body: Record<string, unknown> = {}) =>
   v1<{ certification: ConnectorCert }>(`platform/connectors/${encodeURIComponent(key)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 

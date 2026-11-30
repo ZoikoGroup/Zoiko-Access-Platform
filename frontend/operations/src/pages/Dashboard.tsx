@@ -3,6 +3,7 @@ import type { Dashboard as DashboardData, Health } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import type { PageId } from "../nav";
 import { Card, Donut, Icon, Pill, StatCard, Table, timeOf } from "../ui";
+import { Forecast } from "./Forecast";
 
 
 export function Dashboard({ tenantName, api, database, onGo }: {
@@ -157,6 +158,8 @@ function View({ d, tenantName, api, database, onGo }: {
           </Card>
         </div>
       )}
+
+      <Forecast />
 
       {d.patients_by_region && (
         <div className="grid">

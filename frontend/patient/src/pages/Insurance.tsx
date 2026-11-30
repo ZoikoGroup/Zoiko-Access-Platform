@@ -30,7 +30,7 @@ function CoverCheckPanel({ c }: { c: CoverageRow }) {
       </button>
       {latest && (
         <small>
-          <Pill kind={RESULT[latest.result].kind}>{RESULT[latest.result].text}</Pill> {latest.reason_text}
+          <Pill kind={RESULT[latest.result].kind}>{RESULT[latest.result].text}</Pill> {latest.reason_text}{latest.answered_by === "payer_plans" && <small> Your insurer answered from its own plan records{latest.plan ? ` (plan ${latest.plan})` : ""}.</small>}
           {" "}Checked {new Date(latest.checked_at).toLocaleString()}{latest.fresh ? "" : " (an old answer: check again)"}.
           {" "}{latest.disclaimer}
         </small>

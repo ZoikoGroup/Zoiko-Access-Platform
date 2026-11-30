@@ -3845,6 +3845,57 @@
     "summary": "The patient's (or guardian's) own requests: what was asked of whom and how far it has got.     Shown only for people they may read; never an order number, a reference or a reason."
    }
   },
+  "/exchange/mine/{request_id}/files/{file_id}": {
+   "get": {
+    "operationId": "get_exchange_mine_file",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A file of one of the patient's own results, once they may see its values (DEV-332)."
+   }
+  },
   "/exchange/mine/{request_id}/values": {
    "get": {
     "operationId": "get_exchange_mine_values",
@@ -4080,6 +4131,57 @@
      }
     ],
     "summary": "GET: requests this clinic sent (a doctor: only for their own patients).     POST {partner, kind, label, token, urgency, patient}: send one. References and status only."
+   }
+  },
+  "/exchange/requests/{request_id}/files/{file_id}": {
+   "get": {
+    "operationId": "get_exchange_request_file",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "file_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A file the partner attached to a result (DEV-372). A treating doctor of that patient only,     like the result itself. Every download is recorded."
    }
   },
   "/exchange/requests/{request_id}/history": {
@@ -6077,6 +6179,78 @@
     "summary": "Turn two-step sign-in off for a patient who lost their phone and recovery codes (DEV-367).     Clinic staff who may change the patient's record, only while the patient's identity is     verified; the "
    }
   },
+  "/platform/certification-applications/{application_id}/{step}": {
+   "post": {
+    "operationId": "post_platform_certification_application",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "application_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "step",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "accept | decline {note}: Zoiko support answers a developer's application (DEV-373)."
+   }
+  },
   "/platform/codemaps": {
    "get": {
     "operationId": "get_platform_codemaps",
@@ -6181,6 +6355,40 @@
      }
     ],
     "summary": "propose {target_code} (regional support, R11) | approve | reject {reason} (the clinical     safety officer, R12). Nobody approves or rejects their own proposal."
+   }
+  },
+  "/platform/completeness": {
+   "get": {
+    "operationId": "get_platform_completeness",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "What each customer still has to set up (DEV-376): a country, a signed country pack for it,     a region and opening hours on each site, and roles that do not fit its kind (DEV-374). Names     of custo"
    }
   },
   "/platform/connectors": {
@@ -6569,6 +6777,40 @@
      }
     ],
     "summary": "Regional support's view of delivery attempts across every customer in this region (GHE-13     T-54, DEV-328): per customer, counts by state and the attempts not yet delivered, STATUS ONLY:     never a"
+   }
+  },
+  "/platform/forecast": {
+   "get": {
+    "operationId": "get_platform_forecast",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The same, added up over every active clinic customer (DEV-375). Counts only."
    }
   },
   "/platform/hazards": {
@@ -8637,6 +8879,94 @@
      }
     ],
     "summary": "platform traceability update"
+   }
+  },
+  "/portal/certification": {
+   "get": {
+    "operationId": "get_portal_certification",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A partner developer's applications to have their system certified, and how far each has     got (DEV-373). POST {connector_key, profile_version, note}: apply. Zoiko support decides."
+   },
+   "post": {
+    "operationId": "post_portal_certification",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A partner developer's applications to have their system certified, and how far each has     got (DEV-373). POST {connector_key, profile_version, note}: apply. Zoiko support decides."
    }
   },
   "/portal/dashboard": {
@@ -13193,6 +13523,40 @@
      }
     ],
     "summary": "Clinic staff discards or requests resend for a quarantined FHIR message."
+   }
+  },
+  "/staff/forecast": {
+   "get": {
+    "operationId": "get_staff_forecast",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The next four weeks of appointments, the missed-visit rate of the last eight, and the     waiting list's flow (DEV-375). Counts only."
    }
   },
   "/staff/integrations/deliveries": {

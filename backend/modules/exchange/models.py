@@ -174,3 +174,26 @@ class ExchangeEvent(CellScopedModel):
             models.UniqueConstraint(fields=["request", "seq"], name="exchange_event_seq")
         ]
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="exchange_event_scope_idx")]
+
+
+class ResultFile(CellScopedModel):
+    """A file a partner attached to a result (DEV-372): a PDF, a picture or a text file, checked
+    like a message attachment (kind read from the bytes, size, scanner), stored encrypted in the
+    platform space. `digest` is the fingerprint of the original bytes, so a damaged or swapped file
+    is never served. Kept for every version: a correction adds files, it never removes any."""
+
+    request = models.ForeignKey(ExchangeRequest, on_delete=models.PROTECT, related_name="files")
+    result_version = models.PositiveIntegerField(default=1)
+    name = models.CharField(max_length=100)
+    content_type = models.CharField(max_length=40)
+    size = models.PositiveIntegerField()
+    digest = models.CharField(max_length=64)
+    content_enc = models.TextField()
+    uploaded_by_ref = models.CharField(max_length=22)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="resultfile_scope_idx"),
+            models.Index(fields=["request"], name="resultfile_request_idx"),
+        ]
+

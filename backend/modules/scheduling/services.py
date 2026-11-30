@@ -1091,3 +1091,35 @@ def future_bookings_of(person_ref: str) -> list[str]:
             **_scope(),
         ).values_list("public_id", flat=True)
     )
+
+
+def weekly_activity(
+    organization_ref: str | None, *, weeks_back: int = 8, weeks_ahead: int = 4,
+    clock: Clock | None = None,
+) -> list[dict[str, Any]]:
+    """Appointments per week (Monday to Sunday, UTC), for the last `weeks_back` weeks and the next
+    `weeks_ahead` (DEV-375): booked (not cancelled), attended and missed. Counts only, never a
+    patient. `organization_ref` None counts the whole customer."""
+    now = utc_now(clock)
+    monday = (now - dt.timedelta(days=now.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0)
+    first = monday - dt.timedelta(weeks=weeks_back)
+    last = monday + dt.timedelta(weeks=weeks_ahead)
+    rows = Booking.objects.filter(slot__starts_at__gte=first, slot__starts_at__lt=last,
+                                  **_scope()).exclude(status=BookingStatus.CANCELLED)
+    if organization_ref is not None:
+        rows = rows.filter(slot__organization_ref=organization_ref)
+    weeks: list[dict[str, Any]] = [
+        {"week": (first + dt.timedelta(weeks=i)).date().isoformat(), "booked": 0,
+              "attended": 0, "missed": 0, "future": first + dt.timedelta(weeks=i) >= monday}
+             for i in range(weeks_back + weeks_ahead)]
+    for starts, attendance in rows.values_list("slot__starts_at", "attendance"):
+        i = (starts - first).days // 7
+        if 0 <= i < len(weeks):
+            weeks[i]["booked"] += 1
+            if attendance == Attendance.ATTENDED:
+                weeks[i]["attended"] += 1
+            elif attendance == Attendance.NO_SHOW:
+                weeks[i]["missed"] += 1
+    return weeks
+

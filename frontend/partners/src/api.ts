@@ -263,6 +263,15 @@ export interface SandboxPatient {
   order: Record<string, unknown>; report: Record<string, unknown>;
 }
 export interface SandboxCheck { result: "accepted" | "held"; issues: { path: string; code: string; text: string }[] }
+/** An application to have the partner's system certified, and how far it has got (DEV-373). */
+export interface CertApplication {
+  id: string; connector_key: string; profile_version: string; note: string;
+  status: "submitted" | "accepted" | "declined"; applicant: string; decision_note: string;
+  created_at: string; stage: string | null; known_here: boolean;
+}
+export const getCertification = async () => (await v1<{ applications: CertApplication[] }>("portal/certification")).applications;
+export const applyForCertification = (body: { connector_key: string; profile_version: string; note: string }) =>
+  v1<{ application: CertApplication }>("portal/certification", { method: "POST", body: JSON.stringify(body) });
 export const getSandbox = async () => (await v1<{ patients: SandboxPatient[] }>("portal/sandbox")).patients;
 export const checkSandboxMessage = (raw: string) => v1<SandboxCheck>("portal/sandbox/check", { method: "POST", body: raw });
 

@@ -27,6 +27,7 @@ from foundation.identifiers import contains_nhs_number
 from foundation.outbox import emit
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
+from modules.messaging import api as messaging
 
 from .models import (
     CONSENT_DAYS,
@@ -39,6 +40,7 @@ from .models import (
     ExchangeRequest,
     ExchangeResultVersion,
     Kind,
+    ResultFile,
     ResultFlag,
     State,
     Urgency,
@@ -320,6 +322,7 @@ def patient_values(
         "reviewed_at": row.reviewed_at.isoformat() if row.reviewed_at else None,
         "version": row.result_version,
         "values": _open_values(row, row.result_values_enc),
+        "files": files_of(row),
     }
 
 
@@ -559,6 +562,7 @@ def partner_step(
     flag: Any = None,
     clock: Clock | None = None,
     values: Any = None,
+    files: Any = None,
 ) -> dict[str, Any]:
     if step not in PARTNER_STEPS:
         raise ZoikoError(ErrorCode.NOT_FOUND)
@@ -579,6 +583,7 @@ def partner_step(
     clean_values = _clean_values(values) if step == "deliver" else []
     if clean_values and flag not in ResultFlag.values:
         raise _bad("flag")  # values always come with the lab's overall rating
+    prepared = _check_files(files) if step == "deliver" else []
     now = utc_now(clock)
     with transaction.atomic():
         row = (
@@ -613,6 +618,7 @@ def partner_step(
                 )
         row.entity_version += 1
         row.save()
+        _store_files(row, prepared, actor_ref)
         _event(row, step, "partner", actor_ref)
         _audit(actor_ref, f"exchange.{step}", row)
         return {**partner_dict(row), "changed": True}
@@ -852,6 +858,73 @@ def escalate_old_holds(clock: Clock | None = None) -> int:
     return len(ids)
 
 
+def _check_files(files: Any) -> list[tuple[str, str, bytes]]:
+    """Up to three files, each checked like a message attachment (DEV-372)."""
+    return messaging.check_files(files)
+
+
+def _file_context(row: ResultFile) -> str:
+    return f"exchange:{row.request.public_id}:file:{row.public_id}"
+
+
+def _store_files(req: ExchangeRequest, prepared: list[tuple[str, str, bytes]], actor: str) -> None:
+    import base64
+    import hashlib
+
+    for name, kind, data in prepared:
+        row = ResultFile(request=req, result_version=max(req.result_version, 1), name=name,
+                         content_type=kind, size=len(data),
+                         digest=hashlib.sha256(data).hexdigest(), content_enc="",
+                         uploaded_by_ref=actor, **_scope())
+        row.content_enc = encrypt(base64.b64encode(data).decode(), tenant_id=req.tenant_id,
+                                  context=_file_context(row))
+        row.save()
+
+
+def files_of(req: ExchangeRequest) -> list[dict[str, Any]]:
+    """The files of a result, every version, newest first. Names and sizes only."""
+    return [{"id": f.public_id, "name": f.name, "content_type": f.content_type, "size": f.size,
+             "version": f.result_version}
+            for f in ResultFile.objects.filter(request=req, **_scope()).order_by(
+                "-result_version", "created_at")]
+
+
+def result_file(
+    *, request_ref: str, tenant_ref: str, file_ref: str, actor_ref: str,
+    person_refs: list[str] | None = None, clock: Clock | None = None,
+) -> tuple[dict[str, Any], bytes]:
+    """One file of a result, for the ordering clinic (`person_refs` None: the caller checked this
+    is a treating doctor) or for the patient it is about (`person_refs`: only once the patient may
+    see the values, DEV-332). Not found for anyone else, or when the bytes no longer match their
+    fingerprint. Every download is audited. Call with the platform tenant bound."""
+    import base64
+    import hashlib
+
+    rows = ExchangeRequest.objects.filter(public_id=request_ref, from_tenant_ref=tenant_ref,
+                                          **_scope())
+    if person_refs is not None:
+        rows = rows.filter(person_ref__in=person_refs)
+    req = rows.first()
+    if req is None or req.state not in (State.RESULT_AVAILABLE, State.REVIEWED):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    if person_refs is not None and not _patient_may_see_values(req, utc_now(clock)):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    found = ResultFile.objects.select_related("request").filter(
+        public_id=file_ref, request=req, **_scope()).first()
+    if found is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    try:
+        data = base64.b64decode(decrypt(found.content_enc, tenant_id=req.tenant_id,
+                                        context=_file_context(found)))
+    except (CryptoError, ValueError):
+        raise ZoikoError(ErrorCode.NOT_FOUND) from None
+    if hashlib.sha256(data).hexdigest() != found.digest:
+        raise ZoikoError(ErrorCode.NOT_FOUND)          # damaged or swapped: never served
+    _audit(actor_ref, "exchange.file_downloaded" if person_refs is None
+           else "exchange.file_downloaded_by_patient", req)
+    return {"name": found.name, "content_type": found.content_type}, data
+
+
 def read_result(*, request_ref: str, tenant_ref: str, actor_ref: str) -> dict[str, Any]:
     """The lab's summary and rating for a delivered result, for the ordering clinic. The caller
     has checked that this is a treating doctor of that patient. Every read is audited, without the
@@ -861,7 +934,8 @@ def read_result(*, request_ref: str, tenant_ref: str, actor_ref: str) -> dict[st
     ).first()
     if row is None or row.state not in (State.RESULT_AVAILABLE, State.REVIEWED):
         raise ZoikoError(ErrorCode.NOT_FOUND)
-    if not row.result_summary_enc and not row.result_values_enc:
+    attached = files_of(row)
+    if not row.result_summary_enc and not row.result_values_enc and not attached:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     try:
         text = decrypt(
@@ -882,6 +956,7 @@ def read_result(*, request_ref: str, tenant_ref: str, actor_ref: str) -> dict[st
         "version": row.result_version,
         "correction": row.result_correction or None,
         "earlier": _earlier_versions(row),
+        "files": attached,
     }
 
 
@@ -920,6 +995,7 @@ def correct_result(
     correction: Any = Correction.CORRECTED,
     clock: Clock | None = None,
     values: Any = None,
+    files: Any = None,
 ) -> dict[str, Any]:
     """The lab sends a later version of a result it already delivered (DEV-325, FHIR step 5). The
     current version is kept as it was (ExchangeResultVersion) and the new one replaces it. The
@@ -994,6 +1070,7 @@ def correct_result(
         row.responded_by_ref = actor_ref
         row.entity_version += 1
         row.save()
+        _store_files(row, _check_files(files), actor_ref)
         _event(row, "correct", "partner", actor_ref)
         _audit(actor_ref, "exchange.result_corrected", row)
         return {**partner_dict(row), "changed": True}

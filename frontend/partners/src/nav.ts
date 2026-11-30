@@ -1,6 +1,6 @@
 // The partner app menu. Which items a person sees depends on the kind of login they hold, because
 // the server decides what each role may reach; the menu only hides what would be refused.
-export type PageId = "home" | "services" | "team" | "programme" | "plans" | "requests" | "claims" | "keys" | "webhooks" | "documents" | "sandbox" | "account";
+export type PageId = "home" | "services" | "team" | "programme" | "plans" | "requests" | "claims" | "keys" | "webhooks" | "documents" | "sandbox" | "certification" | "account";
 
 export interface NavItem {
   id: PageId;
@@ -22,6 +22,7 @@ export const NAV: NavItem[] = [
   { id: "webhooks", label: "Webhooks", icon: "referrals", live: true, areas: ["developer"] },
   { id: "documents", label: "API documents", icon: "reports", live: true, areas: ["developer"] },
   { id: "sandbox", label: "Sandbox", icon: "integrations", live: true, areas: ["developer"] },
+  { id: "certification", label: "Certification", icon: "compliance", live: true, areas: ["developer"] },
   { id: "team", label: "My team", icon: "patients", live: true },
   { id: "account", label: "My account", icon: "settings", live: true },
 ];

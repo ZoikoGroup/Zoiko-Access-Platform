@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { downloadMyData, getMyHealth, getMyValues, type MyHealth, type MyValue } from "../api";
+import { AttachmentLinks, type AttachmentRef } from "@shared/Attachments";
+import { downloadMyData, downloadMyResultFile, getMyHealth, getMyValues, type MyHealth, type MyValue } from "../api";
 import { Card, Pill, StatCard } from "../ui";
 
 const KIND: Record<string, string> = {
@@ -11,10 +12,11 @@ const REQUEST: Record<string, string> = {
 
 function Values({ id }: { id: string }) {
   const [values, setValues] = useState<MyValue[] | null>(null);
+  const [files, setFiles] = useState<AttachmentRef[]>([]);
   const [error, setError] = useState("");
   async function load() {
     setError("");
-    try { setValues((await getMyValues(id)).values); }
+    try { const got = await getMyValues(id); setValues(got.values); setFiles(got.files ?? []); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not load the values"); }
   }
   if (values === null) {
@@ -25,8 +27,10 @@ function Values({ id }: { id: string }) {
       </div>
     );
   }
-  if (values.length === 0) return <small>The service sent no measured values for this result.</small>;
+  const attached = files.length > 0 && <><b>Files from the service</b><AttachmentLinks items={files} onOpen={(f) => downloadMyResultFile(id, f)} /></>;
+  if (values.length === 0) return <>{attached || <small>The service sent no measured values for this result.</small>}</>;
   return (
+    <>
     <div className="table-wrap" tabIndex={0} role="region" aria-label="Measured values">
       <table>
         <thead><tr><th>What</th><th>Value</th><th>Usual range</th><th></th></tr></thead>
@@ -42,6 +46,8 @@ function Values({ id }: { id: string }) {
         </tbody>
       </table>
     </div>
+    {attached}
+    </>
   );
 }
 

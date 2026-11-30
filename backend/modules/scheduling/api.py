@@ -29,11 +29,12 @@ from .services import (
     today_counts,
     usual_confirmation_hours,
     waiting_requests,
+    weekly_activity,
     withdraw_slot,
     withdraw_slots,
 )
 
-__all__ = [
+__all__ = ["weekly_activity", 
     "future_bookings_of",
     "book", "booking_counts", "booking_history", "cancel", "confirm", "confirm_from_provider",
     "create_slots", "decline_from_provider",

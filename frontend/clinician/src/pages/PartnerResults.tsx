@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { getPartnerRequests, getPartners, getPatients, getResultSummary, placeOrder, reviewPartnerResult, type PartnerChoice } from "../api";
+import { AttachmentLinks } from "@shared/Attachments";
+import { downloadResultFile, getPartnerRequests, getPartners, getPatients, getResultSummary, placeOrder, reviewPartnerResult, type PartnerChoice } from "../api";
 import type { PartnerRequest, PatientRow, ResultSummary, ResultValue } from "../types";
 import { Card, Pill } from "../ui";
 import { Gate, useLoad } from "../useLoad";
@@ -47,6 +48,7 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
             <b>Lab summary ({summary.flag}){(summary.version ?? 0) > 1 ? `, version ${summary.version} (${summary.correction})` : ""}:</b>
             {summary.summary && <pre style={{ whiteSpace: "pre-wrap", margin: "4px 0 0", fontFamily: "inherit" }}>{summary.summary}</pre>}
             <Values values={summary.values} />
+            {(summary.files ?? []).length > 0 && <><b>Files from the partner</b><AttachmentLinks items={summary.files} onOpen={(f) => downloadResultFile(r.id, f)} /></>}
             {(summary.earlier ?? []).map((v) => (
               <details key={v.version} style={{ marginTop: 6 }}>
                 <summary>Earlier version {v.version} ({v.flag}), replaced {v.replaced_at.slice(0, 10)}{v.reviewed ? ", it had been reviewed" : ""}</summary>

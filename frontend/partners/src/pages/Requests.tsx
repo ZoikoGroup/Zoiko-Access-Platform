@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AttachPicker, toPayloads } from "@shared/Attachments";
 import { StepHistory } from "@shared/StepHistory";
 import { getIncoming, getOrderSystem, getRequestHistory, incomingStep, setOrderSystem, type OrderSystem } from "../api";
 import { ValuesEditor, toValues, type ValueRow } from "./ResultValues";
@@ -23,15 +24,18 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
   const [flag, setFlag] = useState("normal");
   const [correcting, setCorrecting] = useState(false);
   const [rows, setRows] = useState<ValueRow[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
   const [correction, setCorrection] = useState("corrected");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function run(step: "accept" | "decline" | "start" | "deliver" | "correct") {
     setBusy(true); setError("");
     try {
+      const attached = (step === "deliver" || step === "correct") && files.length ? { files: await toPayloads(files) } : {};
       await incomingStep(r.id, step, step === "decline" ? { note }
-        : step === "deliver" ? { result_ref: result, ...(summary.trim() || toValues(rows).length ? { flag } : {}), ...(summary.trim() ? { summary } : {}), ...(toValues(rows).length ? { values: toValues(rows) } : {}) }
-        : step === "correct" ? { result_ref: result, summary, flag, correction, values: toValues(rows) } : {});
+        : step === "deliver" ? { result_ref: result, ...(summary.trim() || toValues(rows).length ? { flag } : {}), ...(summary.trim() ? { summary } : {}), ...(toValues(rows).length ? { values: toValues(rows) } : {}), ...attached }
+        : step === "correct" ? { result_ref: result, summary, flag, correction, values: toValues(rows), ...attached } : {});
+      setFiles([]);
       onChanged();
     } catch (err) {
       const code = (err as { code?: string }).code;
@@ -75,6 +79,7 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
             </select>
           </label>
           <ValuesEditor rows={rows} onChange={setRows} label={`Measured values for ${r.token}`} />
+          <div style={{ flexBasis: "100%" }}><AttachPicker files={files} onChange={setFiles} disabled={busy} /></div>
           <small style={{ flexBasis: "100%" }}>Only the ordering clinic's treating doctor can read the summary and the values. A critical rating stands out to them. Do not put the patient's name in them.</small>
           <button className="btn" disabled={busy || result.trim().length < 3} onClick={() => void run("deliver")}>Mark the result as available</button>
         </div>
@@ -101,6 +106,7 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
             </select>
           </label>
           <ValuesEditor rows={rows} onChange={setRows} label={`New measured values for ${r.token}`} />
+          <div style={{ flexBasis: "100%" }}><AttachPicker files={files} onChange={setFiles} disabled={busy} /></div>
           <small style={{ flexBasis: "100%" }}>The doctor is asked to review the result again. The earlier version, with its values, is kept exactly as you sent it.</small>
           <button className="btn" disabled={busy || result.trim().length < 3} onClick={() => void run("correct")}>Send the correction</button>
           <button className="btn ghost" disabled={busy} onClick={() => setCorrecting(false)}>Cancel</button>

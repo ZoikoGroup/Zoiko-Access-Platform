@@ -281,6 +281,19 @@ export const placeOrder = async (o: { partner: string; kind: string; label: stri
   (await v1<{ request: PartnerRequest }>("exchange/requests", { method: "POST", body: JSON.stringify(o) })).request;
 
 // The lab's summary of a delivered result (encrypted at rest; opening it is recorded).
+/** Save a file the partner attached to a result (the login goes with the request, like every look). */
+export async function downloadResultFile(requestId: string, f: AttachmentRef): Promise<void> {
+  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
+  const res = await fetch(`/api/v1/exchange/requests/${encodeURIComponent(requestId)}/files/${encodeURIComponent(f.id)}`, {
+    headers: { Authorization: `Bearer ${current.token}`, "X-Zoiko-Purpose": purpose } });
+  if (!res.ok) throw new ApiError("Could not download the file");
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = f.name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 export const getResultSummary = async (id: string) =>
   (await v1<{ result: ResultSummary }>(`exchange/requests/${encodeURIComponent(id)}/result`)).result;
 

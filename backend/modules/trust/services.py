@@ -458,6 +458,24 @@ def set_region(organization_public_id: str, region: Any, *, by: str) -> str:
     return words
 
 
+def site_setup() -> dict[str, int]:
+    """How many active sites this customer has, and how many lack a region or opening hours
+    (DEV-376). Counts only."""
+    ctx = require_context()
+    sites = Organization.objects.filter(status=Status.ACTIVE, cell_id=ctx.cell_id,
+                                        tenant_id=ctx.tenant_id)
+    return {"sites": sites.count(), "without_region": sites.filter(region="").count(),
+            "without_hours": sites.filter(business_hours__isnull=True).count()}
+
+
+def role_counts_outside(allowed: frozenset[str]) -> int:
+    """Roles in force here that the customer's kind should not give (DEV-374, DEV-376)."""
+    ctx = require_context()
+    return RoleAssignment.objects.filter(
+        status=Status.ACTIVE, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id
+    ).exclude(role__role_code__in=allowed).count()
+
+
 def patients_by_region() -> list[dict[str, Any]]:
     """How many patients each site of this customer is connected to, grouped by the region each
     site gave (DEV-368). Counts only. A patient connected to two sites counts at both; the region

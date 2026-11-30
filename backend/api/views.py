@@ -1083,6 +1083,106 @@ def staff_dashboard(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     )
 
 
+def _forecast(weeks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The next weeks: what is already booked and what to expect (DEV-375). The expectation is the
+    average of the last four complete weeks, never less than what is already booked. A plain
+    average, stated as such: not a prediction about any patient."""
+    past = [w["booked"] for w in weeks if not w["future"]][-4:]
+    usual = round(sum(past) / len(past)) if past else 0
+    return [{"week": w["week"], "booked": w["booked"], "expected": max(usual, w["booked"])}
+            for w in weeks if w["future"]]
+
+
+def _missed_rate(weeks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out = []
+    for w in weeks:
+        if w["future"]:
+            continue
+        recorded = w["attended"] + w["missed"]
+        out.append({"week": w["week"], "recorded": recorded, "missed": w["missed"],
+                    "rate": round(100 * w["missed"] / recorded) if recorded else None})
+    return out
+
+
+@endpoint("GET")
+def staff_forecast(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The next four weeks of appointments, the missed-visit rate of the last eight, and the
+    waiting list's flow (DEV-375). Counts only."""
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "read:analytics", organization_public_id=org)
+    with tenant_transaction():
+        weeks = scheduling.weekly_activity(org)
+        flow = waitlist.weekly_flow(org)
+    return JsonResponse({"method": "average of the last four complete weeks",
+                         "ahead": _forecast(weeks), "missed": _missed_rate(weeks),
+                         "waitlist": flow})
+
+
+@endpoint("GET")
+def platform_forecast(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The same, added up over every active clinic customer (DEV-375). Counts only."""
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    total: list[dict[str, Any]] = []
+    waiting = 0
+    for t in trust.list_tenants():
+        if t["type"] != "provider_org" or t["status"] != "active":
+            continue
+        with tenant_transaction(trust.context_for(t["public_id"])):
+            weeks = scheduling.weekly_activity(None)
+            waiting += waitlist.weekly_flow(None)["waiting_now"]
+        if not total:
+            total = [dict(w) for w in weeks]
+        else:
+            for mine, theirs in zip(total, weeks, strict=True):
+                for key in ("booked", "attended", "missed"):
+                    mine[key] += theirs[key]
+    return JsonResponse({"method": "average of the last four complete weeks",
+                         "ahead": _forecast(total), "missed": _missed_rate(total),
+                         "waiting_now": waiting})
+
+
+@endpoint("GET")
+def platform_completeness(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """What each customer still has to set up (DEV-376): a country, a signed country pack for it,
+    a region and opening hours on each site, and roles that do not fit its kind (DEV-374). Names
+    of customers and counts only."""
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    rows = []
+    customers = [t for t in trust.list_tenants() if t["type"] != "platform"
+                 and t["status"] == "active"]
+    with tenant_transaction():
+        packed = {t["public_id"]: bool(t.get("country")) and bool(
+            jurisdiction.enabled_capabilities(t["country"])) for t in customers}
+    for t in customers:
+        with tenant_transaction(trust.context_for(t["public_id"])):
+            sites = trust.site_setup()
+            fits = trust.ROLES_BY_CUSTOMER_TYPE.get(t["type"])
+            outside = trust.role_counts_outside(fits) if fits else 0
+        missing = []
+        if not t.get("country"):
+            missing.append("country")
+        elif not packed[t["public_id"]]:
+            missing.append("signed_pack")
+        if sites["without_region"]:
+            missing.append("region")
+        if t["type"] == "provider_org" and sites["without_hours"]:
+            missing.append("opening_hours")
+        if outside:
+            missing.append("roles_outside_table")
+        rows.append({"id": t["public_id"], "name": t["name"], "type": t["type"],
+                     "country": t.get("country") or "", "sites": sites["sites"],
+                     "sites_without_region": sites["without_region"],
+                     "sites_without_hours": sites["without_hours"],
+                     "roles_outside_table": outside, "missing": missing})
+    rows.sort(key=lambda r: (-len(r["missing"]), r["name"]))
+    return JsonResponse({"customers": rows,
+                         "complete": sum(1 for r in rows if not r["missing"])})
+
+
 def _work_json(rows: list[dict[str, Any]], labels: dict[str, str]) -> list[dict[str, Any]]:
     return [
         {
@@ -2801,6 +2901,7 @@ _PORTAL_CONNECTED = {
         "Your team (add colleagues)",
     ],
     "developer": [
+        "Applying for certification of your system, and following it",
         "Your API keys, webhooks and delivery log",
         "The API and event documents",
         "A sandbox with synthetic patients that checks your messages",
@@ -2809,16 +2910,11 @@ _PORTAL_CONNECTED = {
 }
 _PORTAL_WAITING = {
     "developer": [
-        "Applying for certification and following it here: Zoiko staff decide it for now. "
-        "Nothing here reaches production patient data."
+        "Production patient data: only after Zoiko certifies your system and puts it live."
     ],
-    "partner": [
-        "Attaching files or documents to a result: a result is your reference, a short summary "
-        "and measured values."
-    ],
+    "partner": [],
     "payer": [
         "Moving money: you record the reference of a payment you made elsewhere.",
-        "A clinic's or patient's own cover check does not read your plans yet.",
     ],
     "employer": [
         "Costs of care: not built. You see counts only, never an individual (GHE-17)."
@@ -3496,6 +3592,56 @@ def exchange_request_result(
     return JsonResponse({"result": got})
 
 
+def _file_response(meta: dict[str, Any], data: bytes) -> HttpResponse:
+    """Always a download, never shown inside a page (as for message attachments)."""
+    response = HttpResponse(data, content_type=meta["content_type"])
+    safe = meta["name"].replace('"', "")
+    response["Content-Disposition"] = f'attachment; filename="{safe}"'
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Security-Policy"] = "sandbox; default-src 'none'"
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@endpoint("GET")
+def exchange_request_file(
+    request: HttpRequest, auth: trust.Authenticated, request_id: str, file_id: str
+) -> HttpResponse:
+    """A file the partner attached to a result (DEV-372). A treating doctor of that patient only,
+    like the result itself. Every download is recorded."""
+    org = _clinic_org(auth)
+    _clinician_only(auth)
+    mine = _my_customer(auth)
+    with tenant_transaction(_platform_context()):
+        person = exchange.person_of(request_id, mine)
+    _authorize(auth, "read:diagnostic", organization_public_id=org, subject_ref=person)
+    with tenant_transaction(_platform_context()):
+        meta, data = exchange.result_file(request_ref=request_id, tenant_ref=mine,
+                                          file_ref=file_id, actor_ref=auth.actor_public_id)
+    return _file_response(meta, data)
+
+
+@endpoint("GET")
+def exchange_mine_file(
+    request: HttpRequest, auth: trust.Authenticated, request_id: str, file_id: str
+) -> HttpResponse:
+    """A file of one of the patient's own results, once they may see its values (DEV-332)."""
+    mine = _my_customer(auth)
+    with tenant_transaction():
+        reachable = trust.reachable_persons(auth.actor_public_id)
+    with tenant_transaction(_platform_context()):
+        rows = exchange.list_for_patients(tenant_ref=mine, person_refs=reachable)
+    found = next((r for r in rows if r["id"] == request_id), None)
+    if found is None or not is_allowed(auth, _EXCHANGE_READ[found["kind"]],
+                                       subject_ref=found["person"]):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    with tenant_transaction(_platform_context()):
+        meta, data = exchange.result_file(
+            request_ref=request_id, tenant_ref=mine, file_ref=file_id,
+            actor_ref=auth.actor_public_id, person_refs=[found["person"]])
+    return _file_response(meta, data)
+
+
 # -------------------------------------------------------- employer programme links (DEV-312)
 @endpoint("GET", "POST")
 def programme_codes(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
@@ -3951,6 +4097,28 @@ def portal_sandbox_check(request: HttpRequest, auth: trust.Authenticated) -> Htt
 
 
 @endpoint("GET", "POST")
+def portal_certification(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """A partner developer's applications to have their system certified, and how far each has
+    got (DEV-373). POST {connector_key, profile_version, note}: apply. Zoiko support decides."""
+    from modules.connector import api as connector
+
+    org = _developer(auth)
+    mine = _my_customer(auth)
+    if request.method == "POST":
+        _authorize(auth, "write:integration", organization_public_id=org)
+        body = json_body(request)
+        with tenant_transaction(_platform_context()):
+            made = connector.certification.apply(
+                applicant_tenant_ref=mine, applicant_name=auth.tenant_name,
+                actor_ref=auth.actor_public_id, connector_key=body.get("connector_key"),
+                profile_version=body.get("profile_version"), note=body.get("note", ""))
+        return JsonResponse({"application": made}, status=201)
+    with tenant_transaction(_platform_context()):
+        rows = connector.certification.applications_of(mine)
+    return JsonResponse({"applications": rows})
+
+
+@endpoint("GET", "POST")
 def portal_order_system(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """GET: the system this lab, pharmacy or home-care partner receives orders in, and the ones it
     may choose. POST {system}: choose one ("" = work in the partner app only). Only a system Zoiko
@@ -4040,6 +4208,7 @@ def exchange_incoming_step(
                 flag=body.get("flag"),
                 correction=body.get("correction") or "corrected",
                 values=body.get("values"),
+                files=body.get("files"),
             )
         else:
             done = exchange.partner_step(
@@ -4052,6 +4221,7 @@ def exchange_incoming_step(
                 summary=body.get("summary"),
                 flag=body.get("flag"),
                 values=body.get("values"),
+                files=body.get("files"),
             )
     with tenant_transaction():
         evidence.record(
@@ -7482,9 +7652,31 @@ def platform_connectors(request: HttpRequest, auth: trust.Authenticated) -> Http
         if cert:
             for field in ("enrolled_by", "certified_by", "live_by"):
                 cert[field] = labels.get(cert[field], "Zoiko staff") if cert[field] else ""
+    with tenant_transaction():
+        applications = connector.certification.all_applications()
     return JsonResponse({"connectors": found, "can_write": "R11" in auth.roles,
                          "can_attest": "R12" in auth.roles,
-                         "not_loaded": connector.plugins.problems()})
+                         "not_loaded": connector.plugins.problems(),
+                         "applications": applications})
+
+
+@endpoint("POST")
+def platform_certification_application(
+    request: HttpRequest, auth: trust.Authenticated, application_id: str, step: str
+) -> HttpResponse:
+    """accept | decline {note}: Zoiko support answers a developer's application (DEV-373)."""
+    from modules.connector import api as connector
+
+    if step not in ("accept", "decline"):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    org = _platform_only(auth)
+    decision = _authorize(auth, "write:platform", organization_public_id=org)
+    with tenant_transaction():
+        done = connector.certification.decide_application(
+            application_ref=application_id, accept=step == "accept",
+            note=json_body(request).get("note", ""), actor_public_id=auth.actor_public_id,
+            decision=decision, organization_ref=org)
+    return JsonResponse({"application": done})
 
 
 @endpoint("POST")

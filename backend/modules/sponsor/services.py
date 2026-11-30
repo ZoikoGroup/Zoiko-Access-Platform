@@ -338,6 +338,33 @@ def check_entitlement(
             "copay_percent": plan.copay_percent if plan and reason == "covered" else None}
 
 
+def answer_for_clinic(*, member_id: str, category: str, on: dt.date) -> dict[str, Any]:
+    """A clinic's cover check asking THIS payer (bound tenant) about one member (DEV-371): is the
+    member on any of the payer's plans, in force on that day, covering that kind of service (any
+    service when `category` is empty)? The payer's own staff are not involved and see it only in
+    their audit. The member number is used for the lookup and never stored."""
+    if not isinstance(member_id, str) or not _REF.match(member_id):
+        return {"reason": "no_member", "plan": None}
+    member = PlanMember.objects.select_related("plan").filter(
+        member_key=member_key(member_id, _scope()["tenant_id"]), **_scope()).first()
+    if member is None:
+        reason = "no_member"
+    elif member.state != MemberState.ACTIVE:
+        reason = "member_ended"
+    elif ((member.valid_from and on < member.valid_from)
+          or (member.valid_until and on > member.valid_until)):
+        reason = "outside_dates"
+    elif not member.plan.active:
+        reason = "plan_inactive"
+    elif category and category not in member.plan.covered_categories:
+        reason = "not_covered"
+    else:
+        reason = "covered"
+    _audit("system", "plan.check_by_clinic", "plan_member",
+           member.public_id if member else "unknown", covered=int(reason == "covered"))
+    return {"reason": reason, "plan": member.plan.code if member else None}
+
+
 def member_active(*, organization_ref: str, member_ref: str) -> bool:
     """Is this reference an enrolled, active member of the employer's programme? (DEV-312)"""
     return ProgramMember.objects.filter(

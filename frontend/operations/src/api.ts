@@ -180,6 +180,7 @@ export interface CoverCheck {
   id: string; coverage_ref: string; category: string;
   result: "eligible" | "not_eligible" | "unknown";
   reason: string; reason_text: string; checked_at: string; fresh: boolean; disclaimer: string;
+  answered_by?: "payer_plans" | "insurer" | "nobody"; plan?: string | null;
 }
 export const checkCover = async (coverageId: string) =>
   (await post<{ check: CoverCheck }>(`coverage/${encodeURIComponent(coverageId)}/check`, {})).check;
@@ -424,6 +425,14 @@ export const setReferralInbox = (owner: string, fallback: string) =>
   post<ReferralInbox>("staff/referral-inbox", { owner, fallback });
 export const getMe = () => v1<Me>("me");
 export const getDashboard = () => v1<Dashboard>("staff/dashboard");
+/** The next four weeks, missed visits and the waiting list (DEV-375). Counts only. */
+export interface ForecastData {
+  method: string;
+  ahead: { week: string; booked: number; expected: number }[];
+  missed: { week: string; recorded: number; missed: number; rate: number | null }[];
+  waitlist: { weeks: { week: string; joined: number; booked: number; left: number }[]; waiting_now: number };
+}
+export const getForecast = () => v1<ForecastData>("staff/forecast");
 export const getCompliance = () => v1<Compliance>("staff/compliance");
 export const getDirectory = () => v1<Directory>("staff/directory");
 export const getPatients = async () => (await v1<{ patients: PatientRow[] }>("staff/patients")).patients;

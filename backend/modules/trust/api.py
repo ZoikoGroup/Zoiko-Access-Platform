@@ -151,6 +151,7 @@ from .services import (
     region_of,
     register_actor,
     response_target_hours,
+    role_counts_outside,
     role_info,
     set_actor_status,
     set_booking_system,
@@ -158,6 +159,7 @@ from .services import (
     set_region,
     set_response_target,
     set_self_registration,
+    site_setup,
     tenant_country,
     tenant_public_id,
     verified_emails_for_role,
@@ -167,6 +169,7 @@ from .sso import public_providers as sso_providers
 from .sso import start as sso_start
 from .staff_admin import (
     INVITABLE_ROLES,
+    ROLES_BY_CUSTOMER_TYPE,
     invite_colleague,
     invite_staff,
     resend_invitation,
@@ -223,7 +226,7 @@ __all__ = [
     "withdraw_privilege", "qualifications_for", "patient_qualifications",
     "patient_second_factor", "reset_patient_second_factor", "privilege_allows",
     "privileges_enforced", "set_privileges_enforced", "region_of", "set_region",
-    "patients_by_region",
+    "patients_by_region", "role_counts_outside", "site_setup", "ROLES_BY_CUSTOMER_TYPE",
     "set_display_name", "change_password", "set_email", "reset_password",
     "revoke_proxy_grant",
     "revoke_sessions", "send_verification",

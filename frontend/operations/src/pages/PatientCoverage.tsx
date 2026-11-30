@@ -36,7 +36,7 @@ function Cover({ policy }: { policy: CoverageRow }) {
       </button>
       {latest && (
         <small style={{ display: "block" }} role="status">
-          <Pill kind={ANSWER[latest.result].kind}>{ANSWER[latest.result].text}</Pill> {latest.reason_text}
+          <Pill kind={ANSWER[latest.result].kind}>{ANSWER[latest.result].text}</Pill> {latest.reason_text}{latest.answered_by === "payer_plans" && <small> Answered from the payer's own plan records on Zoiko Access{latest.plan ? ` (plan ${latest.plan})` : ""}.</small>}
           {" "}Checked {new Date(latest.checked_at).toLocaleString()}{latest.fresh ? "" : " (old: check again)"}. {latest.disclaimer}
         </small>
       )}

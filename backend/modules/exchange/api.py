@@ -14,6 +14,7 @@ from .services import (
     critical_target,
     decline_consent,
     delivery_lookup,
+    files_of,
     grant_consent,
     history,
     hold_open_for,
@@ -31,13 +32,14 @@ from .services import (
     person_of,
     read_result,
     release_open_for,
+    result_file,
     role_for,
     send,
     sent_kind_of,
     withdraw_consent,
 )
 
-__all__ = [
+__all__ = ["files_of", "result_file", 
     "KIND_ROLE",
     "Kind",
     "announce_consent_needed",

@@ -266,6 +266,11 @@ def check_dict(c: CoverCheck, clock: Clock | None = None) -> dict[str, Any]:
         "result": c.result, "reason": c.reason,
         "reason_text": insurers.REASONS.get(c.reason, ""),
         "checked_at": c.created_at.isoformat(),
+        # Who answered (DEV-371): a payer's own plan records on Zoiko, an insurer's system, or
+        # nobody (we could not ask).
+        "answered_by": ("payer_plans" if c.adapter == insurers.ZOIKO_PAYER
+                        else "insurer" if c.adapter else "nobody"),
+        "plan": c.source_ref[5:] if c.source_ref.startswith("plan:") else None,
         "fresh": now - c.created_at <= dt.timedelta(hours=CHECK_FRESH_HOURS),
         "disclaimer": COVER_DISCLAIMER,
     }

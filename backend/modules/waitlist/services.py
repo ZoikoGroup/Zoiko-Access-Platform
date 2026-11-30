@@ -306,3 +306,30 @@ def report(organization_ref: str, since: dt.datetime, until: dt.datetime) -> dic
         "waiting_now": rows.filter(state__in=OPEN_STATES).count(),
         "hours_to_book": summarize(waited),
     }
+
+
+def weekly_flow(organization_ref: str | None, *, weeks_back: int = 8,
+                clock: Clock | None = None) -> dict[str, Any]:
+    """The waiting list per week (DEV-375): how many joined, how many left it (booked or gave up),
+    and how many wait now. Counts only. A closing is dated by the entry's last change."""
+    now = utc_now(clock)
+    monday = (now - dt.timedelta(days=now.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0)
+    first = monday - dt.timedelta(weeks=weeks_back - 1)
+    rows = WaitEntry.objects.filter(**_scope())
+    if organization_ref is not None:
+        rows = rows.filter(organization_ref=organization_ref)
+    weeks: list[dict[str, Any]] = [
+        {"week": (first + dt.timedelta(weeks=i)).date().isoformat(), "joined": 0,
+              "booked": 0, "left": 0} for i in range(weeks_back)]
+    for created in rows.filter(created_at__gte=first).values_list("created_at", flat=True):
+        i = (created - first).days // 7
+        if 0 <= i < weeks_back:
+            weeks[i]["joined"] += 1
+    for changed, reason in rows.filter(state=WaitState.CLOSED, updated_at__gte=first).values_list(
+            "updated_at", "closed_reason"):
+        i = (changed - first).days // 7
+        if 0 <= i < weeks_back:
+            weeks[i]["booked" if reason == CloseReason.BOOKED else "left"] += 1
+    return {"weeks": weeks, "waiting_now": rows.filter(state__in=OPEN_STATES).count()}
+

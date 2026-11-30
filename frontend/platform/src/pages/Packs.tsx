@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, createPack, getPacksData, packStep, type PackManifest, type PackRow, type PacksData } from "../api";
+import { ApiError, createPack, getPackPreflight, getPacksData, packStep, type PackManifest, type PackPreflight, type PackRow, type PacksData } from "../api";
 import { Card, Pill } from "../ui";
 
 type PillKind = "ok" | "warn" | "bad" | "info";
@@ -72,6 +72,12 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [draft, setDraft] = useState<PackManifest | null>(null);
+  const [preview, setPreview] = useState<PackPreflight | null>(null);
+  async function look() {
+    setBusy(true); setError("");
+    try { setPreview(await getPackPreflight(p.id)); } catch (e) { setError(friendly(e)); }
+    finally { setBusy(false); }
+  }
   async function run(step: string, body: Record<string, unknown> = {}) {
     setBusy(true); setError("");
     try { await packStep(p.id, step, body); setNote(""); setDraft(null); await onDone(); }
@@ -89,6 +95,20 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
         {Object.keys(p.approvals).length > 0 && <small>Approved by: {Object.entries(p.approvals).map(([r, a]) => `${r} (${a.by})`).join(", ")}.</small>}
         {p.note && <small>Last note: {p.note}</small>}
         {error && <small style={{ color: "var(--bad)" }} role="alert">{error}</small>}
+        {["draft", "validated", "expert_review"].includes(p.status) && !preview && (
+          <div><button className="btn ghost" disabled={busy} onClick={() => void look()}>What would signing change?</button></div>
+        )}
+        {preview && (
+          <div className="notice" role="status">
+            <b>If this pack were signed now</b> (nothing is changed by looking):
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+              <li>Switched on for {preview.country}: {preview.would_enable.length ? preview.would_enable.map((c) => c.replace(/_/g, " ")).join(", ") : "nothing"}.</li>
+              <li>New for {preview.country}: {preview.newly_enabled.length ? preview.newly_enabled.map((c) => c.replace(/_/g, " ")).join(", ") : "nothing new: everything it switches on is already on"}.</li>
+              {preview.missing.length > 0 && <li>Before it can be signed it still needs: {preview.missing.join(", ")}.</li>}
+            </ul>
+            <button className="btn ghost" onClick={() => setPreview(null)}>Close</button>
+          </div>
+        )}
       </div>
       {draft && (
         <form className="add-form" onSubmit={(e) => { e.preventDefault(); void run("edit", { manifest: draft }); }}>

@@ -2173,3 +2173,36 @@ Not fixed, by decision: **AI permits and name checks are managed by an administr
 - **What was done:** there were two engines. `modules/workflow` ran the product's own journeys (booking, partner booking, referral, waiting list) as state machines with evidence, timers and exceptions; `modules/orchestration` ran pathways a clinic administrator writes (the universal states in order) with an accountable owner, a health overlay, escalations, a closing check and country-pack gating. The pathways now run on the workflow engine: their definitions are a new tenant-scoped table (`workflow.PathwayDefinition`, with row-level security), and their instances, chained steps, timers and escalations share the journey tables, which gained the columns pathways need. One timer job fires both kinds: a journey's timer raises an exception, a pathway's marks it at risk and opens an escalation (an exception with a named owner). Every rule of DEV-132 to DEV-188 is kept (next state only, typed evidence and refused shortcuts, compare-and-swap, idempotent start and steps, owner-only review and handoff, closing check, replay and hold, clinical switch, country-pack gating). The staff screens and API answers are unchanged. The Exceptions page now also lists pathway escalations, which are settled only on the Workflow engine page by recording who was reached. Audit actions are now `workflow.*` instead of `orchestration.*`.
 - **Lost, stated plainly:** the former module's tables are dropped by the migration; pathways and their history in a development database are not carried over.
 - **Checked:** `tests/test_orchestration.py` and `tests/test_workflow_packs.py` (kept under their names, now on the one engine), `tests/test_workflow_engine.py`, the journey tests.
+
+### DEV-371: a cover check reads a payer's own plans when the insurer is a payer on Zoiko (ADD)
+
+- **What was done:** a patient's or clinic's cover check used to answer "we cannot check with this insurer" for any insurer without an adapter. When exactly one active payer customer on Zoiko has the insurer's name (case and spacing ignored), the check now asks that payer's own plans and members, in the payer's own space: is the member on a plan, in force on that day, covering that kind of service. The answer uses the existing patient-readable reasons; the clinic and the patient see "answered from the payer's own plan records" and the plan's code. The payer's staff are not involved; the lookup is in their audit. A registered adapter or the development simulator still comes first. Two payers with the same name give no answer rather than a guess.
+- **Checked:** `tests/test_batch6_batch7.py`.
+
+### DEV-372: a partner attaches files to a result (ADD)
+
+- **What was done:** a lab, pharmacy or home-care partner can attach up to three files (PDF, PNG, JPEG or text, 1 MB each) when delivering or correcting a result, checked exactly like message attachments (kind read from the bytes, the scanner, the name). They are stored encrypted in Zoiko's platform space with a fingerprint, kept for every version. The treating doctor downloads them with the result; the patient only once they may see the values (a day after the doctor's review, DEV-332). Every download is audited; a file whose bytes no longer match is never served; downloads are never shown inside a page.
+- **Checked:** `tests/test_batch6_batch7.py`.
+
+### DEV-373: a partner developer applies for certification and follows it (ADD, TEMPORARY)
+
+- **What was done:** a partner developer (R10) applies on a new Certification page for their system and interface version, and sees the application and then the certification's own stages (sandbox, certified, live, suspended). Zoiko support (R11) accepts on the platform Connectors page, which enrols the version in the sandbox (DEV-230), or declines with a reason the developer sees. One open application per system and version.
+- **To confirm (TEMPORARY):** support stands in for partner management, as for certification itself.
+- **Checked:** `tests/test_batch6_batch7.py`.
+
+### DEV-374: the roles each kind of customer may give (ADD, TEMPORARY, conformance audit item 7)
+
+- **What was done:** a proposed table: a clinic gives patient, guardian, doctor, receptionist, home-care, developer and administrator roles; a payer, employer or partner only its own kind, a developer (not employers) and an administrator; Zoiko's platform only support, safety and administrators. Inviting someone into a role that does not fit the customer's kind is refused (the Team page says so). Existing assignments are not changed; the platform's set-up report counts them (DEV-376).
+- **To confirm (TEMPORARY):** the table itself is the lead's decision.
+- **Checked:** `tests/test_batch6_batch7.py`.
+
+### DEV-375: forecasts on the dashboards (ADD)
+
+- **What was done:** the staff Dashboard shows the next four weeks (already booked, and what to expect: the average of the last four complete weeks, never less than what is booked), the missed-visit rate of the last eight weeks (of appointments whose attendance was recorded), and the waiting list per week (joined, booked, gave up, waiting now). The platform Overview shows the same appointments added up over every clinic customer. Counts only; the method is stated on screen; it is not a prediction about any patient.
+- **Checked:** `tests/test_batch6_batch7.py`.
+
+### DEV-376: what each customer still has to set up (ADD)
+
+- **What was done:** a platform Overview card lists each active customer with what is missing: a country, a signed current pack for it, a region or opening hours on a site, and roles in force that do not fit its kind (DEV-374). Customer names and counts only.
+- **Checked:** `tests/test_batch6_batch7.py`.
+

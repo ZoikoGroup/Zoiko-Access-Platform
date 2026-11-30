@@ -26,7 +26,7 @@ from modules.policy import api as policy
 
 from .auth import set_password
 from .email_flows import send_invitation
-from .models import Actor, ActorType, Credential, Organization, RoleAssignment, Status
+from .models import Actor, ActorType, Credential, Organization, RoleAssignment, Status, Tenant
 from .services import assign_role, register_actor, set_actor_status
 
 WRITE_STAFF = "write:staff"
@@ -80,6 +80,28 @@ def _member_at(member_public_id: str, org: Organization) -> Actor:
     return actor
 
 
+# Which roles each kind of customer may give its people (conformance audit item 7, DEV-374).
+# TEMPORARY, a proposal for the lead: a clinic has patients, guardians, doctors, receptionists,
+# home-care coordinators, integration developers and administrators; a payer, employer or partner
+# only its own kind and an administrator; Zoiko's platform only support and safety staff and
+# administrators.
+ROLES_BY_CUSTOMER_TYPE: dict[str, frozenset[str]] = {
+    "provider_org": frozenset({"R01", "R02", "R03", "R04", "R09", "R10", "R13"}),
+    "payer": frozenset({"R07", "R10", "R13"}),
+    "employer": frozenset({"R08", "R13"}),
+    "partner": frozenset({"R05", "R06", "R09", "R10", "R13"}),
+    "platform": frozenset({"R11", "R12", "R13"}),
+}
+
+
+def roles_allowed_here() -> frozenset[str]:
+    """The roles the bound customer's kind may give (all of them for an unknown kind)."""
+    ctx = require_context()
+    kind = Tenant.objects.filter(id=ctx.tenant_id).values_list("type", flat=True).first()
+    return ROLES_BY_CUSTOMER_TYPE.get(str(kind or ""), frozenset(
+        code for codes in ROLES_BY_CUSTOMER_TYPE.values() for code in codes))
+
+
 def invite_staff(
     *,
     email: str,
@@ -95,6 +117,8 @@ def invite_staff(
     table = INVITABLE_ROLES if roles is None else roles
     if role_code not in table:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["role"])
+    if role_code not in roles_allowed_here():
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["role"])   # not for this kind of customer
     address = clean_address(email)
     ctx = require_context()
     with transaction.atomic():
