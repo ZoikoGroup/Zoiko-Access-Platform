@@ -237,6 +237,21 @@ export const getCustomerAiPermits = async (customer: string) =>
   (await v1<{ permits: CustomerAiPermit[] }>(`platform/ai-permits?customer=${encodeURIComponent(customer)}`)).permits;
 export const signCustomerAiPermit = (customer: string, permit: string) =>
   v1<{ permit: CustomerAiPermit }>(`platform/ai-permits/${encodeURIComponent(customer)}/${encodeURIComponent(permit)}/sign`, { method: "POST", body: "{}" });
+/** Who is responsible for what (DEV-416): Zoiko once, and each hospital. Counts only. */
+export interface HospitalResponsibilities {
+  id: string; name: string; type: string; status: string;
+  administrators: number; receptionists: number; doctors: number; sites: number;
+  sites_without_referral_answerer: number; journeys: string[]; two_step_required: boolean;
+  staff_with_two_step: number; staff: number; gaps: string[];
+}
+export interface Responsibilities {
+  zoiko: {
+    support_officers: number; safety_officers: number; key_holders: string[]; key_holders_needed: number;
+    cto: string[]; clinical_safety_lead: string[]; waiting_to_confirm: number; gaps: string[];
+  };
+  hospitals: HospitalResponsibilities[];
+}
+export const getResponsibilities = () => v1<Responsibilities>("platform/responsibilities");
 export interface OnCallPerson { id: string; name: string }
 export const getOnCallStaff = async () =>
   (await v1<{ staff: OnCallPerson[] }>("platform/incidents/on-call-staff")).staff;

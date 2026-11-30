@@ -12,7 +12,8 @@ const REASONS = [["error", "A mistake"], ["service_not_given", "Service not give
 const money = (minor: number, currency: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency }).format(minor / 100);
 
-function Fees({ canSet }: { canSet: boolean }) {
+// onChanged: a new price must reach the invoice form at once, not after a page reload.
+function Fees({ canSet, onChanged }: { canSet: boolean; onChanged: () => Promise<void> }) {
   const [rows, setRows] = useState<FeeRow[] | null>(null);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [currency, setCurrency] = useState("GBP");
@@ -25,7 +26,7 @@ function Fees({ canSet }: { canSet: boolean }) {
     setError("");
     const major = Number(amounts[ref]);
     if (!Number.isFinite(major) || major < 0) { setError("Enter an amount such as 45.00."); return; }
-    try { await setFee(ref, currency, Math.round(major * 100)); setAmounts({ ...amounts, [ref]: "" }); await load(); }
+    try { await setFee(ref, currency, Math.round(major * 100)); setAmounts({ ...amounts, [ref]: "" }); await load(); await onChanged(); }
     catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
   }
   return (
@@ -172,7 +173,7 @@ export function Billing() {
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="grid">
-        <Fees canSet={canSet} />
+        <Fees canSet={canSet} onChanged={load} />
         <NewInvoice fees={fees} onDone={load} />
         <Card title={`Invoices (${invoices?.length ?? 0}${more ? " shown" : ""})`}>
           {invoices === null ? <div className="empty">Loading…</div> : invoices.length === 0

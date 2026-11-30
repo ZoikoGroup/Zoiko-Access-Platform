@@ -13,6 +13,7 @@ from . import (
     two_step,
     views,
 )
+from .responsibilities import platform_responsibilities  # DEV-416
 
 urlpatterns = [
     path("auth/login", views.login),
@@ -215,6 +216,7 @@ urlpatterns = [
     path("platform/traceability/import", views.platform_traceability_import),
     path("platform/traceability/<str:requirement_id>/update", views.platform_traceability_update),
     path("platform/named-roles", views.platform_named_roles),
+    path("platform/responsibilities", platform_responsibilities),          # DEV-416
     path("platform/ai-permits", views.platform_ai_permits),
     path("platform/ai-permits/<str:customer_id>/<str:permit_id>/sign",
          views.platform_ai_permit_sign),

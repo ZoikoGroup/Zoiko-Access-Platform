@@ -37,6 +37,7 @@ test("a bill goes from the clinic to the patient", async ({ page, browser }) => 
   const bill = mineApp.locator(".appt").filter({ hasText: number });
   await expect(bill.getByText("Paid")).toBeVisible();
   await expect(bill.getByText(new RegExp(`1 [x×] ${SERVICE}`))).toBeVisible();   // the app writes "1 × …"
-  // nothing to pay online: no "Pay £45.00" button ("Payment history" is not one)
-  await expect(mineApp.getByRole("button", { name: /^Pay \D?\d/ })).toHaveCount(0);
+  // nothing to pay online on THIS bill: no "Pay £45.00" button ("Payment history" is not one).
+  // Only this bill: an older unpaid one (an earlier, interrupted run) must not fail this robot.
+  await expect(bill.getByRole("button", { name: /^Pay \D?\d/ })).toHaveCount(0);
 });
