@@ -53,11 +53,13 @@ export interface Compliance extends Evidence {
 export interface Dashboard extends Evidence {
   tenant: string;
   patients_by_region?: RegionCount[] | null;
+  urgent?: { id: string; doctor: string; created_at: string }[];
+  urgent_contact?: { contact: string; confirmed_at: string | null; stale: boolean } | null;
   counts: { patients: number; organizations: number; staff: number; roles_in_force: number; care_links: number };
   late: { hours: number; bookings: number; messages: number; data_requests: number };
   today: { confirmed: number; waiting: number; still_to_come: number };
   claims: { waiting: number; approved: number; paid: number; declined: number } | null;  // null: not yours to see
-  attention: { bookings_to_confirm: number; family_requests: number; waiting_list: number; referrals_to_decide: number; messages: number; data_requests: number; workflows_without_owner: number; partner_results: number; partner_on_hold: number; partner_held_mine: number; partner_hold_escalated: number; webhooks_gave_up: number };
+  attention: { bookings_to_confirm: number; family_requests: number; waiting_list: number; referrals_to_decide: number; messages: number; data_requests: number; workflows_without_owner: number; partner_results: number; partner_on_hold: number; partner_held_mine: number; partner_hold_escalated: number; webhooks_gave_up: number; handoffs_timed_out: number; urgent_unreached: number; care_tasks_overdue: number };
 }
 
 export interface Directory {
@@ -231,6 +233,7 @@ export interface ClinicSettings {
   weekly_report?: boolean;                // the weekly summary email to the clinic's administrators
   late_email_recipients: number;
   region?: string;                        // the region this site serves, for counts only
+  urgent_contact?: { contact: string; confirmed_at: string | null; stale: boolean };
   privileges_enforced?: boolean;          // doctors need a privilege for a service's times
   /** What the signed country pack for this customer's country switches on. */
   market?: { enforced: boolean; country: string; on: string[]; all: string[] };

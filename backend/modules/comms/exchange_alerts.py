@@ -23,12 +23,15 @@ ESCALATION_EVERY_SECONDS = 3600.0
 ADMIN_ROLE = "R13"
 
 
-def alert_critical_result(orderer_ref: str) -> int:
+def alert_critical_result(orderer_ref: str, request_ref: str = "") -> int:
     """Tell the person who placed an order that its result came back critical. Runs with the
-    CLINIC's tenant bound, inside a transaction. Returns 1 if an email was queued."""
+    CLINIC's tenant bound, inside a transaction. Returns 1 if an email was queued. When no channel
+    can reach them, the clinic's staff are told to reach the doctor another way (DEV-381)."""
     texted = text_critical(orderer_ref)  # DEV-334: a text too, if they asked and proved the number
     address = trust.verified_login_email_of_actor(orderer_ref)
     if address is None:
+        if not texted:
+            _urgent_route_unavailable(orderer_ref, request_ref)
         return texted  # no confirmed address: the red mark on their page remains
     queue_email(
         kind=CRITICAL_KIND,
@@ -41,6 +44,45 @@ def alert_critical_result(orderer_ref: str) -> int:
         ),
     )
     return 1
+
+
+def _urgent_route_unavailable(orderer_ref: str, request_ref: str) -> None:
+    from .models import UrgentFailure
+
+    ctx = require_context()
+    UrgentFailure.objects.create(orderer_ref=orderer_ref, request_ref=request_ref,
+                                 cell_id=ctx.cell_id, tenant_id=ctx.tenant_id)
+
+
+def open_urgent_failures() -> list[dict[str, str]]:
+    """Critical results whose doctor nobody could reach yet (DEV-381)."""
+    from .models import UrgentFailure
+
+    ctx = require_context()
+    rows = UrgentFailure.objects.filter(resolved_by_ref="", cell_id=ctx.cell_id,
+                                        tenant_id=ctx.tenant_id).order_by("created_at")[:50]
+    return [{"id": r.public_id, "orderer": r.orderer_ref, "request": r.request_ref,
+             "created_at": r.created_at.isoformat()} for r in rows]
+
+
+def resolve_urgent_failure(failure_ref: str, *, by: str, note: str) -> None:
+    """A person reached the doctor (by phone, pager or in person) and says how."""
+    from foundation.errors import ErrorCode, ZoikoError
+
+    from .models import UrgentFailure
+
+    words = " ".join((note or "").split())
+    if not 3 <= len(words) <= 200:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
+    ctx = require_context()
+    row = UrgentFailure.objects.filter(public_id=failure_ref, cell_id=ctx.cell_id,
+                                       tenant_id=ctx.tenant_id).first()
+    if row is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    if row.resolved_by_ref:
+        return
+    row.resolved_by_ref, row.resolved_at, row.note = by, utc_now(), words
+    row.save(update_fields=["resolved_by_ref", "resolved_at", "note", "updated_at"])
 
 
 def send_escalation_alerts(clock: Clock | None = None) -> int:

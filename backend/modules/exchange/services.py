@@ -39,6 +39,8 @@ from .models import (
     ExchangeEvent,
     ExchangeRequest,
     ExchangeResultVersion,
+    HeldResult,
+    HeldStatus,
     Kind,
     ResultFile,
     ResultFlag,
@@ -63,6 +65,9 @@ PARTNER_STEPS = {
     "start": ((State.ACCEPTED,), State.IN_PROGRESS),
     "deliver": ((State.IN_PROGRESS,), State.RESULT_AVAILABLE),
 }
+REPORT_STATUSES = ("preliminary", "final", "amended", "withdrawn")
+FULFILMENT = ("dispensed", "partly_dispensed", "not_dispensed")
+REVIEWABLE = ("final", "amended")
 
 
 def _scope() -> dict[str, Any]:
@@ -232,6 +237,11 @@ def clinic_dict(r: ExchangeRequest) -> dict[str, Any]:
         "has_values": bool(r.result_values_enc),
         "result_version": r.result_version,
         "result_correction": r.result_correction or None,
+        "report_status": r.report_status or "final",
+        "fulfilment": r.fulfilment or None,
+        "withdrawn_reason": r.withdrawn_reason,
+        "needs_rereview": r.needs_rereview,
+        "held": r.held.filter(status__in=(HeldStatus.HELD, HeldStatus.RELEASE_PROPOSED)).exists(),
         "on_hold": r.on_hold_at is not None,
         "hold_owner": r.on_hold_owner_ref,
         "hold_escalated": r.on_hold_escalated_at is not None,
@@ -259,6 +269,9 @@ def partner_dict(r: ExchangeRequest) -> dict[str, Any]:
         "result_flag": r.result_flag,
         "result_version": r.result_version,
         "result_correction": r.result_correction or None,
+        "report_status": r.report_status or "final",
+        "fulfilment": r.fulfilment or None,
+        "last_held": _last_held(r),
         "on_hold": r.on_hold_at is not None,
         "consent": consent_of(r),
         "identity": shared_identity(r),
@@ -284,6 +297,7 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
         "result_at": r.result_at.isoformat() if r.result_at else None,
         "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
         "values_ready": _patient_may_see_values(r, utc_now()),
+        "fulfilment": r.fulfilment or None,
         "person": r.person_ref,
     }
 
@@ -297,6 +311,7 @@ def _patient_may_see_values(r: ExchangeRequest, now: dt.datetime) -> bool:
     the result back to review, so its values wait again."""
     return (
         r.state == State.REVIEWED
+        and (r.report_status or "final") in REVIEWABLE   # DEV-377: never preliminary/withdrawn
         and r.reviewed_at is not None
         and bool(r.result_values_enc)
         and r.reviewed_at + dt.timedelta(hours=PATIENT_VALUES_DELAY_HOURS) <= now
@@ -501,6 +516,7 @@ def clinic_step(
     step: str,
     actor_ref: str,
     clock: Clock | None = None,
+    expected_version: Any = None,
 ) -> dict[str, Any]:
     if step not in CLINIC_STEPS:
         raise ZoikoError(ErrorCode.NOT_FOUND)
@@ -517,9 +533,17 @@ def clinic_step(
             return {**clinic_dict(row), "changed": False}  # repeating a step is harmless
         if row.state not in allowed_from:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if step == "review":
+            # DEV-377: a preliminary or withdrawn report cannot be reviewed, and a review is of
+            # the version the doctor saw: a newer one must be read first.
+            if (row.report_status or "final") not in REVIEWABLE:
+                raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["report_status"])
+            if expected_version is not None and expected_version != row.result_version:
+                raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["version"])
         row.state = target
         if step == "review":
             row.reviewed_by_ref, row.reviewed_at = actor_ref, utc_now(clock)
+            row.needs_rereview = False
         row.entity_version += 1
         row.save()
         _event(row, step, "clinic", actor_ref)
@@ -563,7 +587,15 @@ def partner_step(
     clock: Clock | None = None,
     values: Any = None,
     files: Any = None,
+    report_status: Any = None,
+    order_ref: Any = None,
+    patient_birth_date: Any = None,
+    checked: bool = False,
+    fulfilment: Any = None,
 ) -> dict[str, Any]:
+    if step == "withdraw":
+        return _withdraw(request_ref=request_ref, tenant_ref=tenant_ref, actor_ref=actor_ref,
+                         note=note)
     if step not in PARTNER_STEPS:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     allowed_from, target = PARTNER_STEPS[step]
@@ -584,6 +616,11 @@ def partner_step(
     if clean_values and flag not in ResultFlag.values:
         raise _bad("flag")  # values always come with the lab's overall rating
     prepared = _check_files(files) if step == "deliver" else []
+    status = "final"
+    if step == "deliver":
+        status = report_status or "final"
+        if status not in ("preliminary", "final"):
+            raise _bad("report_status")
     now = utc_now(clock)
     with transaction.atomic():
         row = (
@@ -599,6 +636,15 @@ def partner_step(
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)  # no agreement from the patient (DEV-175)
         if row.on_hold_at is not None or row.state not in allowed_from:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if step == "deliver" and row.kind == Kind.PHARMACY_REQUEST and fulfilment not in FULFILMENT:
+            raise _bad("fulfilment")       # DEV-385: the pharmacy says what it did, always
+        if step == "deliver" and not checked:
+            mismatch = _mismatch(row, order_ref, patient_birth_date)
+            if mismatch:                 # DEV-377: held, reaches nobody, nobody is told
+                _hold(row, mismatch, actor_ref, {
+                    "result_ref": result_ref, "summary": clean_summary, "flag": flag or "",
+                    "values": clean_values, "report_status": status})
+                return {**partner_dict(row), "changed": False, "held": True}
         row.state = target
         row.responded_by_ref = actor_ref
         if step == "accept":
@@ -609,6 +655,9 @@ def partner_step(
             row.result_ref, row.result_at = result_ref, now
             row.result_flag = str(flag or "")
             row.result_version = 1
+            row.report_status = status
+            if row.kind == Kind.PHARMACY_REQUEST:
+                row.fulfilment = str(fulfilment)
             row.result_values_enc = _seal_values(row, clean_values)
             if clean_summary:
                 row.result_summary_enc = encrypt(
@@ -925,6 +974,120 @@ def result_file(
     return {"name": found.name, "content_type": found.content_type}, data
 
 
+def _mismatch(row: ExchangeRequest, order_ref: Any, birth_date: Any) -> str:
+    """Does what the partner says about the order or the patient disagree with the request? Only
+    what the partner states is compared; saying nothing is not a mismatch."""
+    if order_ref not in (None, "") and str(order_ref).strip() != row.subject_token:
+        return "order_mismatch"
+    if birth_date not in (None, ""):
+        known = shared_identity(row)
+        if known and known.get("birth_date") and str(birth_date).strip() != known["birth_date"]:
+            return "patient_mismatch"
+    return ""
+
+
+def _held_context(row: HeldResult) -> str:
+    return f"exchange:{row.request.public_id}:held:{row.public_id}"
+
+
+def _hold(req: ExchangeRequest, reason: str, actor: str, payload: dict[str, Any]) -> None:
+    row = HeldResult(request=req, reason=reason, payload_enc="", delivered_by_ref=actor,
+                     **_scope())
+    row.payload_enc = encrypt(json.dumps(payload), tenant_id=req.tenant_id,
+                              context=_held_context(row))
+    row.save()
+    _audit(actor, f"exchange.result_held_{reason}", req)
+
+
+def _last_held(r: ExchangeRequest) -> dict[str, Any] | None:
+    found = r.held.order_by("-created_at").first()
+    if found is None:
+        return None
+    return {"status": found.status, "reason": found.reason, "note": found.note}
+
+
+def held_dict(h: HeldResult) -> dict[str, Any]:
+    r = h.request
+    return {"id": h.public_id, "request": r.public_id, "ref_no": r.ref_no, "token": r.subject_token,
+            "label": r.label, "partner": r.to_name, "patient": r.person_ref, "reason": h.reason,
+            "status": h.status, "proposed_by": h.proposed_by_ref, "note": h.note,
+            "created_at": h.created_at.isoformat()}
+
+
+def list_held(tenant_ref: str) -> list[dict[str, Any]]:
+    """The results held for this clinic (DEV-377), waiting for a person. Platform tenant bound."""
+    rows = HeldResult.objects.select_related("request").filter(
+        request__from_tenant_ref=tenant_ref, status__in=(HeldStatus.HELD,
+                                                          HeldStatus.RELEASE_PROPOSED),
+        **_scope()).order_by("created_at")
+    return [held_dict(h) for h in rows[:200]]
+
+
+def decide_held(*, held_ref: str, tenant_ref: str, step: str, actor_ref: str,
+                note: Any = "") -> dict[str, Any]:
+    """propose | confirm | reject. Releasing needs two different people: one proposes, another
+    confirms; confirming files the result exactly as the partner sent it. Rejecting sends it back
+    to the partner with a reason (3 to 200 characters)."""
+    if step not in ("propose", "confirm", "reject"):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    words = " ".join(note.split()) if isinstance(note, str) else ""
+    with transaction.atomic():
+        h = HeldResult.objects.select_for_update().select_related("request").filter(
+            public_id=held_ref, request__from_tenant_ref=tenant_ref, **_scope()).first()
+        if h is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        if step == "reject":
+            if h.status not in (HeldStatus.HELD, HeldStatus.RELEASE_PROPOSED):
+                raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+            if not 3 <= len(words) <= 200:
+                raise _bad("note")
+            h.status, h.decided_by_ref, h.note = HeldStatus.REJECTED, actor_ref, words
+        elif step == "propose":
+            if h.status != HeldStatus.HELD:
+                raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+            h.status, h.proposed_by_ref, h.note = HeldStatus.RELEASE_PROPOSED, actor_ref, words
+        else:
+            if h.status != HeldStatus.RELEASE_PROPOSED:
+                raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+            if h.proposed_by_ref == actor_ref:
+                raise ZoikoError(ErrorCode.POLICY_DENIED)        # a second person, always
+            payload = json.loads(decrypt(h.payload_enc, tenant_id=h.request.tenant_id,
+                                         context=_held_context(h)))
+            partner_step(request_ref=h.request.public_id, tenant_ref=h.request.to_tenant_ref,
+                         step="deliver", actor_ref=h.delivered_by_ref,
+                         result_ref=payload["result_ref"], summary=payload["summary"] or None,
+                         flag=payload["flag"] or None, values=payload["values"] or None,
+                         report_status=payload["report_status"], checked=True)
+            h.status, h.decided_by_ref = HeldStatus.RELEASED, actor_ref
+        h.entity_version += 1
+        h.save()
+        _audit(actor_ref, f"exchange.held_{step}", h.request)
+        return held_dict(h)
+
+
+def _withdraw(*, request_ref: str, tenant_ref: str, actor_ref: str, note: Any) -> dict[str, Any]:
+    """The partner withdraws a report it delivered (DEV-377): the patient no longer sees it and
+    the doctor sees that it was withdrawn and why."""
+    words = " ".join(note.split()) if isinstance(note, str) else ""
+    if not 3 <= len(words) <= 200:
+        raise _bad("note")
+    with transaction.atomic():
+        row = ExchangeRequest.objects.select_for_update().filter(
+            public_id=request_ref, to_tenant_ref=tenant_ref, **_scope()).first()
+        if row is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        if row.state not in (State.RESULT_AVAILABLE, State.REVIEWED):
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if row.report_status == "withdrawn":
+            return {**partner_dict(row), "changed": False}
+        row.report_status, row.withdrawn_reason = "withdrawn", words
+        row.entity_version += 1
+        row.save()
+        _event(row, "withdraw", "partner", actor_ref)
+        _audit(actor_ref, "exchange.result_withdrawn", row)
+        return {**partner_dict(row), "changed": True}
+
+
 def read_result(*, request_ref: str, tenant_ref: str, actor_ref: str) -> dict[str, Any]:
     """The lab's summary and rating for a delivered result, for the ordering clinic. The caller
     has checked that this is a treating doctor of that patient. Every read is audited, without the
@@ -996,6 +1159,7 @@ def correct_result(
     clock: Clock | None = None,
     values: Any = None,
     files: Any = None,
+    report_status: Any = None,
 ) -> dict[str, Any]:
     """The lab sends a later version of a result it already delivered (DEV-325, FHIR step 5). The
     current version is kept as it was (ExchangeResultVersion) and the new one replaces it. The
@@ -1065,6 +1229,13 @@ def correct_result(
             else ""
         )
         row.result_values_enc = _seal_values(row, clean_values)
+        if row.reviewed_by_ref:          # DEV-377: corrected after a review: review it again
+            row.needs_rereview, row.previous_reviewer_ref = True, row.reviewed_by_ref
+        new_status = report_status or "amended"
+        if new_status not in ("final", "amended"):
+            raise _bad("report_status")
+        row.report_status = new_status
+        row.withdrawn_reason = ""
         row.state = State.RESULT_AVAILABLE
         row.reviewed_by_ref, row.reviewed_at = "", None
         row.responded_by_ref = actor_ref

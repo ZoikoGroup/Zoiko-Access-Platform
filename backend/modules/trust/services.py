@@ -476,6 +476,39 @@ def role_counts_outside(allowed: frozenset[str]) -> int:
     ).exclude(role__role_code__in=allowed).count()
 
 
+URGENT_CONTACT_STALE_DAYS = 30
+
+
+def urgent_contact_of(organization_public_id: str, clock: Clock | None = None
+                      ) -> dict[str, Any]:
+    """The clinic's urgent contact and whether it was confirmed in the last 30 days (DEV-381)."""
+    ctx = require_context()
+    org = Organization.objects.filter(public_id=organization_public_id, cell_id=ctx.cell_id,
+                                      tenant_id=ctx.tenant_id).first()
+    if org is None:
+        return {"contact": "", "confirmed_at": None, "stale": True}
+    at = org.urgent_contact_confirmed_at
+    stale = (not org.urgent_contact or at is None
+             or at < utc_now(clock) - dt.timedelta(days=URGENT_CONTACT_STALE_DAYS))
+    return {"contact": org.urgent_contact, "confirmed_at": at.isoformat() if at else None,
+            "stale": stale}
+
+
+def confirm_urgent_contact(organization_public_id: str, contact: Any, *, by: str) -> dict[str, Any]:
+    """An administrator sets the urgent contact, or confirms it is still right (DEV-381)."""
+    if not isinstance(contact, str) or not 3 <= len(contact.strip()) <= 80:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["urgent_contact"])
+    with transaction.atomic():
+        org = _own(Organization, organization_public_id)
+        org.urgent_contact = " ".join(contact.split())
+        org.urgent_contact_confirmed_at = utc_now()
+        org.entity_version += 1
+        org.save(update_fields=["urgent_contact", "urgent_contact_confirmed_at",
+                                "entity_version", "updated_at"])
+        _audit(by, "organization.confirm_urgent_contact", "organization", org.public_id)
+    return urgent_contact_of(organization_public_id)
+
+
 def patients_by_region() -> list[dict[str, Any]]:
     """How many patients each site of this customer is connected to, grouped by the region each
     site gave (DEV-368). Counts only. A patient connected to two sites counts at both; the region

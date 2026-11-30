@@ -227,6 +227,7 @@ FIELDS: dict[str, str] = {
     "assignment_ref": "assignment_ref", "instance_ref": "instance_ref",
     "consent_ref": "consent_ref", "client_ref": "client_ref",
     "ref_no": "ref_no", "claim_no": "ref_no", "pack_ref": "pack_ref",
+    "auth_no": "ref_no", "payer_ref": "external_ref", "authorization_ref": "object_ref",  # DEV-384
     "definition_key": "definition_key", "pathway_key": "definition_key",
     "feature_id": "feature_id", "release_ref": "release_ref", "req_id": "req_id",
     "key_id": "key_id", "signing_key_id": "key_id",
@@ -266,6 +267,9 @@ FIELDS.update(dict.fromkeys((
     "granted_by_ref",                                              # DEV-357
     "a_answered_by_ref", "b_answered_by_ref",                      # DEV-363
     "applicant_actor_ref",                                         # DEV-373
+    "prescriber_ref",                                              # DEV-385
+    "done_by_ref", "orderer_ref", "previous_reviewer_ref",         # DEV-386, DEV-381, DEV-377
+    "from_ref", "to_ref", "holder_ref",                            # DEV-380
     "deputy_ref",                                                  # DEV-202
     "delivered_by_ref", "replaced_by_ref",                         # DEV-325
     "death_recorded_by_ref",                                       # DEV-333

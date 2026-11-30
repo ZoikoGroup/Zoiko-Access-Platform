@@ -24,10 +24,11 @@ function Row({ c, onChanged }: { c: Claim; onChanged: () => void }) {
   const [error, setError] = useState("");
   const [reason, setReason] = useState("not_covered");
   const [pay, setPay] = useState("");
+  const [approved, setApproved] = useState("");
   const [check, setCheck] = useState<ClaimCheck | null>(null);
   async function run(step: "approve" | "decline" | "pay") {
     setBusy(true); setError("");
-    try { await claimStep(c.id, step, step === "decline" ? { reason } : step === "pay" ? { payment_ref: pay } : {}); onChanged(); }
+    try { await claimStep(c.id, step, step === "decline" ? { reason } : step === "pay" ? { payment_ref: pay } : approved.trim() ? { approved_amount: Math.round(Number(approved) * 100) } : {}); onChanged(); }
     catch (err) {
       const code = (err as { code?: string }).code;
       setError(code === "VALIDATION_FAILED" ? (step === "pay" ? "Give your payment reference (3 to 40 letters, digits or . _ : -)." : "Choose a reason.")
@@ -55,6 +56,7 @@ function Row({ c, onChanged }: { c: Claim; onChanged: () => void }) {
       {c.state === "submitted" && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <button className="btn ghost" disabled={busy} onClick={() => void runCheck()}>Check cover</button>
+          <input aria-label={`Amount you approve for ${c.claim_no}`} placeholder={`Approve all (${money(c.amount_minor, c.currency)})`} inputMode="decimal" value={approved} onChange={(e) => setApproved(e.target.value)} style={{ maxWidth: 170 }} />
           <button className="btn" disabled={busy} onClick={() => void run("approve")}>Approve</button>
           <select aria-label={`Reason for declining ${c.claim_no}`} value={reason} onChange={(e) => setReason(e.target.value)}>
             {REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

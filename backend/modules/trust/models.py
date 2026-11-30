@@ -76,6 +76,10 @@ class Organization(CellScopedModel):
     # When on, a doctor's times for a service are bookable only while the doctor holds a privilege
     # for it here (DEV-366). Off by default, so existing clinics work as before.
     privileges_enforced = models.BooleanField(default=False)
+    # Who staff call when an urgent message reaches nobody (DEV-381): a phone or pager, in the
+    # clinic's words, and when an administrator last confirmed it is still right.
+    urgent_contact = models.CharField(max_length=80, blank=True, default="")
+    urgent_contact_confirmed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="org_scope_idx")]
@@ -226,6 +230,7 @@ class CareBasis(models.TextChoices):
     CARE_TEAM = "care_team", "Care team assignment"
     REFERRAL = "referral", "Referral"
     APPOINTMENT = "appointment", "Appointment"
+    EMERGENCY = "emergency", "Emergency access (ends by itself, DEV-379)"
 
 
 class CareRelationship(CellScopedModel):
@@ -801,3 +806,27 @@ class SsoAttempt(CellScopedModel):
             models.UniqueConstraint(fields=["tenant_id", "state_hash"], name="trust_sso_state_uq"),
         ]
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="ssoattempt_scope_idx")]
+
+
+class EmergencyAccess(CellScopedModel):
+    """One use of emergency access (DEV-379): who, for which patient, why, until when, and the
+    administrator's review of it."""
+
+    actor_ref = models.CharField(max_length=22)
+    person_ref = models.CharField(max_length=22)
+    organization_ref = models.CharField(max_length=22)
+    reason = models.CharField(max_length=20)
+    note = models.CharField(max_length=300)
+    started_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    reviewed_by_ref = models.CharField(max_length=22, blank=True, default="")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    outcome = models.CharField(max_length=16, blank=True, default="")
+    review_note = models.CharField(max_length=300, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="emergency_scope_idx"),
+            models.Index(fields=["person_ref"], name="emergency_person_idx"),
+        ]
+

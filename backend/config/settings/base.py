@@ -102,6 +102,8 @@ INSTALLED_APPS = [
     "modules.programme",
     "modules.codemap",
     "modules.stages",
+    "modules.medication",
+    "modules.careplan",
     "modules.crossmatch",
 ]
 

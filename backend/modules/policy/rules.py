@@ -156,7 +156,7 @@ RULES: dict[str, dict[str, Rule]] = {
         "workflow": (_v("ra"), "REL"),
         "diagnostic": (_v("ra"), "REL"),
         "attestation": (_v("a"), "REL"),
-        "medication": (_v("r"), "REL"),
+        "medication": (_v("rw"), "REL"),   # DEV-385: records a prescription it issued
         "note": (_v("rwa"), "REL"),
         "comms": (_v("rw"), "REL"),
         "evidence": (_v("r"), "ORG"),

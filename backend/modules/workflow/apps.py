@@ -29,3 +29,8 @@ class WorkflowConfig(AppConfig):
 
         periodic.register("workflow.sync", SYNC_EVERY_SECONDS, sync_all_tenants)
         periodic.register("workflow.timers", TIMERS_EVERY_SECONDS, fire_timers_all_tenants)
+
+        # Handoffs nobody answered go to the fallback, then back to the sender (DEV-380).
+        from .handoffs import sweep_all_tenants
+
+        periodic.register("workflow.handoffs", 300.0, sweep_all_tenants)

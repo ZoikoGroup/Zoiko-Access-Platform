@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { EmergencyUses } from "./CareCards";
 import { delegateAction, getAccess, setConsent, type AccessData, type DelegateRow } from "../api";
 import { Card, Pill } from "../ui";
 
@@ -59,6 +60,7 @@ export function WhoCanSee() {
           </div>
         </div>
       ))}
+      <div className="grid"><EmergencyUses /></div>
       <div className="grid">
         <Card title="What I have chosen to share" sub="You decide each of these, and can change your mind at any time. Two of them are on until you say no, because they were already happening: reminders, and your doctors reading your messages.">
           {data.consents.map((c) => (

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { HeldResults } from "./SafetyCards";
 import {
   getConnectorHistory, getExceptions, redriveOperation, resolveJourneyException, resolveOperation,
 } from "../api";
@@ -75,6 +76,7 @@ function View({ data, onChanged }: { data: ExceptionsData; onChanged: () => void
       {error && <div className="error" role="alert">{error}</div>}
       {note && <div className="success" role="status">{note}</div>}
       {!data.can_act && <div className="notice" role="status">Your role can look at this page but not act on it.</div>}
+      <div className="grid"><HeldResults /></div>
       <div className="grid">
         <Card title={`Needs a person (${attention.length + data.journeys.length})`}
           sub="Partner operations whose outcome is unknown or that gave up, and journey deadlines that ran out.">

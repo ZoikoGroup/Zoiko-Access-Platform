@@ -2206,3 +2206,52 @@ Not fixed, by decision: **AI permits and name checks are managed by an administr
 - **What was done:** a platform Overview card lists each active customer with what is missing: a country, a signed current pack for it, a region or opening hours on a site, and roles in force that do not fit its kind (DEV-374). Customer names and counts only.
 - **Checked:** `tests/test_batch6_batch7.py`.
 
+### DEV-377: a result that does not match is held; preliminary, final and withdrawn reports; a review is bound to its version (ADD, GHE-08 AT12-AT15, AT19; GHE-12 WF-T11, WF-T20, WF-T22, WF-T28)
+
+- **What was done:** a partner may state the order number and the patient's date of birth on its result. When either disagrees with the request, the result is held: it reaches no doctor and no patient, nobody is notified, and the request stays where it was. Clinic staff see it on the Exceptions page and release it (one person proposes, a different person confirms; it is then filed exactly as sent) or send it back with a reason the partner sees. A partner marks a report preliminary or final (a correction is amended or final) and may withdraw a delivered report with a reason. Only a final or amended report can be reviewed or reach the patient. A review states the version the doctor saw; when a newer one has arrived, it must be read first. A correction that arrives after a review marks the result "corrected after review: review again".
+- **Not built:** a duplicate result while a duplicate-patient case is open is not held separately; an API caller may still review without stating a version (the apps always state it).
+- **Checked:** `tests/test_batch9_batch10.py`.
+
+### DEV-378: a doctor's registration is checked when they act (ADD, GHE-06 AT04, AT37; GHE-08 AT27; GHE-12 WF-T12, WF-T30)
+
+- **What was done:** where a clinic enforces credentials (the "Doctors' privileges" switch, DEV-366), a doctor may review a result, decide a referral or accept a handoff only while they hold a professional registration that an administrator checked and that is neither withdrawn nor expired. Refused with POLICY_DENIED (field `credentials`). The doctor's qualifications page warns when there is none in force, and 30 days before one runs out.
+- **Not built:** work already waiting when a licence lapses does not open an exception by itself.
+- **Checked:** `tests/test_batch9_batch10.py`.
+
+### DEV-379: emergency ("break-glass") access (ADD, TEMPORARY, GHE-06 AT33-AT35)
+
+- **What was done:** a doctor finds a patient they have no care link with by full name and date of birth (exactly one exact match, or none; only the initials are shown), chooses a reason from a fixed list, writes a note and enters their password again. They get a care link with the reason "emergency" that ends by itself after 60 minutes; the usual access rules then apply. Every use is listed for the clinic's administrator to review (appropriate, or not appropriate with a note; never by the doctor who used it) and is shown to the patient on "Who can see my record". A new country-pack capability, `emergency_access`, switches it on where packs are enforced.
+- **To confirm (TEMPORARY):** how long access lasts, the list of reasons, and whether an authenticator code should be required as well as the password.
+- **Checked:** `tests/test_batch9_batch10.py`.
+
+### DEV-380: handoffs that are accepted or declined, with a fallback (ADD, GHE-16 TC31)
+
+- **What was done:** a doctor or clinic staff member offers a patient to a named colleague (a doctor, or a community or home-care coordinator at the clinic), optionally with a fallback, and a note. The colleague accepts (and gets a care link for the patient; with credentials enforced, only while their registration is in force) or declines with a reason. A decline, or no answer within 24 hours, offers it to the fallback once; after that it returns to the sender as declined or timed out. The sender always sees who holds it now; timed-out handoffs are counted on the Dashboard; the patient sees who is looking after them. A worker job checks the deadlines every five minutes. New Handoffs page in the doctor app.
+- **Checked:** `tests/test_batch9_batch10.py`.
+
+### DEV-381: critical results that reach nobody, and the clinic's urgent contact (ADD, GHE-16 TC45, TC62; GHE-18 G-02)
+
+- **What was done:** when a critical-result alert reaches the ordering doctor by no channel (no confirmed email and no text), it is recorded as "not delivered" and shown on the staff Dashboard with the clinic's urgent contact, until a person records who reached the doctor and how. It is never shown as delivered. Each clinic records an urgent contact (a phone or pager) on Settings; when it is unset, or not confirmed for 30 days, the Dashboard says so.
+- **Checked:** `tests/test_batch9_batch10.py`.
+
+### DEV-383: discharge to home or community care (ADD, GHE-16 TC32; Product Orientation J5)
+
+- **What was done:** a discharge is a handoff (DEV-380) that also needs the day care starts and a named safeguarding contact; without them it is refused. The receiving person accepts or declines as for any handoff; the patient sees who takes over and from when.
+- **Not built:** a discharge to a home-care partner outside the clinic still goes as a home-care request (DEV-163), without these fields.
+- **Checked:** `tests/test_batch9_batch10.py`.
+
+### DEV-384: prior authorization and the patient's explanation of benefits (ADD, GHE-17 WF-07, WF-22)
+
+- **What was done:** a clinic asks a payer on Zoiko to approve a service before it happens (member, kind of service and the service; never the patient). The payer approves with its own reference and an end date, declines with a reason from a fixed list, or asks for something from a fixed list; the clinic marks that it has sent it, and the request goes back to the payer. An approved authorization past its end date reads as expired. A claim may name an authorization, which must be approved, for the same payer and kind of service, and valid on the service date. A payer may now approve less than was claimed. The patient's claims page shows what was billed, what the payer approved and paid, and what they may owe. New Authorizations page for payers, and a card on the staff Claims page.
+- **Checked:** `tests/test_batch9_batch10.py`.
+
+### DEV-385: prescriptions sent to a pharmacy, and what the pharmacy dispensed (ADD; Product Orientation J3; GHE-07 section 09)
+
+- **What was done:** new module `modules/medication`. A doctor records a prescription they issued in their own clinical system (the medicine, an optional code, the dose wording kept encrypted, the quantity, and the reference in their system) and sends it to a pharmacy partner as a pharmacy request (record exchange must be switched on, DEV-365). Delivering a pharmacy request now needs the pharmacy's own outcome: dispensed, partly dispensed, or could not dispense. The doctor's Medicines page shows each prescription beside what the pharmacy says (the reconciliation view) and flags any not fully dispensed. The patient sees the medicine, the pharmacy and the outcome, never the dose text. Zoiko never prescribes, substitutes or dispenses. Doctors' access to medication changed from read to read and write, for patients they have a care link with.
+- **Checked:** `tests/test_batch9_batch10.py`.
+
+### DEV-386: care plans (ADD; Product Orientation J7)
+
+- **What was done:** new module `modules/careplan`. A doctor with a care link creates a plan with goals (kept encrypted) and changes the goals only as a new version (a stale version is refused; earlier versions are kept and shown). Tasks have an owner (a named person at the clinic, or the patient) and a due date. Clinic staff and doctors mark any task done or no longer needed; the patient marks only their own task done. Overdue tasks are counted on the staff Dashboard. New Care plans page in the doctor app; the patient sees their plans on My Health Records.
+- **Checked:** `tests/test_batch9_batch10.py`.
+

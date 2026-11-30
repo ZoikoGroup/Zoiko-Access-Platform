@@ -5,7 +5,12 @@ Everything else (models, services, domain rules) is private. Enforced by import-
 """
 
 from . import alert_phone
-from .exchange_alerts import alert_critical_result, send_escalation_alerts
+from .exchange_alerts import (
+    alert_critical_result,
+    open_urgent_failures,
+    resolve_urgent_failure,
+    send_escalation_alerts,
+)
 from .phone import confirm_code, phone_verified, send_code
 from .report_email import send_weekly_reports
 from .services import (
@@ -27,6 +32,8 @@ from .subscribers import register_subscribers
 __all__ = [
     "alert_phone",
     "alert_critical_result",
+    "open_urgent_failures",
+    "resolve_urgent_failure",
     "confirm_code",
     "email_notices_enabled",
     "get_notification",

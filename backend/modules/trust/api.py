@@ -3,6 +3,7 @@
 This is the ONLY module other domain modules may import from `modules.trust`.
 Everything else (models, services, domain rules) is private. Enforced by import-linter.
 """
+from . import emergency
 from .access import access_overview, narrow_access, proxy_person_of
 from .age_review import end_access, keep_access
 from .auth import (
@@ -111,11 +112,14 @@ from .people import (
 from .profile import get_person_profiles, profile_summary_for, set_person_profile
 from .qualifications import (
     add_qualification,
+    credentials_allow,
     decide_qualification,
     grant_privilege,
     privilege_allows,
     privileges_enforced,
     privileges_for,
+    registration_expiring,
+    registration_in_force,
     set_privileges_enforced,
     withdraw_privilege,
 )
@@ -138,6 +142,7 @@ from .services import (
     booking_system_of,
     business_hours_of,
     clinicians_at,
+    confirm_urgent_contact,
     context_for,
     create_organization,
     create_tenant,
@@ -162,6 +167,7 @@ from .services import (
     site_setup,
     tenant_country,
     tenant_public_id,
+    urgent_contact_of,
     verified_emails_for_role,
 )
 from .sso import finish as sso_finish
@@ -226,7 +232,9 @@ __all__ = [
     "withdraw_privilege", "qualifications_for", "patient_qualifications",
     "patient_second_factor", "reset_patient_second_factor", "privilege_allows",
     "privileges_enforced", "set_privileges_enforced", "region_of", "set_region",
-    "patients_by_region", "role_counts_outside", "site_setup", "ROLES_BY_CUSTOMER_TYPE",
+    "patients_by_region", "confirm_urgent_contact", "urgent_contact_of", "emergency",
+    "credentials_allow", "registration_expiring",
+    "registration_in_force", "role_counts_outside", "site_setup", "ROLES_BY_CUSTOMER_TYPE",
     "set_display_name", "change_password", "set_email", "reset_password",
     "revoke_proxy_grant",
     "revoke_sessions", "send_verification",

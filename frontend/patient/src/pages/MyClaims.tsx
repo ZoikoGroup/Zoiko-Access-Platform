@@ -47,6 +47,13 @@ export function MyClaims() {
                   <div className="info">
                     <b>{c.label}</b>
                     <small>{c.payer} · {money(c.amount_minor, c.currency)} · service on {c.service_date}</small>
+                    {(c.state === "approved" || c.state === "paid" || c.state === "declined") && (
+                      <small>
+                        Billed {money(c.amount_minor, c.currency)}.{" "}
+                        {c.state === "declined" ? `The payer declined it${c.decline_reason ? ` (${c.decline_reason.replace(/_/g, " ")})` : ""}; you may owe the full amount: ask your clinic.`
+                          : `${c.payer} approved ${money(c.approved_minor ?? c.amount_minor, c.currency)}${c.paid_at ? " and paid it" : ""}. You may owe ${money(c.patient_share_minor ?? 0, c.currency)}.`}
+                      </small>
+                    )}
                     {c.consent === "pending" && c.state === "submitted" && (
                       <small><b>Your agreement is needed.</b> If you agree, {c.payer} is told your member number, this service, the amount and the date. If you say no, the claim is cancelled.</small>
                     )}

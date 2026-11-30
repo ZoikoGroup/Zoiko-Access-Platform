@@ -76,6 +76,10 @@ class Claim(CellScopedModel):
     decided_at = models.DateTimeField(null=True, blank=True)
     payment_ref = models.CharField(max_length=40, blank=True, default="")
     paid_at = models.DateTimeField(null=True, blank=True)
+    # DEV-384: what the payer approved (it may be less than claimed), and the prior authorization
+    # this claim relies on, if any.
+    approved_minor = models.PositiveIntegerField(null=True, blank=True)
+    authorization_ref = models.CharField(max_length=22, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [
@@ -97,3 +101,38 @@ class ClaimEvent(CellScopedModel):
     class Meta(CellScopedModel.Meta):
         constraints = [models.UniqueConstraint(fields=["claim", "seq"], name="claim_event_seq")]
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="claim_event_scope_idx")]
+
+
+class AuthState(models.TextChoices):
+    REQUESTED = "requested", "Waiting for the payer"
+    INFO_NEEDED = "info_needed", "The payer needs more information"
+    APPROVED = "approved", "Approved"
+    DECLINED = "declined", "Declined"
+
+
+class Authorization(CellScopedModel):
+    """A clinic asks a payer to approve a service before it happens (DEV-384). Not a claim."""
+
+    auth_no = models.CharField(max_length=14)                 # AUT-XXXXXXXX
+    from_tenant_ref = models.CharField(max_length=22)
+    from_name = models.CharField(max_length=120)
+    to_tenant_ref = models.CharField(max_length=22)
+    to_name = models.CharField(max_length=120)
+    person_ref = models.CharField(max_length=22)              # the clinic's patient (clinic only)
+    member_enc = models.TextField()
+    member_tail = models.CharField(max_length=4)
+    category = models.CharField(max_length=40)
+    label = models.CharField(max_length=80)
+    state = models.CharField(max_length=12, choices=AuthState.choices,
+                             default=AuthState.REQUESTED)
+    payer_ref = models.CharField(max_length=40, blank=True, default="")
+    valid_until = models.DateField(null=True, blank=True)
+    reason = models.CharField(max_length=40, blank=True, default="")
+    info_needed = models.CharField(max_length=24, blank=True, default="")
+    created_by_ref = models.CharField(max_length=22)
+    decided_by_ref = models.CharField(max_length=22, blank=True, default="")
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="authorization_scope_idx")]
+

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { changePassword, clearDisplayName, getBookingSystem, getBusinessHours, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setBookingSystem, setBusinessHours, setEmail, setPrivilegesEnforced, setRegion, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, type Staff, securityCall } from "../api";
+import { changePassword, clearDisplayName, getBookingSystem, getBusinessHours, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setBookingSystem, setBusinessHours, setEmail, setPrivilegesEnforced, setRegion, setUrgentContact, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, type Staff, securityCall } from "../api";
 import { SecurityCards } from "@shared/Security";
 import { ChangePassword } from "../ChangePassword";
 import { EmailCard } from "../EmailCard";
@@ -230,6 +230,31 @@ function RegionCard({ region, canSet, onSaved }: { region: string; canSet: boole
   );
 }
 
+function UrgentContactCard({ value, canSet, onSaved }: { value: ClinicSettings["urgent_contact"]; canSet: boolean; onSaved: () => void }) {
+  const [contact, setContact] = useState(value?.contact ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => setContact(value?.contact ?? ""), [value?.contact]);
+  async function save() {
+    setBusy(true); setError("");
+    try { await setUrgentContact(contact); onSaved(); } catch (e) { setError(e instanceof Error ? e.message : "Could not save"); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Card title="Urgent contact" sub="Who staff call when a critical result reaches no doctor by app, email or text. Confirm it at least every 30 days.">
+      {error && <div className="error" role="alert">{error}</div>}
+      <p><Pill kind={value?.stale ? "warn" : "ok"}>{value?.stale ? "needs confirming" : "current"}</Pill>{" "}
+        {value?.confirmed_at ? `Last confirmed ${new Date(value.confirmed_at).toLocaleDateString()}.` : "Never confirmed."}</p>
+      {canSet ? (
+        <div className="form-row">
+          <label>Phone or pager<input value={contact} maxLength={80} placeholder="+44 20 7946 0000 (on-call)" onChange={(e) => setContact(e.target.value)} /></label>
+          <button className="btn" disabled={busy || contact.trim().length < 3} onClick={() => void save()}>{value?.contact === contact.trim() ? "Confirm it is still right" : "Save"}</button>
+        </div>
+      ) : <p>{value?.contact || "Not set."} Only your clinic administrator can change it.</p>}
+    </Card>
+  );
+}
+
 function PrivilegesCard({ on, canSet, onSaved }: { on: boolean; canSet: boolean; onSaved: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -282,6 +307,7 @@ export function Settings({ staff }: { staff: Staff | null }) {
               canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             <WeeklyReport on={s.weekly_report ?? false} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             <RegionCard region={s.region ?? ""} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
+            <UrgentContactCard value={s.urgent_contact} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             <PrivilegesCard on={s.privileges_enforced ?? false} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             {s.market && <PackCard market={s.market} />}
             <OpeningHours />

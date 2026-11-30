@@ -562,6 +562,25 @@ export const sendExchangeRequest = async (body: { partner: string; kind: string;
 export const listClaimPayers = async () =>
   (await v1<{ payers: { id: string; name: string }[] }>("claims/payers")).payers;
 export const listClaims = async () => (await v1<{ claims: Claim[] }>("claims/sent")).claims;
+
+// ---- DEV-377 held results, DEV-379 emergency access, DEV-381 urgent, DEV-384 authorizations ----
+export interface HeldResult { id: string; request: string; ref_no: string; token: string; label: string; partner: string; reason: string; status: "held" | "proposed"; created_at: string }
+export const getHeldResults = async () => (await v1<{ held: HeldResult[] }>("exchange/held")).held;
+export const decideHeld = (id: string, step: "propose" | "confirm" | "reject", note = "") =>
+  post(`exchange/held/${encodeURIComponent(id)}/${step}`, { note });
+export interface EmergencyUse { id: string; doctor: string; doctor_name: string; person: string; reason_text: string; note: string; started_at: string; expires_at: string; active: boolean }
+export const getEmergencyUses = async () => (await v1<{ uses: EmergencyUse[] }>("staff/emergency-access")).uses;
+export const reviewEmergency = (id: string, outcome: "appropriate" | "not_appropriate", note: string) =>
+  post(`staff/emergency-access/${encodeURIComponent(id)}/review`, { outcome, note });
+export const resolveUrgent = (id: string, note: string) => post(`staff/urgent-failures/${encodeURIComponent(id)}/resolve`, { note });
+export const setUrgentContact = (contact: string) => post("staff/settings", { urgent_contact: contact });
+export interface Authorization {
+  id: string; auth_no: string; label: string; category: string; member: string; payer: string;
+  state: "requested" | "info_needed" | "approved" | "declined" | "expired"; payer_ref: string; valid_until: string | null; reason: string; info_needed: string;
+}
+export const getAuthorizations = async () => (await v1<{ authorizations: Authorization[] }>("claims/authorizations")).authorizations;
+export const requestAuthorization = (body: Record<string, string>) => post("claims/authorizations", body);
+export const answerAuthorization = (id: string) => post(`claims/authorizations/${encodeURIComponent(id)}/answer`);
 export const getClaimHistory = async (id: string) =>
   (await v1<{ history: Step[] }>(`claims/${encodeURIComponent(id)}/history`)).history;
 export const getExchangeHistory = async (id: string) =>

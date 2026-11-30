@@ -12,6 +12,7 @@ from .services import (
     clinic_step,
     correct_result,
     critical_target,
+    decide_held,
     decline_consent,
     delivery_lookup,
     files_of,
@@ -20,6 +21,7 @@ from .services import (
     hold_open_for,
     kind_of,
     list_for_patients,
+    list_held,
     list_incoming,
     list_sent,
     open_count_for,
@@ -39,7 +41,7 @@ from .services import (
     withdraw_consent,
 )
 
-__all__ = ["files_of", "result_file", 
+__all__ = ["decide_held", "list_held", "files_of", "result_file", 
     "KIND_ROLE",
     "Kind",
     "announce_consent_needed",

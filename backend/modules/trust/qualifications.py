@@ -294,3 +294,35 @@ def privilege_allows(actor_ref: str, organization_ref: str, service_ref: str,
         actor__public_id=actor_ref, organization_ref=organization_ref, service_ref=service_ref,
         withdrawn_at__isnull=True, valid_from__lte=on_day, **_scope()).exists()
 
+
+def registration_in_force(actor_ref: str, clock: Clock | None = None) -> bool:
+    """Does this doctor hold a professional registration an administrator CHECKED, not withdrawn
+    and not expired today (DEV-378)?"""
+    from django.db.models import Q
+
+    today = utc_now(clock).date()
+    return Qualification.objects.filter(
+        Q(expires_on__isnull=True) | Q(expires_on__gte=today),
+        actor__public_id=actor_ref, kind="registration", status=QualificationStatus.VERIFIED,
+        **_scope()).exists()
+
+
+def registration_expiring(actor_ref: str, days: int = 30, clock: Clock | None = None
+                          ) -> str | None:
+    """The date the doctor's checked registration runs out, when that is within `days`."""
+    today = utc_now(clock).date()
+    soonest = Qualification.objects.filter(
+        actor__public_id=actor_ref, kind="registration", status=QualificationStatus.VERIFIED,
+        expires_on__gte=today, expires_on__lte=today + dt.timedelta(days=days), **_scope()
+    ).order_by("expires_on").values_list("expires_on", flat=True).first()
+    return soonest.isoformat() if soonest else None
+
+
+def credentials_allow(actor_ref: str, organization_ref: str, clock: Clock | None = None) -> bool:
+    """Where the clinic enforces credentials (its "Doctors' privileges" switch, DEV-366), a doctor
+    may review a result, decide a referral or accept a handoff only while their registration is in
+    force (DEV-378). A clinic that does not enforce works as before."""
+    if not privileges_enforced(organization_ref):
+        return True
+    return registration_in_force(actor_ref, clock)
+

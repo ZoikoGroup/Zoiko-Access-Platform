@@ -81,6 +81,9 @@ export interface PartnerRequest {
   decision_note: string; result_ref: string; result_flag?: "" | "normal" | "abnormal" | "critical"; has_summary?: boolean;
   result_version?: number; result_correction?: string | null; has_values?: boolean;
   created_at: string; result_at: string | null; reviewed_at: string | null;
+  /** DEV-377: preliminary, final, amended or withdrawn; a correction after review needs it again. */
+  report_status?: "preliminary" | "final" | "amended" | "withdrawn"; withdrawn_reason?: string;
+  needs_rereview?: boolean; held?: boolean; fulfilment?: string | null;
 }
 
 export interface ResultValue { name: string; code?: string; value: number | string; unit?: string; low?: number | null; high?: number | null; flag?: string }

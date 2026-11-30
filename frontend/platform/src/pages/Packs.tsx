@@ -15,6 +15,7 @@ const CAPABILITIES: [string, string][] = [
   ["partner_booking", "Bookings confirmed by a partner's system"],
   ["diagnostics", "Lab orders (diagnostics)"], ["clinical_ai", "Clinical AI (any lane except admin assist)"],
   ["record_exchange", "Sending records to partners (pharmacy, home care, record references)"],
+  ["emergency_access", "Doctors' emergency (break-glass) access"],
 ];
 const EVIDENCE: [string, string][] = [["legal", "Legal"], ["dpia", "Privacy assessment"], ["cyber", "Security review"], ["clinical", "Clinical"]];
 const EVIDENCE_WORDS: Record<string, string> = { PENDING: "Not yet", PROVIDED: "Provided", NOT_APPLICABLE_REVIEW_NEEDED: "Not applicable (review needed)" };

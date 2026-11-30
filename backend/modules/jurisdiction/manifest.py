@@ -19,7 +19,8 @@ from foundation.errors import ErrorCode, ZoikoError
 # What a pack may switch on. The last three are not built anywhere, so they can only be off.
 CAPABILITIES = ("provider_directory", "booking", "messaging", "referrals", "waiting_list",
                 "diagnostics", "clinical_ai", "record_exchange",
-                "partner_booking")      # DEV-224: a partner's booking system may confirm bookings
+                "partner_booking",      # DEV-224: a partner's booking system may confirm bookings
+                "emergency_access")     # DEV-379: doctors' break-glass access
 # Every capability can now be switched on (DEV-365): diagnostics gates lab orders, clinical_ai
 # gates AI outside the admin lane, record_exchange gates sending to partners and clinic record
 # references. Kept so a capability that is listed before it is built can be held off again.

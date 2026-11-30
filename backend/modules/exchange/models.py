@@ -118,6 +118,15 @@ class ExchangeRequest(CellScopedModel):
     # range and flag, as JSON, ENCRYPTED; only the ordering clinic's treating doctors open them.
     result_values_enc = models.TextField(blank=True, default="")
     result_correction = models.CharField(max_length=10, blank=True, default="")
+    # DEV-377: what the partner says the report is. Only a final or amended report can be reviewed
+    # or shown to the patient; a withdrawn one is hidden from the patient and flagged to the doctor.
+    report_status = models.CharField(max_length=12, blank=True, default="final")
+    # DEV-385: for a pharmacy request, what the pharmacy says it did.
+    fulfilment = models.CharField(max_length=20, blank=True, default="")
+    withdrawn_reason = models.CharField(max_length=200, blank=True, default="")
+    # A correction that arrives after a doctor reviewed the result: it needs reviewing again.
+    needs_rereview = models.BooleanField(default=False)
+    previous_reviewer_ref = models.CharField(max_length=22, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [
@@ -196,4 +205,29 @@ class ResultFile(CellScopedModel):
             models.Index(fields=["cell_id", "tenant_id"], name="resultfile_scope_idx"),
             models.Index(fields=["request"], name="resultfile_request_idx"),
         ]
+
+
+class HeldStatus(models.TextChoices):
+    HELD = "held", "Held: does not match"
+    RELEASE_PROPOSED = "proposed", "Release proposed, waiting for a second person"
+    RELEASED = "released", "Released to the request"
+    REJECTED = "rejected", "Sent back to the partner"
+
+
+class HeldResult(CellScopedModel):
+    """A result whose order number or patient did not match its request (DEV-377). It reaches no
+    doctor and no patient and nobody is notified. The clinic's staff release it (two different
+    people) or send it back. The result itself is sealed here until then."""
+
+    request = models.ForeignKey(ExchangeRequest, on_delete=models.PROTECT, related_name="held")
+    reason = models.CharField(max_length=20)                 # order_mismatch | patient_mismatch
+    payload_enc = models.TextField()
+    delivered_by_ref = models.CharField(max_length=22)
+    status = models.CharField(max_length=10, choices=HeldStatus.choices, default=HeldStatus.HELD)
+    proposed_by_ref = models.CharField(max_length=22, blank=True, default="")
+    decided_by_ref = models.CharField(max_length=22, blank=True, default="")
+    note = models.CharField(max_length=200, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="heldresult_scope_idx")]
 

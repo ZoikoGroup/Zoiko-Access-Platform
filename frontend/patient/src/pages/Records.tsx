@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AttachmentLinks, type AttachmentRef } from "@shared/Attachments";
+import { CareCards } from "./CareCards";
 import { downloadMyData, downloadMyResultFile, getMyHealth, getMyValues, type MyHealth, type MyValue } from "../api";
 import { Card, Pill, StatCard } from "../ui";
 
@@ -84,6 +85,7 @@ export function Records({ goTo }: { goTo: (page: "notes" | "requests") => void }
             <StatCard icon="reports" label="Results" value={data.counts.results} note={`${data.counts.values_ready} with values to see`} />
             <StatCard icon="shield" label="Records held by clinics" value={data.counts.references} note="in their own systems" />
           </div>
+          <div className="grid"><CareCards /></div>
           <div className="grid">
             <Card title={`Results (${data.results.length})`} sub="Tests and requests your clinic sent, once a result came back."
               action={<button className="btn ghost" onClick={() => goTo("requests")}>All tests and requests</button>}>

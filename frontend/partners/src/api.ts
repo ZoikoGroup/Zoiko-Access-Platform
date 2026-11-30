@@ -146,7 +146,7 @@ export const hookStep = async (id: string, step: "verify" | "pause" | "resume" |
 export const getDeliveries = async () => (await v1<{ deliveries: Delivery[] }>("staff/integrations/deliveries")).deliveries;
 
 export const getIncoming = async () => (await v1<{ requests: Incoming[] }>("exchange/incoming")).requests;
-export const incomingStep = async (id: string, step: "accept" | "decline" | "start" | "deliver" | "correct", extra: { note?: string; result_ref?: string; summary?: string; flag?: string; correction?: string; values?: ResultValue[] } = {}) =>
+export const incomingStep = async (id: string, step: "accept" | "decline" | "start" | "deliver" | "correct" | "withdraw", extra: Record<string, unknown> = {}) =>
   (await v1<{ request: Incoming }>(`exchange/incoming/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(extra) })).request;
 
 async function ping(path: string): Promise<Health> {
@@ -248,7 +248,7 @@ export const getRequestHistory = async (id: string) =>
   (await v1<{ history: Step[] }>(`exchange/requests/${encodeURIComponent(id)}/history`)).history;
 export const claimCheck = async (id: string) =>
   (await v1<{ check: ClaimCheck }>(`claims/incoming/${encodeURIComponent(id)}/check`)).check;
-export const claimStep = async (id: string, step: "approve" | "decline" | "pay", extra: { reason?: string; payment_ref?: string } = {}) =>
+export const claimStep = async (id: string, step: "approve" | "decline" | "pay", extra: { reason?: string; payment_ref?: string; approved_amount?: number } = {}) =>
   (await v1<{ claim: Claim }>(`claims/incoming/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(extra) })).claim;
 
 // The system this partner receives orders in (DEV-323); "" = the partner app only.
@@ -272,6 +272,15 @@ export interface CertApplication {
 export const getCertification = async () => (await v1<{ applications: CertApplication[] }>("portal/certification")).applications;
 export const applyForCertification = (body: { connector_key: string; profile_version: string; note: string }) =>
   v1<{ application: CertApplication }>("portal/certification", { method: "POST", body: JSON.stringify(body) });
+/** A clinic's prior authorization request, as a payer sees it (DEV-384). */
+export interface PayerAuthorization {
+  id: string; auth_no: string; label: string; category: string; member: string; from: string;
+  state: "requested" | "info_needed" | "approved" | "declined" | "expired"; payer_ref: string; valid_until: string | null; reason: string; info_needed: string;
+}
+export const getPayerAuthorizations = () =>
+  v1<{ authorizations: PayerAuthorization[]; decline_reasons: string[]; info_needed: string[] }>("claims/payer-authorizations");
+export const authorizationStep = (id: string, step: "approve" | "decline" | "ask", body: Record<string, string>) =>
+  v1<{ authorization: PayerAuthorization }>(`claims/payer-authorizations/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 export const getSandbox = async () => (await v1<{ patients: SandboxPatient[] }>("portal/sandbox")).patients;
 export const checkSandboxMessage = (raw: string) => v1<SandboxCheck>("portal/sandbox/check", { method: "POST", body: raw });
 

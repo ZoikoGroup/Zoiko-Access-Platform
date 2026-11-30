@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Authorizations } from "./SafetyCards";
 import { StepHistory } from "@shared/StepHistory";
 import { getClaimHistory, getPatients, listClaimPayers, listClaims, sendClaim, withdrawClaim } from "../api";
 import type { Claim, ClaimState, PatientRow } from "../types";
@@ -106,6 +107,7 @@ export function Claims() {
         <p>Ask a payer to cover something you have done for a patient, and see where each claim stands. The payer sees only the member id, the service, the amount and the date.</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
+      {payers && patients && <div className="grid"><Authorizations payers={payers} patients={patients} /></div>}
       <div className="grid">
         <Card title={`Your claims (${rows?.length ?? 0})`}>
           {rows === null ? <div className="empty">Loading…</div> : rows.length === 0

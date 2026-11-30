@@ -25,15 +25,20 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
   const [correcting, setCorrecting] = useState(false);
   const [rows, setRows] = useState<ValueRow[]>([]);
   const [files, setFiles] = useState<File[]>([]);
+  const [reportStatus, setReportStatus] = useState("final");
+  const [orderRef, setOrderRef] = useState("");
+  const [birth, setBirth] = useState("");
+  const [fulfilment, setFulfilment] = useState("dispensed");
   const [correction, setCorrection] = useState("corrected");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function run(step: "accept" | "decline" | "start" | "deliver" | "correct") {
+  async function run(step: "accept" | "decline" | "start" | "deliver" | "correct" | "withdraw") {
     setBusy(true); setError("");
     try {
       const attached = (step === "deliver" || step === "correct") && files.length ? { files: await toPayloads(files) } : {};
       await incomingStep(r.id, step, step === "decline" ? { note }
-        : step === "deliver" ? { result_ref: result, ...(summary.trim() || toValues(rows).length ? { flag } : {}), ...(summary.trim() ? { summary } : {}), ...(toValues(rows).length ? { values: toValues(rows) } : {}), ...attached }
+        : step === "deliver" ? { result_ref: result, report_status: reportStatus, ...(orderRef.trim() ? { order_ref: orderRef.trim() } : {}), ...(birth ? { patient_birth_date: birth } : {}), ...(r.kind === "pharmacy_request" ? { fulfilment } : {}), ...(summary.trim() || toValues(rows).length ? { flag } : {}), ...(summary.trim() ? { summary } : {}), ...(toValues(rows).length ? { values: toValues(rows) } : {}), ...attached }
+        : step === "withdraw" ? { note }
         : step === "correct" ? { result_ref: result, summary, flag, correction, values: toValues(rows), ...attached } : {});
       setFiles([]);
       onChanged();
@@ -79,14 +84,31 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
             </select>
           </label>
           <ValuesEditor rows={rows} onChange={setRows} label={`Measured values for ${r.token}`} />
+          <label>Report<select value={reportStatus} onChange={(e) => setReportStatus(e.target.value)} aria-label={`Report status for ${r.token}`}><option value="final">Final</option><option value="preliminary">Preliminary (not for review yet)</option></select></label>
+          {r.kind === "pharmacy_request" && (
+            <label>What you did<select value={fulfilment} onChange={(e) => setFulfilment(e.target.value)} aria-label={`Dispensing for ${r.token}`}>
+              <option value="dispensed">Dispensed</option><option value="partly_dispensed">Partly dispensed</option><option value="not_dispensed">Could not dispense</option></select></label>
+          )}
+          <label>Order number on your result (optional check)<input value={orderRef} onChange={(e) => setOrderRef(e.target.value)} placeholder={r.token} /></label>
+          <label>Patient's date of birth on your result (optional check)<input type="date" value={birth} onChange={(e) => setBirth(e.target.value)} /></label>
+          <small style={{ flexBasis: "100%" }}>If either does not match the request, your result is held for the clinic to check and nobody is told.</small>
           <div style={{ flexBasis: "100%" }}><AttachPicker files={files} onChange={setFiles} disabled={busy} /></div>
           <small style={{ flexBasis: "100%" }}>Only the ordering clinic's treating doctor can read the summary and the values. A critical rating stands out to them. Do not put the patient's name in them.</small>
           <button className="btn" disabled={busy || result.trim().length < 3} onClick={() => void run("deliver")}>Mark the result as available</button>
         </div>
       )}
-      {(r.state === "result_available" || r.state === "reviewed") && !correcting && (
-        <div><button className="btn ghost" onClick={() => { setCorrecting(true); setResult(r.result_ref); }}>Send a correction</button></div>
+      {r.last_held && r.last_held.status !== "released" && (
+        <div className="notice" role="status">{r.last_held.status === "rejected" ? `The clinic sent your result back: ${r.last_held.note}. Check it and send it again.` : "Your result did not match the request and is held for the clinic to check."}</div>
       )}
+      {r.report_status === "preliminary" && <small>You sent this as preliminary: send a correction marked final when it is ready.</small>}
+      {(r.state === "result_available" || r.state === "reviewed") && !correcting && r.report_status !== "withdrawn" && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button className="btn ghost" onClick={() => { setCorrecting(true); setResult(r.result_ref); }}>Send a correction</button>
+          <input className="field" aria-label={`Reason to withdraw ${r.token}`} placeholder="Reason, if you withdraw the report" value={note} onChange={(e) => setNote(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+          <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("withdraw")}>Withdraw the report</button>
+        </div>
+      )}
+      {r.report_status === "withdrawn" && <small>You withdrew this report.</small>}
       {(r.state === "result_available" || r.state === "reviewed") && correcting && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} role="region" aria-label={`Correction for ${r.token}`}>
           <label>What changed{" "}

@@ -153,12 +153,61 @@ export const addReference = (person: string, body: { system: string; external_id
 export const withdrawReference = (id: string, reason: string) =>
   v1<unknown>(`clinician/references/${encodeURIComponent(id)}/withdraw`, { method: "POST", body: JSON.stringify({ reason }) });
 export const getMyCredentials = () =>
-  v1<{ qualifications: Qualification[]; privileges: Privilege[] }>("clinician/qualifications");
+  v1<{ qualifications: Qualification[]; privileges: Privilege[]; registration_in_force?: boolean; registration_expires_soon?: string | null }>("clinician/qualifications");
 export const addQualification = (q: NewQualification) =>
   v1<unknown>("clinician/qualifications", { method: "POST", body: JSON.stringify(q) });
 export const getPartnerRequests = async () => (await v1<{ requests: PartnerRequest[] }>("exchange/requests")).requests;
-export const reviewPartnerResult = (id: string) =>
-  v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/review`, { method: "POST", body: "{}" });
+export const reviewPartnerResult = (id: string, version?: number) =>
+  v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify(version ? { version } : {}) });
+
+// ---- handoffs (DEV-380, DEV-383) -------------------------------------------------------------
+export interface Handoff {
+  id: string; person: string; patient_name?: string; kind: "care" | "discharge"; from: string; from_name?: string;
+  to: string; to_name?: string; fallback: string; holder: string; holder_name?: string;
+  state: "offered" | "accepted" | "declined" | "timed_out" | "cancelled"; note: string; decline_reason: string;
+  offered_at: string; due_at: string; start_date: string | null; safeguarding_contact: string;
+}
+export interface HandoffData { incoming: Handoff[]; sent: Handoff[]; colleagues: { id: string; name: string }[] }
+export const getHandoffs = () => v1<HandoffData>("clinician/handoffs");
+export const offerHandoff = (body: Record<string, string>) => v1<{ handoff: Handoff }>("clinician/handoffs", { method: "POST", body: JSON.stringify(body) });
+export const handoffStep = (id: string, step: "accept" | "decline" | "cancel", body: Record<string, string> = {}) =>
+  v1<{ handoff: Handoff }>(`clinician/handoffs/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
+
+// ---- emergency access (DEV-379) --------------------------------------------------------------
+export const emergencySearch = (name: string, birth_date: string) =>
+  v1<{ match: { person: string; initials: string } | null }>("clinician/emergency-access/search", { method: "POST", body: JSON.stringify({ name, birth_date }) });
+export const openEmergencyAccess = (body: { person: string; reason: string; note: string; password: string }) =>
+  v1<{ access: { expires_at: string } }>("clinician/emergency-access", { method: "POST", body: JSON.stringify(body) });
+
+// ---- prescriptions (DEV-385) -----------------------------------------------------------------
+export interface Prescription {
+  id: string; person: string; prescriber: string; prescriber_name?: string; medicine: string; code: string; quantity: string;
+  dose?: string; source_ref: string; state: "recorded" | "sent" | "cancelled"; request_ref: string; created_at: string;
+  pharmacy?: string | null; pharmacy_state?: string | null; fulfilment?: string | null; pharmacy_note?: string | null;
+}
+export const getPrescriptions = async (person: string) =>
+  (await v1<{ prescriptions: Prescription[] }>(`clinician/patients/${encodeURIComponent(person)}/prescriptions`)).prescriptions;
+export const recordPrescription = (person: string, body: Record<string, string>) =>
+  v1<{ prescription: Prescription }>(`clinician/patients/${encodeURIComponent(person)}/prescriptions`, { method: "POST", body: JSON.stringify(body) });
+export const prescriptionStep = (id: string, step: "send" | "cancel", body: Record<string, string> = {}) =>
+  v1<{ prescription: Prescription }>(`clinician/prescriptions/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
+
+// ---- care plans (DEV-386) --------------------------------------------------------------------
+export interface CareTask { id: string; title: string; owner_kind: "staff" | "patient"; owner: string; owner_name?: string; due_on: string | null; status: "open" | "done" | "cancelled"; overdue: boolean }
+export interface CarePlan {
+  id: string; person: string; title: string; version: number; status: "active" | "closed"; goals: string[];
+  changed_by_name?: string; tasks: CareTask[]; earlier?: { version: number; goals: string[] }[];
+}
+export interface CarePlansData { plans: CarePlan[]; staff: { id: string; name: string }[] }
+export const getCarePlans = (person: string) => v1<CarePlansData>(`clinician/patients/${encodeURIComponent(person)}/care-plans`);
+export const createCarePlan = (person: string, title: string, goals: string[]) =>
+  v1<{ plan: CarePlan }>(`clinician/patients/${encodeURIComponent(person)}/care-plans`, { method: "POST", body: JSON.stringify({ title, goals }) });
+export const changeGoals = (plan: string, goals: string[], version: number) =>
+  v1<{ plan: CarePlan }>(`care-plans/${encodeURIComponent(plan)}/goals`, { method: "POST", body: JSON.stringify({ goals, version }) });
+export const addCareTask = (plan: string, body: Record<string, string>) =>
+  v1<{ task: CareTask }>(`care-plans/${encodeURIComponent(plan)}/task`, { method: "POST", body: JSON.stringify(body) });
+export const setCareTask = (task: string, status: "done" | "cancelled" | "open") =>
+  v1<{ task: CareTask }>(`care-tasks/${encodeURIComponent(task)}/${status}`, { method: "POST", body: "{}" });
 export const getMe = () => v1<{ cell: string; tenant: string }>("me");
 
 async function ping(path: string): Promise<Health> {

@@ -69,6 +69,8 @@ modules = [
   "modules.developer",
   "modules.bookingflow",
   "modules.stages",
+  "modules.medication",
+  "modules.careplan",
   "modules.crossmatch",
 ]
 ignore_imports = ["modules.** -> modules.*.api"]
@@ -112,5 +114,7 @@ forbidden_modules = [
   "modules.developer",
   "modules.bookingflow",
   "modules.stages",
+  "modules.medication",
+  "modules.careplan",
   "modules.crossmatch",
 ]

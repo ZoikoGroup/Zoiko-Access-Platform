@@ -27,11 +27,12 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
   const [error, setError] = useState("");
   async function review() {
     setBusy(true); setError("");
-    try { await reviewPartnerResult(r.id); onChanged(); }
+    try { await reviewPartnerResult(r.id, r.result_version); onChanged(); }
     catch (err) {
       const code = (err as { code?: string }).code;
       setError(code === "POLICY_DENIED" ? "You can only review while you are treating this patient (not when following up read only)."
-        : code === "CONFLICT_VERSION" ? "There is no ready result to review."
+        : code === "CONFLICT_VERSION" ? ((err as { fields?: string[] }).fields?.includes("version") ? "A newer version arrived: please read it first."
+          : (err as { fields?: string[] }).fields?.includes("report_status") ? "A preliminary or withdrawn report cannot be reviewed." : "There is no ready result to review.")
         : err instanceof Error ? err.message : "That did not work");
     } finally { setBusy(false); }
   }
@@ -39,7 +40,8 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
-        <b>{r.label} <Pill kind={state.kind}>{state.text}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">urgent</Pill></>}{r.result_flag === "critical" && <> <Pill kind="bad">CRITICAL RESULT</Pill></>}{r.result_flag === "abnormal" && <> <Pill kind="warn">abnormal</Pill></>}{(r.result_version ?? 0) > 1 && <> <Pill kind="warn">{r.result_correction ?? "corrected"}: version {r.result_version}</Pill></>}</b>
+        <b>{r.label} <Pill kind={state.kind}>{state.text}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">urgent</Pill></>}{r.result_flag === "critical" && <> <Pill kind="bad">CRITICAL RESULT</Pill></>}{r.result_flag === "abnormal" && <> <Pill kind="warn">abnormal</Pill></>}{(r.result_version ?? 0) > 1 && <> <Pill kind="warn">{r.result_correction ?? "corrected"}: version {r.result_version}</Pill></>}{r.report_status === "preliminary" && <> <Pill kind="warn">Preliminary: not for review</Pill></>}{r.report_status === "withdrawn" && <> <Pill kind="bad">Withdrawn by the partner</Pill></>}{r.needs_rereview && <> <Pill kind="bad">Corrected after review: review again</Pill></>}{r.held && <> <Pill kind="warn">A result is held: it did not match</Pill></>}</b>
+        {r.report_status === "withdrawn" && r.withdrawn_reason && <small>The partner withdrew this report: {r.withdrawn_reason}</small>}
         <small>{KIND[r.kind]} · {r.partner} · {r.patient_name || r.patient} · order {r.token}</small>
         {r.result_ref && <small>The partner holds the result under reference {r.result_ref}. Opening it is done with the partner, outside this screen.</small>}
         {r.state === "declined" && r.decision_note && <small>Reason given: {r.decision_note}</small>}
@@ -64,9 +66,9 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
         <div><button className="btn ghost" disabled={busy} onClick={() => void open()}>Read the lab's summary</button>
           <small style={{ display: "block", marginTop: 4 }}>Opening it is recorded.</small></div>
       )}
-      {r.state === "result_available" && (
+      {r.state === "result_available" && (r.report_status ?? "final") !== "preliminary" && r.report_status !== "withdrawn" && (
         <div>
-          <button className="btn" disabled={busy} onClick={() => void review()}>I have reviewed this result</button>
+          <button className="btn" disabled={busy} onClick={() => void review()}>I have reviewed version {r.result_version ?? 1}</button>
           <small style={{ display: "block", marginTop: 4 }}>This records that you, a clinician, have reviewed it. A result being ready is never treated as reviewed.</small>
         </div>
       )}

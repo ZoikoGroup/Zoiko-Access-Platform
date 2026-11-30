@@ -691,7 +691,20 @@ export interface MyClaim {
   id: string; payer: string; label: string; category: string; amount_minor: number; currency: string;
   service_date: string; state: "submitted" | "approved" | "declined" | "paid" | "withdrawn";
   consent: "pending" | "granted" | "declined" | "withdrawn"; created_at: string;
+  /** DEV-384: the explanation of benefits, once the payer decided. */
+  approved_minor?: number | null; patient_share_minor?: number | null; decline_reason?: string; paid_at?: string | null;
 }
+// ---- DEV-379, DEV-380, DEV-385, DEV-386 ----------------------------------------------------------
+export interface MyPrescription { id: string; medicine: string; quantity: string; pharmacy: string | null; state: string; fulfilment: string | null; created_at: string }
+export const getMyPrescriptions = async () => (await request<{ prescriptions: MyPrescription[] }>("my/prescriptions")).body.prescriptions;
+export interface MyCareTask { id: string; title: string; owner_kind: "staff" | "patient"; owner_name?: string; due_on: string | null; status: "open" | "done" | "cancelled"; overdue: boolean }
+export interface MyCarePlan { id: string; title: string; goals: string[]; tasks: MyCareTask[] }
+export const getMyCarePlans = async () => (await request<{ plans: MyCarePlan[] }>("my/care-plans")).body.plans;
+export const markMyTaskDone = async (id: string) => (await request<{ task: MyCareTask }>(`care-tasks/${encodeURIComponent(id)}/done`, { method: "POST", body: "{}" })).body.task;
+export interface MyHandoff { person: string; kind: "care" | "discharge"; now_with: string; since: string | null; start_date: string | null }
+export const getMyCareHandoffs = async () => (await request<{ handoffs: MyHandoff[] }>("my/care-handoffs")).body.handoffs;
+export const getMyEmergencyAccess = async () =>
+  (await request<{ uses: { doctor: string; reason: string; started_at: string; reviewed: boolean }[] }>("my/emergency-access")).body.uses;
 export const getMyClaims = async () => (await request<{ claims: MyClaim[] }>("claims/mine")).body.claims;
 export const answerMyClaim = async (id: string, step: "agree" | "decline" | "withdraw") =>
   (await request<{ claim: MyClaim }>(`claims/mine/${encodeURIComponent(id)}/${step}`, { method: "POST", body: "{}" })).body.claim;

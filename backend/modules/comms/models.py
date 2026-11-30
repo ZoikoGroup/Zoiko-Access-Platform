@@ -94,3 +94,19 @@ class PhoneCheck(CellScopedModel):
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id", "actor_ref"],
                                 name="phonecheck_actor_idx")]
+
+
+class UrgentFailure(CellScopedModel):
+    """A critical result whose orderer no channel could reach (DEV-381): no confirmed email and no
+    text. Clinic staff see it on the Dashboard with the clinic's urgent contact, and record when
+    a person reached the doctor. It is never shown as delivered."""
+
+    orderer_ref = models.CharField(max_length=22)
+    request_ref = models.CharField(max_length=22, blank=True, default="")
+    resolved_by_ref = models.CharField(max_length=22, blank=True, default="")
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=200, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="urgentfail_scope_idx")]
+
