@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { Card, Pill } from "../ui";
 
 export function Planned({ title, waitsFor }: { title: string; waitsFor: string }) {
@@ -5,10 +6,10 @@ export function Planned({ title, waitsFor }: { title: string; waitsFor: string }
     <>
       <div className="hero"><div>
         <h1>{title}</h1>
-        <p>This screen is part of the design but nothing real is behind it yet, so it shows no made-up data.</p>
+        <p>{t("planned.lead")}</p>
       </div></div>
       <div className="grid">
-        <Card title={<>{title} <Pill kind="warn">not built yet</Pill></>}>
+        <Card title={<>{title} <Pill kind="warn">{t("planned.notBuilt")}</Pill></>}>
           <div className="empty">{waitsFor}</div>
         </Card>
       </div>

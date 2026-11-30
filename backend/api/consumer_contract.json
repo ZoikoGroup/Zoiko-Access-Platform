@@ -226,6 +226,7 @@
   "GET /platform/purposes",
   "GET /platform/readiness",
   "GET /platform/releases",
+  "GET /platform/responsibilities",
   "GET /platform/slo",
   "GET /platform/support-access",
   "GET /platform/support-access/{x}/{x}/{x}",
