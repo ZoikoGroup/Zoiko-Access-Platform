@@ -2,7 +2,7 @@
 // placeholders that say which backend step they wait for.
 export type PageId =
   | "dashboard" | "patients" | "providers" | "organizations" | "team" | "services" | "appointments"
-  | "waitlist" | "family" | "referrals" | "workflows" | "messages" | "billing" | "compliance" | "reports"
+  | "waitlist" | "family" | "referrals" | "workflows" | "messages" | "billing" | "ledger" | "compliance" | "reports"
   | "integrations" | "ai" | "settings" | "rights" | "engine" | "exchange" | "matches" | "retention" | "partner-systems" | "claims" | "insurance" | "exceptions";
 
 export interface NavItem {
@@ -33,6 +33,7 @@ export const NAV: NavItem[] = [
   { id: "workflows", label: "Work queue", icon: "workflows", live: true },
   { id: "messages", label: "Messages", icon: "messages", live: true, capability: "messaging" },
   { id: "billing", label: "Billing", icon: "billing", live: true },
+  { id: "ledger", label: "Ledger", icon: "billing", live: true },
   { id: "compliance", label: "Compliance", icon: "compliance", live: true },
   { id: "rights", label: "Data requests", icon: "compliance", live: true },
   { id: "engine", label: "Workflow engine", icon: "workflows", live: true },

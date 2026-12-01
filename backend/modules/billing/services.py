@@ -31,7 +31,7 @@ from modules.catalog import api as catalog
 from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
 
-from . import payments
+from . import ledger, payments
 from .models import CreditNote, FeeItem, Invoice, InvoiceEvent, InvoiceStatus, PaymentAttempt
 from .payments import FINAL, PaymentStatus
 
@@ -250,7 +250,9 @@ def create_invoice(
     raise _conflict()
 
 
-def _record_paid(inv: Invoice, payment_ref: str, actor: str, now: dt.datetime) -> None:
+def _record_paid(
+    inv: Invoice, payment_ref: str, actor: str, now: dt.datetime, method: str = ledger.DESK,
+) -> None:
     """THE one way an invoice becomes paid: by staff with a reference of a payment taken
     elsewhere, or by a payment provider's reference. Call inside a transaction with the invoice
     locked. Paying an invoice already paid is a harmless repeat."""
@@ -260,12 +262,14 @@ def _record_paid(inv: Invoice, payment_ref: str, actor: str, now: dt.datetime) -
         raise _conflict()
     if not _PAYMENT_REF.match(payment_ref or ""):
         raise _bad("payment_ref")
-    if inv.total_minor - _credited(inv) <= 0:
+    balance = inv.total_minor - _credited(inv)
+    if balance <= 0:
         raise _conflict()                                        # nothing left to pay
     inv.status, inv.paid_at, inv.payment_ref = InvoiceStatus.PAID, now, payment_ref
     inv.entity_version += 1
     inv.save()
     _log(inv, "paid", actor, now)
+    ledger.on_paid(inv, method, payment_ref, balance, actor, now)          # DEV-572
     record(actor_ref=actor, action="billing.invoice_paid", object_type="invoice",
            object_ref=inv.public_id, outcome=AuditOutcome.ALLOWED)
 
@@ -281,6 +285,7 @@ def step(
     now = utc_now(clock)
     with transaction.atomic():
         inv = _own(invoice_ref, organization_ref)
+        was_issued = inv.status in (InvoiceStatus.ISSUED, InvoiceStatus.PAID)
         if action == "issue":
             if inv.status == InvoiceStatus.ISSUED:
                 return invoice_dict(inv)
@@ -302,6 +307,10 @@ def step(
         inv.entity_version += 1
         inv.save()
         _log(inv, kind, actor_public_id, now)
+        if kind == "issued":                                     # DEV-572: the ledger
+            ledger.on_issued(inv, actor_public_id, now)
+        else:
+            ledger.on_cancelled(inv, was_issued, actor_public_id, now)
         record(actor_ref=actor_public_id, action=f"billing.invoice_{kind}",
                object_type="invoice", object_ref=inv.public_id, outcome=AuditOutcome.ALLOWED)
         return invoice_dict(inv)
@@ -328,7 +337,7 @@ def credit_note(
         for _ in range(5):
             try:
                 with transaction.atomic():
-                    CreditNote.objects.create(
+                    note = CreditNote.objects.create(
                         invoice=inv, number=_next_number(CreditNote, "CN"),
                         amount_minor=amount_minor, reason=reason, created_by_ref=actor_public_id,
                         **_scope())
@@ -340,6 +349,7 @@ def credit_note(
         inv.entity_version += 1
         inv.save(update_fields=["entity_version", "updated_at"])
         _log(inv, "credit_note", actor_public_id, now)
+        ledger.on_credit_note(inv, note, actor_public_id, now)                   # DEV-572
         record(actor_ref=actor_public_id, action="billing.credit_note", object_type="invoice",
                object_ref=inv.public_id, outcome=AuditOutcome.ALLOWED, reason_code=reason)
         return invoice_dict(inv)
@@ -466,8 +476,9 @@ def _apply_answer(
         if a.status == PaymentStatus.SUCCEEDED and before != a.status:
             balance = inv.total_minor - _credited(inv)
             if inv.status == InvoiceStatus.ISSUED and balance == a.amount_minor and a.provider_ref:
-                _record_paid(inv, a.provider_ref, actor, now)
+                _record_paid(inv, a.provider_ref, actor, now, method=ledger.ONLINE)
             else:
+                ledger.on_unmatched(inv, a, actor, now)          # DEV-572: kept apart, never lost
                 # The invoice changed while the payment was under way (cancelled, credited or paid
                 # another way). It is left as it is for the clinic to put right; nothing is guessed.
                 record(actor_ref=actor, action="billing.payment_unmatched", object_type="payment",

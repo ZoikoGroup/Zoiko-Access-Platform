@@ -9,6 +9,7 @@ from . import (
     hazard_controls,
     identity,
     insurance,
+    ledger,
     message_templates,
     release,
     result_holds,
@@ -387,6 +388,9 @@ urlpatterns = [
     path("billing/invoices/<str:invoice_id>/payments", views.my_invoice_payments),
     path("billing/payments/<str:payment_id>/refresh", views.my_payment_refresh),
     path("staff/billing/payments", views.staff_billing_payments),
+    path("staff/billing/ledger", ledger.staff_ledger),                     # DEV-572
+    path("staff/billing/ledger/journal", ledger.staff_ledger_journal),
+    path("staff/billing/ledger/history", ledger.staff_ledger_history),
     path("staff/connector/circuits", views.staff_connector_circuits),
     path("staff/connector/circuits/<str:connector_key>/reset", views.staff_connector_circuit_reset),
     path("platform/connectors", views.platform_connectors),

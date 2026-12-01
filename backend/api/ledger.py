@@ -1,0 +1,66 @@
+"""The staff "Ledger" screen (DEV-572): the double-entry ledger behind a clinic's bills.
+
+Read: who owes what, the trial balance, the journal, and the checks that compare the ledger with
+the bills. Staff who may read billing see it; bringing earlier bills into the ledger is the clinic
+administrator's (R13) act, and is recorded.
+"""
+from __future__ import annotations
+
+from django.http import HttpRequest, HttpResponse, JsonResponse
+
+from foundation.cell_context import tenant_transaction
+from foundation.errors import ErrorCode, ZoikoError
+from modules.billing import api as billing
+from modules.trust import api as trust
+
+from .support import endpoint
+from .views import _add_names, _authorize, _staff_only
+
+
+def _org(auth: trust.Authenticated) -> str:
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    return org
+
+
+@endpoint("GET")
+def staff_ledger(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The checks, the trial balance and what each patient owes or has paid that matched no bill."""
+    org = _org(auth)
+    _authorize(auth, "read:billing", organization_public_id=org)
+    with tenant_transaction():
+        checks = billing.ledger.reconcile(org)
+        trial = billing.ledger.trial_balance(org)
+        owed = billing.ledger.balances(org)
+    _add_names(auth, owed, "person_ref")
+    return JsonResponse({"checks": checks, "trial_balance": trial, "balances": owed,
+                         "can_post_history": "R13" in auth.roles})
+
+
+@endpoint("GET")
+def staff_ledger_journal(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """?invoice=<id>: one bill's entries; otherwise the newest entries. ?limit= up to 500."""
+    org = _org(auth)
+    _authorize(auth, "read:billing", organization_public_id=org)
+    raw = request.GET.get("limit", "100")
+    limit = int(raw) if raw.isdigit() else 100
+    with tenant_transaction():
+        rows = billing.ledger.journal(org, request.GET.get("invoice", "")[:22], limit)
+        labels = trust.actor_labels()
+    for row in rows:
+        row["by"] = "System" if row["actor_ref"] == "system" else labels.get(row["actor_ref"], "")
+    return JsonResponse({"entries": rows})
+
+
+@endpoint("POST")
+def staff_ledger_history(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Bring bills issued before the ledger existed into it (the clinic administrator only).
+    Safe to repeat: what is already in the ledger is skipped."""
+    org = _org(auth)
+    if "R13" not in auth.roles:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "write:billing", organization_public_id=org)
+    with tenant_transaction():
+        done = billing.ledger.post_history(org, actor_public_id=auth.actor_public_id)
+    return JsonResponse(done)

@@ -129,3 +129,59 @@ class PaymentAttempt(CellScopedModel):
             models.Index(fields=["cell_id", "tenant_id"], name="billing_pay_scope_idx"),
             models.Index(fields=["invoice", "status"], name="billing_pay_invoice_idx"),
         ]
+
+
+class LedgerAccount(models.TextChoices):
+    """The clinic's chart of accounts: few, fixed, and named in plain words (DEV-572)."""
+
+    PATIENT_RECEIVABLE = "receivable.patient", "Owed by patients"
+    REVENUE = "revenue.services", "Fees for services"
+    ADJUSTMENTS = "revenue.adjustments", "Reduced by credit notes"
+    CASH_DESK = "cash.desk", "Payments taken by the clinic"
+    CASH_ONLINE = "cash.online", "Online payments (with the payment provider)"
+    UNAPPLIED = "unapplied.payments", "Payments not matched to a bill"
+
+
+class LedgerEntry(CellScopedModel):
+    """One balanced posting (DEV-572): what happened to which bill, when, and by whom. Its lines
+    always add up: total debits equal total credits. Append-only: a mistake is put right by a new
+    entry, never by changing an old one. `document_ref` names what caused it (the invoice, the
+    credit note or the payment attempt), so posting the same thing twice is impossible."""
+
+    organization_ref = models.CharField(max_length=22)
+    number = models.CharField(max_length=14)                  # LE-000001, per customer
+    kind = models.CharField(max_length=16)                    # issued, credit_note, paid, ...
+    invoice_ref = models.CharField(max_length=22, blank=True, default="")
+    document_ref = models.CharField(max_length=128)
+    currency = models.CharField(max_length=3)
+    posted_at = models.DateTimeField()
+    actor_ref = models.CharField(max_length=64)
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["tenant_id", "kind", "document_ref"],
+                                    name="billing_ledger_once_per_document"),
+            models.UniqueConstraint(fields=["tenant_id", "number"], name="billing_ledger_number"),
+        ]
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="billing_le_scope_idx"),
+            models.Index(fields=["organization_ref", "posted_at"], name="billing_le_org_idx"),
+            models.Index(fields=["invoice_ref"], name="billing_le_invoice_idx"),
+        ]
+
+
+class LedgerLine(CellScopedModel):
+    """One side of a posting: an account, the patient it concerns (for what patients owe), and an
+    amount in whole minor units on the debit OR the credit side."""
+
+    entry = models.ForeignKey(LedgerEntry, on_delete=models.PROTECT, related_name="lines")
+    account = models.CharField(max_length=24, choices=LedgerAccount.choices)
+    person_ref = models.CharField(max_length=22, blank=True, default="")
+    debit_minor = models.PositiveBigIntegerField(default=0)
+    credit_minor = models.PositiveBigIntegerField(default=0)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="billing_ll_scope_idx"),
+            models.Index(fields=["account", "person_ref"], name="billing_ll_account_idx"),
+        ]

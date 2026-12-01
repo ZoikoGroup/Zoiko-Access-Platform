@@ -382,6 +382,32 @@ export interface PaymentAttempt {
 export const getPaymentAttempts = async () =>
   (await v1<{ payments: PaymentAttempt[] }>("staff/billing/payments")).payments;
 
+// ---- the ledger behind the bills (DEV-572) ---------------------------------------------------
+export interface LedgerLine { account: string; name: string; person_ref: string; debit_minor: number; credit_minor: number }
+export interface LedgerEntry {
+  public_id: string; number: string; kind: string; invoice_ref: string; document_ref: string; currency: string;
+  posted_at: string; actor_ref: string; by?: string; lines: LedgerLine[];
+}
+export interface LedgerAccountRow { account: string; name: string; debit_minor: number; credit_minor: number; balance_minor: number }
+export interface LedgerProblem {
+  kind: "unbalanced" | "invoice_mismatch" | "not_in_ledger" | "payment_not_posted"; text?: string; number?: string;
+  expected_minor?: number; ledger_minor?: number; amount_minor?: number; currency?: string; count?: number;
+}
+export interface LedgerData {
+  checks: { ok: boolean; balanced: boolean; problems: LedgerProblem[] };
+  trial_balance: {
+    balanced: boolean;
+    currencies: { currency: string; accounts: LedgerAccountRow[]; debit_minor: number; credit_minor: number; balanced: boolean }[];
+  };
+  balances: { person_ref: string; patient_name?: string | null; currency: string; owed_minor: number; unapplied_minor: number }[];
+  can_post_history: boolean;
+}
+export const getLedger = () => v1<LedgerData>("staff/billing/ledger");
+export const getLedgerJournal = async (invoice = "") =>
+  (await v1<{ entries: LedgerEntry[] }>(
+    `staff/billing/ledger/journal?limit=100${invoice ? `&invoice=${encodeURIComponent(invoice)}` : ""}`)).entries;
+export const postLedgerHistory = () => post<{ entries_written: number }>("staff/billing/ledger/history");
+
 export interface BookingIntent {
   status: string; label: string; final: boolean; next: string[]; source_confirmation: { by: string } | null;
 }
