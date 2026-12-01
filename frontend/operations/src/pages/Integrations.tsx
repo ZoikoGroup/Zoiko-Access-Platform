@@ -1,30 +1,32 @@
 import { useCallback, useEffect, useState } from "react";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 import { addWebhook, fhirQuarantineStep, listFhirQuarantine, listWebhookDeliveries, listWebhooks, redriveDelivery, webhookStep } from "../api";
 import type { FhirQuarantineItem, FhirQuarantineState, WebhookDelivery, WebhookEndpoint } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
 import { Partners } from "./Partners";
 
 // The kinds of event a partner can ask for: the families the system really emits (GHE-13).
-const TOPICS: [string, string][] = [
-  ["booking.", "Appointments"], ["message.", "Messages"], ["waitlist.", "Waiting list"],
-  ["slot.", "Free times"], ["family.", "Family requests"], ["delegation.", "Family access"],
-  ["professional.", "Doctor status"],
+const TOPICS: [string, MessageKey][] = [
+  ["booking.", "ops.integ.topicBookings"], ["message.", "ops.integ.topicMessages"], ["waitlist.", "ops.integ.topicWaitlist"],
+  ["slot.", "ops.integ.topicSlots"], ["family.", "ops.integ.topicFamily"], ["delegation.", "ops.integ.topicDelegation"],
+  ["professional.", "ops.integ.topicProfessional"],
 ];
-const ENDPOINT_STATE: Record<WebhookEndpoint["state"], { text: string; kind: PillKind }> = {
-  pending_verification: { text: "Not verified yet", kind: "warn" },
-  active: { text: "Sending", kind: "ok" },
-  paused: { text: "Paused", kind: "info" },
-  revoked: { text: "Revoked", kind: "bad" },
+const ENDPOINT_STATE: Record<WebhookEndpoint["state"], { textKey: MessageKey; kind: PillKind }> = {
+  pending_verification: { textKey: "ops.integ.epPending", kind: "warn" },
+  active: { textKey: "ops.integ.epActive", kind: "ok" },
+  paused: { textKey: "ops.integ.epPaused", kind: "info" },
+  revoked: { textKey: "ops.integ.epRevoked", kind: "bad" },
 };
-const DELIVERY_STATE: Record<WebhookDelivery["state"], { text: string; kind: PillKind }> = {
-  pending: { text: "Waiting", kind: "info" }, retrying: { text: "Will retry", kind: "warn" },
-  delivered: { text: "Received", kind: "ok" }, dead_letter: { text: "Gave up", kind: "bad" },
+const DELIVERY_STATE: Record<WebhookDelivery["state"], { textKey: MessageKey; kind: PillKind }> = {
+  pending: { textKey: "ops.integ.delPending", kind: "info" }, retrying: { textKey: "ops.integ.delRetrying", kind: "warn" },
+  delivered: { textKey: "ops.integ.delDelivered", kind: "ok" }, dead_letter: { textKey: "ops.integ.delDead", kind: "bad" },
 };
-const QUARANTINE_STATE: Record<FhirQuarantineState, { text: string; kind: PillKind }> = {
-  held: { text: "Quarantined", kind: "warn" },
-  discarded: { text: "Discarded", kind: "bad" },
-  resend_requested: { text: "Resend Requested", kind: "info" },
-  released: { text: "Taken in after a retry", kind: "ok" },
+const QUARANTINE_STATE: Record<FhirQuarantineState, { textKey: MessageKey; kind: PillKind }> = {
+  held: { textKey: "ops.integ.qHeld", kind: "warn" },
+  discarded: { textKey: "ops.integ.qDiscarded", kind: "bad" },
+  resend_requested: { textKey: "ops.integ.qResend", kind: "info" },
+  released: { textKey: "ops.integ.qReleased", kind: "ok" },
 };
 
 function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone: () => Promise<void> }) {
@@ -37,9 +39,9 @@ function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone:
     setBusy(true); setError("");
     try {
       const done = await fhirQuarantineStep(item.public_id, "retry");
-      if (done.state === "held") setError("Still held: " + (done.issues?.[0]?.text ?? "it does not pass the checks yet") + ".");
+      if (done.state === "held") setError(t("ops.integ.stillHeld", { issue: done.issues?.[0]?.text ?? t("ops.integ.doesNotPassYet") }));
       else await onDone();
-    } catch (err) { setError(err instanceof Error ? err.message : "Action failed"); }
+    } catch (err) { setError(err instanceof Error ? err.message : t("ops.integ.actionFailed")); }
     finally { setBusy(false); }
   }
 
@@ -52,31 +54,31 @@ function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone:
       setNote("");
       await onDone();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Action failed");
+      setError(err instanceof Error ? err.message : t("ops.integ.actionFailed"));
     } finally {
       setBusy(false);
     }
   }
 
-  const badge = QUARANTINE_STATE[item.state] ?? { text: item.state, kind: "info" };
+  const badge = QUARANTINE_STATE[item.state];
 
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
         <b>
-          {item.resource_type || "Resource"}{" "}
-          <Pill kind={badge.kind}>{badge.text}</Pill>
+          {item.resource_type || t("ops.integ.resourceFallback")}{" "}
+          <Pill kind={badge?.kind ?? "info"}>{badge ? t(badge.textKey) : item.state}</Pill>
         </b>
         <small>
-          Partner: <b>{item.partner_label || item.partner_client_id}</b> | Delivery ID: <code>{item.delivery_id}</code>
-          {item.partner_ref ? ` | Ref: ${item.partner_ref}` : ""}
+          {t("ops.integ.partnerLine")}<b>{item.partner_label || item.partner_client_id}</b>{t("ops.integ.deliveryIdSep")}<code>{item.delivery_id}</code>
+          {item.partner_ref ? t("ops.integ.refSep", { ref: item.partner_ref }) : ""}
         </small>
         <small>
-          Received: {item.created_at.slice(0, 16).replace("T", " ")} | Digest: <code>{item.body_digest.slice(0, 10)}</code>
+          {t("ops.integ.receivedLine", { at: item.created_at.slice(0, 16).replace("T", " ") })}<code>{item.body_digest.slice(0, 10)}</code>
         </small>
         {item.issues && item.issues.length > 0 && (
           <div style={{ marginTop: "4px" }}>
-            <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>Validation Issues:</span>
+            <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>{t("ops.integ.validationIssues")}</span>
             <ul style={{ margin: "4px 0", paddingLeft: 20, fontSize: "0.85rem" }}>
               {item.issues.map((iss, idx) => (
                 <li key={idx}>
@@ -88,8 +90,7 @@ function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone:
         )}
         {item.decided_at && (
           <small style={{ color: "var(--muted)" }}>
-            Decided by {item.decided_by} on {item.decided_at.slice(0, 16).replace("T", " ")}
-            {item.decision_note ? `: "${item.decision_note}"` : ""}
+            {t("ops.integ.decidedByOn", { by: item.decided_by ?? "", at: item.decided_at.slice(0, 16).replace("T", " "), note: item.decision_note ? `: "${item.decision_note}"` : "" })}
           </small>
         )}
         {error && <small style={{ color: "var(--bad)" }} role="alert">{error}</small>}
@@ -101,7 +102,7 @@ function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone:
             <div className="form-row" style={{ alignItems: "center", gap: "8px" }}>
               <input
                 type="text"
-                placeholder={notePrompt === "discard" ? "Reason for discarding (optional)…" : "Note for resend request (optional)…"}
+                placeholder={notePrompt === "discard" ? t("ops.integ.discardNotePlaceholder") : t("ops.integ.resendNotePlaceholder")}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 maxLength={200}
@@ -112,22 +113,22 @@ function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone:
                 disabled={busy}
                 onClick={() => void handleStep(notePrompt)}
               >
-                {busy ? "Saving…" : notePrompt === "discard" ? "Confirm Discard" : "Confirm Request"}
+                {busy ? t("ops.pdetails.saving") : notePrompt === "discard" ? t("ops.integ.confirmDiscard") : t("ops.integ.confirmRequest")}
               </button>
               <button className="btn ghost" disabled={busy} onClick={() => { setNotePrompt(null); setNote(""); }}>
-                Cancel
+                {t("ops.services.cancel")}
               </button>
             </div>
           ) : (
             <div className="form-row">
               <button className="btn ghost" disabled={busy} onClick={() => setNotePrompt("discard")}>
-                Discard
+                {t("ops.integ.discard")}
               </button>
               <button className="btn ghost" disabled={busy} onClick={() => setNotePrompt("re-request")}>
-                Ask to resend
+                {t("ops.integ.askToResend")}
               </button>
-              <button className="btn ghost" disabled={busy} onClick={() => void retry()} title="Check it again, for example after a code match was approved">
-                Try again
+              <button className="btn ghost" disabled={busy} onClick={() => void retry()} title={t("ops.integ.retryTitle")}>
+                {t("ops.integ.tryAgain")}
               </button>
             </div>
           )}
@@ -150,7 +151,7 @@ function FhirQuarantineCard() {
       setMore(res.next_cursor ?? null);
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load quarantine items");
+      setError(e instanceof Error ? e.message : t("ops.integ.couldNotLoadQuarantine"));
     }
   }, [filter]);
 
@@ -162,30 +163,30 @@ function FhirQuarantineCard() {
 
   return (
     <Card
-      title={`FHIR Quarantine${countHeld > 0 ? ` (${countHeld} held)` : ""}`}
-      sub="Signed FHIR R4 resources from partners that failed schema validation, reference integrity, or mapping. Zero clinical state is updated until triaged."
+      title={t("ops.integ.quarantineTitle", { held: countHeld > 0 ? t("ops.integ.quarantineHeldCount", { count: countHeld }) : "" })}
+      sub={t("ops.integ.quarantineSub")}
     >
       <div className="form-row" style={{ marginBottom: "12px", gap: "8px" }}>
         <button
           className={`btn ${filter === "held" ? "" : "ghost"}`}
           onClick={() => setFilter("held")}
         >
-          Held in Quarantine
+          {t("ops.integ.heldInQuarantine")}
         </button>
         <button
           className={`btn ${filter === "all" ? "" : "ghost"}`}
           onClick={() => setFilter("all")}
         >
-          All History
+          {t("ops.integ.allHistory")}
         </button>
       </div>
 
       {error && <div className="error" role="alert">{error}</div>}
 
       {items === null ? (
-        <div className="empty">Loading quarantine…</div>
+        <div className="empty">{t("ops.integ.loadingQuarantine")}</div>
       ) : items.length === 0 ? (
-        <div className="empty">No quarantined messages found.</div>
+        <div className="empty">{t("ops.integ.noQuarantined")}</div>
       ) : (
         items.map((item) => <FhirQuarantineRow key={item.public_id} item={item} onDone={load} />)
       )}
@@ -194,8 +195,8 @@ function FhirQuarantineCard() {
           try {
             const res = await listFhirQuarantine(filter === "all" ? undefined : filter, more);
             setItems([...(items ?? []), ...res.items]); setMore(res.next_cursor ?? null);
-          } catch (e) { setError(e instanceof Error ? e.message : "Could not load older messages"); }
-        })()}>Show older messages</button>
+          } catch (e) { setError(e instanceof Error ? e.message : t("ops.integ.couldNotLoadOlderMsgs")); }
+        })()}>{t("ops.integ.showOlderMessages")}</button>
       )}
     </Card>
   );
@@ -215,35 +216,35 @@ function EndpointRow({ e, onDone }: { e: WebhookEndpoint; onDone: () => Promise<
     } catch (err) {
       const notApproved = (err as { code?: string }).code === "POLICY_DENIED";
       setError(step === "verify" && notApproved
-        ? "Zoiko has not approved this address yet, so nothing is sent to it. You will be able to check it once it is approved."
+        ? t("ops.integ.verifyNotApproved")
         : step === "verify"
-        ? "The address did not answer the check correctly. It must reply with 2xx and repeat the challenge."
-        : err instanceof Error ? err.message : "That did not work");
+        ? t("ops.integ.verifyFailed")
+        : err instanceof Error ? err.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
   const revoked = e.state === "revoked";
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
-        <b>{e.label} <Pill kind={ENDPOINT_STATE[e.state].kind}>{ENDPOINT_STATE[e.state].text}</Pill></b>
+        <b>{e.label} <Pill kind={ENDPOINT_STATE[e.state].kind}>{t(ENDPOINT_STATE[e.state].textKey)}</Pill></b>
         <small>{e.url}</small>
         {e.address_permit && e.address_permit !== "approved" && (
           <small><Pill kind={e.address_permit === "proposed" ? "warn" : "bad"}>
-            {e.address_permit === "proposed" ? "Waiting for Zoiko to approve this address"
-              : e.address_permit === "none" ? "This address cannot be approved (use a host name, not an IP number)"
-              : `Zoiko ${e.address_permit} this address`}</Pill> Nothing is sent to it until Zoiko approves it.</small>
+            {e.address_permit === "proposed" ? t("ops.integ.permitProposed")
+              : e.address_permit === "none" ? t("ops.integ.permitNone")
+              : t("ops.integ.permitOther", { permit: e.address_permit })}</Pill>{t("ops.integ.nothingSentUntilApproved")}</small>
         )}
-        <small>Sends: {e.topics.join(" ")}. Key {e.key_id}.{e.failure_streak > 0 ? ` ${e.failure_streak} deliveries gave up in a row.` : ""}</small>
-        {secret && <small role="status">New secret (shown once, copy it now): <b>{secret}</b></small>}
+        <small>{t("ops.integ.sendsLine", { topics: e.topics.join(" "), keyId: e.key_id, failures: e.failure_streak > 0 ? t("ops.integ.failuresInRow", { count: e.failure_streak }) : "" })}</small>
+        {secret && <small role="status">{t("ops.integ.newSecretCopied")}<b>{secret}</b></small>}
         {error && <small style={{ color: "var(--bad)" }} role="alert">{error}</small>}
       </div>
       {!revoked && (
         <div className="form-row">
-          <button className="btn ghost" disabled={busy} onClick={() => void run("verify")}>{e.verified_at ? "Check the address again" : "Check the address"}</button>
-          {e.state === "active" && <button className="btn ghost" disabled={busy} onClick={() => void run("pause")}>Pause</button>}
-          {e.state === "paused" && <button className="btn ghost" disabled={busy || !e.verified_at} onClick={() => void run("resume")}>Resume</button>}
-          <button className="btn ghost" disabled={busy} onClick={() => void run("rotate-secret")}>New secret</button>
-          <button className="btn ghost" disabled={busy} onClick={() => void run("revoke")}>Revoke</button>
+          <button className="btn ghost" disabled={busy} onClick={() => void run("verify")}>{e.verified_at ? t("ops.integ.checkAddressAgain") : t("ops.integ.checkAddress")}</button>
+          {e.state === "active" && <button className="btn ghost" disabled={busy} onClick={() => void run("pause")}>{t("ops.family.pause")}</button>}
+          {e.state === "paused" && <button className="btn ghost" disabled={busy || !e.verified_at} onClick={() => void run("resume")}>{t("ops.family.resume")}</button>}
+          <button className="btn ghost" disabled={busy} onClick={() => void run("rotate-secret")}>{t("ops.integ.newSecretBtn")}</button>
+          <button className="btn ghost" disabled={busy} onClick={() => void run("revoke")}>{t("ops.integ.revoke")}</button>
         </div>
       )}
     </div>
@@ -264,26 +265,26 @@ function NewEndpoint({ onDone }: { onDone: () => Promise<void> }) {
       const made = await addWebhook(label, url, topics);
       setSecret(made.secret ?? ""); setLabel(""); setUrl("");
       await onDone();
-    } catch (err) { setError(err instanceof Error ? err.message : "That did not work"); }
+    } catch (err) { setError(err instanceof Error ? err.message : t("common.didNotWork")); }
     finally { setBusy(false); }
   }
   return (
-    <Card title="Add an address" sub="Zoiko sends a signed message to this address when something happens. The message holds references only (no names or health details); your system asks for details through the normal, signed-in API. It must be a public https address.">
+    <Card title={t("ops.integ.addAddressTitle")} sub={t("ops.integ.addAddressSub")}>
       <form className="profile-form" onSubmit={(ev) => void save(ev)}>
-        <label>Name<input value={label} maxLength={80} onChange={(ev) => setLabel(ev.target.value)} required /></label>
-        <label>Address (https)<input type="url" value={url} maxLength={500} onChange={(ev) => setUrl(ev.target.value)} placeholder="https://" required /></label>
+        <label>{t("ops.services.colName")}<input value={label} maxLength={80} onChange={(ev) => setLabel(ev.target.value)} required /></label>
+        <label>{t("ops.integ.addressHttps")}<input type="url" value={url} maxLength={500} onChange={(ev) => setUrl(ev.target.value)} placeholder={t("ops.integ.urlPlaceholder")} required /></label>
         <fieldset>
-          <legend>What to send</legend>
-          {TOPICS.map(([code, text]) => (
+          <legend>{t("ops.integ.whatToSend")}</legend>
+          {TOPICS.map(([code, key]) => (
             <label key={code} className="check">
               <input type="checkbox" checked={topics.includes(code)}
-                onChange={(ev) => setTopics(ev.target.checked ? [...topics, code] : topics.filter((t) => t !== code))} /> {text}
+                onChange={(ev) => setTopics(ev.target.checked ? [...topics, code] : topics.filter((topic) => topic !== code))} /> {t(key)}
             </label>
           ))}
         </fieldset>
         {error && <div className="error" role="alert">{error}</div>}
-        {secret && <div className="success" role="status">Added. Your signing secret is <b>{secret}</b>. It is shown only now; store it safely, then use "Check the address".</div>}
-        <div><button className="btn" type="submit" disabled={busy || topics.length === 0}>{busy ? "Adding…" : "Add the address"}</button></div>
+        {secret && <div className="success" role="status">{t("ops.integ.addedSigningSecretBefore")}<b>{secret}</b>{t("ops.integ.addedSigningSecretAfter")}</div>}
+        <div><button className="btn" type="submit" disabled={busy || topics.length === 0}>{busy ? t("ops.integ.addingBtn") : t("ops.integ.addAddressBtn")}</button></div>
       </form>
     </Card>
   );
@@ -301,7 +302,7 @@ export function Integrations() {
       const page = await listWebhookDeliveries();
       setRows(page.deliveries); setMore(page.next_cursor ?? null);
       setError("");
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not load the integrations"); }
+    } catch (e) { setError(e instanceof Error ? e.message : t("ops.integ.couldNotLoad")); }
   }, []);
   useEffect(() => {
     void load();
@@ -310,38 +311,38 @@ export function Integrations() {
   }, [load]);
   async function redrive(id: string) {
     try { await redriveDelivery(id); await load(); }
-    catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
   }
   const parked = rows.filter((r) => r.state === "dead_letter");
   return (
     <>
       <div className="hero"><div>
-        <h1>Integrations</h1>
-        <p>Send signed messages about appointments, messages and the waiting list to a partner's system. Delivery is at least once: the partner must ignore an id it has already seen. A failed delivery is tried again with growing waits, then parked here for a person to send again. Only a clinic administrator can use this page.</p>
+        <h1>{t("ops.nav.integrations")}</h1>
+        <p>{t("ops.integ.lead")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="grid">
         <NewEndpoint onDone={load} />
-        <Card title={`${endpoints?.length ?? 0} address${endpoints?.length === 1 ? "" : "es"}`}>
-          {endpoints === null ? <div className="empty">Loading…</div> : endpoints.length === 0
-            ? <div className="empty">No address added yet.</div>
+        <Card title={t((endpoints?.length ?? 0) === 1 ? "ops.integ.addressCountOne" : "ops.integ.addressCountMany", { count: endpoints?.length ?? 0 })}>
+          {endpoints === null ? <div className="empty">{t("common.loading")}</div> : endpoints.length === 0
+            ? <div className="empty">{t("ops.integ.noAddressYet")}</div>
             : endpoints.map((e) => <EndpointRow key={e.public_id} e={e} onDone={load} />)}
         </Card>
-        <Card title={`Recent deliveries${parked.length ? ` (${parked.length} gave up)` : ""}`}>
-          {rows.length === 0 ? <div className="empty">Nothing has been sent yet.</div> : rows.map((d) => (
+        <Card title={t("ops.integ.recentDeliveriesTitle", { parked: parked.length ? t("ops.integ.gaveUpSuffix", { count: parked.length }) : "" })}>
+          {rows.length === 0 ? <div className="empty">{t("ops.integ.nothingSentYet")}</div> : rows.map((d) => (
             <div key={d.public_id} className="appt">
               <div className="info">
-                <b>{d.event_type} <Pill kind={DELIVERY_STATE[d.state].kind}>{DELIVERY_STATE[d.state].text}</Pill></b>
-                <small>{d.attempts} attempt{d.attempts === 1 ? "" : "s"}{d.last_status ? `, last answer ${d.last_status}` : ""}{d.last_error ? `, ${d.last_error}` : ""}. {d.created_at.slice(0, 16).replace("T", " ")}{d.owner_name ? ` Owner: ${d.owner_name}.` : ""}{d.body_digest ? ` Message fingerprint ${d.body_digest.slice(0, 10)}.` : ""}</small>
+                <b>{d.event_type} <Pill kind={DELIVERY_STATE[d.state].kind}>{t(DELIVERY_STATE[d.state].textKey)}</Pill></b>
+                <small>{t(d.attempts === 1 ? "ops.integ.attemptsOne" : "ops.integ.attemptsMany", { count: d.attempts })}{d.last_status ? t("ops.integ.lastAnswer", { status: d.last_status }) : ""}{d.last_error ? `, ${d.last_error}` : ""}. {d.created_at.slice(0, 16).replace("T", " ")}{d.owner_name ? t("ops.integ.ownerSuffix", { name: d.owner_name }) : ""}{d.body_digest ? t("ops.integ.fingerprintSuffix", { digest: d.body_digest.slice(0, 10) }) : ""}</small>
               </div>
-              {d.state === "dead_letter" && <button className="btn ghost" onClick={() => void redrive(d.public_id)}>Send again</button>}
+              {d.state === "dead_letter" && <button className="btn ghost" onClick={() => void redrive(d.public_id)}>{t("ops.integ.sendAgain")}</button>}
             </div>
           ))}
           {more && (
             <button className="btn ghost" onClick={() => void (async () => {
               try { const page = await listWebhookDeliveries(more); setRows([...rows, ...page.deliveries]); setMore(page.next_cursor ?? null); }
-              catch (e) { setError(e instanceof Error ? e.message : "Could not load older deliveries"); }
-            })()}>Show older deliveries</button>
+              catch (e) { setError(e instanceof Error ? e.message : t("ops.integ.couldNotLoadOlderDel")); }
+            })()}>{t("ops.integ.showOlderDeliveries")}</button>
           )}
         </Card>
         <FhirQuarantineCard />

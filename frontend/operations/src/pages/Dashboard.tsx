@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { getDashboard } from "../api";
 import type { Dashboard as DashboardData, Health } from "../types";
 import { Gate, useLoad } from "../useLoad";
@@ -48,38 +49,43 @@ function View({ d, tenantName, api, database, onGo }: {
       <div className="hero">
         <div>
           <h1>{tenantName}</h1>
-          <p>What is happening in this organization right now. Every number is read live from the backend, as you.</p>
+          <p>{t("ops.dash.heroSub")}</p>
         </div>
         <span className="spacer" />
-        <div className="mono" title="Your computer's clock">{new Date().toLocaleString()}</div>
+        <div className="mono" title={t("ops.dash.clockTitle")}>{new Date().toLocaleString()}</div>
       </div>
 
       <div className="grid">
-        <Card title="Needs your attention" sub={open.length === 0 ? "Nothing is waiting for you." : "Work waiting for someone at the clinic."}>
+        <Card title={t("ops.dash.needsAttention")} sub={open.length === 0 ? t("ops.dash.nothingWaiting") : t("ops.dash.workWaiting")}>
           {late > 0 && (
             <div className="appt" role="alert">
-              <div className="info"><b>{late} item{late === 1 ? " is" : "s are"} running late</b>
-                <span className="sub">{d.late.bookings} booking{d.late.bookings === 1 ? "" : "s"}, {d.late.messages} message{d.late.messages === 1 ? "" : "s"} waiting more than {d.late.hours} hours, and {d.late.data_requests} data request{d.late.data_requests === 1 ? "" : "s"} past the date to answer</span></div>
-              <button className="btn" onClick={() => onGo("workflows")}>Open the work queue</button>
+              <div className="info"><b>{t(late === 1 ? "ops.dash.lateOne" : "ops.dash.lateMany", { count: late })}</b>
+                <span className="sub">{t("ops.dash.lateDetail", {
+                  bookings: t(d.late.bookings === 1 ? "ops.dash.bookingCountOne" : "ops.dash.bookingCountMany", { count: d.late.bookings }),
+                  messages: t(d.late.messages === 1 ? "ops.dash.messageCountOne" : "ops.dash.messageCountMany", { count: d.late.messages }),
+                  hours: d.late.hours,
+                  requests: t(d.late.data_requests === 1 ? "ops.dash.requestCountOne" : "ops.dash.requestCountMany", { count: d.late.data_requests }),
+                })}</span></div>
+              <button className="btn" onClick={() => onGo("workflows")}>{t("ops.dash.openWorkQueue")}</button>
             </div>
           )}
-          {open.length === 0 ? <div className="empty">All clear.</div> : open.map((a) => (
+          {open.length === 0 ? <div className="empty">{t("ops.dash.allClear")}</div> : open.map((a) => (
             <div className="appt" key={a.key}>
               <div className="info"><b>{a.text(d.attention[a.key])}</b></div>
-              <button className="btn" onClick={() => onGo(a.page)}>Open</button>
+              <button className="btn" onClick={() => onGo(a.page)}>{t("ops.dash.open")}</button>
             </div>
           ))}
         </Card>
       </div>
 
       <div className="grid">
-        <Card title="Today" sub="Appointments on today's date at your clinics"
-          action={<button className="btn ghost" onClick={() => onGo("appointments")}>Open appointments</button>}>
-          {d.today.confirmed + d.today.waiting === 0 ? <div className="empty">No appointments today.</div> : (
+        <Card title={t("ops.dash.today")} sub={t("ops.dash.todaySub")}
+          action={<button className="btn ghost" onClick={() => onGo("appointments")}>{t("ops.dash.openAppointments")}</button>}>
+          {d.today.confirmed + d.today.waiting === 0 ? <div className="empty">{t("ops.dash.noAppointmentsToday")}</div> : (
             <div className="appt">
               <div className="info">
-                <b>{d.today.confirmed} confirmed{d.today.waiting > 0 ? `, ${d.today.waiting} still waiting for you` : ""}</b>
-                <span className="sub">{d.today.still_to_come} not started yet</span>
+                <b>{t("ops.dash.confirmedCount", { count: d.today.confirmed })}{d.today.waiting > 0 ? t("ops.dash.stillWaiting", { count: d.today.waiting }) : ""}</b>
+                <span className="sub">{t("ops.dash.notStarted", { count: d.today.still_to_come })}</span>
               </div>
             </div>
           )}
@@ -87,12 +93,12 @@ function View({ d, tenantName, api, database, onGo }: {
       </div>
 
       <div className="grid stats">
-        <StatCard icon="patients" label="Patients" value={d.counts.patients} note="records in this organization" />
-        <StatCard icon="organizations" label="Organizations" value={d.counts.organizations} note="clinics, labs, companies" />
-        <StatCard icon="providers" label="Staff logins" value={d.counts.staff} note="people who run the service" />
-        <StatCard icon="shield" label="Roles in force" value={d.counts.roles_in_force} note="active role assignments" />
-        <StatCard icon="link" label="Care relationships" value={d.counts.care_links} note="active, not contested" />
-        {d.evidence && <StatCard icon="bolt" label="Recent access checks" value={d.decisions.length} note={`${denied} denied`} />}
+        <StatCard icon="patients" label={t("ops.nav.patients")} value={d.counts.patients} note={t("ops.dash.statPatientsNote")} />
+        <StatCard icon="organizations" label={t("ops.nav.organizations")} value={d.counts.organizations} note={t("ops.dash.statOrgsNote")} />
+        <StatCard icon="providers" label={t("ops.dash.statStaffLabel")} value={d.counts.staff} note={t("ops.dash.statStaffNote")} />
+        <StatCard icon="shield" label={t("ops.dash.statRolesLabel")} value={d.counts.roles_in_force} note={t("ops.dash.statRolesNote")} />
+        <StatCard icon="link" label={t("ops.dash.statCareLabel")} value={d.counts.care_links} note={t("ops.dash.statCareNote")} />
+        {d.evidence && <StatCard icon="bolt" label={t("ops.dash.statChecksLabel")} value={d.decisions.length} note={t("ops.dash.statChecksDenied", { count: denied })} />}
       </div>
 
       {d.claims && (
@@ -112,38 +118,38 @@ function View({ d, tenantName, api, database, onGo }: {
       )}
 
       {!d.evidence && (
-        <div className="notice">Your role does not include the audit and access-check panels, so they are hidden.</div>
+        <div className="notice">{t("ops.dash.evidenceHidden")}</div>
       )}
 
       <div className="grid cols-3">
         {d.evidence && (
-          <Card title="Access checks by outcome" sub="The latest checks made by the policy engine">
-            {d.decisions.length === 0 ? <div className="empty">No access checks yet.</div> : (
-              <Donut centerLabel="checks" slices={[
-                { label: "Allowed", value: allowed, color: "#22a35a" },
-                { label: "Denied", value: denied, color: "#e5483c" },
+          <Card title={t("ops.dash.outcomeTitle")} sub={t("ops.dash.outcomeSub")}>
+            {d.decisions.length === 0 ? <div className="empty">{t("ops.dash.noChecks")}</div> : (
+              <Donut centerLabel={t("ops.dash.checksCenter")} slices={[
+                { label: t("ops.dash.allowed"), value: allowed, color: "#22a35a" },
+                { label: t("ops.dash.denied"), value: denied, color: "#e5483c" },
               ]} />
             )}
           </Card>
         )}
-        <Card title="Audit & compliance" sub="Facts from the audit log and the system">
+        <Card title={t("ops.dash.auditTitle")} sub={t("ops.dash.auditSub")}>
           <ul className="checklist">
             <li>
-              <Icon name="check" size={16} /> Audit chain
+              <Icon name="check" size={16} /> {t("ops.dash.auditChain")}
               <span className="right">
-                {chain ? (chain.ok ? <Pill kind="ok">intact</Pill> : <Pill kind="bad">broken at #{chain.bad_seq}</Pill>)
-                  : <Pill kind="warn">not visible to your role</Pill>}
+                {chain ? (chain.ok ? <Pill kind="ok">{t("ops.dash.intact")}</Pill> : <Pill kind="bad">{t("ops.dash.brokenAt", { seq: chain.bad_seq ?? 0 })}</Pill>)
+                  : <Pill kind="warn">{t("ops.dash.notVisibleRole")}</Pill>}
               </span>
             </li>
-            <li><Icon name="check" size={16} /> Audit entries <span className="right">{chain?.checked ?? "-"}</span></li>
-            {d.evidence && <li><Icon name="check" size={16} /> Denied checks <span className="right">{denied}</span></li>}
-            <li><Icon name="check" size={16} /> API <span className="right"><i className={`dot ${api}`} />{api}</span></li>
-            <li><Icon name="check" size={16} /> Database <span className="right"><i className={`dot ${database}`} />{database}</span></li>
+            <li><Icon name="check" size={16} /> {t("ops.dash.auditEntries")} <span className="right">{chain?.checked ?? "-"}</span></li>
+            {d.evidence && <li><Icon name="check" size={16} /> {t("ops.dash.deniedChecks")} <span className="right">{denied}</span></li>}
+            <li><Icon name="check" size={16} /> {t("ops.dash.api")} <span className="right"><i className={`dot ${api}`} />{api}</span></li>
+            <li><Icon name="check" size={16} /> {t("ops.dash.database")} <span className="right"><i className={`dot ${database}`} />{database}</span></li>
           </ul>
         </Card>
         {d.evidence && (
-          <Card title="Latest audit entries" sub="Newest first; each entry fingerprints the one before">
-            <Table headers={["#", "Time", "Action"]} empty="Nothing audited yet."
+          <Card title={t("ops.dash.latestAudit")} sub={t("ops.dash.latestAuditSub")}>
+            <Table headers={[t("ops.dash.colHash"), t("ops.dash.colTime"), t("ops.dash.colAction")]} empty={t("ops.dash.nothingAudited")}
               rows={d.events.slice(0, 6).map((e) => [e.seq, timeOf(e.at), e.action])} />
           </Card>
         )}
@@ -151,12 +157,12 @@ function View({ d, tenantName, api, database, onGo }: {
 
       {d.evidence && (
         <div className="grid">
-          <Card title="Recent access decisions" sub="Allowed and denied, with the reason">
-            <Table headers={["Time (UTC)", "Who", "Operation", "Purpose", "Result", "Reason"]}
-              empty="No access checks yet."
+          <Card title={t("ops.dash.recentDecisions")} sub={t("ops.dash.recentDecisionsSub")}>
+            <Table headers={[t("ops.dash.colTimeUtc"), t("ops.dash.colWho"), t("ops.dash.colOperation"), t("ops.dash.colPurpose"), t("ops.dash.colResult"), t("ops.dash.colReason")]}
+              empty={t("ops.dash.noChecks")}
               rows={d.decisions.slice(0, 8).map((x) => [
                 timeOf(x.at), x.actor, x.operation, x.purpose,
-                <Pill key="r" kind={x.allowed ? "ok" : "bad"}>{x.allowed ? "ALLOWED" : "DENIED"}</Pill>, x.reason,
+                <Pill key="r" kind={x.allowed ? "ok" : "bad"}>{x.allowed ? t("ops.dash.pillAllowed") : t("ops.dash.pillDenied")}</Pill>, x.reason,
               ])} />
           </Card>
         </div>

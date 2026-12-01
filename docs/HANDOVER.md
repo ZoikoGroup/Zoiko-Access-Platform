@@ -1,13 +1,15 @@
 # Zoiko Access: handover
 
-Written 2026-11-17. Read with `docs/PROGRESS.md` (how far along), `docs/BACKLOG.md` (what is left) and
-`docs/decisions/REGISTER.md` (every decision and change, DEV-001 onwards).
+Updated 2026-12-01. Read with `docs/decisions/REGISTER.md` (every decision and change, DEV-001 onwards).
+The progress report, backlog and go-live checklist were removed on 30 November 2026; the register is the
+record of what was built since.
 
 ## Where we are
 
-About 35% of the whole product by effort (estimate, see PROGRESS.md). Every one of the 13 roles can sign in and
-reach its own home screen. The product is **not ready for real patients**: hosting, a mail and SMS provider,
-legal, privacy and clinical-safety reviews, and several clinical features are still to come.
+Every one of the 13 roles can sign in and reach its own home screen, and core end-to-end journeys work.
+The product is **not ready for real patients**: production cloud provisioning, registered mail/SMS senders,
+legal, privacy and clinical-safety sign-offs, the first real lab specification, and remaining clinical
+features are still to come.
 
 ## What works (all in the running system)
 
@@ -40,14 +42,19 @@ Further decisions the same day: a patient reads their own signed notes 24 hours 
 
 Turn notes on only where the legal and clinical-safety reviews are done.
 
+## What is built since 17 Nov (summary — details in REGISTER.md)
+
+- **Clinical & safety controls:** versioned result review (DEV-373), emergency (break-glass) access (`DEV-415`), expiring clinician registration checks (`DEV-417`), UK-only residency gating (`DEV-418`), and the platform "Who does what" ownership view (`DEV-419`).
+- **Interoperability:** inbound FHIR R4 intake & quarantine (`DEV-315`), HL7 v2 ORU^R01 intake (`DEV-340`), two-person local-to-SNOMED code mappings (`DEV-322`), immediate re-run of held lab messages when a code mapping is approved (DEV-420), Pretend Clinic UK sandbox orders (`DEV-404`), and separated sandbox API keys isolated from live queues (DEV-420).
+- **Frontends & local dev:** shared translation catalogue (`@shared/i18n`) wired into Patient, Clinician, Platform (`DEV-402`), and Staff (`frontend/operations`) consoles with `"Show older"` cursor paging across long lists, plus `--noreload` by default on Docker Compose `backend` for Windows performance.
+
 ## What is not built
 
-- **Clinical:** all core backlog items built (result values and trends, DEV-330, DEV-372; structured diagnoses, active medications and document/media attachments, DEV-344, DEV-375, DEV-376; NHS 8-years-after-death retention and AHRA proxy termination, DEV-377).
-- **Interoperability:** HL7 v2, imaging, a real adapter for a named lab (only the pretend one exists), re-running held messages once a code mapping is approved.
-- **Money and cover:** employer counts by kind of service (declined for now); claim attachments and remittance advice built (DEV-378); patient online bill payment and checkout built (DEV-374).
-- **Partners:** a pretend clinic for end-to-end sandbox orders; separate sandbox keys (the synthetic-patient sandbox is built, DEV-329).
-- **Channels:** text messages and push (email alerts for critical results and escalations are built, DEV-310).
-- **Operations:** more than one region; paging on lists other than the two request lists. (Regional support's view of delivery attempts is built, DEV-328.)
+- **Clinical:** My Health Records full clinical record service in the patient app (placeholder screen today).
+- **Interoperability:** a real adapter for the first lab (needs the chosen lab's message spec, `DEV-401`), full UK Core FHIR validator (`DEV-355`), and DICOM/imaging.
+- **Money and cover:** employer counts by kind of service (declined for now).
+- **Channels:** push notifications (email via AWS SES and SMS via AWS SNS/Twilio are built).
+- **Operations & frontends:** more than one region (`DEV-403`; AWS London UK first), and finishing `@shared/i18n` adoption on `frontend/partners`.
 
 ## What only people can supply
 

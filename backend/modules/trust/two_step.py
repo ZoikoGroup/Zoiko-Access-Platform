@@ -60,6 +60,7 @@ from .auth import (
     read_second_step_ticket,
 )
 from .models import Actor, ActorType, Credential, Organization, RoleAssignment, Status, Tenant
+from .people import preferred_language
 from .services import active_roles, organization_names
 
 ISSUER = "Zoiko Access"
@@ -158,7 +159,8 @@ def _code_is_right(cred: Credential, code: object, now: dt.datetime) -> str:
     cred.recovery_code_hashes = left
     if cred.email and cred.email_verified_at is not None:
         queue_email(kind="recovery_code_used", to_address=cred.email,
-                    values={"left": str(len(left))})
+                    values={"left": str(len(left))},
+                    language=preferred_language(actor=cred.actor))
     return RECOVERY
 
 
@@ -181,7 +183,8 @@ def _notify(cred: Credential, switched_on: bool) -> None:
     if not (cred.email and cred.email_verified_at is not None):
         return
     what = "switched on" if switched_on else "switched OFF"
-    queue_email(kind="two_step_changed", to_address=cred.email, values={"what": what})
+    queue_email(kind="two_step_changed", to_address=cred.email, values={"what": what},
+                language=preferred_language(actor=cred.actor))
 
 
 def _own_credential(actor_public_id: str) -> Credential:

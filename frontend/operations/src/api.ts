@@ -1,6 +1,7 @@
 import type { StoredStage } from "@shared/StageList";
 import type { NewQualification, Privilege, Qualification } from "@shared/Qualifications";
 // The only file that talks to the backend. Pages call these functions, never fetch().
+import { pagePath } from "@shared/paging";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
 import type { IdentityData, InsuranceStatusData, MatchesData, MergeInfo } from "./consoleTypes";
@@ -14,7 +15,7 @@ import type { BillingData, ExceptionsData, OperationHistory } from "./consoleTyp
 import type { BookingRow, BusinessHours, BusinessHoursData, Claim, ClaimAttachment, ClinicSettings, Compliance, CoverageRow, Dashboard, Directory, Escalation, ExchangeRequest, FamilyRequest, FeeRow, FhirQuarantineItem, FreeTime, Health, InboundEvent, IncomingReferral, InvoiceRow, LocationRow, Me, MessageThread, PartnerClient, PatientRow, Profile, ProviderRow, ReferralInbox, Reports, RightsCase, ServiceRow, ThreadView, WaitingRow, WebhookDelivery, WebhookEndpoint, WorkItem, WorkflowDefinitions, WorkflowHistory, WorkflowInstance } from "./types";
 
 export class ApiError extends Error {
-  constructor(message: string, readonly code?: string) {
+  constructor(message: string, readonly code?: string, readonly fields: string[] = []) {
     super(message);
   }
 }
@@ -140,7 +141,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
   });
   const isJson = (res.headers.get("Content-Type") ?? "").includes("json");
   if (!isJson) throw new ApiError("The server sent something that is not JSON (is the backend reachable?)");
-  const body = (await res.json()) as T & { title?: string; code?: string };
+  const body = (await res.json()) as T & { title?: string; code?: string; fields?: string[] };
   if (!res.ok) {
     // Two-step sign-in (DEV-380): a risky action may ask for the code again; then retry once.
     const sent = body as { code?: string; fields?: string[] };
@@ -150,7 +151,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
       return v1<T>(path, init, true);
     }
     if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
-    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code);
+    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code, body.fields ?? []);
   }
   return body;
 }
@@ -165,6 +166,8 @@ export const cancelBooking = (id: string, reason = "") =>
 export const markAttendance = (id: string, outcome: "attended" | "no_show") =>
   post(`bookings/${encodeURIComponent(id)}/attendance`, { outcome });
 export const listWaitlist = async () => (await v1<{ entries: WaitingRow[] }>("staff/waitlist")).entries;
+export const listWaitlistPage = (cursor?: string | null) =>
+  v1<{ entries: WaitingRow[]; next_cursor?: string | null }>(pagePath("staff/waitlist", cursor));
 export const removeFromWaitlist = (id: string) => post(`waitlist/${encodeURIComponent(id)}/leave`);
 /** Staff set how soon someone is offered a time (DEV-366). Above routine needs a reason code. */
 export const setWaitlistPriority = (id: string, priority: 0 | 1 | 2, reason: string) =>
@@ -204,6 +207,8 @@ export const approveFamily = (id: string, validUntil: string, scopes: string[], 
   post(`staff/family-requests/${encodeURIComponent(id)}/approve`, { verified: true, valid_until: validUntil, scopes, proof_kind: proofKind, proof_ref: proofRef });
 export const rejectFamily = (id: string) => post(`staff/family-requests/${encodeURIComponent(id)}/reject`);
 export const listMessageThreads = async () => (await v1<{ threads: MessageThread[] }>("messages/threads")).threads;
+export const listMessageThreadsPage = (cursor?: string | null) =>
+  v1<{ threads: MessageThread[]; next_cursor?: string | null }>(pagePath("messages/threads", cursor));
 export const getMessageThread = async (id: string) =>
   (await v1<{ thread: ThreadView }>(`messages/threads/${encodeURIComponent(id)}`)).thread;
 /** DEV-399: a draft for staff to read, change and send (only under an authorized AI permit). */
@@ -430,6 +435,8 @@ export const partnerStep = async (id: string, step: "suspend" | "resume" | "revo
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`)).client;
 export const listInboundEvents = async () =>
   (await v1<{ events: InboundEvent[] }>("staff/integrations/inbound")).events;
+export const listInboundEventsPage = (cursor?: string | null) =>
+  v1<{ events: InboundEvent[]; next_cursor?: string | null }>(pagePath("staff/integrations/inbound", cursor));
 export const listWebhooks = async () =>
   (await v1<{ endpoints: WebhookEndpoint[] }>("staff/integrations/webhooks")).endpoints;
 export const addWebhook = async (label: string, url: string, topics: string[]) =>
@@ -563,11 +570,15 @@ export const listExchangePartners = async () =>
   (await v1<{ partners: { id: string; name: string }[] }>("exchange/partners")).partners;
 export const listExchangeRequests = async () =>
   (await v1<{ requests: ExchangeRequest[] }>("exchange/requests")).requests;
+export const listExchangeRequestsPage = (cursor?: string | null) =>
+  v1<{ requests: ExchangeRequest[]; next_cursor?: string | null }>(pagePath("exchange/requests", cursor));
 export const sendExchangeRequest = async (body: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string }) =>
   (await post<{ request: ExchangeRequest }>("exchange/requests", body)).request;
 export const listClaimPayers = async () =>
   (await v1<{ payers: { id: string; name: string }[] }>("claims/payers")).payers;
 export const listClaims = async () => (await v1<{ claims: Claim[] }>("claims/sent")).claims;
+export const listClaimsPage = (cursor?: string | null) =>
+  v1<{ claims: Claim[]; next_cursor?: string | null }>(pagePath("claims/sent", cursor));
 
 // ---- DEV-377 held results, DEV-379 emergency access, DEV-381 urgent, DEV-384 authorizations ----
 export interface HeldResult { id: string; request: string; ref_no: string; token: string; label: string; partner: string; reason: string; status: "held" | "proposed"; created_at: string }

@@ -187,3 +187,50 @@ def test_the_contract_is_published_and_only_get_is_allowed(p):
     made = key(p)
     r = Client().post(BASE + "ping", HTTP_AUTHORIZATION=f"Bearer {made['key_id']}:{made['secret']}")
     assert r.status_code == 405
+
+
+def test_sandbox_keys_cannot_send_into_live_event_or_fhir_queues(p):
+    import time
+
+    from modules.integration.delivery import signature_header
+
+    made = key(p, environment="sandbox")
+    raw = json.dumps({"type": "partner.lab.result_ready.v1", "data": {"order": "o-1"}}).encode()
+    stamp = int(time.time())
+    sig = signature_header(made["secret"], made["key_id"], stamp, "sandbox-blk-0001", raw)
+    ev = Client().post("/api/v1/partner-events", raw, content_type="application/json",
+                       HTTP_ZOIKO_SIGNATURE=sig, HTTP_ZOIKO_DELIVERY_ID="sandbox-blk-0001")
+    assert ev.status_code == 403
+
+    fhir_raw = json.dumps({"resourceType": "DiagnosticReport", "status": "final"}).encode()
+    sig2 = signature_header(made["secret"], made["key_id"], stamp, "sandbox-blk-0002", fhir_raw)
+    fh = Client().post("/api/v1/fhir", fhir_raw, content_type="application/json",
+                       HTTP_ZOIKO_SIGNATURE=sig2, HTTP_ZOIKO_DELIVERY_ID="sandbox-blk-0002")
+    assert fh.status_code == 403
+
+
+def test_sandbox_key_quota_and_partner_kinds_are_separate_from_live(p, settings):
+    settings.PARTNER_LIVE_KINDS = ("partner.lab.",)
+    # 10 sandbox keys (including non-live kinds) do not consume the live key quota
+    for i in range(10):
+        r = p.post(
+            "staff/integrations/partners",
+            {"label": f"Sandbox {i}", "allowed_types": ["partner.insurer."],
+             "scopes": ["catalog:read"], "environment": "sandbox"},
+            subject="boss",
+        )
+        assert r.status_code == 201, r.content
+        made = issue(p, json.loads(r.content)["client"])
+        assert made["environment"] == "sandbox"
+    live = key(p, environment="live")
+    assert live["environment"] == "live"
+    # Creating a live non-lab key still refuses at secret issuance
+    r = p.post(
+        "staff/integrations/partners",
+        {"label": "Live insurer", "allowed_types": ["partner.insurer."], "environment": "live"},
+        subject="boss",
+    )
+    assert r.status_code == 201
+    made = json.loads(r.content)["client"]
+    with pytest.raises(AssertionError):
+        issue(p, made)

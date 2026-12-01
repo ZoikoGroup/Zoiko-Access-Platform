@@ -448,6 +448,85 @@ def start_automatically(
         return instance_dict(inst)
 
 
+def advance_automatically(
+    *, definition_key: str, subject_ref: str, to_state: str, evidence_ref: str,
+    at: dt.datetime | None = None, note: str = "", clock: Clock | None = None,
+) -> dict[str, Any] | None:
+    """Move a standard journey because its own module recorded what happened (DEV-407, decided
+    30 Nov 2026: the module's record IS the evidence). For example a referral acknowledged moves
+    the referral journey to "validated"; a waiting-list entry booked moves its journey to
+    "in_progress".
+
+    The engine's rules still hold, step by step: only forward along the path, each state entered
+    with the evidence kind it needs (the source record, named by `evidence_ref`, with the time it
+    happened there), recorded as "system", once (a repeat is a no-op). When the source jumped ahead
+    (a referral accepted without being acknowledged first), the states in between are entered one
+    at a time on the same record. `to_state` "cancelled" cancels with that record as authority.
+
+    Never: closing (a person closes, under the closure predicate), moving a blocked, broken or
+    finished journey, or moving a clinical path while the clinical switch is off or the country
+    pack no longer allows it. In each of those cases nothing moves and None is returned; any
+    timer keeps running, so a missed deadline still escalates to the accountable person."""
+    if to_state == "closed" or not _REF.match(evidence_ref or ""):
+        return None
+    now = utc_now(clock)
+    with transaction.atomic():
+        inst = (WorkflowInstance.objects.select_related("definition")
+                .select_for_update(of=("self",))
+                .filter(definition_key=definition_key, subject_ref=subject_ref, **_scope())
+                .exclude(state__in=TERMINAL).first())
+        if inst is None or inst.state == State.BLOCKED:
+            return None
+        path = list(inst.definition.path)
+        if to_state != "cancelled":
+            if to_state not in path or set(path) & CLINICAL and not getattr(
+                    settings, "WORKFLOW_CLINICAL_ENABLED", False):
+                return None
+            if inst.definition.required_capabilities:
+                from modules.jurisdiction import api as jurisdiction
+
+                enabled = jurisdiction.customer_capabilities(require_context().tenant_id)
+                if set(inst.definition.required_capabilities) - set(enabled):
+                    return None
+            if path.index(to_state) <= path.index(inst.state):
+                return instance_dict(inst)                 # already there or further on
+        if not replay(inst)["ok"]:
+            return None                                    # frozen: a person must look first
+        when = {"at": at.astimezone(UTC).isoformat()} if at else {}
+        targets = (["cancelled"] if to_state == "cancelled"
+                   else path[path.index(inst.state) + 1: path.index(to_state) + 1])
+        for target in targets:
+            idem = f"auto.{inst.public_id[:12]}.{target}"[:64]
+            if _seen(inst, idem) is not None:
+                continue
+            old = inst.state
+            _stale_timers(inst)
+            inst.state = State(target)
+            inst.entity_version += 1
+            inst.save()
+            _append(inst, "transition", old, actor="system", purpose="OPERATIONS",
+                    evidence=[{"kind": EDGE_EVIDENCE[target], "ref": evidence_ref, **when}],
+                    note=_clean_note(note) if target == "cancelled" else "", idem=idem, now=now)
+            if target not in TERMINAL:
+                _start_timers(inst, now)
+            record(actor_ref="system", action=f"orchestration.{target}_automatically",
+                   object_type="workflow_instance", object_ref=inst.public_id,
+                   outcome=AuditOutcome.ALLOWED)
+        return instance_dict(inst)
+
+
+def subjects_moved_on(definition_key: str, evidence_ref: str) -> list[str]:
+    """The journeys (by subject) a source record has already moved, for a later step that only
+    knows that record: a waiting-list entry booked names the booking; the booking's attendance then
+    finds the entry's journey through it (DEV-407)."""
+    if not _REF.match(evidence_ref or ""):
+        return []
+    rows = Transition.objects.filter(
+        instance__definition_key=definition_key, evidence__contains=[{"ref": evidence_ref}],
+        **_scope()).values_list("instance__subject_ref", flat=True)
+    return sorted(set(rows))
+
+
 # ------------------------------------------------------------------ moving
 def _seen(inst: WorkflowInstance, idem: str) -> Transition | None:
     if not idem:

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 import { getReports, type Staff } from "../api";
 import type { Count, Reports as ReportsData, Timing } from "../types";
 import { Gate, useLoad } from "../useLoad";
@@ -10,20 +12,20 @@ import { reportCsv, saveText } from "../reportCsv";
 /** Hours as people say them: minutes under an hour, hours under two days, then days. */
 function hoursText(h: number | null): string {
   if (h === null) return "-";
-  if (h < 1) return `${Math.max(1, Math.round(h * 60))} min`;
-  if (h < 48) return `${h} h`;
-  return `${Math.round(h / 24)} days`;
+  if (h < 1) return t("ops.work.spanMin", { n: Math.max(1, Math.round(h * 60)) });
+  if (h < 48) return t("ops.work.spanHours", { n: h });
+  return t("ops.work.spanDays", { n: Math.round(h / 24) });
 }
 
 /** A count as shown: small numbers are not shown (DEV-389, GHE-10 small-cell protection). */
-const show = (n: Count | undefined, k: number) => (n === null || n === undefined ? `fewer than ${k}` : n);
+const show = (n: Count | undefined, k: number) => (n === null || n === undefined ? t("ops.reports.fewerThan", { k }) : n);
 const num = (n: Count | undefined) => (typeof n === "number" ? n : 0);
 const percent = (share: number | null | undefined) =>
   share === null || share === undefined ? "-" : `${Math.round(share * 100)}%`;
 
-const timingNote = (t: Timing | null, what: string, k: number) =>
-  !t ? "not shown" : t.count === null ? `fewer than ${k} ${what}: not shown`
-    : t.count === 0 ? `no ${what} yet` : `average ${hoursText(t.average)}, from ${t.count} ${what}`;
+const timingNote = (timing: Timing | null, what: string, k: number) =>
+  !timing ? t("ops.reports.notShown") : timing.count === null ? t("ops.reports.fewerThanWhat", { k, what })
+    : timing.count === 0 ? t("ops.reports.noneYetWhat", { what }) : t("ops.reports.averageFrom", { avg: hoursText(timing.average), count: timing.count, what });
 
 /** Bookings made per day, as plain SVG bars (no chart library). A day with a small count is drawn
  *  as a faint stub: its number is not shown. */
@@ -32,13 +34,13 @@ function Bars({ days }: { days: { date: string; count: Count }[] }) {
   const width = 100 / Math.max(1, days.length);
   return (
     <svg viewBox="0 0 100 40" preserveAspectRatio="none" width="100%" height="140" role="img"
-      aria-label={`Bookings made per day, busiest day ${top}`}>
+      aria-label={t("ops.reports.barsAria", { top })}>
       {days.map((d, i) => {
         const h = (num(d.count) / top) * 36;
         return (
           <rect key={d.date} x={i * width + width * 0.15} y={38 - h} width={width * 0.7} height={Math.max(h, d.count ? 0.8 : 0.3)}
             fill="var(--brand)" opacity={d.count ? 1 : 0.25}>
-            <title>{`${d.date}: ${d.count === null ? "a few (not shown)" : d.count}`}</title>
+            <title>{`${d.date}: ${d.count === null ? t("ops.reports.aFewNotShown") : d.count}`}</title>
           </rect>
         );
       })}
@@ -48,7 +50,7 @@ function Bars({ days }: { days: { date: string; count: Count }[] }) {
 
 /** A part of the report whose measure is not approved yet (DEV-389). */
 function Withheld({ title }: { title: string }) {
-  return <Card title={title}><div className="empty">Not shown: the measure for these numbers is not approved yet.</div></Card>;
+  return <Card title={title}><div className="empty">{t("ops.reports.withheldEmpty")}</div></Card>;
 }
 
 function View({ r, days, onDays }: { r: ReportsData; days: number; onDays: (n: number) => void }) {
@@ -64,16 +66,16 @@ function View({ r, days, onDays }: { r: ReportsData; days: number; onDays: (n: n
     <>
       <div className="hero">
         <div>
-          <h1>Reports</h1>
-          <p>Numbers for {r.from} to {r.to}. Counts only: no patient or message is identified here. Counts under {k} are not shown, so nobody can be picked out. {clockNote(r.zone, r.zone_source)}</p>
+          <h1>{t("ops.nav.reports")}</h1>
+          <p>{t("ops.reports.lead", { from: r.from, to: r.to, k, clock: clockNote(r.zone, r.zone_source) })}</p>
         </div>
         <span className="spacer" />
-        <button className="btn ghost" onClick={() => saveText(`zoiko-report-${r.from}-to-${r.to}.csv`, reportCsv(r))}>Download CSV</button>
-        <label className="chip">Period
-          <select value={days} onChange={(e) => onDays(Number(e.target.value))} aria-label="Reporting period">
-            <option value={7}>last 7 days</option>
-            <option value={30}>last 30 days</option>
-            <option value={90}>last 90 days</option>
+        <button className="btn ghost" onClick={() => saveText(`zoiko-report-${r.from}-to-${r.to}.csv`, reportCsv(r))}>{t("ops.reports.downloadCsv")}</button>
+        <label className="chip">{t("ops.reports.period")}
+          <select value={days} onChange={(e) => onDays(Number(e.target.value))} aria-label={t("ops.reports.periodAria")}>
+            <option value={7}>{t("ops.reports.last7")}</option>
+            <option value={30}>{t("ops.reports.last30")}</option>
+            <option value={90}>{t("ops.reports.last90")}</option>
           </select>
         </label>
       </div>
@@ -102,110 +104,111 @@ function View({ r, days, onDays }: { r: ReportsData; days: number; onDays: (n: n
       </div>
 
       <div className="grid cols-2">
-        {b.per_day ? <Card title="Bookings made each day" sub={`Each bar is one day, midnight to midnight ${r.zone} (hover for the date)`}><Bars days={b.per_day} /></Card> : <Withheld title="Bookings made each day" />}
+        {b.per_day ? <Card title={t("ops.reports.bookingsPerDay")} sub={t("ops.reports.bookingsPerDaySub", { zone: r.zone })}><Bars days={b.per_day} /></Card> : <Withheld title={t("ops.reports.bookingsPerDay")} />}
         {b.status ? (
-          <Card title="Where bookings stand now" sub={Object.values(b.status).some((x) => x === null) ? `Some parts are fewer than ${k} and not shown.` : undefined}>
-            <Donut centerLabel="bookings" slices={[
-              { label: "Confirmed", value: num(b.status.confirmed), color: "#138a4d" },
-              { label: "Waiting", value: num(b.status.requested), color: "#d99a00" },
-              { label: "Cancelled", value: num(b.status.cancelled), color: "#b3261e" },
+          <Card title={t("ops.reports.whereBookingsStand")} sub={Object.values(b.status).some((x) => x === null) ? t("ops.reports.somePartsHidden", { k }) : undefined}>
+            <Donut centerLabel={t("ops.reports.bookingsCenter")} slices={[
+              { label: t("ops.appts.statusConfirmed"), value: num(b.status.confirmed), color: "#138a4d" },
+              { label: t("ops.reports.waitingLabel"), value: num(b.status.requested), color: "#d99a00" },
+              { label: t("ops.appts.statusCancelled"), value: num(b.status.cancelled), color: "#b3261e" },
             ]} />
           </Card>
-        ) : <Withheld title="Where bookings stand now" />}
+        ) : <Withheld title={t("ops.reports.whereBookingsStand")} />}
       </div>
 
       <div className="grid cols-2">
         {att ? (
-          <Card title="Past confirmed appointments" sub={exact ? "Visits that already happened in this period" : `Some parts are fewer than ${k} and not shown.`}>
-            <Donut centerLabel="visits" slices={[
-              { label: "Attended", value: num(att.attended), color: "#138a4d" },
-              { label: "Did not attend", value: num(att.no_show), color: "#b3261e" },
-              { label: "Not recorded yet", value: num(att.not_recorded), color: "#8a94a6" },
+          <Card title={t("ops.reports.pastConfirmedTitle")} sub={exact ? t("ops.reports.pastConfirmedSub") : t("ops.reports.somePartsHidden", { k })}>
+            <Donut centerLabel={t("ops.reports.visitsCenter")} slices={[
+              { label: t("ops.appts.attended"), value: num(att.attended), color: "#138a4d" },
+              { label: t("ops.appts.noShow"), value: num(att.no_show), color: "#b3261e" },
+              { label: t("ops.reports.notRecordedYet"), value: num(att.not_recorded), color: "#8a94a6" },
             ]} />
           </Card>
-        ) : <Withheld title="Past confirmed appointments" />}
+        ) : <Withheld title={t("ops.reports.pastConfirmedTitle")} />}
         {b.cancel_reasons ? (
-          <Card title="Why bookings were cancelled" sub="Cancellations of bookings made in this period, with the reason the patient or the clinic gave">
-            <Table headers={["Reason", "Bookings"]} empty="No cancellations in this period."
+          <Card title={t("ops.reports.whyCancelledTitle")} sub={t("ops.reports.whyCancelledSub")}>
+            <Table headers={[t("ops.services.reasonLabel"), t("ops.reports.colBookings")]} empty={t("ops.reports.noCancellations")}
               rows={Object.entries(b.cancel_reasons).sort((x, y) => num(y[1]) - num(x[1]))
-                .map(([code, n]) => [code === "none" ? "No reason given" : reasonText(code), show(n, k)])} />
+                .map(([code, n]) => [code === "none" ? t("ops.reports.noReasonGiven") : reasonText(code), show(n, k)])} />
           </Card>
-        ) : <Withheld title="Why bookings were cancelled" />}
+        ) : <Withheld title={t("ops.reports.whyCancelledTitle")} />}
         {b.by_doctor ? (
-          <Card title="Missed visits by doctor" sub={`Of the visits already recorded as attended or missed. A rate needs at least ${k} visits.`}>
-            <Table headers={["Doctor", "Attended", "Did not attend", "Not recorded", "Missed"]}
-              empty="No past confirmed appointments in this period."
+          <Card title={t("ops.reports.missedByDoctorTitle")} sub={t("ops.reports.missedByDoctorSub", { k })}>
+            <Table headers={[t("ops.services.colDoctor"), t("ops.appts.attended"), t("ops.appts.noShow"), t("ops.reports.colNotRecorded"), t("ops.reports.colMissed")]}
+              empty={t("ops.reports.noPastConfirmed")}
               rows={b.by_doctor.map((d) => [
                 d.name, show(d.attended, k), show(d.no_show, k), show(d.not_recorded, k),
                 d.no_show_rate === null ? "-" : `${Math.round(d.no_show_rate * 100)}%`])} />
           </Card>
-        ) : <Withheld title="Missed visits by doctor" />}
+        ) : <Withheld title={t("ops.reports.missedByDoctorTitle")} />}
         {b.by_weekday ? (
-          <Card title="Busiest days of the week" sub="Appointments in this period, by the clinic's own day">
-            <Table headers={["Day", "Appointments"]} empty=""
-              rows={WEEKDAYS.map((day, i) => [day, show(b.by_weekday?.[i] ?? 0, k)])} />
+          <Card title={t("ops.reports.busiestDaysTitle")} sub={t("ops.reports.busiestDaysSub")}>
+            <Table headers={[t("ops.reports.colDay"), t("ops.nav.appointments")]} empty=""
+              rows={WEEKDAY_KEYS.map((key, i) => [t(key), show(b.by_weekday?.[i] ?? 0, k)])} />
           </Card>
-        ) : <Withheld title="Busiest days of the week" />}
+        ) : <Withheld title={t("ops.reports.busiestDaysTitle")} />}
         {r.forecast && (
-          <Card title="The next 7 days" sub="Appointments booked so far, the free times still open, and what that weekday usually has">
+          <Card title={t("ops.reports.next7DaysTitle")} sub={t("ops.reports.next7DaysSub")}>
             {!r.forecast.enough_history ? (
-              <div className="empty">Not enough history yet to say what a usual day looks like (we need about two weeks of appointments). Booked appointments are shown on their own.</div>
+              <div className="empty">{t("ops.reports.notEnoughHistory")}</div>
             ) : null}
-            <Table headers={["Day", "Booked so far", "Free times left", "Usual for this weekday", ""]} empty=""
+            <Table headers={[t("ops.reports.colDay"), t("ops.reports.colBookedSoFar"), t("ops.reports.colFreeTimesLeft"), t("ops.reports.colUsualWeekday"), ""]} empty=""
               rows={r.forecast.days.map((d) => [
-                `${WEEKDAYS[d.weekday]} ${d.date}`,
+                `${t(WEEKDAY_KEYS[d.weekday])} ${d.date}`,
                 d.booked,
-                d.open === 0 ? <Pill key="o" kind="warn">none left</Pill> : d.open,
+                d.open === 0 ? <Pill key="o" kind="warn">{t("ops.reports.noneLeft")}</Pill> : d.open,
                 d.usual === null ? "-" : d.usual,
-                d.usual !== null && d.booked > d.usual * 1.25 && d.booked >= 3 ? <Pill key="b" kind="warn">busier than usual</Pill> : "",
+                d.usual !== null && d.booked > d.usual * 1.25 && d.booked >= 3 ? <Pill key="b" kind="warn">{t("ops.reports.busierThanUsual")}</Pill> : "",
               ])} />
-            <small>A plain average of the last weeks, by the clinic's own day. It is not a trained prediction and ignores holidays, so use it as a guide only.</small>
+            <small>{t("ops.reports.forecastFootnote")}</small>
           </Card>
         )}
-        {r.forecast === null && <Withheld title="The next 7 days" />}
+        {r.forecast === null && <Withheld title={t("ops.reports.next7DaysTitle")} />}
         {b.busiest_services ? (
-          <Card title="Busiest services">
-            <Table headers={["Service", "Bookings"]} empty="No bookings in this period."
+          <Card title={t("ops.reports.busiestServicesTitle")}>
+            <Table headers={[t("ops.services.colService"), t("ops.reports.colBookings")]} empty={t("ops.reports.noBookingsPeriod")}
               rows={b.busiest_services.map((x) => [x.name, show(x.count, k)])} />
           </Card>
-        ) : <Withheld title="Busiest services" />}
+        ) : <Withheld title={t("ops.reports.busiestServicesTitle")} />}
       </div>
 
       <div className="grid cols-2">
         {r.waiting_list ? (
-          <Card title="Waiting lists">
-            <Table headers={["", "People"]} empty=""
-              rows={[["Joined in this period", show(r.waiting_list.joined, k)], ["Of those, booked since", show(r.waiting_list.booked, k)],
-                ["Of those, left the list", show(r.waiting_list.left, k)], ["Waiting right now", show(r.waiting_list.waiting_now, k)]]} />
+          <Card title={t("ops.reports.waitingListsTitle")}>
+            <Table headers={["", t("ops.reports.colPeople")]} empty=""
+              rows={[[t("ops.reports.joinedPeriod"), show(r.waiting_list.joined, k)], [t("ops.reports.bookedSince"), show(r.waiting_list.booked, k)],
+                [t("ops.reports.leftList"), show(r.waiting_list.left, k)], [t("ops.reports.waitingRightNow"), show(r.waiting_list.waiting_now, k)]]} />
           </Card>
-        ) : <Withheld title="Waiting lists" />}
-        <Card title="Referrals and messages">
-          <Table headers={["", "Number"]} empty=""
-            rows={[["Referrals still to decide", referrals ? show(referrals.issued, k) : "not shown"],
-              ["Referrals waiting for more information", referrals ? show(referrals.needs_info, k) : "not shown"],
-              ["Conversations started", messages ? show(messages.started, k) : "not shown"],
-              ["Of those, closed", messages ? show(messages.closed, k) : "not shown"]]} />
+        ) : <Withheld title={t("ops.reports.waitingListsTitle")} />}
+        <Card title={t("ops.reports.referralsAndMessages")}>
+          <Table headers={["", t("ops.reports.colNumber")]} empty=""
+            rows={[[t("ops.reports.referralsStillDecide"), referrals ? show(referrals.issued, k) : t("ops.reports.notShown")],
+              [t("ops.reports.referralsWaitingInfo"), referrals ? show(referrals.needs_info, k) : t("ops.reports.notShown")],
+              [t("ops.reports.conversationsStarted"), messages ? show(messages.started, k) : t("ops.reports.notShown")],
+              [t("ops.reports.ofThoseClosed"), messages ? show(messages.closed, k) : t("ops.reports.notShown")]]} />
         </Card>
       </div>
 
       {r.measures && (
-        <Card title="How these numbers are counted" sub={`Every number has an approved definition. Counts under ${k} are not shown, and when one number in a group is hidden a second one is too, so it cannot be worked out by subtraction. Report reference ${r.evidence ?? ""}.`}>
-          <Table headers={["Measure", "Counts", "Out of", "Leaves out", ""]} empty=""
+        <Card title={t("ops.reports.howCountedTitle")} sub={t("ops.reports.howCountedSub", { k, evidence: r.evidence ?? "" })}>
+          <Table headers={[t("ops.reports.colMeasure"), t("ops.reports.colCounts"), t("ops.reports.colOutOf"), t("ops.reports.colLeavesOut"), ""]} empty=""
             rows={r.measures.map((m) => [m.title, m.counts, m.out_of, m.leaves_out,
-              m.approved ? <Pill key="a" kind="ok">approved</Pill> : <Pill key="n" kind="warn">not approved</Pill>])} />
+              m.approved ? <Pill key="a" kind="ok">{t("ops.reports.approved")}</Pill> : <Pill key="n" kind="warn">{t("ops.reports.notApproved")}</Pill>])} />
         </Card>
       )}
     </>
   );
 }
 
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const WEEKDAY_KEYS: MessageKey[] = [
+  "ops.reports.monday", "ops.reports.tuesday", "ops.reports.wednesday", "ops.reports.thursday",
+  "ops.reports.friday", "ops.reports.saturday", "ops.reports.sunday",
+];
 
 function clockNote(zone: string, source: string): string {
-  if (source === "places") return `Days run from midnight to midnight on this clinic's own clock (${zone}).`;
-  return source === "mixed"
-    ? "Days run from midnight to midnight UTC, because this clinic's places use different time zones."
-    : "Days run from midnight to midnight UTC, because this clinic has no place with a time zone yet.";
+  if (source === "places") return t("ops.reports.clockPlaces", { zone });
+  return source === "mixed" ? t("ops.reports.clockMixed") : t("ops.reports.clockNone");
 }
 
 export function Reports({ staff }: { staff: Staff | null }) {

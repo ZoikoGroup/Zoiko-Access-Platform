@@ -65,15 +65,28 @@ def mask_number(number: str) -> str:
     return number[:3] + "*" * max(len(number) - 5, 0) + number[-2:] if len(number) > 5 else "***"
 
 
+def localized_text(template: str, language: str = "") -> tuple[str, str, dict[str, Any]]:
+    """(template key, wording, gaps) in the recipient's language (DEV-408): a translation is its
+    own template "<key>:<language>", approved on its own wording; else the English one."""
+    from .message_locales import gaps, language_of, text_translation
+
+    wording, allowed = TEMPLATES[template]
+    lang = language_of(language)
+    found = text_translation(template, lang, gaps(wording))
+    return (f"{template}:{lang}", found, allowed) if found is not None else (
+        template, wording, allowed)
+
+
 def queue_text(*, kind: str, to_number: str, template: str,
-               values: dict[str, Any] | None = None) -> QueuedText:
-    """Queue one text built from an approved template. Call inside the change's transaction.
-    Refuses an unknown template, a missing or extra value, or a value of the wrong shape."""
+               values: dict[str, Any] | None = None, language: str = "") -> QueuedText:
+    """Queue one text built from an approved template, in the recipient's `language` when it has
+    a translation. Call inside the change's transaction. Refuses an unknown template, a missing or
+    extra value, or a value of the wrong shape."""
     if not connection.in_atomic_block:
         raise TextError("queue_text() must run inside the same transaction as the change")
     if template not in TEMPLATES:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["template"])
-    wording, allowed = TEMPLATES[template]
+    template, wording, allowed = localized_text(template, language)
     given = values or {}
     if set(given) != set(allowed):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["values"])

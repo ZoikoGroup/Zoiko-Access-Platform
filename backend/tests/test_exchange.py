@@ -1483,6 +1483,37 @@ def test_staff_can_try_again_and_a_message_still_wrong_stays_held(world):
     assert done.json()["item"]["state"] == "released"
     assert clinic.post(f"staff/fhir/quarantine/{held_id}/retry", {},
                        subject="boss").status_code == 409  # decided already
+
+
+def test_approving_a_code_mapping_via_api_immediately_releases_held_messages(world):
+    from modules.codemap import api as codemap
+    from tests.test_api import API
+    from tests.test_fhir_api import send_fhir
+
+    platform, clinic, lab = world
+    sender = _fhir_partner(world)
+    request_id = accepted(clinic, lab)
+    held_id = send_fhir(sender, _local_report(request_id), "fhir-retry-0003").json()["id"]
+
+    with tenant_transaction(platform.ctx):
+        codemap.note_seen([{"system": "http://loinc.org", "code": "57021-8", "display": "Hb"}])
+        [row] = [m for m in codemap.list_mappings() if m["source_code"] == "57021-8"]
+        codemap.propose(mapping_ref=row["id"], target_code="26604007", by="zsam-actor")
+        mapping_id = row["id"]
+
+    platform.staff("iyer", "R12")
+    res = platform.client.post(
+        API + f"platform/codemaps/{mapping_id}/approve",
+        json.dumps({}),
+        content_type="application/json",
+        **platform.header(platform.tenant_public_id, "iyer"),
+    )
+    assert res.status_code == 200, res.content
+    assert res.json()["released"] == 1
+    assert body(result(clinic, request_id))["result"]["summary"] == "Haemoglobin 128 g/L."
+    [q] = [i for i in clinic.get("staff/fhir/quarantine?state=released", subject="boss")
+           .json()["items"] if i["public_id"] == held_id]
+    assert q["decision_note"] == "approved code mapping"
     assert clinic.post(f"staff/fhir/quarantine/{held_id}/retry", {},
                        subject="ops").status_code == 403
 

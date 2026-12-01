@@ -31,6 +31,7 @@ import { Releases } from "./pages/Releases";
 import { Settings } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
 
+import { t } from "@shared/i18n";
 function startPage(): PageId {
   const wanted = new URLSearchParams(window.location.search).get("page");
   return NAV.find((n) => n.id === wanted)?.id ?? "overview";
@@ -106,24 +107,24 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (page === "templates") body = <Templates />;
   else if (page === "packs") body = <Packs canWrite={session.roles.some((r) => r.role === "R11")} canAttest={session.roles.some((r) => r.role === "R12")} />;
   else if (page === "releases") body = <Releases canAdd={session.roles.some((r) => r.role === "R11")} />;
-  else if (denied) body = <div className="notice">Your account is not allowed to use the platform console.</div>;
-  else if (!data) body = error ? <div className="error">{error}</div> : <div className="notice">Loading…</div>;
+  else if (denied) body = <div className="notice">{t("plat.app.yourAccountIsNot")}</div>;
+  else if (!data) body = error ? <div className="error">{error}</div> : <div className="notice">{t("common.loading")}</div>;
   else if (page === "settings") body = <Settings tenants={data.tenants} canWrite={session.roles.some((r) => r.role === "R11")} onChanged={refresh} />;
   else if (page === "customers") {
     body = (
       <>
         <div className="hero">
-          <div><h1>Customers</h1><p>Every customer in cell {data.cell}, in detail. Numbers only.</p></div>
+          <div><h1>{t("plat.app.customers")}</h1><p>Every customer in cell {data.cell}, in detail. Numbers only.</p></div>
           <span className="spacer" />
-          <button className="btn" onClick={() => void refresh()} disabled={busy}>Refresh</button>
+          <button className="btn" onClick={() => void refresh()} disabled={busy}>{t("plat.app.refresh")}</button>
         </div>
         <div className="grid">
           {session.roles.some((r) => r.role === "R11") && <AddCustomer onAdded={refresh} />}
           <Card title={word ? `${shown.length} of ${data.tenants.length} customers` : `${data.tenants.length} customers`}
-            action={<input aria-label="Search customers by name" placeholder="Search by name" value={customerQuery}
+            action={<input aria-label={t("plat.app.searchCustomersByName")} placeholder={t("clin.searchByName")} value={customerQuery}
               onChange={(e) => setCustomerQuery(e.target.value)}
               style={{ padding: "7px 10px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)" }} />}>
-            {word && shown.length === 0 ? <div className="empty">No customer matches that name.</div> : <CustomersTable rows={shown} detailed />}
+            {word && shown.length === 0 ? <div className="empty">{t("plat.app.noCustomerMatchesThat")}</div> : <CustomersTable rows={shown} detailed />}
           </Card>
         </div>
       </>
@@ -134,7 +135,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
 
   return (
     <div className="shell">
-      <a className="skip-link" href="#main">Skip to main content</a>
+      <a className="skip-link" href="#main">{t("shell.skip")}</a>
       <Topbar displayName={shownName} tenantName={session.tenantName} login={session.login}
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut}
         onGo={(p, query) => { setCustomerQuery(query ?? ""); setPage(p); }} />

@@ -35,8 +35,9 @@ test("a hazard is assessed by one safety officer and verified and accepted by an
   await open(second, SAFETY.second);
   await second.getByRole("button", { name: "Verify (independent review)" }).click();
   await expect(second.getByText("Verified.")).toBeVisible();
-  await second.getByLabel(/^Note for C-\d+$/).fill("Browser test: ran the named test on this build");
-  await second.getByRole("button", { name: /^Verify C-\d+$/ }).click();
+  // .last(): the control this run just proposed (an earlier, interrupted run may have left one).
+  await second.getByLabel(/^Note for C-\d+$/).last().fill("Browser test: ran the named test on this build");
+  await second.getByRole("button", { name: /^Verify C-\d+$/ }).last().click();
   await expect(second.getByText(/C-\d+ verified\./)).toBeVisible();
   await second.getByRole("button", { name: "Accept the remaining risk" }).click();
   await expect(second.getByText("Remaining risk accepted.")).toBeVisible();

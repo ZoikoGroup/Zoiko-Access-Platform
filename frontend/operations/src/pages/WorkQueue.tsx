@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 import { BookingHistory } from "@shared/BookingHistory";
 import { CLOSED_DAYS, claimWork, getWorkHistory, listWork, releaseWork, type Staff } from "../api";
 import type { WorkItem } from "../types";
@@ -6,20 +8,24 @@ import type { PageId } from "../nav";
 import { Card, Pill, Table } from "../ui";
 import { NoStaff } from "./Appointments";
 
-const WHERE: Record<WorkItem["kind"], { page: PageId; text: string }> = {
-  confirm_booking: { page: "appointments", text: "Open appointments" },
-  decide_referral: { page: "referrals", text: "Open referrals" },
-  answer_message: { page: "messages", text: "Open messages" },
-  answer_data_request: { page: "rights", text: "Open data requests" },
-  settle_partner_op: { page: "partner-systems", text: "Open partner systems" },
+const WHERE: Record<WorkItem["kind"], { page: PageId; textKey: MessageKey }> = {
+  confirm_booking: { page: "appointments", textKey: "ops.dash.openAppointments" },
+  decide_referral: { page: "referrals", textKey: "ops.work.openReferrals" },
+  answer_message: { page: "messages", textKey: "ops.work.openMessages" },
+  answer_data_request: { page: "rights", textKey: "ops.work.openDataRequests" },
+  settle_partner_op: { page: "partner-systems", textKey: "ops.work.openPartnerSystems" },
 };
 
 /** "overdue by 3 h" / "due in 20 min": the time left against the clinic's response target. */
 function dueText(item: WorkItem): string {
   const minutes = Math.round((new Date(item.due_at).getTime() - Date.now()) / 60_000);
   const span = Math.abs(minutes);
-  const text = span < 60 ? `${Math.max(span, 1)} min` : span < 48 * 60 ? `${Math.round(span / 60)} h` : `${Math.round(span / 1440)} days`;
-  return minutes < 0 ? `overdue by ${text}` : `due in ${text}`;
+  const text = span < 60
+    ? t("ops.work.spanMin", { n: Math.max(span, 1) })
+    : span < 48 * 60
+      ? t("ops.work.spanHours", { n: Math.round(span / 60) })
+      : t("ops.work.spanDays", { n: Math.round(span / 1440) });
+  return minutes < 0 ? t("ops.work.overdueBy", { span: text }) : t("ops.work.dueIn", { span: text });
 }
 
 /** The clinic's open work: what still has to be done, who has taken it, and what is overdue. The
@@ -35,7 +41,7 @@ export function WorkQueue({ staff, onGo }: { staff: Staff | null; onGo: (page: P
   const load = useCallback(async () => {
     if (!staff) return;
     try { setData(await listWork(filter)); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load the work queue"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("ops.work.couldNotLoad")); }
   }, [staff, filter]);
 
   useEffect(() => {
@@ -47,7 +53,7 @@ export function WorkQueue({ staff, onGo }: { staff: Staff | null; onGo: (page: P
   async function act(id: string, run: (id: string) => Promise<unknown>) {
     setBusy(id); setError("");
     try { await run(id); await load(); }
-    catch (e) { setError(e instanceof Error ? e.message : "That did not work: someone else may have taken it"); await load(); }
+    catch (e) { setError(e instanceof Error ? e.message : t("ops.work.actFailed")); await load(); }
     finally { setBusy(""); }
   }
 
@@ -59,47 +65,47 @@ export function WorkQueue({ staff, onGo }: { staff: Staff | null; onGo: (page: P
     <>
       <div className="hero">
         <div>
-          <h1>Work queue</h1>
-          <p>{closedView ? `Work ${staff.organizationName} has closed recently.` : `What ${staff.organizationName} still has to do. Items appear when a patient asks for something and disappear when it is handled.`} {late > 0 && <b>{late} overdue.</b>}</p>
+          <h1>{t("ops.nav.workflows")}</h1>
+          <p>{closedView ? t("ops.work.closedLead", { org: staff.organizationName }) : t("ops.work.openLead", { org: staff.organizationName })} {late > 0 && <b>{t("ops.work.overdueCount", { count: late })}</b>}</p>
         </div>
         <span className="spacer" />
-        <label className="chip">Show
-          <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label="Filter the work queue">
-            <option value="">everything</option>
-            <option value="mine">taken by me</option>
-            <option value="unassigned">not taken yet</option>
-            <option value="closed">closed in the last {CLOSED_DAYS} days</option>
+        <label className="chip">{t("ops.appts.show")}
+          <select value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} aria-label={t("ops.work.filterAria")}>
+            <option value="">{t("ops.work.everything")}</option>
+            <option value="mine">{t("ops.work.takenByMe")}</option>
+            <option value="unassigned">{t("ops.work.notTakenYet")}</option>
+            <option value="closed">{t("ops.work.closedLastDays", { days: CLOSED_DAYS })}</option>
           </select>
         </label>
       </div>
       {error && <div className="error">{error}</div>}
       <div className="grid">
         <Card
-          title={closedView ? `${items.length} item${items.length === 1 ? "" : "s"} closed in the last ${CLOSED_DAYS} days`
-            : `${items.length} open item${items.length === 1 ? "" : "s"}`}
-          sub={closedView ? "Newest first. Open the history to see who took it and who closed it."
-            : "The one due first is at the top. Taking an item tells colleagues you are on it."}>
-          {data === null ? <div className="empty">Loading…</div> : closedView ? (
-            <Table headers={["Work", "Closed", "Result", "Actions"]} empty={`Nothing was closed in the last ${CLOSED_DAYS} days.`}
+          title={closedView
+            ? t(items.length === 1 ? "ops.work.closedTitleOne" : "ops.work.closedTitleMany", { count: items.length, days: CLOSED_DAYS })
+            : t(items.length === 1 ? "ops.work.openTitleOne" : "ops.work.openTitleMany", { count: items.length })}
+          sub={closedView ? t("ops.work.closedSub") : t("ops.work.openSub")}>
+          {data === null ? <div className="empty">{t("common.loading")}</div> : closedView ? (
+            <Table headers={[t("ops.work.colWork"), t("ops.work.colClosed"), t("ops.work.colResult"), t("ops.services.colActions")]} empty={t("ops.work.closedEmpty", { days: CLOSED_DAYS })}
               rows={items.map((i) => [
                 i.label,
                 i.closed_at ? new Date(i.closed_at).toLocaleString() : "",
-                <Pill key="r" kind={i.status === "done" ? "ok" : "info"}>{i.status === "done" ? "Done" : "No longer needed"}</Pill>,
+                <Pill key="r" kind={i.status === "done" ? "ok" : "info"}>{i.status === "done" ? t("ops.work.done") : t("ops.work.noLongerNeeded")}</Pill>,
                 <span key="a">
-                  <button className="btn ghost" onClick={() => setHistoryFor(historyFor === i.id ? "" : i.id)}>{historyFor === i.id ? "Hide history" : "History"}</button>
+                  <button className="btn ghost" onClick={() => setHistoryFor(historyFor === i.id ? "" : i.id)}>{historyFor === i.id ? t("ops.appts.hideHistory") : t("ops.appts.history")}</button>
                 </span>,
               ])} />
           ) : (
-            <Table headers={["Work", "Due", "Taken by", "Actions"]} empty="Nothing is waiting. All clear."
+            <Table headers={[t("ops.work.colWork"), t("ops.work.colDue"), t("ops.work.colTakenBy"), t("ops.services.colActions")]} empty={t("ops.work.openEmpty")}
               rows={items.map((i) => [
                 i.label,
                 i.overdue ? <Pill key="d" kind="bad">{dueText(i)}</Pill> : dueText(i),
-                i.assigned_to ? (i.assigned_to === data.me ? <Pill key="m" kind="info">you</Pill> : i.assigned_to_name || "a colleague") : <Pill key="u" kind="warn">not taken</Pill>,
+                i.assigned_to ? (i.assigned_to === data.me ? <Pill key="m" kind="info">{t("ops.work.youPill")}</Pill> : i.assigned_to_name || t("ops.work.aColleague")) : <Pill key="u" kind="warn">{t("ops.work.notTaken")}</Pill>,
                 <span key="a">
-                  {i.assigned_to === "" && <button className="btn" disabled={busy === i.id} onClick={() => void act(i.id, claimWork)}>Take it</button>}
-                  {i.assigned_to === data.me && <button className="btn ghost" disabled={busy === i.id} onClick={() => void act(i.id, releaseWork)}>Give back</button>}{" "}
-                  <button className="btn ghost" onClick={() => onGo(WHERE[i.kind].page)}>{WHERE[i.kind].text}</button>{" "}
-                  <button className="btn ghost" onClick={() => setHistoryFor(historyFor === i.id ? "" : i.id)}>{historyFor === i.id ? "Hide history" : "History"}</button>
+                  {i.assigned_to === "" && <button className="btn" disabled={busy === i.id} onClick={() => void act(i.id, claimWork)}>{t("ops.work.takeIt")}</button>}
+                  {i.assigned_to === data.me && <button className="btn ghost" disabled={busy === i.id} onClick={() => void act(i.id, releaseWork)}>{t("ops.work.giveBack")}</button>}{" "}
+                  <button className="btn ghost" onClick={() => onGo(WHERE[i.kind].page)}>{t(WHERE[i.kind].textKey)}</button>{" "}
+                  <button className="btn ghost" onClick={() => setHistoryFor(historyFor === i.id ? "" : i.id)}>{historyFor === i.id ? t("ops.appts.hideHistory") : t("ops.appts.history")}</button>
                 </span>,
               ])} />
           )}
@@ -107,9 +113,9 @@ export function WorkQueue({ staff, onGo }: { staff: Staff | null; onGo: (page: P
       </div>
       {historyFor && (
         <div className="grid">
-          <Card title="History of this item" sub="Who took it, gave it back or closed it, oldest first. It holds nothing about the patient."
-            action={<button className="btn ghost" onClick={() => setHistoryFor("")}>Close</button>}>
-            <BookingHistory key={historyFor} load={loadHistory} noun="item" />
+          <Card title={t("ops.work.historyTitle")} sub={t("ops.work.historySub")}
+            action={<button className="btn ghost" onClick={() => setHistoryFor("")}>{t("ops.appts.close")}</button>}>
+            <BookingHistory key={historyFor} load={loadHistory} noun={t("ops.work.nounItem")} />
           </Card>
         </div>
       )}

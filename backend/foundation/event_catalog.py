@@ -34,6 +34,8 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "waitlist.left.v1": _ENTRY,
     "waitlist.booked.v1": _ENTRY_SYSTEM,
     "waitlist.returned.v1": _ENTRY_SYSTEM,
+    # Closed, and why: booked (with the booking), left or died. The journey follows it (DEV-407).
+    "waitlist.closed.v1": ("waitlist", ("entry_ref", "state", "reason"), ("booking_ref",)),
     "message.sent.v1": ("thread", ("thread_ref", "side"), ("actor_ref",)),
     "referral.issued.v1": _REFERRAL,
     "referral.decided.v1": _REFERRAL,

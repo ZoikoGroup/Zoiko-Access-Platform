@@ -17,7 +17,7 @@ from . import (
     two_step,
     views,
 )
-from .responsibilities import platform_responsibilities  # DEV-416
+from .responsibilities import platform_responsibilities  # DEV-419
 
 urlpatterns = [
     path("auth/login", views.login),
@@ -122,6 +122,9 @@ urlpatterns = [
     path("portal/certification", views.portal_certification),
     path("portal/sandbox", views.portal_sandbox),
     path("portal/sandbox/check", views.portal_sandbox_check),
+    path("portal/sandbox/orders", views.portal_sandbox_orders),
+    path("portal/sandbox/orders/<str:order_id>/review", views.portal_sandbox_order_review),
+    path("portal/sandbox/orders/<str:order_id>/cancel", views.portal_sandbox_order_cancel),
     path("exchange/incoming/<str:request_id>/attachment",
          views.exchange_incoming_attachment),
     path("exchange/incoming/<str:request_id>/<str:step>", views.exchange_incoming_step),
@@ -261,7 +264,7 @@ urlpatterns = [
     path("platform/traceability/import", views.platform_traceability_import),
     path("platform/traceability/<str:requirement_id>/update", views.platform_traceability_update),
     path("platform/named-roles", views.platform_named_roles),
-    path("platform/responsibilities", platform_responsibilities),          # DEV-416
+    path("platform/responsibilities", platform_responsibilities),          # DEV-419
     path("platform/ai-permits", views.platform_ai_permits),
     path("platform/ai-permits/<str:customer_id>/<str:permit_id>/sign",
          views.platform_ai_permit_sign),
@@ -349,6 +352,7 @@ urlpatterns = [
     path("services/<str:service_id>/slots", views.service_slots),
     path("my/export", views.my_export),
     path("my/email-notices", views.my_email_notices),
+    path("my/language", views.my_language),                   # DEV-410
     path("my/phone-check", views.my_phone_check),
     path("my/phone-check/confirm", views.my_phone_confirm),
     path("staff/alert-phone", views.staff_alert_phone),

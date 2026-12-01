@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { askSupportAccess, endSupportAccess, getSupportAccess, lookSupportAccess, type SupportAccessData, type SupportAccessRow } from "../api";
+import { askSupportAccess, endSupportAccess, getSupportAccess, lookSupportAccess, twoStepApi, type SupportAccessData, type SupportAccessRow } from "../api";
 import { Card, Pill } from "../ui";
 
+import { t } from "@shared/i18n";
 // Short-term support access (DEV-381): Zoiko support asks a customer for a few minutes of access to
 // setup and status views (never patients). The customer's administrator approves it; every look is
 // recorded on the customer's own audit log.
@@ -85,23 +86,20 @@ function Ask({ data, onAsked }: { data: SupportAccessData; onAsked: () => void }
     finally { setBusy(false); }
   }
   return (
-    <Card title="Ask a customer for access"
-      sub="The customer's administrator is emailed and must approve. The time starts when they approve. Ask only for the views the ticket needs.">
+    <Card title={t("plat.supportAccess.askACustomerFor")}
+      sub={t("plat.supportAccess.theCustomerSAdministrator")}>
       <form onSubmit={(e) => void submit(e)} style={{ display: "grid", gap: 8, maxWidth: 520 }}>
-        <label>Customer
-          <select className="field" value={customer} onChange={(e) => setCustomer(e.target.value)} required>
-            <option value="">Choose…</option>
+        <label>{t("plat.aiPermits.customer")}<select className="field" value={customer} onChange={(e) => setCustomer(e.target.value)} required>
+            <option value="">{t("plat.aiPermits.choose")}</option>
             {data.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
-        <label>Ticket number
-          <input className="field" value={ticket} onChange={(e) => setTicket(e.target.value)} placeholder="ZD-1042" maxLength={40} required />
+        <label>{t("plat.supportAccess.ticketNumber")}<input className="field" value={ticket} onChange={(e) => setTicket(e.target.value)} placeholder="ZD-1042" maxLength={40} required />
         </label>
-        <label>Why (the customer reads this; never put patient details here)
-          <textarea className="field" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} required />
+        <label>{t("plat.supportAccess.whyTheCustomerReads")}<textarea className="field" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={300} required />
         </label>
         <fieldset style={{ border: 0, padding: 0 }}>
-          <legend>What you need to see</legend>
+          <legend>{t("plat.supportAccess.whatYouNeedTo")}</legend>
           {data.scopes.map((s) => (
             <label key={s.code} style={{ display: "flex", gap: 8, alignItems: "flex-start", margin: "4px 0" }}>
               <input type="checkbox" checked={scopes.includes(s.code)}
@@ -110,8 +108,7 @@ function Ask({ data, onAsked }: { data: SupportAccessData; onAsked: () => void }
             </label>
           ))}
         </fieldset>
-        <label>For how long
-          <select className="field" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+        <label>{t("plat.supportAccess.forHowLong")}<select className="field" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
             {data.minutes.map((m) => <option key={m} value={m}>{m} minutes</option>)}
           </select>
         </label>
@@ -128,8 +125,16 @@ export function SupportAccess() {
   const [error, setError] = useState("");
   const [open, setOpen] = useState<{ row: SupportAccessRow; scope: string; view: Record<string, unknown> } | null>(null);
   const [now, setNow] = useState(Date.now());
+  // Support access needs two-step sign-in on (DEV-381). Without it the server always refuses, so
+  // say so plainly and send no request that is bound to be refused (robot 06 counts refusals).
+  const [twoStepOff, setTwoStepOff] = useState(false);
   const load = useCallback(async () => {
-    try { setData(await getSupportAccess()); setError(""); }
+    try {
+      const status = await twoStepApi.status().catch(() => null);
+      if (status && status.available && !status.on) { setTwoStepOff(true); return; }
+      setTwoStepOff(false);
+      setData(await getSupportAccess()); setError("");
+    }
     catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
   }, []);
   useEffect(() => {
@@ -152,13 +157,14 @@ export function SupportAccess() {
   return (
     <>
       <div className="hero"><div>
-        <h1>Support access</h1>
-        <p>You have no standing access inside a customer. Ask for a few minutes, the customer approves, and every look is recorded on their own audit log. You see setup and status only, never a patient.</p>
+        <h1>{t("plat.supportAccess.supportAccess")}</h1>
+        <p>{t("plat.supportAccess.youHaveNoStanding")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
+      {twoStepOff && <div className="notice" role="status">{t("plat.supportAccess.needsTwoStep")}</div>}
       {data && <Ask data={data} onAsked={() => void load()} />}
-      <Card title="My requests">
-        {!data ? <p>Loading…</p> : data.access.length === 0 ? <p>None yet.</p> : (
+      {!twoStepOff && <Card title={t("plat.supportAccess.myRequests")}>
+        {!data ? <p>{t("common.loading")}</p> : data.access.length === 0 ? <p>{t("plat.supportAccess.noneYet")}</p> : (
           <div style={{ display: "grid", gap: 10 }}>
             {data.access.map((r) => (
               <div key={r.id} className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
@@ -183,11 +189,11 @@ export function SupportAccess() {
             ))}
           </div>
         )}
-      </Card>
+      </Card>}
       {open && (
-        <Card title={`${open.row.customer.name}: ${open.scope}`} sub="Recorded on the customer's audit log. Setup and status only.">
+        <Card title={`${open.row.customer.name}: ${open.scope}`} sub={t("plat.supportAccess.recordedOnTheCustomer")}>
           <View data={open.view} />
-          <div style={{ marginTop: 8 }}><button className="btn ghost" type="button" onClick={() => setOpen(null)}>Close</button></div>
+          <div style={{ marginTop: 8 }}><button className="btn ghost" type="button" onClick={() => setOpen(null)}>{t("notes.close")}</button></div>
         </Card>
       )}
     </>

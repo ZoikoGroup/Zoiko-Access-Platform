@@ -1,30 +1,33 @@
 import { getDashboard, getOverview } from "../api";
 import type { Dashboard, PortalRole } from "../types";
 import { Card, Pill, StatCard, Table } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 import { Gate, useLoad } from "../useLoad";
 
-const VERB: Record<string, string> = { read: "see", write: "change", attest: "sign off" };
-const SCOPE: Record<string, string> = {
-  OWN: "your own only", ORG: "your organisation's", REL: "those you have a relationship with", ANY: "all published",
+const VERB: Record<string, MessageKey> = { read: "part.verb.read", write: "part.verb.write", attest: "part.verb.attest" };
+const SCOPE: Record<string, MessageKey> = {
+  OWN: "part.scope.own", ORG: "part.scope.org", REL: "part.scope.rel", ANY: "part.scope.any",
 };
-const THING: Record<string, string> = {
-  diagnostic: "Tests and imaging", medication: "Medicines", workflow: "Workflow items", comms: "Messages",
-  catalog: "Services and listings", partner: "Partner connections", billing: "Bills", coverage: "Insurance cover",
-  analytics: "Counts and reports", person: "People", booking: "Appointments", referral: "Referrals",
-  evidence: "The audit trail", directory: "The staff directory", ops: "Operations", rights: "Data requests",
-  attestation: "Sign-offs", staff: "Staff",
+const THING: Record<string, MessageKey> = {
+  diagnostic: "part.thing.diagnostic", medication: "part.thing.medication", workflow: "part.thing.workflow", comms: "part.thing.comms",
+  catalog: "part.thing.catalog", partner: "part.thing.partner", billing: "part.thing.billing", coverage: "part.thing.coverage",
+  analytics: "part.thing.analytics", person: "part.thing.person", booking: "part.thing.booking", referral: "part.thing.referral",
+  evidence: "part.thing.evidence", directory: "part.thing.directory", ops: "part.thing.ops", rights: "part.thing.rights",
+  attestation: "part.thing.attestation", staff: "part.thing.staff",
 };
+const word = (map: Record<string, MessageKey>, key: string) => (map[key] ? t(map[key]) : key);
 
 function RoleCard({ role }: { role: PortalRole }) {
   return (
     <Card title={<>{role.name} <Pill kind="info">{role.code}</Pill></>} sub={`${role.workspace} · ${role.organization.name}`}>
-      <Table label="What this role may reach" headers={["Area", "What you may do", "Which records"]}
+      <Table label={t("part.home.mayReach")} headers={[t("part.home.area"), t("part.home.mayDo"), t("part.home.which")]}
         rows={role.can.map((c) => [
-          THING[c.resource] ?? c.resource,
-          c.verbs.map((v) => VERB[v] ?? v).join(", "),
-          SCOPE[c.scope] ?? c.scope,
-        ])} empty="This role has no access to anything yet." />
-      <h3 style={{ margin: "16px 0 6px", fontSize: 14 }}>What this role never does</h3>
+          word(THING, c.resource),
+          c.verbs.map((v) => word(VERB, v)).join(", "),
+          word(SCOPE, c.scope),
+        ])} empty={t("part.home.noAccess")} />
+      <h3 style={{ margin: "16px 0 6px", fontSize: 14 }}>{t("part.home.never")}</h3>
       <ul style={{ margin: 0, paddingLeft: 18 }}>
         {role.prohibitions.map((p) => <li key={p}>{p}</li>)}
       </ul>
@@ -33,31 +36,31 @@ function RoleCard({ role }: { role: PortalRole }) {
 }
 
 function Numbers({ d }: { d: Dashboard }) {
-  const hidden = (s: { value: number | null; hidden: boolean }) => s.hidden ? "Hidden" : String(s.value);
+  const hidden = (s: { value: number | null; hidden: boolean }) => s.hidden ? t("part.prog.hidden") : String(s.value);
   const cards: { icon: string; label: string; value: string; note?: string }[] = [];
   if (d.services) {
-    cards.push({ icon: "services", label: "Services listed", value: String(d.services.listed), note: `${d.services.total} in all` });
-    cards.push({ icon: "referrals", label: "Waiting for a review", value: String(d.services.waiting_review), note: d.to_review ? `${d.to_review} for you to review` : "none for you to review" });
-    cards.push({ icon: "dashboard", label: "Not yet listed", value: String(d.services.not_listed) });
+    cards.push({ icon: "services", label: t("part.home.listed"), value: String(d.services.listed), note: t("part.home.inAll", { n: d.services.total }) });
+    cards.push({ icon: "referrals", label: t("part.home.waitingReview"), value: String(d.services.waiting_review), note: d.to_review ? t("part.home.forYou", { n: d.to_review }) : t("part.home.noneForYou") });
+    cards.push({ icon: "dashboard", label: t("part.home.notListed"), value: String(d.services.not_listed) });
   }
   if (d.requests) {
-    cards.push({ icon: "referrals", label: "New requests", value: String(d.requests.new), note: `${d.requests.in_progress} in progress, ${d.requests.delivered} delivered` });
+    cards.push({ icon: "referrals", label: t("part.home.newRequests"), value: String(d.requests.new), note: t("part.home.requestsNote", { progress: d.requests.in_progress, delivered: d.requests.delivered }) });
   }
   if (d.plans) {
-    cards.push({ icon: "services", label: "Plans switched on", value: String(d.plans.plans_on), note: `${d.plans.plans} in all` });
-    cards.push({ icon: "patients", label: "Members enrolled", value: String(d.plans.members), note: `${d.plans.members_ended} ended` });
+    cards.push({ icon: "services", label: t("part.home.plansOn"), value: String(d.plans.plans_on), note: t("part.home.inAll", { n: d.plans.plans }) });
+    cards.push({ icon: "patients", label: t("part.home.members"), value: String(d.plans.members), note: t("part.home.ended", { n: d.plans.members_ended }) });
   }
   if (d.programme) {
-    cards.push({ icon: "patients", label: "People enrolled", value: hidden(d.programme.enrolled), note: d.programme.enrolled.hidden ? `Fewer than ${d.programme.min_group}: hidden` : undefined });
-    cards.push({ icon: "referrals", label: "Withdrawn", value: hidden(d.programme.withdrawn) });
+    cards.push({ icon: "patients", label: t("part.home.peopleEnrolled"), value: hidden(d.programme.enrolled), note: d.programme.enrolled.hidden ? t("part.home.fewerHidden", { k: d.programme.min_group }) : undefined });
+    cards.push({ icon: "referrals", label: t("part.prog.withdrawnLabel"), value: hidden(d.programme.withdrawn) });
   }
   if (d.keys && d.webhooks && d.deliveries) {
-    cards.push({ icon: "integrations", label: "API keys active", value: String(d.keys.active), note: `${d.keys.total} in all` });
-    cards.push({ icon: "referrals", label: "Webhooks active", value: String(d.webhooks.active), note: `${d.webhooks.total} in all` });
-    cards.push({ icon: "reports", label: "Deliveries that gave up", value: String(d.deliveries.gave_up), note: `${d.deliveries.delivered} of the last ${d.deliveries.recent} delivered, ${d.deliveries.retrying} retrying` });
+    cards.push({ icon: "integrations", label: t("part.home.keysActive"), value: String(d.keys.active), note: t("part.home.inAll", { n: d.keys.total }) });
+    cards.push({ icon: "referrals", label: t("part.home.hooksActive"), value: String(d.webhooks.active), note: t("part.home.inAll", { n: d.webhooks.total }) });
+    cards.push({ icon: "reports", label: t("part.home.gaveUp"), value: String(d.deliveries.gave_up), note: t("part.home.deliveriesNote", { delivered: d.deliveries.delivered, recent: d.deliveries.recent, retrying: d.deliveries.retrying }) });
   }
-  cards.push({ icon: "patients", label: "People on your team", value: String(d.team) });
-  return <div className="grid" aria-label="Your numbers">{cards.map((c) => <StatCard key={c.label} {...c} />)}</div>;
+  cards.push({ icon: "patients", label: t("part.home.team"), value: String(d.team) });
+  return <div className="grid" aria-label={t("part.home.numbers")}>{cards.map((c) => <StatCard key={c.label} {...c} />)}</div>;
 }
 
 export function Home() {
@@ -66,15 +69,15 @@ export function Home() {
   return (
     <>
       <div className="hero"><div>
-        <h1>Overview</h1>
-        <p>Here is who you are in Zoiko Access, what your role may reach, and what is and is not connected yet.</p>
+        <h1>{t("part.nav.home")}</h1>
+        <p>{t("part.home.lead")}</p>
       </div></div>
       <Gate result={numbers}>{(d) => <Numbers d={d} />}</Gate>
       <Gate result={result}>
         {(o) => (
           <div className="grid">
             {o.roles.map((r) => <RoleCard key={r.code} role={r} />)}
-            <Card title="Connected today">
+            <Card title={t("part.home.connected")}>
               {o.connected.length === 0
                 ? <div className="empty">Nothing is connected for your kind of account yet. See what is not available yet below.</div>
                 : <ul style={{ margin: 0, paddingLeft: 18 }}>{o.connected.map((c) => <li key={c}>{c}</li>)}</ul>}

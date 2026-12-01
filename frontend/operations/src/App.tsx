@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
+import { t } from "@shared/i18n";
 import { checkHealth, getDisplayName, getMe, loadSession, setSession, signOutEverywhere, staffFromSession, type Session } from "./api";
 import { NAV, type PageId } from "./nav";
 import { Sidebar, Topbar } from "./Shell";
@@ -110,7 +111,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
 
   return (
     <div className="shell">
-      <a className="skip-link" href="#main">Skip to main content</a>
+      <a className="skip-link" href="#main">{t("shell.skip")}</a>
       <Topbar displayName={shownName} tenantName={session.tenantName} login={session.login}
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut}
         onGo={(p, query) => { setPatientQuery(query ?? ""); setPage(p); }} />
@@ -124,10 +125,8 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
 function SwitchedOff({ label }: { label: string }) {
   return (
     <div className="card" role="status">
-      <h2>{label} is not switched on here</h2>
-      <p>This feature is not yet approved for your organization's country. Zoiko switches features on
-        country by country, once the legal, privacy and safety checks for that country are signed. Ask
-        Zoiko support if you expected to have it.</p>
+      <h2>{t("ops.switchedOff.title", { label })}</h2>
+      <p>{t("ops.switchedOff.body")}</p>
     </div>
   );
 }

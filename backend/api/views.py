@@ -4935,6 +4935,63 @@ def portal_sandbox_check(request: HttpRequest, auth: trust.Authenticated) -> Htt
 
 
 @endpoint("GET", "POST")
+def portal_sandbox_orders(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: the sandbox orders Pretend Clinic UK has sent this partner.
+    POST {patient, kind, test_code, urgency}: Pretend Clinic UK sends a synthetic order
+    (DEV-404)."""
+    _developer(auth)
+    mine = _my_customer(auth)
+    if request.method == "POST":
+        body = json_body(request)
+        with tenant_transaction(_platform_context()):
+            created = exchange.create_sandbox_order(
+                to_tenant_ref=mine,
+                to_name=auth.tenant_name,
+                patient_id=body.get("patient") or "synthetic-001",
+                kind=body.get("kind") or "lab_order",
+                test_code=body.get("test_code"),
+                urgency=body.get("urgency") or "routine",
+                actor_ref=auth.actor_public_id,
+            )
+        return JsonResponse(created, status=201)
+    with tenant_transaction(_platform_context()):
+        orders = exchange.list_sandbox_orders(to_tenant_ref=mine)
+    return JsonResponse({"orders": orders})
+
+
+@endpoint("POST")
+def portal_sandbox_order_review(
+    request: HttpRequest, auth: trust.Authenticated, order_id: str
+) -> HttpResponse:
+    """Simulate Pretend Clinic UK reviewing a delivered result (DEV-404)."""
+    _developer(auth)
+    mine = _my_customer(auth)
+    with tenant_transaction(_platform_context()):
+        order = exchange.simulate_sandbox_review(
+            request_ref=order_id,
+            to_tenant_ref=mine,
+            actor_ref=auth.actor_public_id,
+        )
+    return JsonResponse({"order": order})
+
+
+@endpoint("POST")
+def portal_sandbox_order_cancel(
+    request: HttpRequest, auth: trust.Authenticated, order_id: str
+) -> HttpResponse:
+    """Simulate Pretend Clinic UK cancelling an open sandbox order (DEV-404)."""
+    _developer(auth)
+    mine = _my_customer(auth)
+    with tenant_transaction(_platform_context()):
+        order = exchange.simulate_sandbox_cancel(
+            request_ref=order_id,
+            to_tenant_ref=mine,
+            actor_ref=auth.actor_public_id,
+        )
+    return JsonResponse({"order": order})
+
+
+@endpoint("GET", "POST")
 def portal_certification(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """A partner developer's applications to have their system certified, and how far each has
     got (DEV-373). POST {connector_key, profile_version, note}: apply. Zoiko support decides."""
@@ -5383,6 +5440,20 @@ def my_health(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
             "references": sum(1 for r in held if r.get("status") == "active"),
         },
     })
+
+
+@endpoint("GET", "POST")
+def my_language(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The language of the patient's own emails and texts (DEV-410). GET: `{"language",
+    "available"}` ("" means not chosen: English). POST `{"language": "<code>"}`. Patients only."""
+    if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) != "patient":
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    with tenant_transaction():
+        if request.method == "POST":
+            trust.set_preferred_language(auth.actor_public_id, json_body(request).get("language"))
+        chosen = trust.preferred_language(person_public_id=trust.own_person_of(
+            auth.actor_public_id)) if trust.own_person_of(auth.actor_public_id) else ""
+        return JsonResponse({"language": chosen, "available": trust.message_languages()})
 
 
 @endpoint("GET", "POST")
@@ -7625,6 +7696,11 @@ def platform_codemap_step(
                 done = codemap.reject(
                     mapping_ref=mapping_id, reason=body.get("reason"), by=auth.actor_public_id
                 )
+        if step == "approve":
+            # Release held FHIR messages across clinics immediately (DEV-338 / Item #8)
+            # instead of waiting up to an hour for the background retry job.
+            released = integration.retry_all_tenants()
+            return JsonResponse({"mapping": done, "released": released})
     else:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     return JsonResponse({"mapping": done})

@@ -59,10 +59,11 @@ def mask_address(address: str) -> str:
     return f"{local[:1]}***@{domain}" if domain else "***"
 
 
-def queue_email(*, kind: str, to_address: str, values: dict[str, str] | None = None
-                ) -> QueuedEmail:
-    """Queue one email built from the approved template named `kind`, filling only its gaps.
-    Call inside the transaction that makes it necessary. An unapproved template version is held."""
+def queue_email(*, kind: str, to_address: str, values: dict[str, str] | None = None,
+                language: str = "") -> QueuedEmail:
+    """Queue one email built from the approved template named `kind`, filling only its gaps, in
+    the recipient's `language` when it has a translation (DEV-408), else English. Call inside the
+    transaction that makes it necessary. An unapproved template version is held."""
     from .message_templates import render_email
     from .template_policy import HOLD, decide
 
@@ -71,16 +72,16 @@ def queue_email(*, kind: str, to_address: str, values: dict[str, str] | None = N
     address = to_address.strip().lower()
     if not _KIND.match(kind) or len(address) > 254 or not _ADDRESS.match(address):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["email"])
-    template, subject, body = render_email(kind, values)
+    template, subject, body = render_email(kind, values, language)
     if "\n" in subject or "\r" in subject or not subject.strip():
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["subject"])
     if len(subject) > 200 or len(body) > 5000:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["body"])
     cleaned = subject.strip()
-    held = decide("email", kind, template.version) == HOLD
+    held = decide("email", template.key, template.version) == HOLD
     return QueuedEmail.objects.create(
         kind=kind, to_address=address, subject=cleaned, body=body,
-        template_key=kind, template_version=template.version,
+        template_key=template.key, template_version=template.version,
         state=MailState.HELD if held else MailState.QUEUED,
         content_digest=hashlib.sha256(f"{cleaned}\n{body}".encode()).hexdigest())
 

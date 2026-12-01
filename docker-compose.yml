@@ -32,7 +32,7 @@ services:
       - "127.0.0.1:8000:8000"    # bound to localhost only
     volumes:
       - ./backend:/app           # live reload in dev
-    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000 ${ZOIKO_RUNSERVER_FLAGS:---noreload}"
 
   # Delivers queued events to their subscribers (the transactional outbox). Safe to run several.
   worker:
@@ -83,7 +83,12 @@ services:
     image: axllent/mailpit:v1.20
     ports:
       - "127.0.0.1:8025:8025"    # the inbox web page (the SMTP port stays inside the network)
+    environment:
+      MP_DATABASE: /data/mailpit.db   # keep the mail when the container restarts (was memory only)
+    volumes:
+      - maildata:/data
     restart: unless-stopped
 
 volumes:
   pgdata:
+  maildata:

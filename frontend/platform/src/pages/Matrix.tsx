@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getMatrix, importMatrixSeed, updateRequirement, type MatrixData } from "../api";
 import { Card, Pill } from "../ui";
 
+import { t } from "@shared/i18n";
 const STANDING: Record<string, { text: string; kind: "ok" | "warn" | "bad" }> = {
   met: { text: "Met", kind: "ok" }, partly: { text: "Partly", kind: "warn" }, not_built: { text: "Not built", kind: "bad" },
 };
@@ -86,14 +87,14 @@ export function Matrix({ canWrite }: { canWrite: boolean }) {
   return (
     <>
       <div className="hero"><div>
-        <h1>Requirements matrix</h1>
-        <p>Each requirement taken from the specifications, how far it is met, and the evidence. A requirement can only be marked "met" if its evidence names an automated test. These are the developer's own readings, not a run of the specifications' tests, and nobody else has reviewed them.</p>
+        <h1>{t("plat.matrix.requirementsMatrix")}</h1>
+        <p>{t("plat.matrix.eachRequirementTakenFrom")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       {done && <div className="success" role="status">{done}</div>}
       <div className="grid">
-        <Card title="How far each specification is met" action={canWrite ? <button className="btn ghost" disabled={busy} onClick={() => void seed()}>Load the developer's readings</button> : undefined}>
-          {!data ? <div className="empty">Loading…</div> : sources.length === 0 ? <div className="empty">Nothing recorded yet.</div> : sources.map((s) => {
+        <Card title={t("plat.matrix.howFarEachSpecification")} action={canWrite ? <button className="btn ghost" disabled={busy} onClick={() => void seed()}>{t("plat.matrix.loadTheDeveloperS")}</button> : undefined}>
+          {!data ? <div className="empty">{t("common.loading")}</div> : sources.length === 0 ? <div className="empty">{t("plat.incidents.nothingRecordedYet")}</div> : sources.map((s) => {
             const c = data.summary[s];
             return (
               <div key={s} className="appt"><div className="info">
@@ -105,14 +106,12 @@ export function Matrix({ canWrite }: { canWrite: boolean }) {
         </Card>
         <Card title={`Requirements (${data?.requirements.length ?? 0})`}>
           <div className="form-row">
-            <label>Specification
-              <select value={source} onChange={(e) => setSource(e.target.value)}>
-                <option value="">All</option>{sources.map((s) => <option key={s} value={s}>{s}</option>)}
+            <label>{t("plat.matrix.specification")}<select value={source} onChange={(e) => setSource(e.target.value)}>
+                <option value="">{t("find.all")}</option>{sources.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </label>
-            <label>Standing
-              <select value={status} onChange={(e) => setStatus(e.target.value)}>
-                <option value="">All</option><option value="met">Met</option><option value="partly">Partly</option><option value="not_built">Not built</option>
+            <label>{t("plat.matrix.standing")}<select value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="">{t("find.all")}</option><option value="met">{t("plat.matrix.met")}</option><option value="partly">{t("plat.matrix.partly")}</option><option value="not_built">{t("plat.matrix.notBuilt")}</option>
               </select>
             </label>
           </div>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, addRelease, getReleases, type ReleaseRow } from "../api";
 import { Card } from "../ui";
 
+import { t } from "@shared/i18n";
 function today(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -45,23 +46,19 @@ export function Releases({ canAdd }: { canAdd: boolean }) {
   return (
     <>
       <div className="hero">
-        <div><h1>Releases</h1><p>A log, written by hand, of what went live and when. It deploys nothing and cannot be edited: a wrong entry is answered by a new one.</p></div>
+        <div><h1>{t("plat.releases.releases")}</h1><p>{t("plat.releases.aLogWrittenBy")}</p></div>
       </div>
       <div className="grid">
         {canAdd && (
-          <Card title="Record a release" sub="Needs support rights. Each entry is also written to the platform audit log.">
+          <Card title={t("plat.releases.recordARelease")} sub={t("plat.incidents.needsSupportRightsEach")}>
             <form className="add-form" onSubmit={(e) => void submit(e)}>
-              <label>Version
-                <input value={form.version} maxLength={40} onChange={(e) => setForm({ ...form, version: e.target.value })} required />
+              <label>{t("plat.releases.version")}<input value={form.version} maxLength={40} onChange={(e) => setForm({ ...form, version: e.target.value })} required />
               </label>
-              <label>Went live on
-                <input type="date" value={form.released_on} max={today()} onChange={(e) => setForm({ ...form, released_on: e.target.value })} required />
+              <label>{t("plat.releases.wentLiveOn")}<input type="date" value={form.released_on} max={today()} onChange={(e) => setForm({ ...form, released_on: e.target.value })} required />
               </label>
-              <label>Summary (one line)
-                <input value={form.summary} maxLength={200} onChange={(e) => setForm({ ...form, summary: e.target.value })} required />
+              <label>{t("plat.releases.summaryOneLine")}<input value={form.summary} maxLength={200} onChange={(e) => setForm({ ...form, summary: e.target.value })} required />
               </label>
-              <label>Details (optional)
-                <textarea value={form.details} maxLength={2000} rows={4} onChange={(e) => setForm({ ...form, details: e.target.value })} />
+              <label>{t("plat.incidents.detailsOptional")}<textarea value={form.details} maxLength={2000} rows={4} onChange={(e) => setForm({ ...form, details: e.target.value })} />
               </label>
               {error && <div className="error" role="alert">{error}</div>}
               {done && <div className="success" role="status">{done}</div>}
@@ -71,9 +68,9 @@ export function Releases({ canAdd }: { canAdd: boolean }) {
             </form>
           </Card>
         )}
-        <Card title={`${rows?.length ?? 0} release${rows?.length === 1 ? "" : "s"}`} sub="Newest first">
+        <Card title={`${rows?.length ?? 0} release${rows?.length === 1 ? "" : "s"}`} sub={t("plat.releases.newestFirst")}>
           {!canAdd && error && <div className="error" role="alert">{error}</div>}
-          {rows === null ? <div className="empty">Loading…</div> : rows.length === 0 ? <div className="empty">Nothing recorded yet.</div> : rows.map((r) => (
+          {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("plat.incidents.nothingRecordedYet")}</div> : rows.map((r) => (
             <div key={r.id} className="appt">
               <div className="info">
                 <b>{r.version} <span className="sub">- {r.released_on}</span></b>

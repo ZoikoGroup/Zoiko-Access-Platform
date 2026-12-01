@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getDeliveryAttempts, type AttemptCustomer } from "../api";
 import { Card, Pill } from "../ui";
 
+import { t } from "@shared/i18n";
 const STATE: Record<string, { text: string; kind: "ok" | "warn" | "bad" | "info" }> = {
   pending: { text: "Waiting to be sent", kind: "info" },
   retrying: { text: "Will be tried again", kind: "warn" },
@@ -20,10 +21,10 @@ export function DeliveryAttempts() {
   }, []);
   useEffect(() => { void load(); }, [load]);
   return (
-    <Card title="Delivery attempts">
-      <p>Messages Zoiko sends to customers' own systems, and FHIR messages held for their staff, across every customer in this region. You see status only: never a message, the address it goes to, or a person. Only the customer can resend a message that gave up. Each look is recorded.</p>
+    <Card title={t("plat.deliveryAttempts.deliveryAttempts")}>
+      <p>{t("plat.deliveryAttempts.messagesZoikoSendsTo")}</p>
       {error && <div className="error" role="alert">{error}</div>}
-      {rows && rows.length === 0 && <p>Nothing to show: no customer has a message waiting or held.</p>}
+      {rows && rows.length === 0 && <p>{t("plat.deliveryAttempts.nothingToShowNo")}</p>}
       {(rows ?? []).map((c) => (
         <div key={c.id} className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
           <div className="info">
@@ -35,7 +36,7 @@ export function DeliveryAttempts() {
           </div>
           {c.attempts.length > 0 && (
             <table aria-label={`Open delivery attempts for ${c.name}`} style={{ width: "100%", fontSize: 13 }}>
-              <thead><tr><th align="left">Event</th><th align="left">State</th><th align="right">Tries</th><th align="right">Last answer</th><th align="left">Next try</th></tr></thead>
+              <thead><tr><th align="left">{t("part.hook.event")}</th><th align="left">{t("plat.deliveryAttempts.state")}</th><th align="right">{t("part.hook.tries")}</th><th align="right">{t("plat.deliveryAttempts.lastAnswer")}</th><th align="left">{t("plat.deliveryAttempts.nextTry")}</th></tr></thead>
               <tbody>
                 {c.attempts.map((a) => (
                   <tr key={a.public_id}>
@@ -51,7 +52,7 @@ export function DeliveryAttempts() {
           )}
         </div>
       ))}
-      <div style={{ marginTop: 8 }}><button className="btn ghost" onClick={() => void load()}>Refresh</button></div>
+      <div style={{ marginTop: 8 }}><button className="btn ghost" onClick={() => void load()}>{t("plat.app.refresh")}</button></div>
     </Card>
   );
 }

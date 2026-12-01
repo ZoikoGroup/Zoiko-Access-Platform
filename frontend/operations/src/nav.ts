@@ -1,5 +1,6 @@
 // The menu from the design. `live` pages show real backend data today; the others are honest
 // placeholders that say which backend step they wait for.
+
 export type PageId =
   | "dashboard" | "patients" | "providers" | "organizations" | "team" | "services" | "appointments"
   | "waitlist" | "family" | "referrals" | "workflows" | "messages" | "billing" | "compliance" | "reports"

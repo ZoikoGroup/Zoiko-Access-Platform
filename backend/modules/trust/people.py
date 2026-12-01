@@ -183,6 +183,18 @@ def verified_login_email_of_person(person_public_id: str) -> tuple[str, str] | N
     return (cred.actor.public_id, cred.email) if cred else None
 
 
+def preferred_language(*, actor: Actor | None = None, person_public_id: str = "") -> str:
+    """The language the patient chose for messages ("" when none, or when the login is not a
+    patient's own: staff are written to in English for now). DEV-408."""
+    ctx = require_context()
+    rows = Person.objects.filter(cell_id=ctx.cell_id, tenant_id=ctx.tenant_id)
+    if actor is not None:
+        rows = rows.filter(linked_actor=actor)
+    elif person_public_id:
+        rows = rows.filter(public_id=person_public_id)
+    else:
+        return ""
+    return rows.values_list("preferred_language", flat=True).first() or ""
 GUARDIAN_EMAIL_RELATIONSHIPS = ("parent", "guardian")
 GUARDIAN_EMAIL_SCOPE = "appointments"
 
@@ -485,6 +497,41 @@ def relationship_verified(
             grants = grants.filter(rights__contains=[scope])
         return _in_window(grants, when, "valid_from", "valid_until").exists()
     return False
+
+
+LANGUAGE_NAMES = {"en": "English", "cy": "Cymraeg (Welsh)", "pl": "Polski (Polish)",
+                  "pa": "Punjabi", "ur": "Urdu", "bn": "Bangla", "gu": "Gujarati"}
+
+
+def message_languages() -> list[dict[str, str]]:
+    """The languages messages can be sent in now (DEV-408's AVAILABLE), with their names."""
+    from foundation.message_locales import AVAILABLE
+
+    return [{"code": c, "name": LANGUAGE_NAMES.get(c, c)} for c in AVAILABLE]
+
+
+def set_preferred_language(actor_public_id: str, language: object) -> str:
+    """A patient chooses the language of their own emails and texts (DEV-410). Only a language
+    messages can be sent in now; anything else is refused rather than quietly turned into
+    English. Their own record only: a guardian does not choose for the person they act for."""
+    from foundation.message_locales import AVAILABLE
+
+    code = (language or "").strip().lower() if isinstance(language, str) else ""
+    if code not in AVAILABLE:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["language"])
+    ctx = require_context()
+    with transaction.atomic():
+        person = Person.objects.select_for_update().filter(
+            linked_actor__public_id=actor_public_id, status=Status.ACTIVE, cell_id=ctx.cell_id,
+            tenant_id=ctx.tenant_id).first()
+        if person is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        if person.preferred_language != code:
+            person.preferred_language = code
+            person.entity_version += 1
+            person.save(update_fields=["preferred_language", "entity_version", "updated_at"])
+            _audit(actor_public_id, "person.language_set", "person", person.public_id)
+    return code
 
 
 def own_person_of(actor_public_id: str) -> str:

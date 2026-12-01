@@ -159,6 +159,10 @@ def set_customer_country(
         organization_public_id=platform_organization_public_id, subject_ref=None)
     if not isinstance(country, str) or (country and not _COUNTRY.match(country)):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["country"])
+    from foundation.residency import allowed
+
+    if country and not allowed(country):          # DEV-418: the UK only, for now
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["country_not_allowed"])
     found = next((t for t in list_tenants() if t["public_id"] == customer_public_id), None)
     if found is None:
         raise ZoikoError(ErrorCode.NOT_FOUND)

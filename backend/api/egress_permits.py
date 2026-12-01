@@ -59,5 +59,6 @@ def platform_egress_step(
     body = json_body(request)
     with tenant_transaction():
         done = integration.decide_egress(permit_id, step=step, by=auth.actor_public_id,
-                                         reason=body.get("reason", ""))
+                                         reason=body.get("reason", ""),
+                                         data_country=body.get("data_country", ""))
     return JsonResponse({"permit": done})

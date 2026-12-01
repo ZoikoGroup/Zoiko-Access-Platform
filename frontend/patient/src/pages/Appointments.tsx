@@ -4,11 +4,13 @@ import { PATIENT_REASONS } from "@shared/cancelReasons";
 import { ApiError, cancelBooking, keepBooking, downloadCalendar, getBookingHistory, getSlots, leaveWaitlist, rescheduleBooking, type Booking, type Slot, type WaitEntry } from "../api";
 import { dateBlock, dayKey, dayLabel, timeLabel } from "../format";
 import { Card, Pill, VerifiedMark, type PillKind } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
-const STATUS: Record<Booking["status"], { text: string; kind: PillKind }> = {
-  requested: { text: "Waiting for the clinic", kind: "warn" },
-  confirmed: { text: "Confirmed", kind: "ok" },
-  cancelled: { text: "Cancelled", kind: "bad" },
+const STATUS: Record<Booking["status"], { text: MessageKey; kind: PillKind }> = {
+  requested: { text: "appts.statusRequested", kind: "warn" },
+  confirmed: { text: "appts.statusConfirmed", kind: "ok" },
+  cancelled: { text: "appts.statusCancelled", kind: "bad" },
 };
 
 function Row({ b, onChanged, earlierStays, onBookAgain }: {
@@ -22,10 +24,10 @@ function Row({ b, onChanged, earlierStays, onBookAgain }: {
   const [why, setWhy] = useState("");                              // optional reason for cancelling
   const [moving, setMoving] = useState<Slot[] | null>(null);       // free times, once "Change time" is clicked
   const block = dateBlock(b.local_start);
-  const shown = b.attendance === "attended" ? { text: "Attended", kind: "ok" as PillKind }
-    : b.attendance === "no_show" ? { text: "Missed", kind: "bad" as PillKind }
-    : b.pending_change === "cancel" ? { text: "Cancel asked: waiting for the clinic", kind: "warn" as PillKind }
-    : b.pending_change === "rebook" ? { text: "New time asked: waiting for the clinic", kind: "warn" as PillKind }
+  const shown: { text: MessageKey; kind: PillKind } = b.attendance === "attended" ? { text: "appts.attended", kind: "ok" }
+    : b.attendance === "no_show" ? { text: "appts.missed", kind: "bad" }
+    : b.pending_change === "cancel" ? { text: "appts.cancelAsked", kind: "warn" }
+    : b.pending_change === "rebook" ? { text: "appts.newTimeAsked", kind: "warn" }
     : STATUS[b.status];
   const upcoming = b.status !== "cancelled" && b.starts_at > new Date().toISOString();
   const waiting = b.pending_change !== null;                      // the clinic has a change to answer
@@ -33,14 +35,14 @@ function Row({ b, onChanged, earlierStays, onBookAgain }: {
   async function cancel() {
     setBusy(true); setError("");
     try { await cancelBooking(b.id, why); await onChanged(); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not cancel"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("appts.couldNotCancel")); }
     finally { setBusy(false); setAsking(false); }
   }
 
   async function openTimes() {
     setError("");
     try { setMoving((await getSlots(b.service.id)).filter((s) => s.starts_at !== b.starts_at)); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load times"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("appts.couldNotLoadTimes")); }
   }
 
   async function moveTo(slot: Slot) {
@@ -48,8 +50,8 @@ function Row({ b, onChanged, earlierStays, onBookAgain }: {
     try { await rescheduleBooking(b.id, slot.id); setMoving(null); await onChanged(); }
     catch (e) {
       setError(e instanceof ApiError && e.status === 409
-        ? "That time was just taken, or this appointment can no longer be moved. Pick another."
-        : e instanceof Error ? e.message : "Could not move the appointment");
+        ? t("appts.timeTaken")
+        : e instanceof Error ? e.message : t("appts.couldNotMove"));
       if (e instanceof ApiError && e.status === 409) await openTimes();
     } finally { setBusy(false); }
   }
@@ -63,45 +65,45 @@ function Row({ b, onChanged, earlierStays, onBookAgain }: {
       <div className="info">
         <b>{b.service.name}</b>
         <small>{b.organization.name}, {b.location.name}{b.location.address ? ` - ${b.location.address}` : ""}</small>
-        <small>{timeLabel(b.local_start)} ({b.local_zone}) - {b.service.mode === "video" ? "Video" : "In person"}{b.provider ? ` - with ${b.provider.name} ` : ""}{b.provider && <VerifiedMark on={b.provider.verified} />}</small>
+        <small>{timeLabel(b.local_start)} ({b.local_zone}) - {b.service.mode === "video" ? t("appts.video") : t("appts.inPerson")}{b.provider ? t("appts.withProvider", { name: b.provider.name }) : ""}{b.provider && <VerifiedMark on={b.provider.verified} />}</small>
         {b.rescheduled_from && (b.status === "requested" && earlierStays
-          ? <small>You asked to move here from an earlier time. The earlier time stays until the clinic confirms this one.</small>
-          : <small>Moved from an earlier time.</small>)}
-        {b.pending_change === "cancel" && <small>You asked to cancel. This appointment stays until the clinic confirms the cancellation.</small>}
-        {b.pending_change === "rebook" && <small>You asked for a new time. This appointment stays until the clinic confirms the new one.</small>}
+          ? <small>{t("appts.movedAsked")}</small>
+          : <small>{t("appts.movedFrom")}</small>)}
+        {b.pending_change === "cancel" && <small>{t("appts.cancelStays")}</small>}
+        {b.pending_change === "rebook" && <small>{t("appts.rebookStays")}</small>}
         {error && <small style={{ color: "var(--bad)" }}>{error}</small>}
       </div>
-      <Pill kind={shown.kind}>{shown.text}</Pill>
-      <button className="btn ghost" onClick={() => setShowHistory(!showHistory)}>{showHistory ? "Hide history" : "History"}</button>
+      <Pill kind={shown.kind}>{t(shown.text)}</Pill>
+      <button className="btn ghost" onClick={() => setShowHistory(!showHistory)}>{showHistory ? t("appts.hideHistory") : t("appts.history")}</button>
       {upcoming && !asking && !moving && (
-        <button className="btn ghost" onClick={() => void downloadCalendar(b.id).catch(() => setError("Could not make the calendar file"))}>Add to calendar</button>
+        <button className="btn ghost" onClick={() => void downloadCalendar(b.id).catch(() => setError(t("appts.couldNotCalendar")))}>{t("appts.addToCalendar")}</button>
       )}
-      {upcoming && !waiting && !asking && !moving && <button className="btn ghost" onClick={() => void openTimes()}>Change time</button>}
-      {upcoming && !waiting && !asking && <button className="btn ghost" onClick={() => setAsking(true)}>{b.status === "requested" ? "Cancel" : "Ask to cancel"}</button>}
+      {upcoming && !waiting && !asking && !moving && <button className="btn ghost" onClick={() => void openTimes()}>{t("appts.changeTime")}</button>}
+      {upcoming && !waiting && !asking && <button className="btn ghost" onClick={() => setAsking(true)}>{b.status === "requested" ? t("appts.cancel") : t("appts.askToCancel")}</button>}
       {upcoming && b.pending_change === "cancel" && (
         <button className="btn ghost" disabled={busy} onClick={() => {
           setBusy(true); setError("");
-          keepBooking(b.id).then(() => onChanged()).catch(() => setError("Could not keep it: the clinic may have answered already. Reload."))
+          keepBooking(b.id).then(() => onChanged()).catch(() => setError(t("appts.couldNotKeep")))
             .finally(() => setBusy(false));
-        }}>Keep this appointment</button>
+        }}>{t("appts.keepThis")}</button>
       )}
       {upcoming && !waiting && asking && (
         <span>
-          {b.status === "confirmed" && <small style={{ display: "block" }}>The clinic must confirm the cancellation. Until then this appointment stays.</small>}
-          <select aria-label="Why are you cancelling? (optional)" value={why} onChange={(e) => setWhy(e.target.value)}>
-            <option value="">Why? (optional)</option>
+          {b.status === "confirmed" && <small style={{ display: "block" }}>{t("appts.mustConfirmCancel")}</small>}
+          <select aria-label={t("appts.whyCancelling")} value={why} onChange={(e) => setWhy(e.target.value)}>
+            <option value="">{t("appts.whyOptional")}</option>
             {Object.entries(PATIENT_REASONS).map(([code, text]) => <option key={code} value={code}>{text}</option>)}
           </select>{" "}
-          <button className="btn" disabled={busy} onClick={() => void cancel()}>{busy ? "Sending…" : b.status === "confirmed" ? "Yes, ask to cancel" : "Yes, cancel it"}</button>{" "}
-          <button className="btn ghost" onClick={() => setAsking(false)}>Keep it</button>
+          <button className="btn" disabled={busy} onClick={() => void cancel()}>{busy ? t("appts.sending") : b.status === "confirmed" ? t("appts.yesAskCancel") : t("appts.yesCancel")}</button>{" "}
+          <button className="btn ghost" onClick={() => setAsking(false)}>{t("appts.keepIt")}</button>
         </span>
       )}
-      {!upcoming && onBookAgain && <button className="btn ghost" onClick={() => onBookAgain(b.service.id)}>Book again</button>}
+      {!upcoming && onBookAgain && <button className="btn ghost" onClick={() => onBookAgain(b.service.id)}>{t("appts.bookAgain")}</button>}
       {showHistory && <div style={{ flexBasis: "100%" }}><BookingHistory load={loadHistory} /></div>}
       {moving && (
         <div style={{ flexBasis: "100%" }}>
-          <b>Pick a new time</b> <small>(the clinic must confirm the new time; your current time stays until it does)</small>
-          {moving.length === 0 ? <div className="empty">There are no other free times for this service right now.</div> : (
+          <b>{t("appts.pickNewTime")}</b> <small>{t("appts.pickNewTimeNote")}</small>
+          {moving.length === 0 ? <div className="empty">{t("appts.noOtherTimes")}</div> : (
             [...byDay.entries()].map(([day, list]) => (
               <div key={day}>
                 <div className="slot-day">{dayLabel(list[0].local_start)} ({list[0].local_zone})</div>
@@ -115,7 +117,7 @@ function Row({ b, onChanged, earlierStays, onBookAgain }: {
               </div>
             ))
           )}
-          <button className="btn ghost" onClick={() => setMoving(null)}>Keep my current time</button>
+          <button className="btn ghost" onClick={() => setMoving(null)}>{t("appts.keepCurrentTime")}</button>
         </div>
       )}
     </div>
@@ -132,14 +134,14 @@ function WaitRow({ w, onChanged, onBookAgain }: { w: WaitEntry; onChanged: () =>
     <div className="appt">
       <div className="info">
         <b>{w.service.name}</b>
-        <small>{w.organization.name} - on the list since {w.joined_at.slice(0, 10)}</small>
+        <small>{t("appts.onListSince", { org: w.organization.name, date: w.joined_at.slice(0, 10) })}</small>
         <small>{w.state === "offered"
-          ? "A time opened up. Book it before someone else does."
-          : "We will tell you when a time opens up."}</small>
+          ? t("appts.timeOpened")
+          : t("appts.willTellYou")}</small>
       </div>
-      <Pill kind={w.state === "offered" ? "ok" : "warn"}>{w.state === "offered" ? "Time open" : "Waiting"}</Pill>
-      {w.state === "offered" && onBookAgain && <button className="btn" onClick={() => onBookAgain(w.service.id)}>Book this now</button>}
-      <button className="btn ghost" disabled={busy} onClick={() => void leave()}>Leave the list</button>
+      <Pill kind={w.state === "offered" ? "ok" : "warn"}>{w.state === "offered" ? t("appts.timeOpen") : t("appts.waiting")}</Pill>
+      {w.state === "offered" && onBookAgain && <button className="btn" onClick={() => onBookAgain(w.service.id)}>{t("appts.bookThisNow")}</button>}
+      <button className="btn ghost" disabled={busy} onClick={() => void leave()}>{t("appts.leaveList")}</button>
     </div>
   );
 }
@@ -154,18 +156,18 @@ export function Appointments({ bookings, waiting, onChanged, onBookAgain }: {
   const other = bookings.filter((b) => !upcoming.includes(b)).reverse();
   return (
     <>
-      <div className="hero"><div><h1>Appointments</h1><p>Your bookings and their status. A clinic must confirm a new booking.</p></div></div>
+      <div className="hero"><div><h1>{t("appts.title")}</h1><p>{t("appts.lead")}</p></div></div>
       <div className="grid">
-        <Card title={`Upcoming (${upcoming.length})`}>
-          {upcoming.length === 0 ? <div className="empty">Nothing upcoming.</div> : upcoming.map((b) => <Row key={b.id} b={b} onChanged={onChanged} earlierStays={stays(b)} />)}
+        <Card title={t("appts.upcoming", { n: upcoming.length })}>
+          {upcoming.length === 0 ? <div className="empty">{t("appts.nothingUpcoming")}</div> : upcoming.map((b) => <Row key={b.id} b={b} onChanged={onChanged} earlierStays={stays(b)} />)}
         </Card>
         {waiting.length > 0 && (
-          <Card title={`Waiting list (${waiting.length})`} sub="Services with no free time that you asked to hear about.">
+          <Card title={t("appts.waitingList", { n: waiting.length })} sub={t("appts.waitingListSub")}>
             {waiting.map((w) => <WaitRow key={w.id} w={w} onChanged={onChanged} onBookAgain={onBookAgain} />)}
           </Card>
         )}
-        <Card title={`Past and cancelled (${other.length})`}>
-          {other.length === 0 ? <div className="empty">Nothing here yet.</div> : other.map((b) => <Row key={b.id} b={b} onChanged={onChanged} earlierStays={stays(b)} onBookAgain={onBookAgain} />)}
+        <Card title={t("appts.past", { n: other.length })}>
+          {other.length === 0 ? <div className="empty">{t("common.nothingYet")}</div> : other.map((b) => <Row key={b.id} b={b} onChanged={onChanged} earlierStays={stays(b)} onBookAgain={onBookAgain} />)}
         </Card>
       </div>
     </>

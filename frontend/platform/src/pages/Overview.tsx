@@ -4,6 +4,7 @@ import { Card, Icon, Pill, StatCard } from "../ui";
 import { SetupAndForecast } from "./Completeness";
 import { CustomersTable } from "./Customers";
 
+import { t } from "@shared/i18n";
 interface Concern { kind: "bad" | "warn"; text: string; go?: PageId }
 
 function concerns(d: OverviewData): Concern[] {
@@ -38,49 +39,49 @@ export function OverviewPage({ data, api, database, onRefresh, busy, onGo }: {
     <>
       <div className="hero">
         <div>
-          <h1>Platform overview</h1>
+          <h1>{t("plat.overview.platformOverview")}</h1>
           <p>The health of every customer in cell {data.cell}. Numbers only: this console never shows a patient's information.</p>
         </div>
         <span className="spacer" />
-        <span className="mono" title="When these numbers were read">{new Date(data.generated_at).toLocaleTimeString()}</span>
+        <span className="mono" title={t("plat.overview.whenTheseNumbersWere")}>{new Date(data.generated_at).toLocaleTimeString()}</span>
         <button className="btn" onClick={onRefresh} disabled={busy}>{busy ? "Refreshing…" : "Refresh"}</button>
       </div>
 
       <div className="grid stats">
-        <StatCard icon="organizations" label="Customers" value={customers.length} note="organizations on the platform" />
-        <StatCard icon="patients" label="Patients" value={sum((t) => t.counts.patients)} note="across all customers" />
-        <StatCard icon="appointments" label="Bookings waiting" value={sum((t) => t.bookings.requested)} note="not yet confirmed" />
-        <StatCard icon="bolt" label="Events waiting" value={data.outbox.pending} note={`${data.outbox.quarantined} stuck`} />
-        <StatCard icon="shield" label="Needs attention" value={issues.length} note={issues.length ? "see the list below" : "all clear"} />
-        <StatCard icon="integrations" label="Latest release" value={data.work.latest_release?.version ?? "none"}
+        <StatCard icon="organizations" label={t("plat.app.customers")} value={customers.length} note="organizations on the platform" />
+        <StatCard icon="patients" label={t("plat.overview.patients")} value={sum((t) => t.counts.patients)} note="across all customers" />
+        <StatCard icon="appointments" label={t("plat.overview.bookingsWaiting")} value={sum((t) => t.bookings.requested)} note="not yet confirmed" />
+        <StatCard icon="bolt" label={t("plat.overview.eventsWaiting")} value={data.outbox.pending} note={`${data.outbox.quarantined} stuck`} />
+        <StatCard icon="shield" label={t("plat.overview.needsAttention")} value={issues.length} note={issues.length ? "see the list below" : "all clear"} />
+        <StatCard icon="integrations" label={t("plat.overview.latestRelease")} value={data.work.latest_release?.version ?? "none"}
           note={data.work.latest_release ? `went live ${data.work.latest_release.released_on}` : "nothing recorded yet"} />
       </div>
 
       <div className="grid cols-2">
-        <Card title="Needs attention" sub="Things a person should look at">
+        <Card title={t("plat.overview.needsAttention")} sub={t("plat.overview.thingsAPersonShould")}>
           {issues.length === 0 ? (
-            <div className="empty">Nothing needs attention: every audit log is intact and no events are stuck.</div>
+            <div className="empty">{t("plat.overview.nothingNeedsAttentionEvery")}</div>
           ) : (
             <ul className="checklist">
               {issues.map((c) => (
                 <li key={c.text}>
                   <Pill kind={c.kind}>{c.kind === "bad" ? "urgent" : "check"}</Pill> {c.text}
-                  {c.go && <> <button className="btn ghost" onClick={() => onGo(c.go!)}>Open</button></>}
+                  {c.go && <> <button className="btn ghost" onClick={() => onGo(c.go!)}>{t("messages.open")}</button></>}
                 </li>
               ))}
             </ul>
           )}
         </Card>
-        <Card title="System health" sub="This cell right now">
+        <Card title={t("plat.overview.systemHealth")} sub={t("plat.overview.thisCellRightNow")}>
           <ul className="checklist">
-            <li><Icon name="check" size={16} /> API <span className="right"><i className={`dot ${api}`} />{api}</span></li>
-            <li><Icon name="check" size={16} /> Database <span className="right"><i className={`dot ${database}`} />{database}</span></li>
-            <li><Icon name="check" size={16} /> Events waiting to be delivered <span className="right">{data.outbox.pending}</span></li>
-            <li><Icon name="check" size={16} /> Events that gave up <span className="right">{data.outbox.quarantined}</span></li>
-            <li><Icon name="check" size={16} /> Emails waiting to be sent <span className="right">{data.mail.queued}</span></li>
-            <li><Icon name="check" size={16} /> Emails that gave up <span className="right">{data.mail.failed}</span></li>
-            <li><Icon name="check" size={16} /> Send tries that failed, last 24 hours <span className="right">{data.mail.failed_attempts_24h ?? 0}</span></li>
-            <li><Icon name="check" size={16} /> Oldest waiting event <span className="right">{data.outbox.oldest_pending_seconds === null ? "none" : `${data.outbox.oldest_pending_seconds}s`}</span></li>
+            <li><Icon name="check" size={16} /> {t("plat.overview.api")} <span className="right"><i className={`dot ${api}`} />{api}</span></li>
+            <li><Icon name="check" size={16} /> {t("plat.overview.database")} <span className="right"><i className={`dot ${database}`} />{database}</span></li>
+            <li><Icon name="check" size={16} /> {t("plat.overview.eventsWaitingToBe")} <span className="right">{data.outbox.pending}</span></li>
+            <li><Icon name="check" size={16} /> {t("plat.overview.eventsThatGaveUp")} <span className="right">{data.outbox.quarantined}</span></li>
+            <li><Icon name="check" size={16} /> {t("plat.overview.emailsWaitingToBe")} <span className="right">{data.mail.queued}</span></li>
+            <li><Icon name="check" size={16} /> {t("plat.overview.emailsThatGaveUp")} <span className="right">{data.mail.failed}</span></li>
+            <li><Icon name="check" size={16} /> {t("plat.overview.sendTriesThatFailed")} <span className="right">{data.mail.failed_attempts_24h ?? 0}</span></li>
+            <li><Icon name="check" size={16} /> {t("plat.overview.oldestWaitingEvent")} <span className="right">{data.outbox.oldest_pending_seconds === null ? "none" : `${data.outbox.oldest_pending_seconds}s`}</span></li>
           </ul>
         </Card>
       </div>
@@ -88,7 +89,7 @@ export function OverviewPage({ data, api, database, onRefresh, busy, onGo }: {
       <SetupAndForecast />
 
       <div className="grid">
-        <Card title="Customers" sub="One row each, aggregate numbers only">
+        <Card title={t("plat.app.customers")} sub={t("plat.overview.oneRowEachAggregate")}>
           <CustomersTable rows={data.tenants} detailed={false} />
         </Card>
       </div>

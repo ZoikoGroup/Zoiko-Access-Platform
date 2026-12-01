@@ -104,7 +104,8 @@ def _email_the_patient(person_ref: str, kind: str) -> None:
     if not email_notices_enabled(actor_ref):
         return
     mail = queue_email(kind="patient_update", to_address=address, values={
-        "headline": headline, "app_url": str(settings.PATIENT_APP_URL)})
+        "headline": headline, "app_url": str(settings.PATIENT_APP_URL)},
+        language=trust.preferred_language(person_public_id=person_ref))      # DEV-408
     if kind in _ROUTINE:                      # TC30: a routine reminder waits out quiet hours
         mail.next_attempt_at = next_allowed_send(actor_ref, utc_now())
         mail.save(update_fields=["next_attempt_at"])
@@ -154,7 +155,8 @@ def _text_the_patient(person_ref: str, actor_ref: str, kind: str) -> None:
     if not texts_allowed():
         return                                # DEV-228: this market is not switched on
     try:
-        text = queue_text(kind="patient_update", to_number=number, template="update")
+        text = queue_text(kind="patient_update", to_number=number, template="update",
+                          language=trust.preferred_language(person_public_id=person_ref))
     except ZoikoError:
         return                                # a number of the wrong shape: nothing is sent
     if kind in _ROUTINE:

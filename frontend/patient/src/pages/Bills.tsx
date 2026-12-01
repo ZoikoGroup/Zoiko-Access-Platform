@@ -8,19 +8,21 @@ import {
   type PaymentAttempt,
 } from "../api";
 import { Card, Pill } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
 const STATUS = {
-  issued: { text: "To pay", kind: "warn" as const },
-  paid: { text: "Paid", kind: "ok" as const },
-  void: { text: "Cancelled", kind: "info" as const },
-  draft: { text: "Draft", kind: "info" as const },
+  issued: { text: "bills.toPay" as MessageKey, kind: "warn" as const },
+  paid: { text: "bills.paid" as MessageKey, kind: "ok" as const },
+  void: { text: "bills.cancelled" as MessageKey, kind: "info" as const },
+  draft: { text: "bills.draft" as MessageKey, kind: "info" as const },
 };
 
 const PAY_STATUS = {
-  succeeded: { text: "Succeeded", kind: "ok" as const },
-  pending: { text: "Pending", kind: "warn" as const },
-  failed: { text: "Failed", kind: "bad" as const },
-  unknown: { text: "Unknown", kind: "info" as const },
+  succeeded: { text: "bills.paySucceeded" as MessageKey, kind: "ok" as const },
+  pending: { text: "bills.payPending" as MessageKey, kind: "warn" as const },
+  failed: { text: "bills.payFailed" as MessageKey, kind: "bad" as const },
+  unknown: { text: "bills.payUnknown" as MessageKey, kind: "info" as const },
 };
 
 const money = (minor: number, currency: string) =>
@@ -39,7 +41,7 @@ export function Bills() {
     getInvoices()
       .then(setRows)
       .catch((e) => {
-        setError(e instanceof Error ? e.message : "Could not load");
+        setError(e instanceof Error ? e.message : t("common.couldNotLoad"));
         setRows([]);
       });
   };
@@ -62,12 +64,12 @@ export function Bills() {
         return;
       }
       if (payment.status === "succeeded") {
-        setPayNotice(`Payment of ${money(payment.amount_minor, payment.currency)} succeeded! Reference: ${payment.provider_ref || payment.public_id}`);
+        setPayNotice(t("bills.paymentSucceeded", { amount: money(payment.amount_minor, payment.currency), ref: payment.provider_ref || payment.public_id }));
         loadInvoices();
       } else if (payment.status === "failed") {
-        setError(`Payment was declined by provider. Balance remains ${money(inv.balance_minor, inv.currency)}.`);
+        setError(t("bills.declined", { amount: money(inv.balance_minor, inv.currency) }));
       } else {
-        setPayNotice(`Payment status is ${payment.status}. Please check back shortly.`);
+        setPayNotice(t("bills.statusIs", { status: payment.status }));
       }
       // Also update history cache if loaded
       setHistoryRows((prev) => ({
@@ -76,9 +78,9 @@ export function Bills() {
       }));
     } catch (e: any) {
       if (e?.body?.code === "VALIDATION_FAILED" && JSON.stringify(e?.body || "").includes("payment_provider")) {
-        setError("Online payment is currently unavailable. Please settle this bill at the clinic desk.");
+        setError(t("bills.unavailable"));
       } else {
-        setError(e instanceof Error ? e.message : "Payment failed. Please try again.");
+        setError(e instanceof Error ? e.message : t("bills.tryAgain"));
       }
     } finally {
       setBusyInvoice(null);
@@ -116,7 +118,7 @@ export function Bills() {
         loadInvoices();
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not refresh payment status");
+      setError(e instanceof Error ? e.message : t("bills.couldNotRefresh"));
     } finally {
       setHistoryLoading(null);
     }
@@ -124,8 +126,8 @@ export function Bills() {
 
   return (
     <Card
-      title="Bills & Payments"
-      sub="Your bills from the clinic. You can pay outstanding balances online or at the clinic desk. If something looks wrong, contact the clinic."
+      title={t("bills.title")}
+      sub={t("bills.sub")}
     >
       {error && (
         <div className="error" role="alert" style={{ marginBottom: 12 }}>
@@ -148,9 +150,9 @@ export function Bills() {
         </div>
       )}
       {rows === null ? (
-        <div className="empty">Loading…</div>
+        <div className="empty">{t("common.loading")}</div>
       ) : rows.length === 0 ? (
-        <div className="empty">You have no bills.</div>
+        <div className="empty">{t("bills.none")}</div>
       ) : (
         rows.map((i) => {
           const isIssued = i.status === "issued";
@@ -164,14 +166,14 @@ export function Bills() {
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
                 <div className="info" style={{ flex: 1 }}>
                   <b>
-                    {i.number} <Pill kind={STATUS[i.status].kind}>{STATUS[i.status].text}</Pill>
+                    {i.number} <Pill kind={STATUS[i.status].kind}>{t(STATUS[i.status].text)}</Pill>
                   </b>
                   <small>
                     {money(i.total_minor, i.currency)}
                     {i.credited_minor > 0
-                      ? `, reduced by ${money(i.credited_minor, i.currency)}, balance ${money(i.balance_minor, i.currency)}`
+                      ? t("bills.reduced", { credit: money(i.credited_minor, i.currency), balance: money(i.balance_minor, i.currency) })
                       : ""}
-                    .{isIssued && i.due_on ? ` Due ${i.due_on}.` : ""}
+                    .{isIssued && i.due_on ? t("bills.due", { date: i.due_on }) : ""}
                   </small>
                   {i.lines.map((l, n) => (
                     <small key={n}>
@@ -196,7 +198,7 @@ export function Bills() {
                         cursor: isBusy ? "not-allowed" : "pointer",
                       }}
                     >
-                      {isBusy ? "Processing…" : `Pay ${money(i.balance_minor, i.currency)}`}
+                      {isBusy ? t("bills.processing") : t("bills.pay", { amount: money(i.balance_minor, i.currency) })}
                     </button>
                   )}
                   <button
@@ -212,7 +214,7 @@ export function Bills() {
                       padding: 0,
                     }}
                   >
-                    {isHistoryOpen ? "Hide payment history" : "Payment history"}
+                    {isHistoryOpen ? t("bills.hideHistory") : t("bills.history")}
                   </button>
                 </div>
               </div>
@@ -227,9 +229,9 @@ export function Bills() {
                   }}
                 >
                   {historyLoading === i.public_id ? (
-                    <div style={{ color: "#666" }}>Loading payment history…</div>
+                    <div style={{ color: "#666" }}>{t("bills.loadingHistory")}</div>
                   ) : history.length === 0 ? (
-                    <div style={{ color: "#666" }}>No payment attempts recorded for this bill.</div>
+                    <div style={{ color: "#666" }}>{t("bills.noAttempts")}</div>
                   ) : (
                     <div style={{ display: "grid", gap: 6 }}>
                       {history.map((h) => (
@@ -246,13 +248,13 @@ export function Bills() {
                         >
                           <div>
                             <span>
-                              {money(h.amount_minor, h.currency)} via {h.provider}{" "}
+                              {t("bills.via", { amount: money(h.amount_minor, h.currency), provider: h.provider })}{" "}
                             </span>
                             <Pill kind={PAY_STATUS[h.status]?.kind || "info"}>
-                              {PAY_STATUS[h.status]?.text || h.status}
+                              {PAY_STATUS[h.status] ? t(PAY_STATUS[h.status].text) : h.status}
                             </Pill>
                             {h.provider_ref && (
-                              <small style={{ display: "block", color: "#666" }}>Ref: {h.provider_ref}</small>
+                              <small style={{ display: "block", color: "#666" }}>{t("bills.ref", { ref: h.provider_ref })}</small>
                             )}
                           </div>
                           {(h.status === "pending" || h.status === "unknown") && (
@@ -268,7 +270,7 @@ export function Bills() {
                                 cursor: "pointer",
                               }}
                             >
-                              Check status
+                              {t("bills.checkStatus")}
                             </button>
                           )}
                         </div>

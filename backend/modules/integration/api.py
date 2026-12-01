@@ -25,6 +25,7 @@ from .inbound import (
     rotate_client_secret,
     set_client_state,
 )
+from .jobs_retry import retry_all_tenants
 from .models import FhirQuarantineState
 from .public_keys import ApiCaller
 from .public_keys import authenticate as authenticate_api_key
@@ -47,6 +48,7 @@ __all__ = [
     "parse_payload",
     "ApiCaller", "authenticate_api_key", "require_api_scope",          # DEV-393
     "ask_egress", "decide_egress", "egress_mode", "egress_permits",     # DEV-384
+    "retry_all_tenants",
     "retry_code_held",
     "retry_quarantined",
     "FhirQuarantineState",

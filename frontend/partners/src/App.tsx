@@ -20,6 +20,7 @@ import { SignIn } from "./pages/SignIn";
 import { Sidebar, Topbar } from "./Shell";
 import type { Health } from "./types";
 import { useLoad } from "./useLoad";
+import { t } from "@shared/i18n";
 
 export default function App() {
   const [session, setSessionState] = useState<Session | null>(loadSession());
@@ -70,7 +71,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
 
   return (
     <div className="shell">
-      <a className="skip-link" href="#main">Skip to main content</a>
+      <a className="skip-link" href="#main">{t("shell.skip")}</a>
       <Topbar displayName={shownName} tenantName={session.tenantName} login={session.login}
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut} />
       <Sidebar items={items} page={item.id} onPage={setPage} cell={me.data?.cell ?? ""} api={health.api} database={health.database} />
