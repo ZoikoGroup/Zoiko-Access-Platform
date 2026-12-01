@@ -3440,6 +3440,8 @@ export const en = {
   "common.showOlderEvents": "Show older messages",
   "common.showOlderDeliveries": "Show older deliveries",
   "common.showOlderRequests": "Show older requests",
+  "ops.pr.reviewedByDoctor": "Reviewed by a doctor",
+  "ops.pr.nothingSent": "Nothing sent yet.",
 } as const;
 
 export type MessageKey = keyof typeof en;

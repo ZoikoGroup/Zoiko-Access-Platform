@@ -13,7 +13,7 @@ const STATE: Record<ExchangeState, { textKey: MessageKey; kind: PillKind }> = {
   requested: { textKey: "ops.pr.stateRequested", kind: "info" }, accepted: { textKey: "ops.engine.stateAccepted", kind: "info" },
   declined: { textKey: "ops.referrals.stateDeclined", kind: "bad" }, in_progress: { textKey: "ops.engine.stateInProgress", kind: "info" },
   result_available: { textKey: "ops.pr.stateResultAvailable", kind: "warn" },
-  reviewed: { textKey: "ops.engine.stateClinicalReviewed", kind: "ok" }, cancelled: { textKey: "ops.appts.statusCancelled", kind: "info" },
+  reviewed: { textKey: "ops.pr.reviewedByDoctor", kind: "ok" }, cancelled: { textKey: "ops.appts.statusCancelled", kind: "info" },
 };
 
 function Send({ partners, patients, onDone }: { partners: { id: string; name: string }[]; patients: PatientRow[]; onDone: () => Promise<void> }) {
@@ -113,7 +113,7 @@ export function PartnerRequests() {
       <div className="grid">
         <Card title={t("ops.pr.yourRequestsTitle", { count: rows?.length ?? 0 })}>
           {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0
-            ? <div className="empty">{t("ops.integ.nothingSentYet")}</div>
+            ? <div className="empty">{t("ops.pr.nothingSent")}</div>
             : rows.map((r) => <Row key={r.id} r={r} onDone={load} />)}
           <OlderButton hasMore={hasMore} busy={busy} error={moreError} label={t("common.showOlderRequests")} onMore={loadOlder} />
         </Card>
