@@ -41,6 +41,11 @@ def test_clinic_operations_staff_can_open_every_staff_screen(web):
     dash = body_of(web.get("staff/dashboard", subject="ops"))
     assert dash["counts"]["patients"] == 1 and dash["counts"]["organizations"] == 2
     assert dash["evidence"] is True and dash["chain"]["ok"] is True
+    # The screens use the fast check (DEV-414) but still show how many entries the chain holds,
+    # not only the ones checked this time.
+    first = dash["chain"]["checked"]
+    again = body_of(web.get("staff/dashboard", subject="ops"))["chain"]["checked"]
+    assert first > 0 and again >= first
     patients = body_of(web.get("staff/patients", subject="ops"))["patients"]
     assert len(patients) == 1 and patients[0]["has_login"] is True
     assert patients[0]["identity_status"] == "unverified"
