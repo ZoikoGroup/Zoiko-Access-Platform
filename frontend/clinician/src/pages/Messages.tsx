@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, getThread, getThreads, replyToThread } from "../api";
+import { ApiError, getThread, getThreadsPage, replyToThread } from "../api";
 import type { Thread, ThreadView } from "../types";
 import { Card, Pill } from "../ui";
 import { t } from "@shared/i18n";
+import { OlderButton, usePagedLoad } from "@shared/paging";
 import { Gate, useLoad } from "../useLoad";
 
 function when(iso: string): string {
@@ -87,9 +88,10 @@ function List({ threads, open, onOpen }: { threads: Thread[]; open: string; onOp
 }
 
 export function Messages() {
-  const result = useLoad(getThreads, 30_000);
+  const first = useLoad(() => getThreadsPage(), 30_000);
+  const paged = usePagedLoad(first, (c) => getThreadsPage(c), (p) => p.threads, (th) => th.id);
   const [open, setOpen] = useState("");
-  const waiting = (result.data ?? []).filter((th) => (th.unread_for_me ?? th.unread) > 0).length;
+  const waiting = (paged.result.data ?? []).filter((th) => (th.unread_for_me ?? th.unread) > 0).length;
   return (
     <>
       <div className="hero"><div>
@@ -98,11 +100,16 @@ export function Messages() {
       </div></div>
       {/* Said aloud by a screen reader whenever the number changes (GHE-16 TC34, DEV-162). */}
       <div className="sr-only" role="status" aria-live="polite" data-testid="inbox-status">
-        {result.data === null ? "" : waiting === 0 ? t("clin.msg.noneWaiting") : t(waiting === 1 ? "clin.msg.oneWaiting" : "clin.msg.manyWaiting", { n: waiting })}
+        {paged.result.data === null ? "" : waiting === 0 ? t("clin.msg.noneWaiting") : t(waiting === 1 ? "clin.msg.oneWaiting" : "clin.msg.manyWaiting", { n: waiting })}
       </div>
       <div className="grid">
-        <Card title={t("clin.msg.conversations", { n: result.data?.length ?? 0 })}>
-          <Gate result={result}>{(rows) => <List threads={rows} open={open} onOpen={setOpen} />}</Gate>
+        <Card title={t("clin.msg.conversations", { n: paged.result.data?.length ?? 0 })}>
+          <Gate result={paged.result}>{(rows) => (
+            <>
+              <List threads={rows} open={open} onOpen={setOpen} />
+              <OlderButton hasMore={paged.hasMore} busy={paged.busy} error={paged.error} label={t("common.showOlderConversations")} onMore={paged.more} />
+            </>
+          )}</Gate>
         </Card>
         {open && <Conversation id={open} onChanged={() => undefined} />}
       </div>

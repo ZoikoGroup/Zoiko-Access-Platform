@@ -1,10 +1,10 @@
 # Country packs: the specification's 36 acceptance cases, checked against what is built
 
-Written 2026-11-12 by the developer, from the specification's own acceptance cases. Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
+Updated 2026-12-01 (originally written 2026-11-12 by the developer, from the specification's own acceptance cases). Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
 
 **Totals: 7 met, 20 partly, 9 not built (of 36).**
 
-What exists is a recorded, reviewed and approved-on-record country pack with an expiry, a fingerprint and a veto, and one applied setting (the data-request deadline). The "not built" rows are mostly the signed manifest, cell staging, preflight, a run-time resolver and the transfer and market controls, none of which can be built without cells, signing keys and approvers.
+What exists is Ed25519-signed, two-person approved country packs with expiry, fingerprinting and veto, driving data-request deadlines, partner booking/messaging gating (`test_partner_pack_gate.py`, `test_text_market.py`), emergency-access gating (`DEV-415`), and UK-only residency (`DEV-418`, `test_residency.py`). Remaining "not built" rows await multi-region cells, cloud KMS signing keys and licensing registries.
 
 | Case | Group | What the specification tests | Status | Why, and where it is tested |
 |---|---|---|---|---|

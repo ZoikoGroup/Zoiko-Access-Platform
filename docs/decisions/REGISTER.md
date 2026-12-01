@@ -3200,6 +3200,63 @@ Given in this session by Venkatesh, answering for the project. **Recorded so the
   - The partner app's new Sandbox page (work in progress in another window) has a drop-down with no accessible name.
   - The staff console robots ran out of their 60-second budget on this machine; they pass on CI.
 
+### DEV-415: emergency (break-glass) access to a record a doctor cannot normally see (LEAD DECISION, 30 November 2026: "yes, with safeguards")
+
+- **Why:** in an emergency a doctor may need a patient's record when there is no care relationship. Without a recorded, limited way in, the alternative is borrowing someone else's login.
+- **What was done** (`modules/trust/emergency.py`, `api/emergency.py`):
+  - **Who:** doctors only (R03), with a current professional registration (DEV-417) and two-step sign-in proved again just now.
+  - **Which patient:** identified exactly by name and birth date, one match only. Zero or several matches are refused alike, so nothing is learnt from trying. Never a search.
+  - **Why:** a reason from a fixed list (unconscious, urgent treatment, cannot consent, safeguarding); no free text about the patient.
+  - **What it allows:** reading only, under the purpose `EMERGENCY_ACCESS`, which the policy rules accept only for an open session. A session lasts 60 minutes and the doctor can end it sooner.
+  - **The patient is told:** a notification, an email if they asked for emails, and an entry in their privacy log.
+  - **Review:** a clinic administrator (never the doctor) judges every use. One not reviewed within 72 hours shows as overdue; one judged not justified opens a safety incident for Zoiko.
+  - **Where it is allowed:** only where the country pack allows it (capability `emergency_access`, switched off by default).
+  - Routes: `clinician/emergency-access` (open, list, end) and `staff/emergency-access` (list, review).
+- **Checked:** `tests/test_emergency_access.py`, 5 tests (two-step required; exact identification; read-only and only while open; the patient is told; every use reviewed and an unjustified one is an incident). The capability-gate test now lists `emergency_access` as off by default; the API and event snapshots include the new routes and `emergency.accessed.v1`; `access_ref` is in the identifier catalogue (fixed on 1 December after CI).
+
+### DEV-417: professional registrations, recorded and expiring (LEAD DECISION, 30 November 2026: "record and expire")
+
+Written as DEV-414 in the code at first; that number was already the audit checkpoint, so it was renumbered on 1 December 2026.
+
+- **What was done** (`modules/trust/registrations.py`, model `ProfessionalRegistration`):
+  - A clinic administrator records a doctor's register and number, what they checked, and the date by which it must be checked again (at most five years ahead). The doctor sees it on their account page; the staff console shows it beside each doctor.
+  - From that date, or once withdrawn, the registration is not current, and signing a consultation note, reviewing a result and sending a prescription are refused.
+  - No register is looked up live; that needs an agreement with the regulator.
+  - Setting `ZOIKO_REGISTRATION_CHECK`: `enforce` (refuse), `report` (allow and log one line) or `off`. Production must enforce; the release check refuses anything else. Development and tests use `report`.
+- **TEMPORARY RULE** (as for name checks, DEV-095): one administrator is enough, never for themselves.
+- **Checked:** `tests/test_registrations.py`, 5 tests.
+
+### DEV-418: the first release is UK-only; patient data does not leave the UK (LEAD DECISION, 30 November 2026)
+
+Written as DEV-416 in the code at first; renumbered on 1 December 2026, because DEV-416 is also the Who does what page (now DEV-419).
+
+- **What was done** (`foundation/residency.py`):
+  - One setting, `ZOIKO_DATA_COUNTRIES` (ISO codes, default `GB`). Every place a country or a destination is chosen asks `residency.allowed`.
+  - Refused outside the list: a new customer, a country pack, and an outgoing (egress) destination.
+  - `*` allows any country, for development and tests only; the release check refuses it on a real server.
+  - The AWS deployment (`deploy/aws/variables.tf`) pins the UK.
+- **Checked:** `tests/test_residency.py` (4 tests) and the UK-only test in `tests/test_egress.py`.
+
+### DEV-419: "Who does what", one screen in the platform console (decided 29 November 2026)
+
+Written as DEV-416 in the code at first; renumbered on 1 December 2026.
+
+- **Why:** the platform serves many hospitals, so nobody's name can be written into the code. Responsibility has two levels that must never be mixed: Zoiko's own named people, once for the whole platform, and each hospital's own people, set up by that hospital.
+- **What was done** (`api/responsibilities.py`, `GET platform/responsibilities`; platform app page "Who does what"):
+  - **Zoiko:** the master-key recovery holders (2 needed, DEV-396), the CTO and the Clinical safety lead who sign releases (DEV-397), and how many support and safety officers there are. Gaps are listed in words.
+  - **Each hospital:** how many administrators, receptionists and doctors it has, how many sites name nobody to answer referrals, which standard journeys it uses, and whether its staff must use two-step sign-in. Gaps are listed in words, for example "only one administrator", since several approvals need two.
+  - Counts and role names only: never a patient, and never a hospital's staff by name. Zoiko staff only.
+- **Checked:** `tests/test_responsibilities.py`, 5 tests.
+
+### DEV-420: staff/platform i18n, immediate held-FHIR retry, sandbox key isolation, list paging, and faster Windows dev server (1 December 2026)
+
+- **What was done:**
+  - **Translation catalogue (`@shared/i18n`):** completed wiring across all remaining screens in `frontend/operations` and `frontend/platform` (preserving exact English strings for Playwright robots), adding `ops.*` and `plat.link.*` keys to `frontend/shared/src/locales/en.ts`.
+  - **Immediate held-FHIR re-run:** exporting `retry_all_tenants` via `modules.integration.api` and calling it on `POST platform/codemaps/<id>/approve` so held LOINC/local-code reports release without waiting for the hourly job (`backend/api/views.py`, `frontend/platform/src/pages/CodeMaps.tsx`, `backend/tests/test_exchange.py`).
+  - **Sandbox key isolation:** `modules.integration.inbound` separates the `MAX_CLIENTS` quota per environment (`live` vs `sandbox`), allows sandbox keys to test any event prefix after checks (`PARTNER_LIVE_KINDS` applies only to `live`), and refuses `sandbox` keys on live `/api/v1/partner-events` and `/api/v1/fhir` (`403 POLICY_DENIED`, `tests/test_public_api.py`).
+  - **`"Show older"` paging:** shared `frontend/shared/src/paging.tsx` (`usePagedLoad`, `usePagedList`, `OlderButton`) wired across remaining paginated lists in `operations` (partner requests, claims, messages, waiting list, inbound partner events), `clinician` (messages, partner results), `partners` (incoming requests, incoming claims, webhook deliveries), and `patient` (messages, my notes, my claims).
+  - **Local dev speed & docs:** `docker-compose.yml` defaults `runserver` with `--noreload` (`ZOIKO_RUNSERVER_FLAGS`) so `StatReloader` does not spin over Windows bind mounts (`docs/RUNNING-LOCALLY.md`), and `docs/HANDOVER.md` plus `docs/*-TRACE.md` were updated to 1 Dec 2026.
+
 ### Note: the whole backend suite, run once on 23 November
 
 3,097 passed, 2 skipped, 4 failed (3 hours). The 4 failures were the API and event snapshot checks, because code was changed while the run was going (the merge events of DEV-365 and the endpoints of DEV-366 to DEV-368 were added after it started). Run again on the final code, the event catalogue and OpenAPI tests pass (31 passed, then the snapshot refreshed for the last new endpoint: 7 passed).

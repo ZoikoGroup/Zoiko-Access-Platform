@@ -1,16 +1,24 @@
 import { useEffect, useState } from "react";
 import { readDevLogin } from "@shared/devLogin";
 import { RequiredSetUp, SecondStepForm } from "@shared/TwoStep";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 import { AuthShell, PasswordField, RememberRow, SsoButtons } from "../AuthShell";
 import { finishSecondStep, getSession, setSession, signIn, signOutEverywhere, twoStepApi, type LoginReply, type Session } from "../api";
 
 // Where each kind of person belongs, when it is not here.
-const OTHER_APPS: Record<string, { name: string; url: string }> = {
-  patient: { name: "the patient app", url: "http://localhost:5174/" },
-  operations: { name: "the staff console", url: "http://localhost:5173/" },
-  clinician: { name: "the doctor app", url: "http://localhost:5176/" },
-  platform: { name: "the platform console", url: "http://localhost:5175/" },
+const OTHER_APPS: Record<string, { name: MessageKey; url: string }> = {
+  patient: { name: "clin.in.patientApp", url: "http://localhost:5174/" },
+  operations: { name: "clin.in.staffConsole", url: "http://localhost:5173/" },
+  clinician: { name: "part.in.doctorApp", url: "http://localhost:5176/" },
+  platform: { name: "clin.in.platformConsole", url: "http://localhost:5175/" },
 };
+
+/** The words beside the sign-in form, looked up when shown. */
+const shellText = () => ({
+  headline: t("part.in.headline"), accent: t("part.in.accent"), subtitle: t("part.in.subtitle"),
+  points: [t("part.in.point1"), t("part.in.point2"), t("part.in.point3")],
+});
 const HERE = new Set(["partner", "payer", "employer", "developer"]);
 
 export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
@@ -57,7 +65,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       setTicket("");
       arrive(reply);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed");
+      setError(err instanceof Error ? err.message : t("clin.in.failed"));
     } finally { setBusy(false); }
   }
 
@@ -72,16 +80,14 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       }
       arrive(reply);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed");
+      setError(err instanceof Error ? err.message : t("clin.in.failed"));
       setPassword("");
     } finally { setBusy(false); }
   }
 
   if (settingUp) {
     return (
-      <AuthShell headline="Partners, payers and employers," accent="one front door."
-        subtitle="For laboratories, pharmacies, home-care partners, insurers and employer sponsors working with Zoiko Access."
-        points={["See exactly what your role may reach", "Nothing is shown that your role is not allowed to see", "Everything you do is recorded"]}>
+      <AuthShell {...shellText()}>
         <RequiredSetUp api={twoStepApi}
           onDone={() => { const now = getSession(); setSettingUp(false); if (now) onSignedIn(now); }}
           onCancel={() => { void signOutEverywhere(); setSettingUp(false); }} />
@@ -90,12 +96,10 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   }
   if (ticket) {
     return (
-      <AuthShell headline="Partners, payers and employers," accent="one front door."
-        subtitle="For laboratories, pharmacies, home-care partners, insurers and employer sponsors working with Zoiko Access."
-        points={["See exactly what your role may reach", "Nothing is shown that your role is not allowed to see", "Everything you do is recorded"]}>
+      <AuthShell {...shellText()}>
         <div className="auth-card">
-          <h2>Two-step sign-in</h2>
-          <p className="lead">Your password was right. Now type the 6-digit code your authenticator app shows.</p>
+          <h2>{t("auth.twoStepTitle")}</h2>
+          <p className="lead">{t("auth.twoStepLead")}</p>
           <SecondStepForm busy={busy} error={error} onCode={(c: string) => void enterCode(c)}
             onBack={() => { setTicket(""); setError(""); }} />
         </div>
@@ -105,38 +109,36 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
 
   const other = elsewhere ? OTHER_APPS[elsewhere] : undefined;
   return (
-    <AuthShell headline="Partners, payers and employers," accent="one front door."
-      subtitle="For laboratories, pharmacies, home-care partners, insurers and employer sponsors working with Zoiko Access."
-      points={["See exactly what your role may reach", "Nothing is shown that your role is not allowed to see", "Everything you do is recorded"]}>
+    <AuthShell {...shellText()}>
       <div className="auth-card">
-        <h2>Partner sign in</h2>
-        <p className="lead">For partner, payer and employer accounts.</p>
+        <h2>{t("part.in.title")}</h2>
+        <p className="lead">{t("part.in.lead")}</p>
 
         <SsoButtons />
-        <div className="divider">or use your login</div>
+        <div className="divider">{t("clin.in.orLogin")}</div>
 
         <form onSubmit={(e) => void submit(e)}>
-          <label htmlFor="org">Organization</label>
+          <label htmlFor="org">{t("common.organization")}</label>
           <input id="org" className="field" value={organization} onChange={(e) => setOrganization(e.target.value)}
             autoComplete="organization" required />
-          <label htmlFor="login">Login</label>
+          <label htmlFor="login">{t("clin.in.login")}</label>
           <input id="login" className="field" value={login} onChange={(e) => setLogin(e.target.value)}
             autoComplete="username" required />
-          <PasswordField id="password" label="Password" value={password} onChange={setPassword}
+          <PasswordField id="password" label={t("common.password")} value={password} onChange={setPassword}
             autoComplete="current-password" />
           <RememberRow />
           {error && <div className="error" role="alert">{error}</div>}
           {elsewhere && (
             <div className="notice" role="alert">
-              {other ? <>This account belongs in {other.name}. <a href={other.url}>Open it</a>.</>
-                : <>This account does not have an app yet (role area: {elsewhere}).</>}
+              {other ? <>{t("auth.otherAccount", { name: t(other.name) })} <a href={other.url}>{t("auth.openIt")}</a>.</>
+                : <>{t("clin.in.noApp", { area: elsewhere ?? "" })}</>}
             </div>
           )}
           <button className="btn wide" type="submit" disabled={busy || !organization || !login || !password}>
-            {busy ? "Signing in…" : "Log In"}
+            {busy ? t("clin.in.signingIn") : t("clin.in.logIn")}
           </button>
         </form>
-        <p className="switch">New here? Zoiko support sends you an invitation email.</p>
+        <p className="switch">{t("part.in.newHere")}</p>
       </div>
     </AuthShell>
   );

@@ -275,6 +275,8 @@ def receive_fhir(
             raise ZoikoError(ErrorCode.UNAUTHENTICATED) from None
         if not hmac.compare_digest(sign(secret, stamp, delivery_id, raw_body), given):
             raise ZoikoError(ErrorCode.UNAUTHENTICATED)
+        if getattr(client, "environment", "live") != "live":
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["environment"])
         return _accept_fhir(client, raw_body, delivery_id, now, clock, fmt)
 
 

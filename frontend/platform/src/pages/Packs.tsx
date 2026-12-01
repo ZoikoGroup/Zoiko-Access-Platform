@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, createPack, getPacks, packStep, type PackManifest, type PackRow } from "../api";
 import { Card, Pill } from "../ui";
 
+import { t } from "@shared/i18n";
 type PillKind = "ok" | "warn" | "bad" | "info";
 const STATUS: Record<PackRow["status"], { text: string; kind: PillKind }> = {
   draft: { text: "Draft", kind: "info" }, validated: { text: "Checked", kind: "info" },
@@ -35,21 +36,20 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
   const set = (s: Partial<PackManifest["settings"]>) => onChange({ ...m, settings: { ...m.settings, ...s } });
   return (
     <>
-      <label>Days allowed to answer a data request
-        <input type="number" min={1} max={365} value={m.settings.data_request_days ?? ""} onChange={(e) => set({ data_request_days: e.target.value ? Number(e.target.value) : null })} />
+      <label>{t("plat.packs.daysAllowedToAnswer")}<input type="number" min={1} max={365} value={m.settings.data_request_days ?? ""} onChange={(e) => set({ data_request_days: e.target.value ? Number(e.target.value) : null })} />
       </label>
-      <label>Emergency number<input value={m.settings.emergency_number} onChange={(e) => set({ emergency_number: e.target.value })} placeholder="112" /></label>
-      <label>Default language<input value={m.settings.default_language} onChange={(e) => set({ default_language: e.target.value })} placeholder="en-GB" /></label>
-      <label>Time zone<input value={m.settings.time_zone} onChange={(e) => set({ time_zone: e.target.value })} placeholder="Europe/London" /></label>
-      <fieldset><legend>What the pack switches on</legend>
+      <label>{t("plat.packs.emergencyNumber")}<input value={m.settings.emergency_number} onChange={(e) => set({ emergency_number: e.target.value })} placeholder="112" /></label>
+      <label>{t("plat.packs.defaultLanguage")}<input value={m.settings.default_language} onChange={(e) => set({ default_language: e.target.value })} placeholder={t("plat.packs.enGb")} /></label>
+      <label>{t("plat.packs.timeZone")}<input value={m.settings.time_zone} onChange={(e) => set({ time_zone: e.target.value })} placeholder="Europe/London" /></label>
+      <fieldset><legend>{t("plat.packs.whatThePackSwitches")}</legend>
         {CAPABILITIES.map(([code, text]) => (
           <label key={code} className="check">
             <input type="checkbox" checked={!!m.capabilities[code]} onChange={(e) => onChange({ ...m, capabilities: { ...m.capabilities, [code]: e.target.checked } })} /> {text}
           </label>
         ))}
-        <small>Diagnostics, clinical AI and record exchange are not built, so they cannot be switched on.</small>
+        <small>{t("plat.packs.diagnosticsClinicalAiAnd")}</small>
       </fieldset>
-      <fieldset><legend>Evidence (the documents themselves stay in the country's own vault)</legend>
+      <fieldset><legend>{t("plat.packs.evidenceTheDocumentsThemselves")}</legend>
         {EVIDENCE.map(([code, text]) => (
           <label key={code}>{text}
             <select value={m.evidence[code] ?? "PENDING"} onChange={(e) => onChange({ ...m, evidence: { ...m.evidence, [code]: e.target.value } })}>
@@ -58,8 +58,7 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
           </label>
         ))}
       </fieldset>
-      <label>Review again by (required)
-        <input type="date" value={m.validity.expires_on ?? ""} onChange={(e) => onChange({ ...m, validity: { expires_on: e.target.value || null } })} />
+      <label>{t("plat.packs.reviewAgainByRequired")}<input type="date" value={m.validity.expires_on ?? ""} onChange={(e) => onChange({ ...m, validity: { expires_on: e.target.value || null } })} />
       </label>
     </>
   );
@@ -80,7 +79,7 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
-        <b>{p.country} · {p.pack_ref} (revision {p.revision}) <Pill kind={STATUS[p.status].kind}>{STATUS[p.status].text}</Pill>{p.expired && <> <Pill kind="bad">Review date passed</Pill></>}{p.signature && !p.signature.valid && <> <Pill kind="bad">Signature does not match: counts for nothing</Pill></>}</b>
+        <b>{p.country} · {p.pack_ref} (revision {p.revision}) <Pill kind={STATUS[p.status].kind}>{STATUS[p.status].text}</Pill>{p.expired && <> <Pill kind="bad">{t("plat.packs.reviewDatePassed")}</Pill></>}{p.signature && !p.signature.valid && <> <Pill kind="bad">{t("plat.packs.signatureDoesNotMatch")}</Pill></>}</b>
         <small>Written by {p.author}. Fingerprint {p.content_hash.slice(0, 12)}.{p.signature?.valid && ` Signed with key ${p.signature.key_id}.`}</small>
         <small>Data requests: {p.manifest.settings.data_request_days ? `${p.manifest.settings.data_request_days} days` : "no deadline set"}. Emergency number: {p.manifest.settings.emergency_number || "not set"}. Review by {p.manifest.validity.expires_on ?? "not set"}.</small>
         {p.missing.length > 0 && <small>Still missing: {p.missing.join(", ")}.</small>}
@@ -91,24 +90,24 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
       {draft && (
         <form className="add-form" onSubmit={(e) => { e.preventDefault(); void run("edit", { manifest: draft }); }}>
           <ManifestFields m={draft} onChange={setDraft} />
-          <div><button className="btn" type="submit" disabled={busy}>Save changes</button> <button className="btn ghost" type="button" onClick={() => setDraft(null)}>Cancel</button></div>
+          <div><button className="btn" type="submit" disabled={busy}>{t("plat.packs.saveChanges")}</button> <button className="btn ghost" type="button" onClick={() => setDraft(null)}>{t("appts.cancel")}</button></div>
         </form>
       )}
       <div className="form-row">
-        {canWrite && p.status === "draft" && !draft && <button className="btn ghost" disabled={busy} onClick={() => setDraft(p.manifest)}>Edit</button>}
-        {canWrite && p.status === "draft" && <button className="btn ghost" disabled={busy || p.missing.length > 0} onClick={() => void run("validate")}>Mark as checked</button>}
-        {canWrite && p.status === "validated" && <button className="btn ghost" disabled={busy} onClick={() => void run("submit")}>Send to the reviewers</button>}
-        {canWrite && p.status === "expert_review" && !p.approvals.legal && <button className="btn" disabled={busy} onClick={() => void run("approve-legal")}>Approve (legal)</button>}
-        {canAttest && p.status === "expert_review" && !p.approvals.clinical && <button className="btn" disabled={busy} onClick={() => void run("approve-clinical")}>Approve (clinical safety)</button>}
+        {canWrite && p.status === "draft" && !draft && <button className="btn ghost" disabled={busy} onClick={() => setDraft(p.manifest)}>{t("plat.packs.edit")}</button>}
+        {canWrite && p.status === "draft" && <button className="btn ghost" disabled={busy || p.missing.length > 0} onClick={() => void run("validate")}>{t("plat.packs.markAsChecked")}</button>}
+        {canWrite && p.status === "validated" && <button className="btn ghost" disabled={busy} onClick={() => void run("submit")}>{t("plat.packs.sendToTheReviewers")}</button>}
+        {canWrite && p.status === "expert_review" && !p.approvals.legal && <button className="btn" disabled={busy} onClick={() => void run("approve-legal")}>{t("plat.packs.approveLegal")}</button>}
+        {canAttest && p.status === "expert_review" && !p.approvals.clinical && <button className="btn" disabled={busy} onClick={() => void run("approve-clinical")}>{t("plat.packs.approveClinicalSafety")}</button>}
         {reviewer && ["validated", "expert_review", "signed"].includes(p.status) && (
           <>
-            <input aria-label={`Reason for ${p.pack_ref}`} placeholder="Reason (needed to send back or suspend)" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
-            {p.status !== "signed" && <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("reject", { note })}>Send back</button>}
-            {p.status === "signed" && <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("suspend", { note })}>Suspend</button>}
+            <input aria-label={`Reason for ${p.pack_ref}`} placeholder={t("plat.packs.reasonNeededToSend")} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+            {p.status !== "signed" && <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("reject", { note })}>{t("plat.packs.sendBack")}</button>}
+            {p.status === "signed" && <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("suspend", { note })}>{t("part.team.suspend")}</button>}
           </>
         )}
-        {canWrite && p.status === "suspended" && <button className="btn ghost" disabled={busy} onClick={() => void run("revalidate")}>Start a new revision</button>}
-        {canWrite && (p.status === "signed" || p.status === "suspended") && <button className="btn ghost" disabled={busy} onClick={() => void run("retire")}>Retire</button>}
+        {canWrite && p.status === "suspended" && <button className="btn ghost" disabled={busy} onClick={() => void run("revalidate")}>{t("plat.packs.startANewRevision")}</button>}
+        {canWrite && (p.status === "signed" || p.status === "suspended") && <button className="btn ghost" disabled={busy} onClick={() => void run("retire")}>{t("plat.hazards.retire")}</button>}
       </div>
     </div>
   );
@@ -135,23 +134,23 @@ export function Packs({ canWrite, canAttest }: { canWrite: boolean; canAttest: b
   return (
     <>
       <div className="hero"><div>
-        <h1>Country packs</h1>
-        <p>The recorded rules for one country: data-request deadline, emergency number, language, what is switched on, and what evidence exists. A pack moves from draft to "approved on record" only when it is complete and two different people (support and clinical safety, neither the author) approve the exact content. "Approved on record" is not a licence and does not make anything live: going live needs steps that are not built yet.</p>
+        <h1>{t("plat.packs.countryPacks")}</h1>
+        <p>{t("plat.packs.theRecordedRulesFor")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="grid">
         {canWrite && (
-          <Card title="Start a pack" sub="Needs support rights. It begins as a draft that nobody has reviewed.">
+          <Card title={t("plat.packs.startAPack")} sub={t("plat.packs.needsSupportRightsIt")}>
             <form className="add-form" onSubmit={(e) => void add(e)}>
-              <label>Name (lowercase, with dashes)<input value={form.pack_ref} maxLength={64} onChange={(e) => setForm({ ...form, pack_ref: e.target.value })} placeholder="gb-care-navigation" required /></label>
-              <label>Country code (2 letters)<input value={form.country} maxLength={2} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder="GB" required /></label>
+              <label>{t("plat.packs.nameLowercaseWithDashes")}<input value={form.pack_ref} maxLength={64} onChange={(e) => setForm({ ...form, pack_ref: e.target.value })} placeholder={t("plat.packs.gbCareNavigation")} required /></label>
+              <label>{t("plat.packs.countryCode2Letters")}<input value={form.country} maxLength={2} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder={t("plat.packs.gb")} required /></label>
               <ManifestFields m={manifest} onChange={setManifest} />
               <div><button className="btn" type="submit" disabled={busy}>{busy ? "Adding…" : "Start the pack"}</button></div>
             </form>
           </Card>
         )}
         <Card title={`${rows?.length ?? 0} pack${rows?.length === 1 ? "" : "s"}`}>
-          {rows === null ? <div className="empty">Loading…</div> : rows.length === 0 ? <div className="empty">No country pack yet.</div>
+          {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("plat.packs.noCountryPackYet")}</div>
             : rows.map((p) => <PackCard key={p.id} p={p} canWrite={canWrite} canAttest={canAttest} onDone={load} />)}
         </Card>
       </div>

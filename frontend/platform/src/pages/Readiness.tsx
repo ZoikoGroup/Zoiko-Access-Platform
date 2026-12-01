@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, createRelease, getNamedPeople, getOnCallStaff, getReleasesReadiness, namePerson, namedStep, overrideBudget, releaseStep, type NamedPeople, type OnCallPerson, type ReleaseReadiness } from "../api";
 import { Card, Pill } from "../ui";
 
+import { t } from "@shared/i18n";
 type PillKind = "ok" | "warn" | "bad" | "info";
 const DECISION: Record<string, { text: string; kind: PillKind }> = {
   no_go: { text: "Not ready", kind: "bad" }, g3_ready: { text: "Ready for production (G3)", kind: "warn" },
@@ -50,9 +51,9 @@ function NamedPeopleCard() {
   if (!data) return null;
   const live = data.named.filter((n) => n.status !== "withdrawn");
   return (
-    <Card title="Named people" sub={`Master key recovery copies confirmed: ${data.key_holders_confirmed} of ${data.key_holders_needed} needed. Every production release is signed by the CTO and the Clinical safety lead. A name counts only after that person confirms it.`}>
+    <Card title={t("plat.readiness.namedPeople")} sub={`Master key recovery copies confirmed: ${data.key_holders_confirmed} of ${data.key_holders_needed} needed. Every production release is signed by the CTO and the Clinical safety lead. A name counts only after that person confirms it.`}>
       {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
-      {live.length === 0 && <div className="empty">Nobody has been named yet.</div>}
+      {live.length === 0 && <div className="empty">{t("plat.readiness.nobodyHasBeenNamed")}</div>}
       {live.map((n) => (
         <div key={n.public_id} className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
           <div className="info">
@@ -66,24 +67,24 @@ function NamedPeopleCard() {
               </button>
             )}
             {(data.can_name || n.holder === data.me) && (
-              <button className="btn ghost" disabled={busy} onClick={() => void run(() => namedStep(n.public_id, "withdraw"))}>Withdraw</button>
+              <button className="btn ghost" disabled={busy} onClick={() => void run(() => namedStep(n.public_id, "withdraw"))}>{t("rights.withdraw")}</button>
             )}
           </div>
         </div>
       ))}
       {data.can_name && (
         <form className="add-form" onSubmit={(e) => { e.preventDefault(); void run(() => namePerson(form.title, form.holder, form.envelope)); }}>
-          <label>Responsibility<select value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}>
+          <label>{t("plat.readiness.responsibility")}<select value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}>
             {Object.entries(TITLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select></label>
-          <label>Person<select value={form.holder} onChange={(e) => setForm({ ...form, holder: e.target.value })} required>
-            <option value="">Choose…</option>
+          <label>{t("plat.readiness.person")}<select value={form.holder} onChange={(e) => setForm({ ...form, holder: e.target.value })} required>
+            <option value="">{t("plat.aiPermits.choose")}</option>
             {staff.filter((p) => p.id !== data.me).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select></label>
           {form.title === "key_recovery" && (
-            <label>Where it is sealed (a short code, never the key)<input value={form.envelope} maxLength={40} placeholder="safe-a-1" onChange={(e) => setForm({ ...form, envelope: e.target.value })} required /></label>
+            <label>{t("plat.readiness.whereItIsSealed")}<input value={form.envelope} maxLength={40} placeholder="safe-a-1" onChange={(e) => setForm({ ...form, envelope: e.target.value })} required /></label>
           )}
-          <div><button className="btn" type="submit" disabled={busy || !form.holder}>Name them</button></div>
+          <div><button className="btn" type="submit" disabled={busy || !form.holder}>{t("plat.incidents.nameThem")}</button></div>
         </form>
       )}
     </Card>
@@ -133,15 +134,15 @@ function Requirement({ rel, q, canSign, canVeto, onDone }: {
         <div className="form-row">
           {canSign && q.status !== "signed" && (
             <>
-              <input aria-label={`Artefact id for ${WORDS[q.requirement]}`} placeholder="Artefact id" value={ref} maxLength={64} onChange={(e) => setRef(e.target.value)} />
+              <input aria-label={`Artefact id for ${WORDS[q.requirement]}`} placeholder={t("plat.readiness.artefactId")} value={ref} maxLength={64} onChange={(e) => setRef(e.target.value)} />
               <input aria-label={`Valid until for ${WORDS[q.requirement]}`} type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />
-              <button className="btn" disabled={busy || !ref || !expires} onClick={() => void run("sign")}>Sign</button>
+              <button className="btn" disabled={busy || !ref || !expires} onClick={() => void run("sign")}>{t("plat.readiness.sign")}</button>
             </>
           )}
           {canVeto && (
             <>
-              <input aria-label={`Reason to veto ${WORDS[q.requirement]}`} placeholder="Reason (to veto)" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
-              <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("veto")}>Veto</button>
+              <input aria-label={`Reason to veto ${WORDS[q.requirement]}`} placeholder={t("plat.readiness.reasonToVeto")} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+              <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("veto")}>{t("plat.readiness.veto")}</button>
             </>
           )}
         </div>
@@ -164,11 +165,11 @@ function BudgetOverride({ rel, onDone }: { rel: ReleaseReadiness; onDone: () => 
   }
   return (
     <div className="form-row">
-      <input aria-label="Why this release must go ahead" placeholder="Why (a fix for the cause, never a feature)" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
-      <select aria-label="For how many days" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+      <input aria-label={t("plat.readiness.whyThisReleaseMust")} placeholder={t("plat.readiness.whyAFixFor")} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <select aria-label={t("plat.readiness.forHowManyDays")} value={days} onChange={(e) => setDays(Number(e.target.value))}>
         {[1, 2, 3, 4, 5, 6, 7].map((d) => <option key={d} value={d}>{d} day{d === 1 ? "" : "s"}</option>)}
       </select>
-      <button className="btn" disabled={busy || reason.trim().length < 10} onClick={() => void go()}>Override the error-budget hold</button>
+      <button className="btn" disabled={busy || reason.trim().length < 10} onClick={() => void go()}>{t("plat.readiness.overrideTheErrorBudget")}</button>
       {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
     </div>
   );
@@ -187,7 +188,7 @@ function ReleaseCard({ r, canWrite, canAttest, onDone }: { r: ReleaseReadiness; 
       </div>
       <div className="form-row">
         <button className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the requirements" : "Show the requirements"}</button>
-        {(canWrite || canAttest) && <button className="btn ghost" onClick={() => void releaseStep(r.public_id, "evaluate", {}).then(onDone)}>Record the decision now</button>}
+        {(canWrite || canAttest) && <button className="btn ghost" onClick={() => void releaseStep(r.public_id, "evaluate", {}).then(onDone)}>{t("plat.readiness.recordTheDecisionNow")}</button>}
       </div>
       {open && r.requirements.map((q) => (
         <Requirement key={q.requirement} rel={r} q={q} onDone={onDone}
@@ -217,30 +218,30 @@ export function Readiness({ canWrite, canAttest }: { canWrite: boolean; canAttes
   return (
     <>
       <div className="hero"><div>
-        <h1>Go-live readiness</h1>
-        <p>For one release in one country: eight production requirements (G3, including the CTO's and the Clinical safety lead's signatures) and four country requirements (G4), each signed for that exact release by a different person, plus a signed country pack that switches on everything the release uses. Any support or safety officer can veto; a veto cannot be undone. An approval stops counting when it expires. This page only records and works out a decision: it never deploys or switches anything on, and "authorised" is not a licence.</p>
+        <h1>{t("plat.readiness.goLiveReadiness")}</h1>
+        <p>{t("plat.readiness.forOneReleaseIn")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="grid">
         {canWrite && (
-          <Card title="Start a release" sub="A release is fixed once made: a different build, country or set of capabilities is a different release.">
+          <Card title={t("plat.readiness.startARelease")} sub={t("plat.readiness.aReleaseIsFixed")}>
             <form className="add-form" onSubmit={(e) => void add(e)}>
-              <label>Name<input value={form.release_ref} maxLength={64} onChange={(e) => setForm({ ...form, release_ref: e.target.value })} placeholder="rel-2026-11-1" required /></label>
-              <label>Build<input value={form.build} maxLength={80} onChange={(e) => setForm({ ...form, build: e.target.value })} placeholder="build-2026.11.1" required /></label>
-              <label>Cell<input value={form.cell} maxLength={32} onChange={(e) => setForm({ ...form, cell: e.target.value })} placeholder="DEV-01" required /></label>
-              <label>Country (2 letters)<input value={form.country} maxLength={2} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder="GB" required /></label>
-              <fieldset><legend>Capabilities this release uses</legend>
+              <label>{t("find.name")}<input value={form.release_ref} maxLength={64} onChange={(e) => setForm({ ...form, release_ref: e.target.value })} placeholder="rel-2026-11-1" required /></label>
+              <label>{t("plat.readiness.build")}<input value={form.build} maxLength={80} onChange={(e) => setForm({ ...form, build: e.target.value })} placeholder="build-2026.11.1" required /></label>
+              <label>{t("plat.readiness.cell")}<input value={form.cell} maxLength={32} onChange={(e) => setForm({ ...form, cell: e.target.value })} placeholder="DEV-01" required /></label>
+              <label>{t("plat.readiness.country2Letters")}<input value={form.country} maxLength={2} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder={t("plat.packs.gb")} required /></label>
+              <fieldset><legend>{t("plat.readiness.capabilitiesThisReleaseUses")}</legend>
                 {CAPABILITIES.map((c) => (
                   <label key={c} className="check"><input type="checkbox" checked={caps.includes(c)} onChange={(e) => setCaps(e.target.checked ? [...caps, c] : caps.filter((x) => x !== c))} /> {c.replace("_", " ")}</label>
                 ))}
               </fieldset>
-              <div><button className="btn" type="submit" disabled={busy || caps.length === 0}>Start the release</button></div>
+              <div><button className="btn" type="submit" disabled={busy || caps.length === 0}>{t("plat.readiness.startTheRelease")}</button></div>
             </form>
           </Card>
         )}
         <NamedPeopleCard />
         <Card title={`${rows?.length ?? 0} release${rows?.length === 1 ? "" : "s"}`}>
-          {rows === null ? <div className="empty">Loading…</div> : rows.length === 0 ? <div className="empty">No release yet.</div>
+          {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("plat.readiness.noReleaseYet")}</div>
             : rows.map((r) => <ReleaseCard key={r.public_id} r={r} canWrite={canWrite} canAttest={canAttest} onDone={load} />)}
         </Card>
       </div>

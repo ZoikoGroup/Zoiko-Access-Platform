@@ -237,7 +237,7 @@ export const getCustomerAiPermits = async (customer: string) =>
   (await v1<{ permits: CustomerAiPermit[] }>(`platform/ai-permits?customer=${encodeURIComponent(customer)}`)).permits;
 export const signCustomerAiPermit = (customer: string, permit: string) =>
   v1<{ permit: CustomerAiPermit }>(`platform/ai-permits/${encodeURIComponent(customer)}/${encodeURIComponent(permit)}/sign`, { method: "POST", body: "{}" });
-/** Who is responsible for what (DEV-416): Zoiko once, and each hospital. Counts only. */
+/** Who is responsible for what (DEV-419): Zoiko once, and each hospital. Counts only. */
 export interface HospitalResponsibilities {
   id: string; name: string; type: string; status: string;
   administrators: number; receptionists: number; doctors: number; sites: number;
@@ -510,8 +510,8 @@ export interface CodeMapping {
 }
 export const getCodeMaps = () =>
   v1<{ mappings: CodeMapping[]; me: string; can_propose: boolean; can_decide: boolean }>("platform/codemaps");
-export const codeMapStep = async (id: string, step: "propose" | "approve" | "reject", body: { target_code?: string; reason?: string } = {}) =>
-  (await v1<{ mapping: CodeMapping }>(`platform/codemaps/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) })).mapping;
+export const codeMapStep = (id: string, step: "propose" | "approve" | "reject", body: { target_code?: string; reason?: string } = {}) =>
+  v1<{ mapping: CodeMapping; released?: number }>(`platform/codemaps/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 
 // Regional support's view of delivery attempts (GHE-13 T-54, DEV-328): status only.
 export interface SupportAttempt {

@@ -1,4 +1,6 @@
 // The platform console menu. `live` screens show real backend data; the rest say what they wait for.
+import { t } from "@shared/i18n";
+
 export type PageId = "overview" | "customers" | "partnerchecks" | "purposes" | "incidents" | "hazards" | "releases" | "packs" | "connectors" | "codemaps" | "attempts" | "egress" | "aipermits" | "responsibilities" | "templates" | "support" | "levels" | "readiness" | "matrix" | "settings" | "account";
 
 export interface NavItem {
@@ -10,25 +12,25 @@ export interface NavItem {
 }
 
 export const NAV: NavItem[] = [
-  { id: "overview", label: "Overview", icon: "dashboard", live: true },
-  { id: "customers", label: "Customers", icon: "organizations", live: true },
-  { id: "partnerchecks", label: "Partner checks", icon: "integrations", live: true },
-  { id: "purposes", label: "Intended purposes", icon: "shield", live: true },
-  { id: "incidents", label: "Incidents", icon: "shield", live: true },
-  { id: "hazards", label: "Hazards", icon: "shield", live: true },
-  { id: "releases", label: "Releases", icon: "integrations", live: true },
-  { id: "matrix", label: "Requirements matrix", icon: "reports", live: true },
-  { id: "readiness", label: "Go-live readiness", icon: "shield", live: true },
-  { id: "levels", label: "Service levels", icon: "dashboard", live: true },
-  { id: "packs", label: "Country packs", icon: "compliance", live: true },
-  { id: "connectors", label: "Partner systems", icon: "integrations", live: true },
-  { id: "codemaps", label: "Code mapping", icon: "integrations", live: true },
-  { id: "attempts", label: "Delivery attempts", icon: "integrations", live: true },
-  { id: "egress", label: "Outgoing addresses", icon: "integrations", live: true },
-  { id: "aipermits", label: "AI permits", icon: "integrations", live: true },
-  { id: "responsibilities", label: "Who does what", icon: "integrations", live: true },
-  { id: "templates", label: "Message templates", icon: "messages", live: true },
-  { id: "support", label: "Support access", icon: "shield", live: true },
-  { id: "settings", label: "Settings", icon: "settings", live: true },
-  { id: "account", label: "My account", icon: "settings", live: true },
+  { id: "overview", get label() { return t("part.nav.home"); }, icon: "dashboard", live: true },
+  { id: "customers", get label() { return t("plat.app.customers"); }, icon: "organizations", live: true },
+  { id: "partnerchecks", get label() { return t("plat.partnerChecks.partnerChecks"); }, icon: "integrations", live: true },
+  { id: "purposes", get label() { return t("plat.purposes.intendedPurposes"); }, icon: "shield", live: true },
+  { id: "incidents", get label() { return t("plat.incidents.incidents"); }, icon: "shield", live: true },
+  { id: "hazards", get label() { return t("plat.hazards.hazards"); }, icon: "shield", live: true },
+  { id: "releases", get label() { return t("plat.releases.releases"); }, icon: "integrations", live: true },
+  { id: "matrix", get label() { return t("plat.matrix.requirementsMatrix"); }, icon: "reports", live: true },
+  { id: "readiness", get label() { return t("plat.readiness.goLiveReadiness"); }, icon: "shield", live: true },
+  { id: "levels", get label() { return t("plat.serviceLevels.serviceLevels"); }, icon: "dashboard", live: true },
+  { id: "packs", get label() { return t("plat.packs.countryPacks"); }, icon: "compliance", live: true },
+  { id: "connectors", get label() { return t("plat.connectors.partnerSystems"); }, icon: "integrations", live: true },
+  { id: "codemaps", get label() { return t("plat.codeMaps.codeMapping"); }, icon: "integrations", live: true },
+  { id: "attempts", get label() { return t("plat.deliveryAttempts.deliveryAttempts"); }, icon: "integrations", live: true },
+  { id: "egress", get label() { return t("plat.egress.outgoingAddresses"); }, icon: "integrations", live: true },
+  { id: "aipermits", get label() { return t("plat.aiPermits.aiPermits"); }, icon: "integrations", live: true },
+  { id: "responsibilities", get label() { return t("plat.responsibilities.whoDoesWhat"); }, icon: "integrations", live: true },
+  { id: "templates", get label() { return t("plat.templates.messageTemplates"); }, icon: "messages", live: true },
+  { id: "support", get label() { return t("plat.supportAccess.supportAccess"); }, icon: "shield", live: true },
+  { id: "settings", get label() { return t("plat.settings.settings"); }, icon: "settings", live: true },
+  { id: "account", get label() { return t("account.title"); }, icon: "settings", live: true },
 ];

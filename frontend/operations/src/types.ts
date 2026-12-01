@@ -247,7 +247,7 @@ export interface ProviderRow {
   id: string;
   name: string;
   name_check: NameCheck;
-  registration?: Registration;      // DEV-414
+  registration?: Registration;      // DEV-417
   upcoming: number;
   open_times: number;
   next_local: string | null;

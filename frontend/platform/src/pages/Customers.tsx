@@ -1,6 +1,7 @@
 import type { TenantRow } from "../types";
 import { Pill, Table, timeOf } from "../ui";
 
+import { t } from "@shared/i18n";
 function chain(t: TenantRow) {
   return t.audit.chain_ok
     ? <Pill kind="ok">intact</Pill>
@@ -30,5 +31,5 @@ export function CustomersTable({ rows, detailed }: { rows: TenantRow[]; detailed
       : [t.name, status, t.counts.patients, t.bookings.requested, t.audit.failed_logins,
          <span key="c">{chain(t)}</span>];
   });
-  return <Table headers={headers} rows={rowsOut} empty="No customers yet." />;
+  return <Table headers={headers} rows={rowsOut} empty={t("plat.customers.noCustomersYet")} />;
 }

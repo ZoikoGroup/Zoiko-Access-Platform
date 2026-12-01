@@ -1,10 +1,10 @@
 # Secure communications: the specification's 64 acceptance cases, checked against what is built
 
-Written 2026-11-12 by the developer, from the specification's own acceptance cases. Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
+Updated 2026-12-01 (originally written 2026-11-12 by the developer, from the specification's own acceptance cases). Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
 
 **Totals: 3 met, 36 partly, 25 not built (of 64).**
 
-What exists is in-app messaging between a patient and their clinic, email through a development inbox, a daily staff digest, and the evidence rules of the workflow engine. The "not built" rows are the real channels (SMS, push, phone), vendors, message templates and approvals, language and right-to-left support, emergency escalation channels and the FHIR communication mapping, which need a provider, a market decision and clinical sign-off.
+What exists is in-app messaging between a patient and their clinic (with per-user language preference and translation catalogue, DEV-402), email notifications/alerts (SES/SMTP), SMS alerts and two-step verification codes (SNS/Twilio, gated by country pack), a daily staff digest, and the evidence rules of the workflow engine. Remaining "not built" rows cover push notifications, phone/voice delivery, multi-vendor failover routing and external templates.
 
 | Case | What the specification tests | Status | Why, and where it is tested |
 |---|---|---|---|

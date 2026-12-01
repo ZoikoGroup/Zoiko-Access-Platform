@@ -1,4 +1,5 @@
 // The only file that talks to the backend. Pages call these functions, never fetch().
+import { pagePath } from "@shared/paging";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
 import { friendlyEmailError } from "@shared/EmailCard";
@@ -140,12 +141,16 @@ export const getServices = async () => (await v1<{ services: ServiceOption[] }>(
 export const sendReferral = (body: { patient: string; service: string; reason: string; urgency: string }) =>
   v1<{ referral: Referral }>("clinician/referrals", { method: "POST", body: JSON.stringify(body) });
 export const getThreads = async () => (await v1<{ threads: Thread[] }>("clinician/messages")).threads;
+export const getThreadsPage = (cursor?: string | null) =>
+  v1<{ threads: Thread[]; next_cursor?: string | null }>(pagePath("clinician/messages", cursor));
 export const getThread = async (id: string) =>
   (await v1<{ thread: ThreadView }>(`messages/threads/${encodeURIComponent(id)}`)).thread;
 export const replyToThread = (id: string, body: string, key: string) =>
   v1<unknown>(`messages/threads/${encodeURIComponent(id)}/reply`, {
     method: "POST", body: JSON.stringify({ body }), headers: { "Idempotency-Key": key } });
 export const getPartnerRequests = async () => (await v1<{ requests: PartnerRequest[] }>("exchange/requests")).requests;
+export const getPartnerRequestsPage = (cursor?: string | null) =>
+  v1<{ requests: PartnerRequest[]; next_cursor?: string | null }>(pagePath("exchange/requests", cursor));
 /** Mark a result reviewed, naming the version the doctor read: any other version is refused (DEV-373). */
 export const reviewPartnerResult = (id: string, version: number) =>
   v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ version }) });

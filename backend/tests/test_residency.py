@@ -1,4 +1,4 @@
-"""UK-only for the first release (DEV-416, LEAD DECISION 30 Nov 2026): no customer, country pack
+"""UK-only for the first release (DEV-418, LEAD DECISION 30 Nov 2026): no customer, country pack
 or outgoing destination outside the allowed countries; a real server must not allow any."""
 import pytest
 

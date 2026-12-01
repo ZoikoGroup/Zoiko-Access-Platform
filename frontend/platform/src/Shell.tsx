@@ -3,6 +3,7 @@ import type { Health } from "./types";
 import { QuickSearch } from "./QuickSearch";
 import { Icon, Logo } from "./ui";
 
+import { t } from "@shared/i18n";
 export function Topbar({ displayName = "", tenantName, login, roles, onSignOut, onGo }: {
   displayName?: string; tenantName: string; login: string; roles: string[]; onSignOut: () => void;
   onGo: (page: PageId, customerQuery?: string) => void;
@@ -13,13 +14,13 @@ export function Topbar({ displayName = "", tenantName, login, roles, onSignOut, 
         <Logo />
         <div>
           <b>Zoiko Access</b>
-          <small>Global Healthcare Access</small>
+          <small>{t("plat.shell.globalHealthcareAccess")}</small>
         </div>
       </div>
       <QuickSearch pages={NAV.filter((n) => n.live)} onPage={(id) => onGo(id as PageId)}
         fallback={{ icon: "organizations", label: (t) => `Find customer “${t}”`, onChoose: (t) => onGo("customers", t) }} />
       <span className="spacer" />
-      <span className="chip" title="Your organization group"><Icon name="organizations" size={16} />{tenantName}</span>
+      <span className="chip" title={t("clin.orgGroup")}><Icon name="organizations" size={16} />{tenantName}</span>
       <div className="user">
         <div className="avatar">{(displayName || login).slice(0, 2).toUpperCase()}</div>
         <div>
@@ -27,7 +28,7 @@ export function Topbar({ displayName = "", tenantName, login, roles, onSignOut, 
           <small>{roles.join(", ") || "no role"}</small>
         </div>
       </div>
-      <button className="btn ghost" onClick={onSignOut}>Sign out</button>
+      <button className="btn ghost" onClick={onSignOut}>{t("common.signOut")}</button>
     </header>
   );
 }
@@ -38,7 +39,7 @@ export function Sidebar({ page, onPage, cell, api, database }: {
   page: PageId; onPage: (id: PageId) => void; cell: string; api: Health; database: Health;
 }) {
   return (
-    <nav className="sidebar" aria-label="Main">
+    <nav className="sidebar" aria-label={t("plat.shell.main")}>
       {NAV.map((item) => (
         <button key={item.id} className={`nav-item ${page === item.id ? "active" : ""}`}
           onClick={() => onPage(item.id)} aria-current={page === item.id ? "page" : undefined}>
@@ -48,7 +49,7 @@ export function Sidebar({ page, onPage, cell, api, database }: {
         </button>
       ))}
       <div className="side-foot">
-        <div>Region / Data cell</div>
+        <div>{t("shell.regionCell")}</div>
         <div className="cell">{cell || "…"}</div>
         <div><i className={`dot ${api}`} />API: {HEALTH_TEXT[api]}</div>
         <div style={{ marginTop: 6 }}><i className={`dot ${database}`} />Database: {HEALTH_TEXT[database]}</div>

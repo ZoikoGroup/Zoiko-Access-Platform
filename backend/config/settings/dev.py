@@ -15,8 +15,8 @@ ATTACHMENT_SCANNER = env("ATTACHMENT_SCANNER", "pretend")  # noqa: F405
 # Demo and test customers have no signed country pack: allow, and log what would be refused
 # (DEV-383). Tests that check refusals switch this to "enforce" themselves.
 ZOIKO_PACK_GATING = env("ZOIKO_PACK_GATING", "report")  # noqa: F405
-ZOIKO_REGISTRATION_CHECK = env("ZOIKO_REGISTRATION_CHECK", "report")  # noqa: F405  DEV-414
-ZOIKO_DATA_COUNTRIES = env("ZOIKO_DATA_COUNTRIES", "*")  # noqa: F405  DEV-416: demo data
+ZOIKO_REGISTRATION_CHECK = env("ZOIKO_REGISTRATION_CHECK", "report")  # noqa: F405  DEV-417
+ZOIKO_DATA_COUNTRIES = env("ZOIKO_DATA_COUNTRIES", "*")  # noqa: F405  DEV-418: demo data
 # Development webhook receivers are not approved by anyone: send, and log (DEV-384).
 ZOIKO_EGRESS = env("ZOIKO_EGRESS", "report")  # noqa: F405
 # Nobody has approved message wording on a development machine: send, and log (DEV-386).
@@ -25,3 +25,11 @@ ZOIKO_TEMPLATE_GATING = env("ZOIKO_TEMPLATE_GATING", "report")  # noqa: F405
 ZOIKO_RATE_LIMITING = env("ZOIKO_RATE_LIMITING", "report")  # noqa: F405
 # Nobody approves report measures on a development machine: show, and log (DEV-389).
 ZOIKO_MEASURE_GATING = env("ZOIKO_MEASURE_GATING", "report")  # noqa: F405
+
+# The development server's file watcher looks at every source file once a second. Over Docker
+# Desktop's Windows folder share one look takes about 1.2 s (about 4 ms a file), so the server
+# never rested and requests slowed down (browser robots timed out locally). Look every
+# ZOIKO_RELOAD_POLL seconds instead (default 4): a saved file reloads within about 5 seconds.
+from django.utils import autoreload as _autoreload  # noqa: E402
+
+_autoreload.StatReloader.SLEEP_TIME = max(1, int(env("ZOIKO_RELOAD_POLL", "4")))  # noqa: F405

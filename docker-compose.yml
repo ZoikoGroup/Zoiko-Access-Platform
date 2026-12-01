@@ -31,7 +31,7 @@ services:
       - "127.0.0.1:8000:8000"    # bound to localhost only
     volumes:
       - ./backend:/app           # live reload in dev
-    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
+    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000 ${ZOIKO_RUNSERVER_FLAGS:---noreload}"
 
   # Delivers queued events to their subscribers (the transactional outbox). Safe to run several.
   worker:

@@ -90,7 +90,7 @@ GATED: dict[str, str] = {
     "clinician/emergency-access/<str:access_id>/end": EMERGENCY,
     "staff/emergency-access": EMERGENCY,
     "staff/emergency-access/<str:access_id>/review": EMERGENCY,
-    "staff/providers/<str:provider_id>/registration": DIRECTORY,            # DEV-414
+    "staff/providers/<str:provider_id>/registration": DIRECTORY,            # DEV-417
     "staff/providers/<str:provider_id>/registration/withdraw": DIRECTORY,
 }
 

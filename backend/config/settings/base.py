@@ -68,10 +68,10 @@ METRICS_TOKEN = env("ZOIKO_METRICS_TOKEN", "")
 # How many of our own proxies stand in front of the app (DEV-412): the client's address is read
 # that many entries from the right of X-Forwarded-For. 0 = none (development). AWS: 2.
 ZOIKO_PROXY_HOPS = int(env("ZOIKO_PROXY_HOPS", "0"))
-# Clinical acts need a current professional registration (DEV-414): enforce (refuse), report
+# Clinical acts need a current professional registration (DEV-417): enforce (refuse), report
 # (allow, log one line) or off. Production must enforce (the release check refuses otherwise).
 ZOIKO_REGISTRATION_CHECK = env("ZOIKO_REGISTRATION_CHECK", "enforce")
-# Where patient data may be held and sent (DEV-416, LEAD DECISION 30 Nov 2026: UK only for the
+# Where patient data may be held and sent (DEV-418, LEAD DECISION 30 Nov 2026: UK only for the
 # first release). ISO codes, comma separated; "*" allows any (development and tests only: the
 # release check refuses it). A customer, a country pack and an outgoing destination outside
 # this list are refused.

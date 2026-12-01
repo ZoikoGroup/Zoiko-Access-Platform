@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { t } from "@shared/i18n";
+import { OlderButton, usePagedList } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
-import { answerMyClaim, getMyClaims, type MyClaim } from "../api";
+import { answerMyClaim, getMyClaimsPage, type MyClaim } from "../api";
 import { Card, Pill, type PillKind } from "../ui";
 
 const money = (minor: number, currency: string) => `${(minor / 100).toFixed(2)} ${currency}`;
@@ -19,12 +20,15 @@ function words(c: MyClaim): { text: MessageKey; kind: PillKind } {
   }
 }
 
+const getClaimRows = (p: { claims: MyClaim[] }) => p.claims;
+const claimKey = (c: MyClaim) => c.id;
+
 export function MyClaims() {
-  const [rows, setRows] = useState<MyClaim[] | null>(null);
+  const { rows, applyFirst, loadOlder, hasMore, busy: moreBusy, error: moreError } = usePagedList(getMyClaimsPage, getClaimRows, claimKey);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
-  const load = () => getMyClaims().then(setRows).catch((e: unknown) => setError(e instanceof Error ? e.message : t("common.couldNotLoad")));
-  useEffect(() => { void load(); }, []);
+  const load = useCallback(() => getMyClaimsPage().then(applyFirst).catch((e: unknown) => setError(e instanceof Error ? e.message : t("common.couldNotLoad"))), [applyFirst]);
+  useEffect(() => { void load(); }, [load]);
   async function answer(id: string, step: "agree" | "decline" | "withdraw") {
     setBusy(id); setError("");
     try { await answerMyClaim(id, step); await load(); }
@@ -66,6 +70,7 @@ export function MyClaims() {
                 </div>
               );
             })}
+          <OlderButton hasMore={hasMore} busy={moreBusy} error={moreError} label={t("common.showOlderClaims")} onMore={loadOlder} />
         </Card>
       </div>
     </>

@@ -128,7 +128,7 @@ def decide(permit_ref: str, *, step: str, by: str, reason: object = "",
            data_country: object = "", clock: Clock | None = None) -> dict[str, Any]:
     """approve | refuse | revoke. Refusing and revoking need a reason. Nobody approves a permit
     they proposed themselves. Approving names the country where the destination keeps the data,
-    which must be one patient data may go to (DEV-416: the UK only, for now)."""
+    which must be one patient data may go to (DEV-418: the UK only, for now)."""
     from foundation.residency import allowed
 
     why = reason.strip() if isinstance(reason, str) else ""

@@ -1,13 +1,15 @@
 import { useState } from "react";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 import { inviteStaff, resendInvite, resetMemberTwoStep, setMemberStatus } from "../api";
 import { getDirectory } from "../api";
 import type { Directory } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, Table } from "../ui";
 
-const TYPE_LABEL: Record<string, string> = {
-  clinician: "Doctor", facility_user: "Clinic staff", support: "Support", employer_user: "Employer",
-  payer_user: "Payer", workload: "Integration",
+const TYPE_LABEL: Record<string, MessageKey> = {
+  clinician: "ops.team.typeDoctor", facility_user: "ops.team.typeClinicStaff", support: "ops.team.typeSupport",
+  employer_user: "ops.team.typeEmployer", payer_user: "ops.team.typePayer", workload: "ops.team.typeIntegration",
 };
 
 export function Team() {
@@ -35,26 +37,26 @@ function View({ dir, onChanged }: { dir: Directory; onChanged: () => void }) {
   return (
     <>
       <div className="hero"><div>
-        <h1>Team</h1>
-        <p>The people who run this organization and what each can do.
-          {dir.can_manage ? " As an administrator you can add people and switch them off." : " Only an administrator can change the team."}</p>
+        <h1>{t("ops.nav.team")}</h1>
+        <p>{t("ops.team.lead")}
+          {dir.can_manage ? t("ops.team.leadCanManage") : t("ops.team.leadReadOnly")}</p>
       </div></div>
       {error && <div className="error">{error}</div>}
       {note && <div className="notice" style={{ background: "var(--ok-bg)", color: "var(--ok)" }}>{note}</div>}
 
       {dir.can_manage && (
         <div className="grid">
-          <Card title="Invite someone" sub="They get an email with a link to choose their own password. You never see or share it.">
+          <Card title={t("ops.team.inviteTitle")} sub={t("ops.team.inviteSub")}>
             <div className="form-row" style={{ marginTop: 0 }}>
-              <input aria-label="Email address" type="email" placeholder="name@example.org" value={email}
+              <input aria-label={t("ops.team.emailAria")} type="email" placeholder={t("ops.team.emailPlaceholder")} value={email}
                 onChange={(e) => setEmail(e.target.value)} />
-              <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)}
+              <select aria-label={t("ops.team.role")} value={role} onChange={(e) => setRole(e.target.value)}
                 style={{ padding: "9px 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)" }}>
                 {dir.grantable_roles.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
               </select>
               <button className="btn" disabled={busy !== "" || !email.trim() || !role}
-                onClick={() => void run("invite", () => inviteStaff(email.trim(), role).then(() => setEmail("")), "Invitation sent")}>
-                Send invitation
+                onClick={() => void run("invite", () => inviteStaff(email.trim(), role).then(() => setEmail("")), t("ops.team.invitationSent"))}>
+                {t("ops.team.sendInvitation")}
               </button>
             </div>
           </Card>
@@ -62,38 +64,38 @@ function View({ dir, onChanged }: { dir: Directory; onChanged: () => void }) {
       )}
 
       <div className="grid">
-        <Card title={`${dir.staff.length} team member${dir.staff.length === 1 ? "" : "s"}`}>
-          <Table headers={["Login", "Kind", "Role at", "Status", ...(dir.can_manage ? ["Actions"] : [])]}
-            empty="Nobody yet."
+        <Card title={t(dir.staff.length === 1 ? "ops.team.memberCountOne" : "ops.team.memberCountMany", { count: dir.staff.length })}>
+          <Table headers={[t("ops.lists.colLogin"), t("ops.team.colKind"), t("ops.team.colRoleAt"), t("ops.lists.colStatus"), ...(dir.can_manage ? [t("ops.team.colActions")] : [])]}
+            empty={t("ops.team.emptyMembers")}
             rows={dir.staff.map((m) => {
               const active = m.roles.filter((r) => r.status === "active");
               const me = m.id === dir.me;
               return [
-                <span key="l">{m.name ? <><b>{m.name}</b><br /><small>{m.login}</small></> : m.login}{me && <Pill kind="info"> you</Pill>}</span>,
-                TYPE_LABEL[m.type] ?? m.type,
-                active.map((r) => `${roleName(r.role)} at ${r.organization_name}`).join(", ") || "none",
-                m.pending_invite ? <Pill key="p" kind="warn">invited, not accepted</Pill>
-                  : <Pill key="s" kind={m.status === "active" ? "ok" : "bad"}>{m.status === "active" ? "active" : "switched off"}</Pill>,
+                <span key="l">{m.name ? <><b>{m.name}</b><br /><small>{m.login}</small></> : m.login}{me && <Pill kind="info">{t("ops.team.you")}</Pill>}</span>,
+                TYPE_LABEL[m.type] ? t(TYPE_LABEL[m.type]) : m.type,
+                active.map((r) => t("ops.lists.roleAtOrg", { role: roleName(r.role), org: r.organization_name })).join(", ") || t("ops.lists.none"),
+                m.pending_invite ? <Pill key="p" kind="warn">{t("ops.team.invitedNotAccepted")}</Pill>
+                  : <Pill key="s" kind={m.status === "active" ? "ok" : "bad"}>{m.status === "active" ? t("ops.team.active") : t("ops.team.switchedOff")}</Pill>,
                 ...(dir.can_manage ? [
                   <span key="a">
                     {!me && (
                       <button className="btn ghost" disabled={busy !== ""}
                         onClick={() => void run(m.id, () => setMemberStatus(m.id, m.status === "active" ? "suspended" : "active"),
-                          m.status === "active" ? "Switched off" : "Switched back on")}>
-                        {m.status === "active" ? "Switch off" : "Switch on"}
+                          m.status === "active" ? t("ops.team.msgSwitchedOff") : t("ops.team.msgSwitchedBackOn"))}>
+                        {m.status === "active" ? t("ops.team.switchOff") : t("ops.team.switchOn")}
                       </button>
                     )}{" "}
                     {m.pending_invite && (
                       <button className="btn ghost" disabled={busy !== ""}
-                        onClick={() => void run(`r${m.id}`, () => resendInvite(m.id), "Invitation sent again")}>
-                        Resend invitation
+                        onClick={() => void run(`r${m.id}`, () => resendInvite(m.id), t("ops.team.invitationSentAgain"))}>
+                        {t("ops.team.resendInvitation")}
                       </button>
                     )}
                     {!me && m.two_step_on && (
                       <>{" "}
                         <button className="btn ghost" disabled={busy !== ""}
-                          onClick={() => void run(`t${m.id}`, () => resetMemberTwoStep(m.id), "Two-step sign-in reset")}>
-                          Reset two-step
+                          onClick={() => void run(`t${m.id}`, () => resetMemberTwoStep(m.id), t("ops.team.twoStepReset"))}>
+                          {t("ops.team.resetTwoStep")}
                         </button>
                       </>
                     )}
@@ -108,8 +110,8 @@ function View({ dir, onChanged }: { dir: Directory; onChanged: () => void }) {
 }
 
 function friendly(e: unknown): string {
-  const text = e instanceof Error ? e.message : "That did not work";
-  if (text.includes("Conflict") || text.includes("version")) return "That email already has an account here.";
-  if (text.includes("Too many") || text.includes("rate")) return "Please wait a minute before asking again.";
+  const text = e instanceof Error ? e.message : t("common.didNotWork");
+  if (text.includes("Conflict") || text.includes("version")) return t("ops.team.alreadyHasAccount");
+  if (text.includes("Too many") || text.includes("rate")) return t("ops.team.waitMinute");
   return text;
 }

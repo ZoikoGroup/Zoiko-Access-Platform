@@ -161,7 +161,7 @@ def set_customer_country(
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["country"])
     from foundation.residency import allowed
 
-    if country and not allowed(country):          # DEV-416: the UK only, for now
+    if country and not allowed(country):          # DEV-418: the UK only, for now
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["country_not_allowed"])
     found = next((t for t in list_tenants() if t["public_id"] == customer_public_id), None)
     if found is None:

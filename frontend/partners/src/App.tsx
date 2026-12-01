@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
+import { t } from "@shared/i18n";
 import { changePassword, clearDisplayName, getDisplayName, getNameCheck, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, loadSession, setSession, signOutEverywhere, twoStepApi, type Session } from "./api";
 import { navFor, type PageId } from "./nav";
 import { Account } from "./Account";
@@ -66,7 +67,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
 
   return (
     <div className="shell">
-      <a className="skip-link" href="#main">Skip to main content</a>
+      <a className="skip-link" href="#main">{t("shell.skip")}</a>
       <Topbar displayName={shownName} tenantName={session.tenantName} login={session.login}
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut} />
       <Sidebar items={items} page={item.id} onPage={setPage} cell={me.data?.cell ?? ""} api={health.api} database={health.database} />

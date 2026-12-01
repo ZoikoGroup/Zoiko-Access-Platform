@@ -1,4 +1,4 @@
-"""Professional registrations, recorded and expiring (DEV-414, LEAD DECISION 30 Nov 2026). An
+"""Professional registrations, recorded and expiring (DEV-417, LEAD DECISION 30 Nov 2026). An
 administrator records a doctor's register, number and check-again date; without a current one the
 doctor cannot sign notes, review results or prescribe (enforce mode)."""
 import datetime as dt

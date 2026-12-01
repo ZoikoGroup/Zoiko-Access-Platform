@@ -1,18 +1,20 @@
 import { useEffect, useState } from "react";
 import { readDevLogin } from "@shared/devLogin";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 import { AuthShell, PasswordField, RememberRow, SsoButtons } from "../AuthShell";
 import { finishSecondStep, getSession, setSession, signIn, signOutEverywhere, twoStepApi, type LoginReply, type Session } from "../api";
 import { RequiredSetUp, SecondStepForm } from "@shared/TwoStep";
 
 // Where each kind of person belongs. Only the patient app exists besides this one.
-const OTHER_APPS: Record<string, { name: string; url: string }> = {
-  partner: { name: "the partner app", url: "http://localhost:5177/" },
-  payer: { name: "the partner app", url: "http://localhost:5177/" },
-  employer: { name: "the partner app", url: "http://localhost:5177/" },
-  developer: { name: "the partner app", url: "http://localhost:5177/" },
-  patient: { name: "the patient app", url: "http://localhost:5174/" },
-  platform: { name: "the platform console", url: "http://localhost:5175/" },
-  clinician: { name: "the doctor app", url: "http://localhost:5176/" },
+const OTHER_APPS: Record<string, { nameKey: MessageKey; url: string }> = {
+  partner: { nameKey: "ops.signIn.appPartner", url: "http://localhost:5177/" },
+  payer: { nameKey: "ops.signIn.appPartner", url: "http://localhost:5177/" },
+  employer: { nameKey: "ops.signIn.appPartner", url: "http://localhost:5177/" },
+  developer: { nameKey: "ops.signIn.appPartner", url: "http://localhost:5177/" },
+  patient: { nameKey: "ops.signIn.appPatient", url: "http://localhost:5174/" },
+  platform: { nameKey: "ops.signIn.appPlatform", url: "http://localhost:5175/" },
+  clinician: { nameKey: "ops.signIn.appClinician", url: "http://localhost:5176/" },
 };
 
 export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
@@ -59,7 +61,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       setTicket("");
       arrive(reply);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed");
+      setError(err instanceof Error ? err.message : t("ops.signIn.failed"));
     } finally { setBusy(false); }
   }
 
@@ -74,16 +76,16 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       }
       arrive(reply);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed");
+      setError(err instanceof Error ? err.message : t("ops.signIn.failed"));
       setPassword("");
     } finally { setBusy(false); }
   }
 
   if (settingUp) {
     return (
-    <AuthShell headline="Run your clinic's day" accent="with confidence."
-      subtitle="Bookings, referrals and messages for your clinic, with every action recorded."
-      points={["Manage services and open times", "Confirm and track bookings", "Every action is recorded for audit"]}>
+    <AuthShell headline={t("ops.auth.headline")} accent={t("ops.auth.accent")}
+      subtitle={t("ops.auth.subtitle")}
+      points={[t("ops.auth.point1"), t("ops.auth.point2"), t("ops.auth.point3")]}>
         <RequiredSetUp api={twoStepApi}
           onDone={() => { const now = getSession(); setSettingUp(false); if (now) onSignedIn(now); }}
           onCancel={() => { void signOutEverywhere(); setSettingUp(false); }} />
@@ -92,12 +94,12 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   }
   if (ticket) {
     return (
-    <AuthShell headline="Run your clinic's day" accent="with confidence."
-      subtitle="Bookings, referrals and messages for your clinic, with every action recorded."
-      points={["Manage services and open times", "Confirm and track bookings", "Every action is recorded for audit"]}>
+    <AuthShell headline={t("ops.auth.headline")} accent={t("ops.auth.accent")}
+      subtitle={t("ops.auth.subtitle")}
+      points={[t("ops.auth.point1"), t("ops.auth.point2"), t("ops.auth.point3")]}>
         <div className="auth-card">
-          <h2>Two-step sign-in</h2>
-          <p className="lead">Your password was right. Now type the 6-digit code your authenticator app shows.</p>
+          <h2>{t("auth.twoStepTitle")}</h2>
+          <p className="lead">{t("auth.twoStepLead")}</p>
           <SecondStepForm busy={busy} error={error} onCode={(c: string) => void enterCode(c)}
             onBack={() => { setTicket(""); setError(""); }} />
         </div>
@@ -106,39 +108,39 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   }
   const other = elsewhere ? OTHER_APPS[elsewhere] : undefined;
   return (
-    <AuthShell headline="Run your clinic's day" accent="with confidence."
-      subtitle="Bookings, referrals and messages for your clinic, with every action recorded."
-      points={["Manage services and open times", "Confirm and track bookings", "Every action is recorded for audit"]}>
+    <AuthShell headline={t("ops.auth.headline")} accent={t("ops.auth.accent")}
+      subtitle={t("ops.auth.subtitle")}
+      points={[t("ops.auth.point1"), t("ops.auth.point2"), t("ops.auth.point3")]}>
       <div className="auth-card">
-        <h2>Staff sign in</h2>
-        <p className="lead">For clinic operations, support, safety and integration staff.</p>
+        <h2>{t("ops.signIn.title")}</h2>
+        <p className="lead">{t("ops.signIn.lead")}</p>
 
         <SsoButtons />
-        <div className="divider">or use your work login</div>
+        <div className="divider">{t("ops.signIn.orWorkLogin")}</div>
 
         <form onSubmit={(e) => void submit(e)}>
-          <label htmlFor="org">Organization</label>
+          <label htmlFor="org">{t("common.organization")}</label>
           <input id="org" className="field" value={organization} onChange={(e) => setOrganization(e.target.value)}
             autoComplete="organization" required />
-          <label htmlFor="login">Login</label>
+          <label htmlFor="login">{t("ops.signIn.login")}</label>
           <input id="login" className="field" value={login} onChange={(e) => setLogin(e.target.value)}
             autoComplete="username" required />
-          <PasswordField id="password" label="Password" value={password} onChange={setPassword}
+          <PasswordField id="password" label={t("common.password")} value={password} onChange={setPassword}
             autoComplete="current-password" />
           <RememberRow />
           {error && <div className="error" role="alert">{error}</div>}
           {elsewhere && (
             <div className="notice" role="alert">
-              {other ? <>This account belongs in {other.name}. <a href={other.url}>Open it</a>.</>
-                : <>This account does not have an app yet (role area: {elsewhere}).</>}
+              {other ? <>{t("auth.otherAccount", { name: t(other.nameKey) })} <a href={other.url}>{t("auth.openIt")}</a>.</>
+                : t("ops.signIn.noAppYet", { area: elsewhere })}
             </div>
           )}
           <button className="btn wide" type="submit" disabled={busy || !organization || !login || !password}>
-            {busy ? "Signing in…" : "Log In"}
+            {busy ? t("ops.signIn.signingIn") : t("ops.signIn.logIn")}
           </button>
         </form>
 
-        <p className="switch">Staff accounts are created by your organization's administrator. Patients: use the patient app.</p>
+        <p className="switch">{t("ops.signIn.footer")}</p>
       </div>
     </AuthShell>
   );

@@ -1,4 +1,5 @@
 // The only file that talks to the backend. Pages call these functions, never fetch().
+import { pagePath } from "@shared/paging";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
 import { friendlyEmailError } from "@shared/EmailCard";
@@ -157,8 +158,12 @@ export const addHook = async (label: string, url: string, topics: string[]) =>
 export const hookStep = async (id: string, step: "verify" | "pause" | "resume" | "revoke" | "rotate-secret") =>
   (await v1<{ endpoint: Hook }>(`staff/integrations/webhooks/${encodeURIComponent(id)}/${step}`, { method: "POST", body: "{}" })).endpoint;
 export const getDeliveries = async () => (await v1<{ deliveries: Delivery[] }>("staff/integrations/deliveries")).deliveries;
+export const getDeliveriesPage = (cursor?: string | null) =>
+  v1<{ deliveries: Delivery[]; next_cursor?: string | null }>(pagePath("staff/integrations/deliveries", cursor));
 
 export const getIncoming = async () => (await v1<{ requests: Incoming[] }>("exchange/incoming")).requests;
+export const getIncomingPage = (cursor?: string | null) =>
+  v1<{ requests: Incoming[]; next_cursor?: string | null }>(pagePath("exchange/incoming", cursor));
 // A prescription copy (DEV-405): readable once the patient agreed; the pharmacy reports what it supplied.
 export const getIncomingPrescription = async (id: string) =>
   (await v1<{ prescription: Prescription }>(`exchange/incoming/${encodeURIComponent(id)}/prescription`)).prescription;
@@ -260,6 +265,8 @@ export async function clearDisplayName(): Promise<void> {
 }
 
 export const getClaims = async () => (await v1<{ claims: Claim[] }>("claims/incoming")).claims;
+export const getClaimsPage = (cursor?: string | null) =>
+  v1<{ claims: Claim[]; next_cursor?: string | null }>(pagePath("claims/incoming", cursor));
 export const claimCheck = async (id: string) =>
   (await v1<{ check: ClaimCheck }>(`claims/incoming/${encodeURIComponent(id)}/check`)).check;
 export const claimStep = async (id: string, step: "approve" | "decline" | "pay", extra: { reason?: string; payment_ref?: string; amount_paid_minor?: number; paid_on?: string; remittance_advice?: string } = {}) =>

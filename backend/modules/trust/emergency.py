@@ -2,7 +2,7 @@
 DECISION of 30 November 2026: "yes, with safeguards").
 
 The safeguards, each enforced here or in the API:
-  * doctors only (R03), with a current professional registration (DEV-414), and with two-step
+  * doctors only (R03), with a current professional registration (DEV-417), and with two-step
     sign-in switched on and proved again just now (step-up);
   * the patient is identified exactly: name and birth date, one match only, never a search;
   * a reason from a fixed list (no free text about the patient);

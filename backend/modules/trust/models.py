@@ -734,7 +734,7 @@ class RegistrationStatus(models.TextChoices):
 
 
 class ProfessionalRegistration(CellScopedModel):
-    """A clinician's professional registration, as checked by an administrator (DEV-414, LEAD
+    """A clinician's professional registration, as checked by an administrator (DEV-417, LEAD
     DECISION 30 Nov 2026: record and expire): register, number, the date by which it must be
     checked again, who checked it. While missing, past its date or withdrawn, the clinician cannot
     sign notes, review results or prescribe (ZOIKO_REGISTRATION_CHECK). Recording again replaces

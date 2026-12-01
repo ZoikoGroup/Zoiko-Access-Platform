@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 import { getIdentity, recordIdentityCheck, withdrawIdentityCheck } from "../api";
 import type { IdentityData } from "../consoleTypes";
 import { Card, Pill } from "../ui";
 
-const DOCUMENT: [string, string][] = [
-  ["passport", "Passport"], ["national_id", "National identity card"],
-  ["driving_licence", "Driving licence"], ["other_document", "Another official document"],
+const DOCUMENT: [string, MessageKey][] = [
+  ["passport", "ops.identity.docPassport"], ["national_id", "ops.identity.docNationalId"],
+  ["driving_licence", "ops.identity.docDriving"], ["other_document", "ops.identity.docOther"],
 ];
-const WITHDRAW: [string, string][] = [
-  ["mistake", "The check was a mistake"], ["fraud_concern", "A fraud concern"],
-  ["document_expired", "The document had expired"], ["other", "Another reason"],
+const WITHDRAW: [string, MessageKey][] = [
+  ["mistake", "ops.identity.wMistake"], ["fraud_concern", "ops.identity.wFraud"],
+  ["document_expired", "ops.identity.wExpired"], ["other", "ops.identity.wOther"],
 ];
-const WHY: Record<string, string> = {
-  withdrawn: "The last check was withdrawn.",
-  check_failed: "The last check did not pass.",
-  expired: "The last check has expired.",
-  details_changed: "The name or birth date changed after the check, so it needs repeating.",
+const WHY: Record<string, MessageKey> = {
+  withdrawn: "ops.identity.whyWithdrawn",
+  check_failed: "ops.identity.whyFailed",
+  expired: "ops.identity.whyExpired",
+  details_changed: "ops.identity.whyChanged",
 };
 const when = (iso: string) => new Date(iso).toLocaleString();
 
@@ -32,7 +34,7 @@ export function PatientIdentity({ person, onChanged }: { person: string; onChang
 
   const load = useCallback(async () => {
     try { setData(await getIdentity(person)); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, [person]);
   useEffect(() => { setData(null); void load(); }, [load]);
 
@@ -41,75 +43,84 @@ export function PatientIdentity({ person, onChanged }: { person: string; onChang
     try { await work(); setNote(success); await load(); onChanged(); }
     catch (e) {
       setError(e instanceof Error && e.message.includes("temporarily")
-        ? "This patient's record is under a possible-duplicate review. Settle it on the Duplicates page first."
+        ? t("ops.identity.errTemp")
         : e instanceof Error && e.message.includes("Validation")
-        ? "A name and a birth date must be saved before an identity can be checked."
-        : e instanceof Error ? e.message : "That did not work");
+        ? t("ops.identity.errVal")
+        : e instanceof Error ? e.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
 
   const id = data?.identity;
   return (
-    <Card title="Identity" sub="Verified means a member of staff checked an official document. Only the fact is kept: never the document or its number.">
+    <Card title={t("ops.identity.title")} sub={t("ops.identity.sub")}>
       {error && <div className="error" role="alert">{error}</div>}
       {note && <div className="success" role="status">{note}</div>}
-      {id === undefined ? <div className="empty">Loading…</div> : (
+      {id === undefined ? <div className="empty">{t("common.loading")}</div> : (
         <>
           <p>
-            <Pill kind={id.status === "verified" ? "ok" : "warn"}>{id.status === "verified" ? "Verified" : "Not verified"}</Pill>{" "}
+            <Pill kind={id.status === "verified" ? "ok" : "warn"}>{id.status === "verified" ? t("ops.identity.verifiedPill") : t("ops.identity.notVerifiedPill")}</Pill>{" "}
             {id.status === "verified"
-              ? `Checked by ${id.clinic || "a clinic"} on ${id.checked_on}${id.valid_until ? `, valid until ${id.valid_until}` : ""}.`
-              : WHY[id.why_not] ?? "No identity check has been recorded."}
+              ? t("ops.identity.checkedBy", { clinic: id.clinic || t("ops.identity.aClinic"), on: id.checked_on ?? "", until: id.valid_until ? t("ops.identity.validUntilSuffix", { until: id.valid_until }) : "" })
+              : WHY[id.why_not ?? ""] ? t(WHY[id.why_not ?? ""]) : t("ops.identity.noCheckRecorded")}
           </p>
           {id.under_review && (
-            <div className="notice" role="status">A possible duplicate of this patient is waiting for a decision (see Duplicates). An identity cannot be checked until it is settled.</div>
+            <div className="notice" role="status">{t("ops.identity.underReviewNotice")}</div>
           )}
           <div className="form-row">
-            <label>Document
-              <select value={form.evidence_type} onChange={(e) => setForm({ ...form, evidence_type: e.target.value })} aria-label="Document checked">
-                {DOCUMENT.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+            <label>{t("ops.identity.document")}
+              <select value={form.evidence_type} onChange={(e) => setForm({ ...form, evidence_type: e.target.value })} aria-label={t("ops.identity.documentAria")}>
+                {DOCUMENT.map(([v, key]) => <option key={v} value={v}>{t(key)}</option>)}
               </select>
             </label>
-            <label>Result
-              <select value={form.outcome} onChange={(e) => setForm({ ...form, outcome: e.target.value })} aria-label="Result of the check">
-                <option value="passed">Passed</option><option value="failed">Did not pass</option>
+            <label>{t("ops.identity.result")}
+              <select value={form.outcome} onChange={(e) => setForm({ ...form, outcome: e.target.value })} aria-label={t("ops.identity.resultAria")}>
+                <option value="passed">{t("ops.identity.passed")}</option><option value="failed">{t("ops.identity.failed")}</option>
               </select>
             </label>
-            <label>Valid for (days)
-              <input type="number" min={1} max={3650} placeholder="1095" value={form.valid_days} aria-label="Days the check stays valid"
+            <label>{t("ops.identity.validForDays")}
+              <input type="number" min={1} max={3650} placeholder={t("ops.identity.daysPlaceholder")} value={form.valid_days} aria-label={t("ops.identity.validDaysAria")}
                 onChange={(e) => setForm({ ...form, valid_days: e.target.value })} style={{ maxWidth: 110 }} />
             </label>
             <button className="btn" disabled={busy || id.under_review}
               onClick={() => void run(() => recordIdentityCheck(person, {
                 evidence_type: form.evidence_type, outcome: form.outcome,
                 ...(form.valid_days ? { valid_days: Number(form.valid_days) } : {}),
-              }), form.outcome === "passed" ? "Recorded: identity checked." : "Recorded: the check did not pass.")}>
-              Record identity check
+              }), form.outcome === "passed" ? t("ops.identity.recordedPassed") : t("ops.identity.recordedFailed"))}>
+              {t("ops.identity.recordBtn")}
             </button>
           </div>
           {id.status === "verified" && (
             <div className="form-row">
               {!withdrawing
-                ? <button className="btn ghost" onClick={() => setWithdrawing(true)}>Withdraw the check</button>
+                ? <button className="btn ghost" onClick={() => setWithdrawing(true)}>{t("ops.providers.withdrawCheck")}</button>
                 : (
                   <>
-                    <select value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Why the check is withdrawn">
-                      {WITHDRAW.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                    <select value={reason} onChange={(e) => setReason(e.target.value)} aria-label={t("ops.identity.withdrawAria")}>
+                      {WITHDRAW.map(([v, key]) => <option key={v} value={v}>{t(key)}</option>)}
                     </select>
-                    <button className="btn" disabled={busy} onClick={() => { setWithdrawing(false); void run(() => withdrawIdentityCheck(person, reason), "The check was withdrawn."); }}>Yes, withdraw it</button>
-                    <button className="btn ghost" onClick={() => setWithdrawing(false)}>Cancel</button>
+                    <button className="btn" disabled={busy} onClick={() => { setWithdrawing(false); void run(() => withdrawIdentityCheck(person, reason), t("ops.identity.withdrawnMsg")); }}>{t("ops.identity.yesWithdraw")}</button>
+                    <button className="btn ghost" onClick={() => setWithdrawing(false)}>{t("ops.services.cancel")}</button>
                   </>
                 )}
             </div>
           )}
           {data?.history && data.history.length > 0 && (
             <div className="sub">
-              <b>History of checks</b>
-              <ul>{data.history.map((h) => (
-                <li key={h.id}>{when(h.checked_at)}: {DOCUMENT.find(([v]) => v === h.evidence_type)?.[1] ?? h.evidence_type},
-                  {" "}{h.outcome === "passed" ? "passed" : "did not pass"}, by {h.by}{h.clinic ? ` (${h.clinic})` : ""}
-                  {h.withdrawn ? `; withdrawn (${WITHDRAW.find(([v]) => v === h.withdraw_reason)?.[1] ?? h.withdraw_reason})` : ""}</li>
-              ))}</ul>
+              <b>{t("ops.identity.historyTitle")}</b>
+              <ul>{data.history.map((h) => {
+                const docKey = DOCUMENT.find(([v]) => v === h.evidence_type)?.[1];
+                const wKey = WITHDRAW.find(([v]) => v === h.withdraw_reason)?.[1];
+                return (
+                  <li key={h.id}>{t("ops.identity.historyLine", {
+                    when: when(h.checked_at),
+                    doc: docKey ? t(docKey) : h.evidence_type,
+                    outcome: h.outcome === "passed" ? t("ops.identity.outcomePassed") : t("ops.identity.outcomeFailed"),
+                    by: h.by,
+                    clinic: h.clinic ? ` (${h.clinic})` : "",
+                    withdrawn: h.withdrawn ? t("ops.identity.withdrawnSuffix", { reason: wKey ? t(wKey) : (h.withdraw_reason ?? "") }) : "",
+                  })}</li>
+                );
+              })}</ul>
             </div>
           )}
         </>

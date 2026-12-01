@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { language, t } from "@shared/i18n";
-import { ApiError, getThread, getThreads, replyToThread, startThread, type MessageThread, type ThreadView } from "../api";
+import { OlderButton, usePagedList } from "@shared/paging";
+import { ApiError, getThread, getThreadsPage, replyToThread, startThread, type MessageThread, type ThreadView } from "../api";
 import { Card, Pill } from "../ui";
 
 function when(iso: string): string {
@@ -97,15 +98,18 @@ function Conversation({ id, onChanged }: { id: string; onChanged: () => Promise<
   );
 }
 
+const getThreadRows = (p: { threads: MessageThread[] }) => p.threads;
+const threadKey = (th: MessageThread) => th.id;
+
 export function Messages({ onChanged }: { onChanged: () => Promise<void> }) {
-  const [threads, setThreads] = useState<MessageThread[] | null>(null);
+  const { rows: threads, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(getThreadsPage, getThreadRows, threadKey);
   const [open, setOpen] = useState("");
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    try { setThreads(await getThreads()); setError(""); }
+    try { applyFirst(await getThreadsPage()); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
-  }, []);
+  }, [applyFirst]);
   useEffect(() => { void load(); }, [load]);
 
   async function sent(id: string) { await load(); setOpen(id); await onChanged(); }
@@ -138,6 +142,7 @@ export function Messages({ onChanged }: { onChanged: () => Promise<void> }) {
                 <button className="btn ghost" onClick={() => setOpen(open === th.id ? "" : th.id)}>{open === th.id ? t("messages.hide") : t("messages.openButton")}</button>
               </div>
             ))}
+          <OlderButton hasMore={hasMore} busy={busy} error={moreError} label={t("common.showOlderConversations")} onMore={loadOlder} />
         </Card>
         {open && <Conversation id={open} onChanged={async () => { await load(); await onChanged(); }} />}
         <Card title={t("messages.newMessage")}><NewMessage onSent={sent} /></Card>

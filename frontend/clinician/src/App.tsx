@@ -80,7 +80,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
 
   return (
     <div className="shell">
-      <a className="skip-link" href="#main">{t("clin.skip")}</a>
+      <a className="skip-link" href="#main">{t("shell.skip")}</a>
       <Topbar displayName={shownName} tenantName={session.tenantName} login={session.login}
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut}
         onGo={(p, query) => { setPatientQuery(query ?? ""); setPage(p); }} off={off} />

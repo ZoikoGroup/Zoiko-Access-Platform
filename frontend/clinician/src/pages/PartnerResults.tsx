@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { decidePartnerDispute, downloadAttachment, getAttachments, getPartnerRequests, getPartners, getPatients, getResultSummary, getTrend, type Attachment, placeOrder, reviewPartnerResult, type PartnerChoice, type TrendPoint } from "../api";
+import { decidePartnerDispute, downloadAttachment, getAttachments, getPartnerRequestsPage, getPartners, getPatients, getResultSummary, getTrend, type Attachment, placeOrder, reviewPartnerResult, type PartnerChoice, type TrendPoint } from "../api";
 import type { PartnerRequest, PatientRow, ResultSummary, ResultValue } from "../types";
 import { Card, Pill } from "../ui";
 import { t } from "@shared/i18n";
+import { OlderButton, usePagedLoad } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
 import { Gate, useLoad } from "../useLoad";
 import { NewPrescription, PrescriptionDetails } from "./Prescriptions";
@@ -196,8 +197,9 @@ export function PartnerResults() {
 }
 
 function PartnerResultsInner({ onChanged, onOrdered, notice }: { onChanged: () => void; onOrdered: (message: string) => void; notice: string }) {
-  const list = useLoad(getPartnerRequests, 30_000);
-  const waiting = (list.data ?? []).filter((r) => r.state === "result_available").length;
+  const first = useLoad(() => getPartnerRequestsPage(), 30_000);
+  const list = usePagedLoad(first, (c) => getPartnerRequestsPage(c), (p) => p.requests, (r) => r.id);
+  const waiting = (list.result.data ?? []).filter((r) => r.state === "result_available").length;
   return (
     <>
       <div className="hero"><div>
@@ -209,8 +211,13 @@ function PartnerResultsInner({ onChanged, onOrdered, notice }: { onChanged: () =
         <NewOrder onSent={onOrdered} />
         <NewPrescription onSent={onOrdered} />
         <Card title={t("clin.res.requestsTitle")}>
-          <Gate result={list}>
-            {(rows) => rows.length === 0 ? <div className="empty">{t("clin.res.none")}</div> : rows.map((r) => <Row key={r.id} r={r} onChanged={onChanged} />)}
+          <Gate result={list.result}>
+            {(rows) => (
+              <>
+                {rows.length === 0 ? <div className="empty">{t("clin.res.none")}</div> : rows.map((r) => <Row key={r.id} r={r} onChanged={onChanged} />)}
+                <OlderButton hasMore={list.hasMore} busy={list.busy} error={list.error} label={t("common.showOlderRequests")} onMore={list.more} />
+              </>
+            )}
           </Gate>
         </Card>
       </div>

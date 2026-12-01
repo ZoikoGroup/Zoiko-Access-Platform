@@ -15938,7 +15938,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Record a doctor's professional registration (DEV-414): {register, number, check_again_by,     note}. An organization administrator, never for themselves."
+    "summary": "Record a doctor's professional registration (DEV-417): {register, number, check_again_by,     note}. An organization administrator, never for themselves."
    }
   },
   "/staff/providers/{provider_id}/registration/withdraw": {

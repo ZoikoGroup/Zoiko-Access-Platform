@@ -201,7 +201,7 @@ def me(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
             "name_check": {
                 k: check[k] for k in ("state", "basis_text", "checked_on", "reason") if k in check
             },
-            # DEV-414: the doctor's own registration and when it must be checked again.
+            # DEV-417: the doctor's own registration and when it must be checked again.
             "registration": {
                 k: registration[k] for k in ("state", "register_name", "check_again_by")
                 if k in registration
@@ -1165,7 +1165,7 @@ def staff_providers(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
                     "id": ref,
                     "name": labels.get(ref, ""),
                     "name_check": checks.get(ref, {"state": "none"}),
-                    "registration": registrations.get(ref, {"state": "none"}),   # DEV-414
+                    "registration": registrations.get(ref, {"state": "none"}),   # DEV-417
                     **load[ref],
                 }
                 for ref in refs
@@ -1204,7 +1204,7 @@ def staff_provider_verify(
 def staff_provider_registration(
     request: HttpRequest, auth: trust.Authenticated, provider_id: str
 ) -> HttpResponse:
-    """Record a doctor's professional registration (DEV-414): {register, number, check_again_by,
+    """Record a doctor's professional registration (DEV-417): {register, number, check_again_by,
     note}. An organization administrator, never for themselves."""
     org = _name_check_admin(auth)
     body = json_body(request)
@@ -3124,7 +3124,7 @@ def exchange_request_step(
     if step == "review":
         # Never reviewed while it may belong to the other record of a duplicate pair (DEV-385).
         refuse_if_identity_held(person)
-        with tenant_transaction():   # DEV-414: a current professional registration
+        with tenant_transaction():   # DEV-417: a current professional registration
             trust.require_current_registration(auth.actor_public_id, "result_review")
         # The version of the result the doctor read (DEV-373): a review of anything else is refused.
         sent = json_body(request).get("version")
@@ -6448,6 +6448,11 @@ def platform_codemap_step(
                 done = codemap.reject(
                     mapping_ref=mapping_id, reason=body.get("reason"), by=auth.actor_public_id
                 )
+        if step == "approve":
+            # Release held FHIR messages across clinics immediately (DEV-338 / Item #8)
+            # instead of waiting up to an hour for the background retry job.
+            released = integration.retry_all_tenants()
+            return JsonResponse({"mapping": done, "released": released})
     else:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     return JsonResponse({"mapping": done})
@@ -7237,7 +7242,7 @@ def clinician_note_step(
     if step == "sign":
         refuse_if_identity_held(found["person"])  # DEV-385: held during duplicate check
     if step in ("sign", "amend", "addendum"):
-        with tenant_transaction():   # DEV-414: a current professional registration
+        with tenant_transaction():   # DEV-417: a current professional registration
             trust.require_current_registration(auth.actor_public_id, f"note_{step}")
     with tenant_transaction():
         if step == "edit":

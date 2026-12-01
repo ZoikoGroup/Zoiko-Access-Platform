@@ -1,4 +1,5 @@
 // The only file that talks to the backend. Pages call these functions, never fetch().
+import { pagePath } from "@shared/paging";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
 import type { IdentityData, InsuranceStatusData, MatchesData, MergeInfo } from "./consoleTypes";
@@ -160,6 +161,8 @@ export const cancelBooking = (id: string, reason = "") =>
 export const markAttendance = (id: string, outcome: "attended" | "no_show") =>
   post(`bookings/${encodeURIComponent(id)}/attendance`, { outcome });
 export const listWaitlist = async () => (await v1<{ entries: WaitingRow[] }>("staff/waitlist")).entries;
+export const listWaitlistPage = (cursor?: string | null) =>
+  v1<{ entries: WaitingRow[]; next_cursor?: string | null }>(pagePath("staff/waitlist", cursor));
 export const removeFromWaitlist = (id: string) => post(`waitlist/${encodeURIComponent(id)}/leave`);
 /** Staff set how soon someone is offered a time (DEV-366). Above routine needs a reason code. */
 export const setWaitlistPriority = (id: string, priority: 0 | 1 | 2, reason: string) =>
@@ -182,6 +185,8 @@ export const approveFamily = (id: string, validUntil: string, scopes: string[], 
   post(`staff/family-requests/${encodeURIComponent(id)}/approve`, { verified: true, valid_until: validUntil, scopes, proof_kind: proofKind, proof_ref: proofRef });
 export const rejectFamily = (id: string) => post(`staff/family-requests/${encodeURIComponent(id)}/reject`);
 export const listMessageThreads = async () => (await v1<{ threads: MessageThread[] }>("messages/threads")).threads;
+export const listMessageThreadsPage = (cursor?: string | null) =>
+  v1<{ threads: MessageThread[]; next_cursor?: string | null }>(pagePath("messages/threads", cursor));
 export const getMessageThread = async (id: string) =>
   (await v1<{ thread: ThreadView }>(`messages/threads/${encodeURIComponent(id)}`)).thread;
 /** DEV-399: a draft for staff to read, change and send (only under an authorized AI permit). */
@@ -241,7 +246,7 @@ export const setBusinessHours = (business_hours: BusinessHours | null) =>
   post("staff/business-hours", { business_hours });
 export const getProviders = async () =>
   (await v1<{ days: number; can_manage: boolean; bases: Record<string, string>; registers?: Record<string, string>; providers: ProviderRow[] }>("staff/providers"));
-/** A doctor's professional registration (DEV-414). */
+/** A doctor's professional registration (DEV-417). */
 export const recordRegistration = (id: string, r: { register: string; number: string; check_again_by: string; note: string }) =>
   post(`staff/providers/${encodeURIComponent(id)}/registration`, r);
 export const withdrawRegistration = (id: string, reason: string) =>
@@ -334,6 +339,8 @@ export const partnerStep = async (id: string, step: "suspend" | "resume" | "revo
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`)).client;
 export const listInboundEvents = async () =>
   (await v1<{ events: InboundEvent[] }>("staff/integrations/inbound")).events;
+export const listInboundEventsPage = (cursor?: string | null) =>
+  v1<{ events: InboundEvent[]; next_cursor?: string | null }>(pagePath("staff/integrations/inbound", cursor));
 export const listWebhooks = async () =>
   (await v1<{ endpoints: WebhookEndpoint[] }>("staff/integrations/webhooks")).endpoints;
 export const addWebhook = async (label: string, url: string, topics: string[]) =>
@@ -434,11 +441,15 @@ export const listExchangePartners = async () =>
   (await v1<{ partners: { id: string; name: string }[] }>("exchange/partners")).partners;
 export const listExchangeRequests = async () =>
   (await v1<{ requests: ExchangeRequest[] }>("exchange/requests")).requests;
+export const listExchangeRequestsPage = (cursor?: string | null) =>
+  v1<{ requests: ExchangeRequest[]; next_cursor?: string | null }>(pagePath("exchange/requests", cursor));
 export const sendExchangeRequest = async (body: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string }) =>
   (await post<{ request: ExchangeRequest }>("exchange/requests", body)).request;
 export const listClaimPayers = async () =>
   (await v1<{ payers: { id: string; name: string }[] }>("claims/payers")).payers;
 export const listClaims = async () => (await v1<{ claims: Claim[] }>("claims/sent")).claims;
+export const listClaimsPage = (cursor?: string | null) =>
+  v1<{ claims: Claim[]; next_cursor?: string | null }>(pagePath("claims/sent", cursor));
 export const sendClaim = async (body: { payer: string; patient: string; member_id: string; category: string; label: string; amount: number; currency: string; service_date: string }) =>
   (await post<{ claim: Claim }>("claims/sent", body)).claim;
 export const withdrawClaim = async (id: string) =>

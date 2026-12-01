@@ -27,7 +27,7 @@ export function Topbar({ displayName = "", tenantName, login, roles, onSignOut, 
         <div className="avatar">{(displayName || login).slice(0, 2).toUpperCase()}</div>
         <div>
           <b title={displayName ? login : undefined}>{displayName || login}</b>
-          <small>{roles.join(", ") || t("clin.noRole")}</small>
+          <small>{roles.join(", ") || t("shell.noRole")}</small>
         </div>
       </div>
       <button className="btn ghost" onClick={onSignOut}>{t("common.signOut")}</button>
@@ -35,7 +35,7 @@ export function Topbar({ displayName = "", tenantName, login, roles, onSignOut, 
   );
 }
 
-const HEALTH_TEXT: Record<Health, MessageKey> = { ok: "clin.healthOk", down: "clin.healthDown", checking: "clin.healthChecking" };
+const HEALTH_TEXT: Record<Health, MessageKey> = { ok: "shell.healthOk", down: "shell.healthDown", checking: "shell.healthChecking" };
 
 export function Sidebar({ page, onPage, cell, api, database, badges = {}, off = [] }: {
   page: PageId; onPage: (id: PageId) => void; cell: string; api: Health; database: Health;
@@ -49,17 +49,17 @@ export function Sidebar({ page, onPage, cell, api, database, badges = {}, off = 
           onClick={() => onPage(item.id)} aria-current={page === item.id ? "page" : undefined}>
           <Icon name={item.icon} />
           {item.label}
-          {!item.live && <span className="soon">{t("clin.soon")}</span>}
+          {!item.live && <span className="soon">{t("shell.soon")}</span>}
           {(badges[item.id] ?? 0) > 0 && (
-            <span className="soon" aria-label={t("clin.waitingCount", { n: badges[item.id] ?? 0 })}>{badges[item.id]}</span>
+            <span className="soon" aria-label={t("shell.waitingCount", { n: badges[item.id] ?? 0 })}>{badges[item.id]}</span>
           )}
         </button>
       ))}
       <div className="side-foot">
-        <div>{t("clin.regionCell")}</div>
+        <div>{t("shell.regionCell")}</div>
         <div className="cell">{cell || "…"}</div>
-        <div><i className={`dot ${api}`} />{t("clin.api", { state: t(HEALTH_TEXT[api]) })}</div>
-        <div style={{ marginTop: 6 }}><i className={`dot ${database}`} />{t("clin.database", { state: t(HEALTH_TEXT[database]) })}</div>
+        <div><i className={`dot ${api}`} />{t("shell.api", { state: t(HEALTH_TEXT[api]) })}</div>
+        <div style={{ marginTop: 6 }}><i className={`dot ${database}`} />{t("shell.database", { state: t(HEALTH_TEXT[database]) })}</div>
       </div>
     </nav>
   );

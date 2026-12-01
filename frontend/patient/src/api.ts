@@ -1,3 +1,4 @@
+import { pagePath } from "@shared/paging";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi } from "@shared/twoStepApi";
 import type { BookingHistoryData } from "@shared/BookingHistory";
@@ -508,6 +509,8 @@ export async function withdrawFamily(id: string): Promise<void> {
 }
 
 export const getThreads = async () => (await request<{ threads: MessageThread[] }>("messages/threads")).body.threads;
+export const getThreadsPage = async (cursor?: string | null) =>
+  (await request<{ threads: MessageThread[]; next_cursor?: string | null }>(pagePath("messages/threads", cursor))).body;
 export const getThread = async (id: string) =>
   (await request<{ thread: ThreadView }>(`messages/threads/${encodeURIComponent(id)}`)).body.thread;
 
@@ -695,6 +698,8 @@ export interface MyNote {
   addenda?: { id: string; added_at: string; body: string }[];
 }
 export const getMyNotes = async () => (await request<{ notes: MyNote[]; enabled?: boolean }>("my/notes")).body;
+export const getMyNotesPage = async (cursor?: string | null) =>
+  (await request<{ notes: MyNote[]; enabled?: boolean; next_cursor?: string | null }>(pagePath("my/notes", cursor))).body;
 export const getMyNote = async (id: string) => (await request<{ note: MyNote }>(`my/notes/${encodeURIComponent(id)}`)).body.note;
 
 export async function downloadMyNoteAttachment(noteId: string, a: MyNoteAttachment): Promise<void> {
@@ -715,6 +720,8 @@ export interface MyClaim {
   consent: "pending" | "granted" | "declined" | "withdrawn"; created_at: string;
 }
 export const getMyClaims = async () => (await request<{ claims: MyClaim[] }>("claims/mine")).body.claims;
+export const getMyClaimsPage = async (cursor?: string | null) =>
+  (await request<{ claims: MyClaim[]; next_cursor?: string | null }>(pagePath("claims/mine", cursor))).body;
 export const answerMyClaim = async (id: string, step: "agree" | "decline" | "withdraw") =>
   (await request<{ claim: MyClaim }>(`claims/mine/${encodeURIComponent(id)}/${step}`, { method: "POST", body: "{}" })).body.claim;
 export interface MyProgramme { id: string; employer: string; linked_at: string | null }

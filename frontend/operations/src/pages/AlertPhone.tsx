@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "@shared/i18n";
 import { confirmAlertPhone, getAlertPhone, setAlertPhone, setCriticalTexts, setHoldTexts, type AlertPhone as Info } from "../api";
 import { Card, Pill } from "../ui";
 
@@ -16,39 +17,39 @@ export function AlertPhone({ admin }: { admin: boolean }) {
     try { setInfo(await fn()); after?.(); }
     catch (e) {
       const c = (e as { code?: string }).code;
-      setError(c === "VALIDATION_FAILED" ? "Check it: the number starts with + and the country code, and the code has 6 digits."
-        : c === "RATE_LIMITED" ? "Three codes were sent this hour. Try again later."
-        : c === "JURISDICTION_INACTIVE" ? "Texts are not switched on for your country yet."
-        : c === "CONFLICT_VERSION" ? "Ask for a new code, or prove your number first."
-        : e instanceof Error ? e.message : "That did not work");
+      setError(c === "VALIDATION_FAILED" ? t("ops.alert.errValidation")
+        : c === "RATE_LIMITED" ? t("ops.alert.errRate")
+        : c === "JURISDICTION_INACTIVE" ? t("ops.alert.errJurisdiction")
+        : c === "CONFLICT_VERSION" ? t("ops.alert.errConflict")
+        : e instanceof Error ? e.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
   if (!info) return null;
   return (
-    <Card title="Urgent alerts by text">
-      <p>Get a text when something urgent needs you. The text only says something needs your attention: never what it is or whom it is about. It goes to your own mobile, once you have proved it with a code.</p>
-      {info.number && <p>Your number: <b>{info.number}</b> <Pill kind={info.verified ? "ok" : "warn"}>{info.verified ? "proved" : "not proved yet"}</Pill></p>}
+    <Card title={t("ops.alert.title")}>
+      <p>{t("ops.alert.lead")}</p>
+      {info.number && <p>{t("ops.alert.yourNumber")}<b>{info.number}</b> <Pill kind={info.verified ? "ok" : "warn"}>{info.verified ? t("ops.alert.proved") : t("ops.alert.notProvedYet")}</Pill></p>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <input className="field" aria-label="Your mobile number" placeholder="+44 7700 900123" value={number} onChange={(e) => setNumber(e.target.value)} />
-        <button className="btn ghost" disabled={busy || !number.trim()} onClick={() => void run(() => setAlertPhone(number), () => setAsked(true))}>{info.number ? "Change and send a code" : "Send me a code"}</button>
+        <input className="field" aria-label={t("ops.alert.mobileAria")} placeholder={t("ops.alert.mobilePlaceholder")} value={number} onChange={(e) => setNumber(e.target.value)} />
+        <button className="btn ghost" disabled={busy || !number.trim()} onClick={() => void run(() => setAlertPhone(number), () => setAsked(true))}>{info.number ? t("ops.alert.changeAndSendCode") : t("ops.alert.sendMeCode")}</button>
       </div>
       {(asked || (info.number && !info.verified)) && (
         <div style={{ display: "flex", gap: 8, marginTop: 8, alignItems: "center" }}>
-          <input className="field" aria-label="Code from the text" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.trim())} style={{ width: 120 }} />
-          <button className="btn" disabled={busy || code.length !== 6} onClick={() => void run(() => confirmAlertPhone(code), () => { setAsked(false); setCode(""); })}>Prove my number</button>
+          <input className="field" aria-label={t("ops.alert.codeAria")} inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.trim())} style={{ width: 120 }} />
+          <button className="btn" disabled={busy || code.length !== 6} onClick={() => void run(() => confirmAlertPhone(code), () => { setAsked(false); setCode(""); })}>{t("ops.alert.proveNumber")}</button>
         </div>
       )}
       <label style={{ display: "block", marginTop: 8 }}>
         <input type="checkbox" checked={info.critical_texts} disabled={busy || !info.verified} onChange={(e) => { const on = e.target.checked; void run(() => setCriticalTexts(on)); }} />{" "}
-        Text me when a result I ordered is critical
+        {t("ops.alert.criticalLabel")}
       </label>
       {admin && (
         <label style={{ display: "block", marginTop: 4 }}>
           <input type="checkbox" checked={info.hold_texts} disabled={busy || !info.verified} onChange={(e) => { const on = e.target.checked; void run(() => setHoldTexts(on)); }} />{" "}
-          Text me once a day when partner requests have been on hold for more than 3 days
+          {t("ops.alert.holdLabel")}
         </label>
       )}
-      {!info.texts_available && <small>Texts are not switched on for your country yet; the email alert still goes.</small>}
+      {!info.texts_available && <small>{t("ops.alert.textsNotOn")}</small>}
       {error && <div className="error" role="alert">{error}</div>}
     </Card>
   );

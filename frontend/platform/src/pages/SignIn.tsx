@@ -4,6 +4,7 @@ import { AuthShell, PasswordField, RememberRow, SsoButtons } from "../AuthShell"
 import { finishSecondStep, getSession, setSession, signIn, signOutEverywhere, twoStepApi, type LoginReply, type Session } from "../api";
 import { RequiredSetUp, SecondStepForm } from "@shared/TwoStep";
 
+import { t } from "@shared/i18n";
 // Where each kind of person belongs.
 const OTHER_APPS: Record<string, { name: string; url: string }> = {
   partner: { name: "the partner app", url: "http://localhost:5177/" },
@@ -95,8 +96,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       subtitle="Customers, incidents, releases and safety work for Zoiko staff."
       points={["See the health of every customer at a glance", "Spot tampering or backlogs early", "Never see a patient's information"]}>
         <div className="auth-card">
-          <h2>Two-step sign-in</h2>
-          <p className="lead">Your password was right. Now type the 6-digit code your authenticator app shows.</p>
+          <h2>{t("auth.twoStepTitle")}</h2>
+          <p className="lead">{t("auth.twoStepLead")}</p>
           <SecondStepForm busy={busy} error={error} onCode={(c: string) => void enterCode(c)}
             onBack={() => { setTicket(""); setError(""); }} />
         </div>
@@ -109,26 +110,26 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       subtitle="Customers, incidents, releases and safety work for Zoiko staff."
       points={["See the health of every customer at a glance", "Spot tampering or backlogs early", "Never see a patient's information"]}>
       <div className="auth-card">
-        <h2>Platform sign in</h2>
-        <p className="lead">For Zoiko support and safety staff only.</p>
+        <h2>{t("plat.signIn.platformSignIn")}</h2>
+        <p className="lead">{t("plat.signIn.forZoikoSupportAnd")}</p>
 
         <SsoButtons />
-        <div className="divider">or use your Zoiko login</div>
+        <div className="divider">{t("plat.signIn.orUseYourZoiko")}</div>
 
         <form onSubmit={(e) => void submit(e)}>
-          <label htmlFor="org">Organization</label>
+          <label htmlFor="org">{t("common.organization")}</label>
           <input id="org" className="field" value={organization} onChange={(e) => setOrganization(e.target.value)}
             autoComplete="organization" required />
-          <label htmlFor="login">Login</label>
+          <label htmlFor="login">{t("clin.in.login")}</label>
           <input id="login" className="field" value={login} onChange={(e) => setLogin(e.target.value)}
             autoComplete="username" required />
-          <PasswordField id="password" label="Password" value={password} onChange={setPassword}
+          <PasswordField id="password" label={t("common.password")} value={password} onChange={setPassword}
             autoComplete="current-password" />
           <RememberRow />
           {error && <div className="error" role="alert">{error}</div>}
           {elsewhere && (
             <div className="notice" role="alert">
-              {other ? <>This account belongs in {other.name}. <a href={other.url}>Open it</a>.</>
+              {other ? <>This account belongs in {other.name}. <a href={other.url}>{t("auth.openIt")}</a>.</>
                 : <>This account does not have an app yet (role area: {elsewhere}).</>}
             </div>
           )}
@@ -136,7 +137,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
             {busy ? "Signing in…" : "Log In"}
           </button>
         </form>
-        <p className="switch">Every view in this console is recorded in the platform audit log.</p>
+        <p className="switch">{t("plat.signIn.everyViewInThis")}</p>
       </div>
     </AuthShell>
   );

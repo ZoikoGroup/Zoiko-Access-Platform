@@ -3,7 +3,7 @@ variable "region" {
   type        = string
   default     = "eu-west-2"
   validation {
-    # DEV-416 (LEAD DECISION 30 Nov 2026): the first release is UK-only. Changing this needs a
+    # DEV-418 (LEAD DECISION 30 Nov 2026): the first release is UK-only. Changing this needs a
     # new decision, a country pack for the new market and transfer approvals first.
     condition     = var.region == "eu-west-2"
     error_message = "Patient data stays in the UK: region must be eu-west-2 (London)."

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, acknowledgeIncident, addIncident, assessIncident, assignIncident, getIncidentTimeline, getIncidents, getOnCallStaff, recordHandoff, resolveIncident, type IncidentRow, type OnCallPerson, type TimelineEntry } from "../api";
 import { Card, Pill } from "../ui";
 
+import { t } from "@shared/i18n";
 function today(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -64,37 +65,31 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
     <>
       <div className="hero">
         <div>
-          <h1>Incidents</h1>
-          <p>A log, written by hand, of what went wrong and how it ended. It raises no alarm and fixes nothing. Severity follows the specification's proposed scale, SEV-0 (worst) to SEV-3; the owners can still choose a different one.</p>
+          <h1>{t("plat.incidents.incidents")}</h1>
+          <p>{t("plat.incidents.aLogWrittenBy")}</p>
         </div>
       </div>
       <div className="grid">
         {canWrite && (
-          <Card title="Record an incident" sub="Needs support rights. Each entry is also written to the platform audit log.">
-            <div className="notice">Never write patient names, emails or any health detail here: the text is not checked.</div>
+          <Card title={t("plat.incidents.recordAnIncident")} sub={t("plat.incidents.needsSupportRightsEach")}>
+            <div className="notice">{t("plat.incidents.neverWritePatientNames")}</div>
             <form className="add-form" onSubmit={(e) => {
               e.preventDefault();
               void run(() => addIncident(form), "Incident recorded.", () => setForm(EMPTY_FORM()));
             }}>
-              <label>Title
-                <input value={form.title} maxLength={120} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+              <label>{t("plat.incidents.title")}<input value={form.title} maxLength={120} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
               </label>
-              <label>Severity
-                <select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
+              <label>{t("plat.hazards.severity")}<select value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value })}>
                   {(Object.keys(SEVERITY) as (keyof typeof SEVERITY)[]).map((k) => (
                     <option key={k} value={k}>{SEVERITY[k].text}: {SEVERITY[k].means}</option>
                   ))}
                 </select>
               </label>
               <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <input type="checkbox" checked={form.safety_impact} onChange={(e) => setForm({ ...form, safety_impact: e.target.checked })} />
-                This touches patient safety (it cannot be closed until a safety officer records the hand-off)
+                <input type="checkbox" checked={form.safety_impact} onChange={(e) => setForm({ ...form, safety_impact: e.target.checked })} />{t("plat.incidents.thisTouchesPatientSafety")}</label>
+              <label>{t("plat.incidents.happenedOn")}<input type="date" value={form.happened_on} max={today()} onChange={(e) => setForm({ ...form, happened_on: e.target.value })} required />
               </label>
-              <label>Happened on
-                <input type="date" value={form.happened_on} max={today()} onChange={(e) => setForm({ ...form, happened_on: e.target.value })} required />
-              </label>
-              <label>Details (optional)
-                <textarea value={form.details} maxLength={2000} rows={4} onChange={(e) => setForm({ ...form, details: e.target.value })} />
+              <label>{t("plat.incidents.detailsOptional")}<textarea value={form.details} maxLength={2000} rows={4} onChange={(e) => setForm({ ...form, details: e.target.value })} />
               </label>
               {error && <div className="error" role="alert">{error}</div>}
               {done && <div className="success" role="status">{done}</div>}
@@ -106,9 +101,9 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
             </form>
           </Card>
         )}
-        <Card title={`${rows?.length ?? 0} incident${rows?.length === 1 ? "" : "s"}, ${open} open`} sub="Open ones first, then newest">
+        <Card title={`${rows?.length ?? 0} incident${rows?.length === 1 ? "" : "s"}, ${open} open`} sub={t("plat.incidents.openOnesFirstThen")}>
           {!canWrite && error && <div className="error" role="alert">{error}</div>}
-          {rows === null ? <div className="empty">Loading…</div> : rows.length === 0 ? <div className="empty">Nothing recorded yet.</div> : rows.map((r) => (
+          {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("plat.incidents.nothingRecordedYet")}</div> : rows.map((r) => (
             <div key={r.id} className="appt">
               <div className="info">
                 <b>
@@ -123,7 +118,7 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                 {r.assessment_note && <span className="sub">Assessed by {r.assessed_by}: {r.assessment_note}</span>}
                 <span className="sub">
                   {r.owner ? <>On call: {r.owner} (deputy {r.deputy}).{" "}
-                    {r.acknowledged_at ? <Pill kind="ok">acknowledged</Pill> : r.escalated_at ? <Pill kind="bad">escalated to the deputy</Pill> : <Pill kind="warn">not yet acknowledged</Pill>}</>
+                    {r.acknowledged_at ? <Pill kind="ok">acknowledged</Pill> : r.escalated_at ? <Pill kind="bad">{t("plat.incidents.escalatedToTheDeputy")}</Pill> : <Pill kind="warn">{t("plat.incidents.notYetAcknowledged")}</Pill>}</>
                     : r.status === "open" ? "Nobody is on call for it yet." : ""}
                   {" "}<button className="btn ghost" onClick={() => void toggleTimeline(r.id)}>{shown?.id === r.id ? "Hide timeline" : "Timeline"}</button>
                 </span>
@@ -131,39 +126,37 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                   <ol className="sub">{shown.entries.map((e, i) => <li key={i}>{new Date(e.at).toLocaleString()}: {e.kind} by {e.by}{e.note && ` (${e.note})`}</li>)}</ol>
                 )}
                 {r.status === "open" && r.owner && !r.acknowledged_at && (
-                  <span><button className="btn" disabled={busy} onClick={() => void run(() => acknowledgeIncident(r.id), "Acknowledged.")}>I have it</button></span>
+                  <span><button className="btn" disabled={busy} onClick={() => void run(() => acknowledgeIncident(r.id), "Acknowledged.")}>{t("plat.incidents.iHaveIt")}</button></span>
                 )}
                 {canWrite && r.status === "open" && (assigning?.id === r.id ? (
                   <span className="form-row">
                     <select aria-label={`Owner for ${r.title}`} value={assigning.owner} onChange={(e) => setAssigning({ ...assigning, owner: e.target.value })}>
-                      <option value="">Owner…</option>{staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      <option value="">{t("plat.incidents.owner")}</option>{staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                     <select aria-label={`Deputy for ${r.title}`} value={assigning.deputy} onChange={(e) => setAssigning({ ...assigning, deputy: e.target.value })}>
-                      <option value="">Deputy…</option>{staff.filter((p) => p.id !== assigning.owner).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      <option value="">{t("plat.incidents.deputy")}</option>{staff.filter((p) => p.id !== assigning.owner).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                     <button className="btn" disabled={busy || !assigning.owner || !assigning.deputy}
-                      onClick={() => void run(() => assignIncident(r.id, assigning.owner, assigning.deputy), "On call named.", () => setAssigning(null))}>Name them</button>
-                    <button className="btn ghost" onClick={() => setAssigning(null)}>Cancel</button>
+                      onClick={() => void run(() => assignIncident(r.id, assigning.owner, assigning.deputy), "On call named.", () => setAssigning(null))}>{t("plat.incidents.nameThem")}</button>
+                    <button className="btn ghost" onClick={() => setAssigning(null)}>{t("appts.cancel")}</button>
                   </span>
                 ) : (
                   <span><button className="btn ghost" onClick={() => setAssigning({ id: r.id, owner: r.owner_ref, deputy: r.deputy_ref })}>{r.owner ? "Change who is on call" : "Name who is on call"}</button></span>
                 ))}
-                {r.safety_impact && <span className="sub"><Pill kind="bad">safety impact</Pill>{" "}{r.handoff_note ? `Hand-off recorded by ${r.handoff_by}: ${r.handoff_note}` : "It can be closed only after a safety officer records the hand-off or fallback."}</span>}
+                {r.safety_impact && <span className="sub"><Pill kind="bad">{t("plat.incidents.safetyImpact")}</Pill>{" "}{r.handoff_note ? `Hand-off recorded by ${r.handoff_by}: ${r.handoff_note}` : "It can be closed only after a safety officer records the hand-off or fallback."}</span>}
                 {canAssess && r.status === "open" && r.safety_impact && !r.handoff_note && (handing?.id === r.id ? (
                   <span className="form-row">
-                    <input aria-label={`Hand-off for ${r.title}`} placeholder="What covers this meanwhile? (no patient details)" maxLength={300}
+                    <input aria-label={`Hand-off for ${r.title}`} placeholder={t("plat.incidents.whatCoversThisMeanwhile")} maxLength={300}
                       value={handing.note} onChange={(e) => setHanding({ id: r.id, note: e.target.value })} />
                     <button className="btn" disabled={busy || handing.note.trim().length < 3}
-                      onClick={() => void run(() => recordHandoff(r.id, handing.note), "Hand-off recorded.", () => setHanding(null))}>
-                      Record hand-off
-                    </button>
-                    <button className="btn ghost" onClick={() => setHanding(null)}>Cancel</button>
+                      onClick={() => void run(() => recordHandoff(r.id, handing.note), "Hand-off recorded.", () => setHanding(null))}>{t("plat.incidents.recordHandOff")}</button>
+                    <button className="btn ghost" onClick={() => setHanding(null)}>{t("appts.cancel")}</button>
                   </span>
                 ) : (
-                  <span><button className="btn" onClick={() => setHanding({ id: r.id, note: "" })}>Record the hand-off</button></span>
+                  <span><button className="btn" onClick={() => setHanding({ id: r.id, note: "" })}>{t("plat.incidents.recordTheHandOff")}</button></span>
                 ))}
                 {r.status === "open" && r.severity === "unknown" && (
-                  <span className="sub">It can be closed only after a safety officer gives it a level.</span>
+                  <span className="sub">{t("plat.incidents.itCanBeClosed")}</span>
                 )}
                 {canAssess && r.status === "open" && r.severity === "unknown" && (assessing?.id === r.id ? (
                   <span className="form-row">
@@ -171,33 +164,29 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                       onChange={(e) => setAssessing({ ...assessing, severity: e.target.value })}>
                       {(["sev0", "sev1", "sev2", "sev3"] as const).map((k) => <option key={k} value={k}>{SEVERITY[k].text}: {SEVERITY[k].means}</option>)}
                     </select>
-                    <input aria-label={`What you evaluated for ${r.title}`} placeholder="What did you evaluate? (no patient details)" maxLength={300}
+                    <input aria-label={`What you evaluated for ${r.title}`} placeholder={t("plat.incidents.whatDidYouEvaluate")} maxLength={300}
                       value={assessing.note} onChange={(e) => setAssessing({ ...assessing, note: e.target.value })} />
                     <button className="btn" disabled={busy || assessing.note.trim().length < 3}
-                      onClick={() => void run(() => assessIncident(r.id, assessing.severity, assessing.note), "Assessment recorded.", () => setAssessing(null))}>
-                      Record assessment
-                    </button>
-                    <button className="btn ghost" onClick={() => setAssessing(null)}>Cancel</button>
+                      onClick={() => void run(() => assessIncident(r.id, assessing.severity, assessing.note), "Assessment recorded.", () => setAssessing(null))}>{t("plat.incidents.recordAssessment")}</button>
+                    <button className="btn ghost" onClick={() => setAssessing(null)}>{t("appts.cancel")}</button>
                   </span>
                 ) : (
-                  <span><button className="btn" onClick={() => setAssessing({ id: r.id, severity: "sev2", note: "" })}>Assess this incident</button></span>
+                  <span><button className="btn" onClick={() => setAssessing({ id: r.id, severity: "sev2", note: "" })}>{t("plat.incidents.assessThisIncident")}</button></span>
                 ))}
                 {canWrite && r.status === "open" && r.severity !== "unknown" && !(r.safety_impact && !r.handoff_note) && (closing?.id === r.id ? (
                   <span className="form-row">
-                    <textarea aria-label="How it ended" placeholder="How did it end? (no patient details)" rows={2} maxLength={1000}
+                    <textarea aria-label={t("plat.incidents.howItEnded")} placeholder={t("plat.incidents.howDidItEnd")} rows={2} maxLength={1000}
                       value={closing.note} onChange={(e) => setClosing({ ...closing, note: e.target.value })} />
                     {(r.severity === "sev0" || r.severity === "sev1") && (
-                      <textarea aria-label="Restoration notice" placeholder="What were customers and partners told when service came back? (required for SEV-0 and SEV-1)" rows={2} maxLength={1000}
+                      <textarea aria-label={t("plat.incidents.restorationNotice")} placeholder={t("plat.incidents.whatWereCustomersAnd")} rows={2} maxLength={1000}
                         value={closing.notice} onChange={(e) => setClosing({ ...closing, notice: e.target.value })} />
                     )}
                     <button className="btn" disabled={busy || !closing.note.trim() || ((r.severity === "sev0" || r.severity === "sev1") && closing.notice.trim().length < 10)}
-                      onClick={() => void run(() => resolveIncident(r.id, closing.note, closing.notice), "Incident closed.", () => setClosing(null))}>
-                      Close it
-                    </button>
-                    <button className="btn ghost" onClick={() => setClosing(null)}>Cancel</button>
+                      onClick={() => void run(() => resolveIncident(r.id, closing.note, closing.notice), "Incident closed.", () => setClosing(null))}>{t("plat.incidents.closeIt")}</button>
+                    <button className="btn ghost" onClick={() => setClosing(null)}>{t("appts.cancel")}</button>
                   </span>
                 ) : (
-                  <span><button className="btn ghost" onClick={() => setClosing({ id: r.id, note: "", notice: "" })}>Close this incident</button></span>
+                  <span><button className="btn ghost" onClick={() => setClosing({ id: r.id, note: "", notice: "" })}>{t("plat.incidents.closeThisIncident")}</button></span>
                 ))}
               </div>
             </div>

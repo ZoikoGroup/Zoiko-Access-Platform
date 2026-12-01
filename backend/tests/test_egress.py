@@ -205,7 +205,7 @@ def test_the_address_shape_rules_still_apply(p):
     assert URL.startswith("https://")
 
 
-# ------------------------------------------------------------------ UK only (DEV-416)
+# ------------------------------------------------------------------ UK only (DEV-418)
 def test_a_destination_is_approved_only_where_patient_data_may_go(zoiko, p, settings):
     settings.ZOIKO_DATA_COUNTRIES = "GB"
     made(p)

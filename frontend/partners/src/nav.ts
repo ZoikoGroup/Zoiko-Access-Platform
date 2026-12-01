@@ -1,5 +1,8 @@
 // The partner app menu. Which items a person sees depends on the kind of login they hold, because
 // the server decides what each role may reach; the menu only hides what would be refused.
+// Each label is looked up in the catalogue when it is shown, so a change of language shows at once.
+import { t } from "@shared/i18n";
+
 export type PageId = "home" | "services" | "team" | "programme" | "plans" | "requests" | "claims" | "keys" | "webhooks" | "documents" | "sandbox" | "account";
 
 export interface NavItem {
@@ -12,18 +15,18 @@ export interface NavItem {
 }
 
 export const NAV: NavItem[] = [
-  { id: "home", label: "Overview", icon: "dashboard", live: true },
-  { id: "services", label: "My services", icon: "services", live: true, areas: ["partner"] },
-  { id: "requests", label: "Incoming requests", icon: "referrals", live: true, areas: ["partner"] },
-  { id: "programme", label: "Programme", icon: "reports", live: true, areas: ["employer"] },
-  { id: "plans", label: "Plans and members", icon: "services", live: true, areas: ["payer"] },
-  { id: "claims", label: "Claims", icon: "reports", live: true, areas: ["payer"] },
-  { id: "keys", label: "API keys", icon: "integrations", live: true, areas: ["developer"] },
-  { id: "webhooks", label: "Webhooks", icon: "referrals", live: true, areas: ["developer"] },
-  { id: "documents", label: "API documents", icon: "reports", live: true, areas: ["developer"] },
-  { id: "sandbox", label: "Sandbox", icon: "integrations", live: true, areas: ["developer"] },
-  { id: "team", label: "My team", icon: "patients", live: true },
-  { id: "account", label: "My account", icon: "settings", live: true },
+  { id: "home", get label() { return t("part.nav.home"); }, icon: "dashboard", live: true },
+  { id: "services", get label() { return t("part.nav.services"); }, icon: "services", live: true, areas: ["partner"] },
+  { id: "requests", get label() { return t("part.nav.requests"); }, icon: "referrals", live: true, areas: ["partner"] },
+  { id: "programme", get label() { return t("part.nav.programme"); }, icon: "reports", live: true, areas: ["employer"] },
+  { id: "plans", get label() { return t("part.nav.plans"); }, icon: "services", live: true, areas: ["payer"] },
+  { id: "claims", get label() { return t("part.nav.claims"); }, icon: "reports", live: true, areas: ["payer"] },
+  { id: "keys", get label() { return t("part.nav.keys"); }, icon: "integrations", live: true, areas: ["developer"] },
+  { id: "webhooks", get label() { return t("part.nav.webhooks"); }, icon: "referrals", live: true, areas: ["developer"] },
+  { id: "documents", get label() { return t("part.nav.documents"); }, icon: "reports", live: true, areas: ["developer"] },
+  { id: "sandbox", get label() { return t("part.nav.sandbox"); }, icon: "integrations", live: true, areas: ["developer"] },
+  { id: "team", get label() { return t("part.nav.team"); }, icon: "patients", live: true },
+  { id: "account", get label() { return t("clin.nav.account"); }, icon: "settings", live: true },
 ];
 
 export const navFor = (area: string): NavItem[] => NAV.filter((n) => !n.areas || n.areas.includes(area));

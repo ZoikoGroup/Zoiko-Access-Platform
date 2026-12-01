@@ -131,7 +131,7 @@ def clinician_prescriptions(request: HttpRequest, auth: trust.Authenticated) -> 
     person = text(body, "patient")
     _authorize(auth, "write:medication", organization_public_id=org, subject_ref=person)
     refuse_if_identity_held(person)                         # never to a doubtful record (DEV-385)
-    with tenant_transaction():                              # DEV-414: a current registration
+    with tenant_transaction():                              # DEV-417: a current registration
         trust.require_current_registration(auth.actor_public_id, "prescription")
     mine = _my_customer(auth)
     with tenant_transaction(_platform_context()):

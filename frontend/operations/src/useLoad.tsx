@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { t } from "@shared/i18n";
 import { ApiError } from "./api";
 
 export interface Loaded<T> {
@@ -22,7 +23,7 @@ export function useLoad<T>(load: () => Promise<T>, everyMs = 10_000, reloadKey =
     } catch (e) {
       const denied = e instanceof ApiError && e.code === "POLICY_DENIED";
       setState((cur) => ({ data: denied ? null : cur.data, denied, asOf: denied ? null : cur.asOf,
-        error: e instanceof Error ? e.message : "Could not load", loading: false }));
+        error: e instanceof Error ? e.message : t("common.couldNotLoad"), loading: false }));
     }
   }, []);
 
@@ -40,19 +41,19 @@ export function Gate<T>({ result, children }: { result: Loaded<T>; children: (da
   if (result.denied) {
     return (
       <div className="notice" role="status">
-        Your role does not include this screen. That is on purpose: access follows the role you hold.
+        {t("ops.load.denied")}
       </div>
     );
   }
   if (result.data === null) {
-    return result.loading ? <div className="notice">Loading…</div> : <div className="error">{result.error}</div>;
+    return result.loading ? <div className="notice">{t("common.loading")}</div> : <div className="error">{result.error}</div>;
   }
   return (
     <>
       {result.error && (
         <div className="error" role="alert">
           {result.error}
-          {result.asOf && ` The information below is old: it was last updated at ${new Date(result.asOf).toLocaleTimeString()}.`}
+          {result.asOf && ` ${t("shell.staleData", { time: new Date(result.asOf).toLocaleTimeString() })}`}
         </div>
       )}
       {children(result.data)}

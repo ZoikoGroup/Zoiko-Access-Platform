@@ -103,6 +103,10 @@ After adding a column to a model, create the migration and apply it at once
 (`docker compose exec backend python manage.py makemigrations <app> -n <name>`, then `... migrate`), then restart the
 worker (`docker compose restart worker`).
 
+The Compose `backend` service runs `runserver` with `--noreload` by default so Django's file watcher does not scan
+the Windows bind mount at high CPU. Restart `backend` after Python edits (`docker compose restart backend`), or set
+`ZOIKO_RUNSERVER_FLAGS=""` before `docker compose up` if you want auto-reloading during local editing.
+
 ## Where things are written down
 
 - `docs/decisions/REGISTER.md`: every decision and deviation (DEV-001 onward), with limits.

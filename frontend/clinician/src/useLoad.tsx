@@ -39,7 +39,7 @@ export function useLoad<T>(load: () => Promise<T>, everyMs = 30_000): Loaded<T> 
 /** Shows loading, "your role cannot see this", or an error, and otherwise renders the data. */
 export function Gate<T>({ result, children }: { result: Loaded<T>; children: (data: T) => ReactNode }) {
   if (result.denied) {
-    return <div className="notice" role="status">{t("clin.roleNoScreen")}</div>;
+    return <div className="notice" role="status">{t("shell.roleNoScreen")}</div>;
   }
   if (result.data === null) {
     return result.loading ? <div className="notice">{t("common.loading")}</div> : <div className="error">{result.error}</div>;
@@ -49,7 +49,7 @@ export function Gate<T>({ result, children }: { result: Loaded<T>; children: (da
       {result.error && (
         <div className="error" role="alert">
           {result.error}
-          {result.asOf && ` ${t("clin.staleData", { time: new Date(result.asOf).toLocaleTimeString() })}`}
+          {result.asOf && ` ${t("shell.staleData", { time: new Date(result.asOf).toLocaleTimeString() })}`}
         </div>
       )}
       {children(result.data)}

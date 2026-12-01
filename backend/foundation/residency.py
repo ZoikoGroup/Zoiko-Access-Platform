@@ -1,4 +1,4 @@
-"""Where patient data may be held and sent (DEV-416, LEAD DECISION of 30 November 2026: the
+"""Where patient data may be held and sent (DEV-418, LEAD DECISION of 30 November 2026: the
 first release is UK-only; no patient data leaves the UK). One setting, ZOIKO_DATA_COUNTRIES, read
 here; every place a country or a destination is chosen asks `allowed`."""
 from __future__ import annotations

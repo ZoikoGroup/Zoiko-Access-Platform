@@ -1,4 +1,4 @@
-"""Who is responsible for what (DEV-416): one screen in the platform console.
+"""Who is responsible for what (DEV-419): one screen in the platform console.
 
   GET platform/responsibilities
 
