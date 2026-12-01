@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
+import { t } from "@shared/i18n";
 import { changePassword, clearDisplayName, getDisplayName, getNameCheck, getPartnerRequests, getThreads, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, getPurpose, loadSession, setPurpose, setSession, signOutEverywhere, twoStepApi, type Purpose, type Session } from "./api";
 import { NAV, type PageId } from "./nav";
 import { Account } from "./Account";
@@ -79,20 +80,20 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
 
   return (
     <div className="shell">
-      <a className="skip-link" href="#main">Skip to main content</a>
+      <a className="skip-link" href="#main">{t("clin.skip")}</a>
       <Topbar displayName={shownName} tenantName={session.tenantName} login={session.login}
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut}
         onGo={(p, query) => { setPatientQuery(query ?? ""); setPage(p); }} off={off} />
       <Sidebar page={page} onPage={(p) => { setPatientQuery(""); setPage(p); }} cell={me.data?.cell ?? ""} api={health.api} database={health.database} badges={badges} off={off} />
       <main className="content" id="main" tabIndex={0}>
-        <div className="notice" role="group" aria-label="Why you are working" style={{ marginBottom: 12 }}>
-          <label>Why are you opening patient records?{" "}
+        <div className="notice" role="group" aria-label={t("clin.whyWorking")} style={{ marginBottom: 12 }}>
+          <label>{t("clin.whyOpening")}{" "}
             <select value={why} onChange={(e) => { setPurpose(e.target.value as Purpose); setWhy(e.target.value as Purpose); }}>
-              <option value="DIRECT_CARE">To treat my patients (direct care)</option>
-              <option value="CONTINUITY_OF_CARE">To follow up earlier care (read only)</option>
+              <option value="DIRECT_CARE">{t("clin.directCare")}</option>
+              <option value="CONTINUITY_OF_CARE">{t("clin.continuity")}</option>
             </select>
           </label>
-          {why === "CONTINUITY_OF_CARE" && <small style={{ display: "block" }}>Read only: you cannot refer, book or decide while following up. Each look is recorded with this reason.</small>}
+          {why === "CONTINUITY_OF_CARE" && <small style={{ display: "block" }}>{t("clin.readOnly")}</small>}
         </div>
         <div key={why}>{body}</div>
       </main>

@@ -2,15 +2,17 @@ import { useEffect, useState } from "react";
 import { getNominatedPharmacy, getPatients, getPrescription, sendPrescription, type NewPrescriptionItem } from "../api";
 import type { PatientRow, Prescription } from "../types";
 import { Card } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
 const MAX_ITEMS = 4;
-const LEGAL: Record<string, string> = {
-  eps: "NHS electronic prescription (EPS)", paper: "Signed paper prescription", private: "Private prescription",
+const LEGAL: Record<string, MessageKey> = {
+  eps: "clin.rx.eps", paper: "clin.rx.paper", private: "clin.rx.private",
 };
-const SUPPLY: Record<string, string> = { supplied: "Supplied", part_supplied: "Part supplied", not_supplied: "Not supplied" };
-const WHY: Record<string, string> = {
-  out_of_stock: "out of stock", not_suitable: "not suitable", not_collected: "not collected",
-  no_legal_prescription: "legal prescription not received", patient_declined: "patient did not want it", other: "another reason",
+const SUPPLY: Record<string, MessageKey> = { supplied: "req.supplied", part_supplied: "req.partSupplied", not_supplied: "req.notSupplied" };
+const WHY: Record<string, MessageKey> = {
+  out_of_stock: "req.whyStock", not_suitable: "req.whyNotSuitable", not_collected: "req.whyNotCollected",
+  no_legal_prescription: "clin.rx.whyNoLegal", patient_declined: "clin.rx.whyDeclined", other: "req.whyOther",
 };
 
 interface ItemForm { code: string; name: string; dose: string; directions: string; quantity: string; unit: string; days: string }
@@ -48,60 +50,60 @@ export function NewPrescription({ onSent }: { onSent: (message: string) => void 
     try {
       await sendPrescription({ patient, items: body, legal_kind: legalKind, legal_ref: legalRef.trim(), urgency });
       onSent(pharmacy
-        ? `Prescription copy sent to ${pharmacy}. The patient has been asked to agree to share their name with the pharmacy.`
-        : "Prescription copy saved. The patient has no pharmacy yet and has been asked to choose one and agree.");
+        ? t("clin.rx.sentTo", { pharmacy })
+        : t("clin.rx.saved"));
     } catch (e) {
       const err = e as { code?: string; fields?: string[] };
       setError(err.fields?.includes("controlled_drug")
-        ? "Controlled drugs (Schedules 2 and 3) cannot be sent through Zoiko. Issue that prescription the usual way."
-        : err.code === "VALIDATION_FAILED" ? "Check each item (a SNOMED CT / dm+d code, name, dose, directions, quantity and unit) and the legal prescription reference."
-        : err.code === "POLICY_DENIED" ? "Only a doctor treating this patient can send a prescription."
-        : e instanceof Error ? e.message : "That did not work");
+        ? t("clin.rx.controlled")
+        : err.code === "VALIDATION_FAILED" ? t("clin.rx.checkItems")
+        : err.code === "POLICY_DENIED" ? t("clin.rx.onlyTreating")
+        : e instanceof Error ? e.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
   const ready = patient && items.every(complete) && legalRef.trim().length >= 4;
   return (
-    <Card title="Send a prescription to the patient's pharmacy">
+    <Card title={t("clin.rx.title")}>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <label>Patient{" "}
-          <select aria-label="Prescription patient" value={patient} onChange={(e) => setPatient(e.target.value)}>
-            <option value="">Choose a patient</option>
+        <label>{t("clin.colPatient")}{" "}
+          <select aria-label={t("clin.rx.patient")} value={patient} onChange={(e) => setPatient(e.target.value)}>
+            <option value="">{t("clin.rx.choosePatient")}</option>
             {patients.map((p) => <option key={p.id} value={p.id}>{p.patient_name || p.id}</option>)}
           </select>
         </label>
         {patient && pharmacy !== undefined && (
-          <small>{pharmacy ? <>Goes to the patient's pharmacy: <b>{pharmacy}</b>.</> : "The patient has not chosen a pharmacy yet: they will be asked to choose one."}</small>
+          <small>{pharmacy ? <>{t("clin.rx.goesTo")} <b>{pharmacy}</b>.</> : t("clin.rx.noPharmacy")}</small>
         )}
         {items.map((it, i) => (
           <fieldset key={i} style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 8 }}>
-            <legend>Item {i + 1}</legend>
+            <legend>{t("clin.rx.item", { n: i + 1 })}</legend>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 6 }}>
-              <input className="field" aria-label={`Item ${i + 1} code`} placeholder="SNOMED CT / dm+d code" value={it.code} maxLength={18} onChange={(e) => set(i, "code", e.target.value.trim())} />
-              <input className="field" aria-label={`Item ${i + 1} medicine`} placeholder="Medicine, e.g. Amoxicillin 500mg capsules" value={it.name} maxLength={120} onChange={(e) => set(i, "name", e.target.value)} />
-              <input className="field" aria-label={`Item ${i + 1} dose`} placeholder="Dose, e.g. 500 mg" value={it.dose} maxLength={80} onChange={(e) => set(i, "dose", e.target.value)} />
-              <input className="field" aria-label={`Item ${i + 1} directions`} placeholder="Directions" value={it.directions} maxLength={200} onChange={(e) => set(i, "directions", e.target.value)} />
-              <input className="field" type="number" min={1} aria-label={`Item ${i + 1} quantity`} placeholder="Quantity" value={it.quantity} onChange={(e) => set(i, "quantity", e.target.value)} />
-              <input className="field" aria-label={`Item ${i + 1} unit`} placeholder="Unit, e.g. capsule" value={it.unit} maxLength={20} onChange={(e) => set(i, "unit", e.target.value)} />
-              <input className="field" type="number" min={1} max={365} aria-label={`Item ${i + 1} days`} placeholder="Days (optional)" value={it.days} onChange={(e) => set(i, "days", e.target.value)} />
+              <input className="field" aria-label={t("clin.rx.itemCode", { n: i + 1 })} placeholder={t("clin.rx.codePh")} value={it.code} maxLength={18} onChange={(e) => set(i, "code", e.target.value.trim())} />
+              <input className="field" aria-label={t("clin.rx.itemMedicine", { n: i + 1 })} placeholder={t("clin.rx.medicinePh")} value={it.name} maxLength={120} onChange={(e) => set(i, "name", e.target.value)} />
+              <input className="field" aria-label={t("clin.rx.itemDose", { n: i + 1 })} placeholder={t("clin.rx.dosePh")} value={it.dose} maxLength={80} onChange={(e) => set(i, "dose", e.target.value)} />
+              <input className="field" aria-label={t("clin.rx.itemDirections", { n: i + 1 })} placeholder={t("clin.rx.directions")} value={it.directions} maxLength={200} onChange={(e) => set(i, "directions", e.target.value)} />
+              <input className="field" type="number" min={1} aria-label={t("clin.rx.itemQuantity", { n: i + 1 })} placeholder={t("clin.rx.quantity")} value={it.quantity} onChange={(e) => set(i, "quantity", e.target.value)} />
+              <input className="field" aria-label={t("clin.rx.itemUnit", { n: i + 1 })} placeholder={t("clin.rx.unitPh")} value={it.unit} maxLength={20} onChange={(e) => set(i, "unit", e.target.value)} />
+              <input className="field" type="number" min={1} max={365} aria-label={t("clin.rx.itemDays", { n: i + 1 })} placeholder={t("clin.rx.daysPh")} value={it.days} onChange={(e) => set(i, "days", e.target.value)} />
             </div>
-            {items.length > 1 && <button className="btn ghost" onClick={() => setItems(items.filter((_, j) => j !== i))}>Remove item</button>}
+            {items.length > 1 && <button className="btn ghost" onClick={() => setItems(items.filter((_, j) => j !== i))}>{t("clin.rx.removeItem")}</button>}
           </fieldset>
         ))}
-        {items.length < MAX_ITEMS && <div><button className="btn ghost" onClick={() => setItems([...items, { ...BLANK }])}>Add another item</button></div>}
-        <label>Legal prescription{" "}
-          <select aria-label="Legal prescription kind" value={legalKind} onChange={(e) => setLegalKind(e.target.value)}>
-            {Object.entries(LEGAL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        {items.length < MAX_ITEMS && <div><button className="btn ghost" onClick={() => setItems([...items, { ...BLANK }])}>{t("clin.rx.addItem")}</button></div>}
+        <label>{t("clin.rx.legal")}{" "}
+          <select aria-label={t("clin.rx.legalKind")} value={legalKind} onChange={(e) => setLegalKind(e.target.value)}>
+            {Object.entries(LEGAL).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
           </select>
         </label>
-        <label>Its reference <input className="field" aria-label="Legal prescription reference" value={legalRef} maxLength={40} onChange={(e) => setLegalRef(e.target.value)} placeholder="For example the EPS prescription ID" /></label>
-        <label>Urgency{" "}
+        <label>{t("clin.rx.itsRef")} <input className="field" aria-label={t("clin.rx.legalRef")} value={legalRef} maxLength={40} onChange={(e) => setLegalRef(e.target.value)} placeholder={t("clin.rx.legalRefPh")} /></label>
+        <label>{t("clin.rx.urgency")}{" "}
           <select value={urgency} onChange={(e) => setUrgency(e.target.value)}>
-            <option value="routine">Routine</option><option value="urgent">Urgent</option>
+            <option value="routine">{t("clin.rx.routine")}</option><option value="urgent">{t("req.urgent")}</option>
           </select>
         </label>
-        <small>This is a copy for the pharmacy to prepare from; issue the legal prescription as usual. Controlled drugs in Schedules 2 and 3 cannot be sent. Do not put the patient's name or NHS number in any field.</small>
+        <small>{t("clin.rx.note")}</small>
         {error && <div className="error" role="alert">{error}</div>}
-        <div><button className="btn" disabled={busy || !ready} onClick={() => void send()}>Send prescription</button></div>
+        <div><button className="btn" disabled={busy || !ready} onClick={() => void send()}>{t("clin.rx.send")}</button></div>
       </div>
     </Card>
   );
@@ -117,26 +119,26 @@ export function PrescriptionDetails({ requestId }: { requestId: string }) {
       <div>
         <button className="btn ghost" disabled={busy} onClick={() => {
           setBusy(true); setError("");
-          getPrescription(requestId).then(setRx).catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not open it")).finally(() => setBusy(false));
-        }}>Read the prescription{" "}and what was supplied</button>
+          getPrescription(requestId).then(setRx).catch((e: unknown) => setError(e instanceof Error ? e.message : t("clin.rx.couldNotOpen"))).finally(() => setBusy(false));
+        }}>{t("clin.rx.read")}</button>
         {error && <div className="error" role="alert">{error}</div>}
       </div>
     );
   }
   return (
-    <div role="region" aria-label="Prescription">
-      <small>{LEGAL[rx.legal_kind]}, reference {rx.legal_ref}</small>
+    <div role="region" aria-label={t("req.prescription")}>
+      <small>{t("clin.rx.kindRef", { kind: LEGAL[rx.legal_kind] ? t(LEGAL[rx.legal_kind]) : rx.legal_kind, ref: rx.legal_ref })}</small>
       <table style={{ width: "100%", fontSize: 13, marginTop: 4 }}>
-        <thead><tr><th align="left">Medicine</th><th align="left">Directions</th><th align="right">Quantity</th><th align="left">Pharmacy</th></tr></thead>
+        <thead><tr><th align="left">{t("req.medicine")}</th><th align="left">{t("clin.rx.directions")}</th><th align="right">{t("clin.rx.quantity")}</th><th align="left">{t("req.kindPharmacy")}</th></tr></thead>
         <tbody>
           {rx.items.map((it, i) => {
             const d = rx.dispense.find((x) => x.item === i);
             return (
               <tr key={i}>
                 <td><b>{it.name}</b><br /><small>{it.dose} · {it.code}</small></td>
-                <td>{it.directions}{it.days ? ` (${it.days} days)` : ""}</td>
+                <td>{it.directions}{it.days ? t("clin.rx.daysParen", { n: it.days }) : ""}</td>
                 <td align="right">{it.quantity} {it.unit}</td>
-                <td>{d ? <>{SUPPLY[d.status]}{d.status === "part_supplied" ? ` (${d.quantity})` : ""}{d.reason ? `: ${WHY[d.reason] ?? d.reason}` : ""}{d.supplied_name ? <><br /><small>as {d.supplied_name} ({d.supplied_code})</small></> : null}</> : <small>not reported yet</small>}</td>
+                <td>{d ? <>{SUPPLY[d.status] ? t(SUPPLY[d.status]) : d.status}{d.status === "part_supplied" ? ` (${d.quantity})` : ""}{d.reason ? `: ${WHY[d.reason] ? t(WHY[d.reason]) : d.reason}` : ""}{d.supplied_name ? <><br /><small>{t("clin.rx.as", { name: d.supplied_name, code: d.supplied_code })}</small></> : null}</> : <small>{t("clin.rx.notReported")}</small>}</td>
               </tr>
             );
           })}

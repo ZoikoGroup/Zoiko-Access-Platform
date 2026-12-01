@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { t } from "@shared/i18n";
 import { ApiError } from "./api";
 
 export interface Loaded<T> {
@@ -22,7 +23,7 @@ export function useLoad<T>(load: () => Promise<T>, everyMs = 30_000): Loaded<T> 
     } catch (e) {
       const denied = e instanceof ApiError && e.code === "POLICY_DENIED";
       setState((cur) => ({ data: denied ? null : cur.data, denied, asOf: denied ? null : cur.asOf,
-        error: e instanceof Error ? e.message : "Could not load", loading: false }));
+        error: e instanceof Error ? e.message : t("common.couldNotLoad"), loading: false }));
     }
   }, []);
 
@@ -38,17 +39,17 @@ export function useLoad<T>(load: () => Promise<T>, everyMs = 30_000): Loaded<T> 
 /** Shows loading, "your role cannot see this", or an error, and otherwise renders the data. */
 export function Gate<T>({ result, children }: { result: Loaded<T>; children: (data: T) => ReactNode }) {
   if (result.denied) {
-    return <div className="notice" role="status">Your role does not include this screen.</div>;
+    return <div className="notice" role="status">{t("clin.roleNoScreen")}</div>;
   }
   if (result.data === null) {
-    return result.loading ? <div className="notice">Loading…</div> : <div className="error">{result.error}</div>;
+    return result.loading ? <div className="notice">{t("common.loading")}</div> : <div className="error">{result.error}</div>;
   }
   return (
     <>
       {result.error && (
         <div className="error" role="alert">
           {result.error}
-          {result.asOf && ` The information below is old: it was last updated at ${new Date(result.asOf).toLocaleTimeString()}.`}
+          {result.asOf && ` ${t("clin.staleData", { time: new Date(result.asOf).toLocaleTimeString() })}`}
         </div>
       )}
       {children(result.data)}
