@@ -8,6 +8,12 @@ class TrustConfig(AppConfig):
     label = "trust"
 
     def ready(self) -> None:
+        # A patient-record merge (DEV-365): these rows stay with the record they were made for.
+        from foundation import person_refs as _person_refs
+
+        from .models import EmergencyAccess as _Kept
+
+        _person_refs.keep("trust.EmergencyAccess", _Kept)
         # Hourly: a patient whose identity check has expired stops showing as verified.
         from foundation import periodic
 

@@ -36,7 +36,7 @@ APPEND_ONLY = frozenset({
     "ai_airesponseevidence",
     "safety_hazardevent",
     "messaging_messageview",
-    "workflow_workflowtransition",
+    "orchestration_transition",
     "connector_operationevent",
     "trust_matchdecision",
     "consent_consentevent",

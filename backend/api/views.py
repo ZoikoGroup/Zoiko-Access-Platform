@@ -3061,7 +3061,9 @@ _PORTAL_WAITING = {
     "developer": [
         "Production patient data: only after Zoiko certifies your system and puts it live."
     ],
-    "partner": [],
+    "partner": [
+        "Results in a format other than FHIR R4 or HL7 v2 ORU: not taken in; use the partner app.",
+    ],
     "payer": [
         "Moving money: you record the reference of a payment you made elsewhere.",
     ],

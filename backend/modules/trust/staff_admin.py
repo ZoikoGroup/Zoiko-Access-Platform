@@ -117,7 +117,9 @@ def invite_staff(
     table = INVITABLE_ROLES if roles is None else roles
     if role_code not in table:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["role"])
-    if role_code not in roles_allowed_here():
+    # An administrator gives only the roles this kind of customer has (DEV-374). A colleague of
+    # the inviter's own kind (`invite_colleague`) repeats a role they already hold here.
+    if roles is None and role_code not in roles_allowed_here():
         raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["role"])   # not for this kind of customer
     address = clean_address(email)
     ctx = require_context()

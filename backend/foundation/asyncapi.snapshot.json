@@ -129,14 +129,6 @@
     }
    }
   },
-  "developer_ping_v1": {
-   "address": "developer.ping.v1",
-   "messages": {
-    "developer_ping_v1": {
-     "$ref": "#/components/messages/developer_ping_v1"
-    }
-   }
-  },
   "exchange_consent_needed_v1": {
    "address": "exchange.consent_needed.v1",
    "messages": {
@@ -310,14 +302,6 @@
    "messages": {
     "waitlist_offered_v1": {
      "$ref": "#/components/messages/waitlist_offered_v1"
-    }
-   }
-  },
-  "waitlist_prioritized_v1": {
-   "address": "waitlist.prioritized.v1",
-   "messages": {
-    "waitlist_prioritized_v1": {
-     "$ref": "#/components/messages/waitlist_prioritized_v1"
     }
    }
   },
@@ -821,52 +805,6 @@
      "x-aggregate": "delegation"
     },
     "x-schema-hash": "6d6c86a201375468"
-   },
-   "developer_ping_v1": {
-    "contentType": "application/json",
-    "name": "developer.ping.v1",
-    "payload": {
-     "additionalProperties": false,
-     "properties": {
-      "aggregate_ref": {
-       "type": "string"
-      },
-      "aggregate_type": {
-       "type": "string"
-      },
-      "cell_id": {
-       "type": "string"
-      },
-      "correlation_id": {
-       "type": "string"
-      },
-      "event_id": {
-       "type": "string"
-      },
-      "event_type": {
-       "type": "string"
-      },
-      "occurred_at": {
-       "type": "string"
-      },
-      "schema_version": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "event_id",
-      "event_type",
-      "schema_version",
-      "occurred_at",
-      "aggregate_type",
-      "aggregate_ref",
-      "correlation_id",
-      "cell_id"
-     ],
-     "type": "object",
-     "x-aggregate": "webhook"
-    },
-    "x-schema-hash": "5d674fe789c74654"
    },
    "exchange_consent_needed_v1": {
     "contentType": "application/json",
@@ -1382,31 +1320,6 @@
     },
     "x-schema-hash": "7ab7c17908cfb1fe"
    },
-   "waitlist_prioritized_v1": {
-    "contentType": "application/json",
-    "name": "waitlist.prioritized.v1",
-    "payload": {
-     "additionalProperties": false,
-     "properties": {
-      "actor_ref": {
-       "type": "string"
-      },
-      "entry_ref": {
-       "type": "string"
-      },
-      "state": {
-       "type": "string"
-      }
-     },
-     "required": [
-      "entry_ref",
-      "state"
-     ],
-     "type": "object",
-     "x-aggregate": "waitlist"
-    },
-    "x-schema-hash": "6cd364166fd1621f"
-   },
    "waitlist_returned_v1": {
     "contentType": "application/json",
     "name": "waitlist.returned.v1",
@@ -1597,13 +1510,6 @@
    },
    "summary": "Zoiko publishes delegation.revoked.v1"
   },
-  "publish_developer_ping_v1": {
-   "action": "send",
-   "channel": {
-    "$ref": "#/channels/developer_ping_v1"
-   },
-   "summary": "Zoiko publishes developer.ping.v1"
-  },
   "publish_exchange_consent_needed_v1": {
    "action": "send",
    "channel": {
@@ -1757,13 +1663,6 @@
     "$ref": "#/channels/waitlist_offered_v1"
    },
    "summary": "Zoiko publishes waitlist.offered.v1"
-  },
-  "publish_waitlist_prioritized_v1": {
-   "action": "send",
-   "channel": {
-    "$ref": "#/channels/waitlist_prioritized_v1"
-   },
-   "summary": "Zoiko publishes waitlist.prioritized.v1"
   },
   "publish_waitlist_returned_v1": {
    "action": "send",

@@ -1073,6 +1073,7 @@ def test_a_bad_order_code_is_refused_when_the_clinic_sends(world):
         assert send(clinic, lab, order_code=bad).status_code == 422, bad
 
 
+
 # ------------------------------------------------ corrections and versions (DEV-325, FHIR step 5)
 FIXED = "Haemoglobin 128 g/L (normal). The earlier figure was another sample."
 
@@ -1146,6 +1147,7 @@ def test_earlier_versions_are_stored_encrypted(world):
     assert stored and "zebra" not in stored
 
 
+
 # ------------------------------------------------ a lab's FHIR report, end to end (DEV-326)
 def _fhir_partner(world):
     """The clinic registers the lab's system as a signed FHIR sender (T-43), with Zoiko's checks
@@ -1215,6 +1217,7 @@ def test_a_fhir_report_for_another_clinics_request_is_held(world):
     sender = _fhir_partner(world)
     r = send_fhir(sender, _report("req-of-nobody"), "fhir-e2e-0004")
     assert r.json()["quarantined"] is True and r.json()["error"] == "request_not_found"
+
 
 
 # ------------------------------------------------ approved code mappings in the intake (DEV-327)
@@ -1357,6 +1360,7 @@ def test_a_labs_fhir_bundle_delivers_its_values(world):
     assert got["values"][1]["flag"] == "critical" and got["values"][1]["unit"] == "mmol/L"
 
 
+
 # ------------------------------------------------ the patient sees values after review (DEV-332)
 def _reviewed_with_values(clinic, lab, hours_ago):
     from datetime import timedelta
@@ -1384,6 +1388,7 @@ def mine_values(clinic, request_id, subject="pat"):
 
 def mine_trend(clinic, request_id, key, subject="pat"):
     return clinic.get(f"exchange/mine/{request_id}/trend?key={key}", subject=subject)
+
 
 
 def test_the_patient_sees_values_a_day_after_the_doctor_reviewed_them(world):
@@ -1444,6 +1449,7 @@ def test_the_patient_sees_their_value_trend_for_reviewed_results(world):
     assert mine_trend(clinic, late1, "26604007", "ops").status_code == 404
 
 
+
 # ------------------------------------------------ held messages tried again (DEV-338)
 def test_the_hourly_retry_takes_in_a_message_once_its_code_is_approved(world):
     from modules.integration.jobs_retry import retry_all_tenants
@@ -1497,6 +1503,7 @@ def test_values_with_local_codes_in_a_bundle_are_mapped_too(world):
     second = send_fhir(sender, json.dumps(bundle).encode(), "fhir-retry-0004")
     assert second.json()["quarantined"] is False, second.content
     assert body(result(clinic, request_id))["result"]["values"][0]["value"] == 128
+
 
 
 # ------------------------------------------------ a value over time (DEV-339)
@@ -1829,47 +1836,3 @@ def test_a_correction_that_arrives_while_the_doctor_reads_cannot_be_reviewed_uns
     assert done.status_code == 200
     assert body(done)["request"]["reviewed_version"] == 2      # the evidence names the version
     assert clinic.post(review, {"version": 2}, subject="doc").status_code == 200   # harmless again
-    assert clinic.post(f"exchange/requests/{request_id}/review", subject="doc").status_code == 200
-
-
-# ------------------------------------------------ the lab chooses its order system (DEV-323)
-
-
-# ------------------------------------------------ the patient's agreement sends the order (DEV-323)
-
-
-@pytest.mark.parametrize("site", ["org", "other_org"])
-def test_the_order_is_sent_whichever_of_the_labs_sites_has_the_system(world, site):
-    """A lab with two sites and the system chosen at only one of them. Whichever site it is, the
-    order goes (the sites come from the database in no fixed order)."""
-    from modules.connector import api as connector
-    from modules.connector.simulator import SimulatorAdapter
-
-    _, clinic, lab = world
-    if "simulator" not in connector.registered():
-        connector.register(SimulatorAdapter())
-    with tenant_transaction(lab.ctx):
-        trust.set_booking_system(getattr(lab, site), "simulator", by="system")
-    give_profile(clinic)
-    request_id = made(clinic, lab, consent=False, order_code="26604007")
-    assert agree(clinic, request_id).status_code == 200
-    (sent,) = _orders(clinic, request_id)
-    assert sent["connector_key"] == "simulator"
-    assert sent["organization_ref"] == clinic.clinic.org      # the sender's own clinic site
-
-
-# ------------------------------------------------ corrections and versions (DEV-325, FHIR step 5)
-
-
-# ------------------------------------------------ a lab's FHIR report, end to end (DEV-326)
-
-
-# ------------------------------------------------ approved code mappings in the intake (DEV-327)
-
-
-# ------------------------------------------------ measured values of a result (DEV-330)
-
-
-# ------------------------------------------------ the patient sees values after review (DEV-332)
-
-

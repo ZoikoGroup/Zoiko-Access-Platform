@@ -355,6 +355,7 @@ def test_a_value_is_a_number_or_a_short_text_and_nothing_else():
     assert fhir.validate(loinc, profile=fhir.UK_CORE)  # UK Core needs SNOMED CT here too
 
 
+
 # ------------------------------------------------------------------ ids (DEV-331)
 def test_every_zoiko_id_becomes_a_valid_fhir_id_and_back():
     from foundation.ids import new_public_id
@@ -407,21 +408,3 @@ def test_a_report_may_carry_its_pdf_and_the_size_rule_measures_the_message_witho
                 {**form, "data": base64.b64encode(b"GIF89a").decode()}, {**form, "url": "x"}):
         assert fhir.validate({**report, "presentedForm": [bad]}), bad
     assert fhir.validate({**report, "presentedForm": [form] * 6})
-
-
-# ------------------------------------------------------------------ UK Core (DEV-319)
-
-
-# ------------------------------------------------------------------ the order we send (DEV-323)
-
-
-# ------------------------------------------------------------------ result values (DEV-330)
-_REPORT = {
-    "resourceType": "DiagnosticReport", "id": "rep-1", "status": "final",
-    "code": {"coding": [{"system": "http://snomed.info/sct", "code": "26604007"}]},
-    "subject": {"reference": "Patient/p-1"},
-    "basedOn": [{"reference": "ServiceRequest/req-1"}],
-}
-
-
-# ------------------------------------------------------------------ ids (DEV-331)

@@ -31,7 +31,6 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "slot.opened.v1": ("service", ("service_ref",), ()),
     "waitlist.offered.v1": ("waitlist", ("entry_ref", "state"), ()),
     "waitlist.joined.v1": _ENTRY,
-    "waitlist.prioritized.v1": _ENTRY,
     "waitlist.left.v1": _ENTRY,
     "waitlist.booked.v1": _ENTRY_SYSTEM,
     "waitlist.returned.v1": _ENTRY_SYSTEM,
@@ -73,9 +72,6 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
 # can see it, but not part of the published-event scan.
 DIRECT: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "webhook.ping.v1": ("webhook", ("challenge",), ()),
-    "developer.ping.v1": (
-        "webhook", ("event_id", "event_type", "schema_version", "occurred_at", "aggregate_type",
-                    "aggregate_ref", "correlation_id", "cell_id"), ()),
 }
 
 

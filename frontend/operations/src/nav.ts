@@ -33,7 +33,6 @@ export const NAV: NavItem[] = [
   { id: "workflows", label: "Work queue", icon: "workflows", live: true },
   { id: "messages", label: "Messages", icon: "messages", live: true, capability: "messaging" },
   { id: "billing", label: "Billing", icon: "billing", live: true },
-  { id: "insurance", label: "Insurance status", icon: "shield", live: true },
   { id: "compliance", label: "Compliance", icon: "compliance", live: true },
   { id: "rights", label: "Data requests", icon: "compliance", live: true },
   { id: "engine", label: "Workflow engine", icon: "workflows", live: true },

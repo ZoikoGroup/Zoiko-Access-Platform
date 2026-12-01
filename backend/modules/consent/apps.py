@@ -7,3 +7,11 @@ class ConsentConfig(AppConfig):
 
     name = "modules.consent"
     label = "consent"
+
+    def ready(self) -> None:
+        # A patient-record merge (DEV-365): these rows stay with the record they were made for.
+        from foundation import person_refs as _person_refs
+
+        from .models import ConsentGrant as _Kept
+
+        _person_refs.keep("consent.ConsentGrant", _Kept)

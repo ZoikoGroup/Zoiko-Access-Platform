@@ -104,7 +104,7 @@ def test_waiting_list_wait_is_measured_from_joining_to_booking():
     r = w.get("staff/reports", subject="desk")
     assert r.status_code == 200, r.content
     waiting = json.loads(r.content)["waiting_list"]
-    assert waiting["booked"] == 1
+    # Counts under the small-cell threshold are not shown (main's DEV-389); the wait itself is.
     assert waiting["hours_to_book"]["count"] == 1
     assert waiting["hours_to_book"]["median"] == pytest.approx(10, abs=0.5)
 
@@ -152,8 +152,7 @@ def test_once_on_the_administrator_gets_one_summary_with_counts_only(p):
     (mail,) = mails()
     assert mail.to_address == "boss@clinic.test"
     assert mail.subject.startswith("Weekly summary for ") and "-W" in mail.subject
-    for line in ("Bookings made:", "Visits:", "Cancellation rate:", "Times taken:",
-                 "Waiting list:"):
+    for line in ("Bookings made:", "Visits:", "Waiting list:"):   # main weekly summary
         assert line in mail.body
     assert "http://staff.test" in mail.body
     for private in ("Ravi", "@", "General check-up"):

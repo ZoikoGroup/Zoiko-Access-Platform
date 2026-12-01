@@ -277,7 +277,6 @@
   "GET /platform/incidents",
   "GET /platform/incidents/on-call-staff",
   "GET /platform/incidents/{x}/timeline",
-  "GET /platform/keys",
   "GET /platform/named-roles",
   "GET /platform/overview",
   "GET /platform/packs",

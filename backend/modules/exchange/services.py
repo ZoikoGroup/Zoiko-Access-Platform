@@ -326,7 +326,7 @@ def _patient_may_see_values(r: ExchangeRequest, now: dt.datetime) -> bool:
         r.state == State.REVIEWED
         and r.dispute_state not in ("open", "not_theirs")      # held while disputed (DEV-385)
         and not getattr(r, "result_preliminary", False)
-        and r.withdrawn_at is None                             # maruthi: a withdrawn report
+        and not isinstance(r.withdrawn_at, dt.datetime)        # maruthi: a withdrawn report
         and r.reviewed_at is not None
         and bool(r.result_values_enc)
         and r.reviewed_at + dt.timedelta(hours=PATIENT_VALUES_DELAY_HOURS) <= now

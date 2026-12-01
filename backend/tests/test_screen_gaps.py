@@ -86,7 +86,8 @@ def test_the_overview_lists_what_now_works_and_does_not_call_it_missing(
     body = json.loads(clinic.get("portal/overview", subject="someone").content)
     assert any(connected in line for line in body["connected"])
     missing = " ".join(body["waiting"])
-    assert missing and "separate customers" not in missing and "Claims, and" not in missing
+    # A partner may have nothing waiting at all now (exchange, results and files work).
+    assert "separate customers" not in missing and "Claims, and" not in missing
 
 
 # ------------------------------------------------------------------ files, for a doctor

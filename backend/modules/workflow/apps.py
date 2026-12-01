@@ -10,6 +10,12 @@ class WorkflowConfig(AppConfig):
     label = "workflow"
 
     def ready(self) -> None:
+        # A patient-record merge (DEV-365): these rows stay with the record they were made for.
+        from foundation import person_refs as _person_refs
+
+        from .models import Handoff as _Kept
+
+        _person_refs.keep("workflow.Handoff", _Kept)
         # The worker delivers booking, referral and message events to the work queue.
         from .subscribers import register_subscribers
 

@@ -8,6 +8,12 @@ class EvidenceConfig(AppConfig):
     label = "evidence"
 
     def ready(self) -> None:
+        # A patient-record merge (DEV-365): these rows stay with the record they were made for.
+        from foundation import person_refs as _person_refs
+
+        from .models import Disclosure as _Kept
+
+        _person_refs.keep("evidence.Disclosure", _Kept)
         # Counted for the retention report (DEV-398, suggested 10 years); never removed here.
         from foundation import retention
 
