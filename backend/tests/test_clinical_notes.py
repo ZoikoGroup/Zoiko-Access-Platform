@@ -665,7 +665,6 @@ def test_guardian_access_terminates_on_patient_death_and_restores_on_withdrawal(
     assert clinic.get(f"my/notes/{note}", subject=G).status_code == 200
 
 
-
 # ------------------------------------------------------------------ coded diagnoses (DEV-344)
 DX = [{"code": "38341003", "text": "Hypertension", "status": "confirmed"},
       {"code": "73211009", "text": "Diabetes mellitus", "status": "provisional"}]
@@ -705,7 +704,6 @@ def test_diagnoses_are_stored_encrypted_and_bad_ones_refused(clinic):
         cur.execute("select diagnoses_enc from clinicalnote_clinicalnote")
         stored = " ".join(row[0] for row in cur.fetchall())
     assert stored and "Hypertension" not in stored and "38341003" not in stored
-
 
 
 # ------------------------------------------------ structured medications (DEV-375)
@@ -954,7 +952,6 @@ def test_attachment_validation_virus_scan_and_retention(clinic, settings):
         assert row.content_enc == ""
 
 
-
 # ------------------------------------------------ an adult's attorney reads their notes (DEV-353)
 def _attorney_of(clinic, rights=("appointments", "notes"), relationship="lpa_attorney"):
     from modules.trust.models import ProxyGrant
@@ -985,3 +982,14 @@ def test_without_the_notes_part_or_as_a_mere_carer_an_adults_notes_stay_closed(c
     with tenant_transaction(clinic.clinic.ctx):  # a carer of an adult, even with "notes"
         ProxyGrant.objects.update(relationship_type="caregiver", rights=["notes"])
     assert body(mine(clinic, G))["notes"] == []
+
+
+# ------------------------------------------------------------------ paging the notes (DEV-320)
+
+
+# ------------------------------------------------------------------ guardians (DEV-324)
+
+
+# ------------------------------------------------------------------ retention (DEV-324)
+
+

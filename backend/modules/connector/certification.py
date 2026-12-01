@@ -26,7 +26,12 @@ from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
 
 from . import adapters
-from .models import CertStage, ConnectorCertification
+from .models import (
+    ApplicationStatus,
+    CertificationApplication,
+    CertStage,
+    ConnectorCertification,
+)
 
 _NOTE = re.compile(r"^[^\x00-\x1f]{3,300}$")
 
@@ -144,12 +149,16 @@ def overview() -> list[dict[str, Any]]:
     """Every adapter this deployment has, with the certification of its current version."""
     rows = {(r.connector_key, r.profile_version): r
             for r in ConnectorCertification.objects.filter(**_scope())}
+    from .plugins import sources
+
+    came_from = sources()
     out = []
     for key in adapters.registered():
         version = profile_of(key)
         found = rows.get((key, version))
         out.append({"connector_key": key, "profile_version": version,
                     "simulated": adapters.is_simulated(key),
+                    "source": came_from.get(key, "built_in"),
                     "certification": cert_dict(found) if found else None})
     return out
 
@@ -172,3 +181,100 @@ def is_live(key: str) -> bool:
         return ConnectorCertification.objects.filter(
             connector_key=key, profile_version=profile_of(key), stage=CertStage.LIVE,
             **_scope()).exists()
+
+
+# ------------------------------------------------------------------ applications (DEV-373)
+_KEY = re.compile(r"^[a-z][a-z0-9_.-]{2,63}$")
+_VERSION = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
+
+
+def application_dict(a: CertificationApplication, certs: dict[tuple[str, str], Any] | None = None
+                     ) -> dict[str, Any]:
+    cert = (certs or {}).get((a.connector_key, a.profile_version))
+    return {"id": a.public_id, "connector_key": a.connector_key,
+            "profile_version": a.profile_version, "note": a.note, "status": a.status,
+            "applicant": a.applicant_name, "decision_note": a.decision_note,
+            "created_at": a.created_at.isoformat(),
+            # Once accepted, the certification's own stage: sandbox, certified, live, suspended.
+            "stage": cert.stage if cert is not None else None,
+            "known_here": a.connector_key in adapters.registered()}
+
+
+def _certs() -> dict[tuple[str, str], Any]:
+    return {(r.connector_key, r.profile_version): r
+            for r in ConnectorCertification.objects.filter(**_scope())}
+
+
+def apply(*, applicant_tenant_ref: str, applicant_name: str, actor_ref: str, connector_key: Any,
+          profile_version: Any, note: Any = "") -> dict[str, Any]:
+    """A partner's developer asks for their system to be certified. One open application per
+    system and version. Call with the platform tenant bound."""
+    if not isinstance(connector_key, str) or not _KEY.match(connector_key):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["connector_key"])
+    if not isinstance(profile_version, str) or not _VERSION.match(profile_version):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["profile_version"])
+    words = " ".join(note.split()) if isinstance(note, str) else ""
+    if len(words) > 300:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
+    try:
+        with transaction.atomic():
+            row = CertificationApplication.objects.create(
+                applicant_tenant_ref=applicant_tenant_ref, applicant_name=applicant_name[:200],
+                applicant_actor_ref=actor_ref, connector_key=connector_key,
+                profile_version=profile_version, note=words, **_scope())
+    except IntegrityError:
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION) from None   # one is already waiting
+    record(actor_ref=actor_ref, action="connector.application_submitted",
+           object_type="certification_application", object_ref=row.public_id,
+           outcome=AuditOutcome.ALLOWED)
+    return application_dict(row)
+
+
+def applications_of(applicant_tenant_ref: str) -> list[dict[str, Any]]:
+    certs = _certs()
+    rows = CertificationApplication.objects.filter(
+        applicant_tenant_ref=applicant_tenant_ref, **_scope()).order_by("-created_at")[:50]
+    return [application_dict(a, certs) for a in rows]
+
+
+def all_applications() -> list[dict[str, Any]]:
+    certs = _certs()
+    rows = CertificationApplication.objects.filter(**_scope()).order_by("-created_at")[:200]
+    return [application_dict(a, certs) for a in rows]
+
+
+def decide_application(*, application_ref: str, accept: bool, note: Any, actor_public_id: str,
+                       decision: policy.Decision, organization_ref: str | None) -> dict[str, Any]:
+    """Zoiko support accepts (the system's current version starts in the sandbox, as if enrolled)
+    or declines with a reason. Accepting needs the system's adapter installed here."""
+    _check(decision, actor_public_id, "write:platform", organization_ref, frozenset({"R11"}))
+    words = " ".join(note.split()) if isinstance(note, str) else ""
+    if not accept and not _NOTE.match(words):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
+    with transaction.atomic():
+        row = CertificationApplication.objects.select_for_update().filter(
+            public_id=application_ref, **_scope()).first()
+        if row is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        if row.status != ApplicationStatus.SUBMITTED:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if accept:
+            if row.connector_key not in adapters.registered() or adapters.is_simulated(
+                    row.connector_key):
+                raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["connector_key"])
+            if not ConnectorCertification.objects.filter(
+                    connector_key=row.connector_key, profile_version=profile_of(row.connector_key),
+                    **_scope()).exists():
+                enrol(key=row.connector_key, actor_public_id=actor_public_id, decision=decision,
+                      organization_ref=organization_ref)
+            row.profile_version = profile_of(row.connector_key)
+        row.status = ApplicationStatus.ACCEPTED if accept else ApplicationStatus.DECLINED
+        row.decided_by_ref, row.decision_note = actor_public_id, words
+        row.entity_version += 1
+        row.save()
+        record(actor_ref=actor_public_id,
+               action=f"connector.application_{'accepted' if accept else 'declined'}",
+               object_type="certification_application", object_ref=row.public_id,
+               outcome=AuditOutcome.ALLOWED)
+        return application_dict(row, _certs())
+

@@ -1,6 +1,7 @@
 import type { PageId } from "../nav";
 import type { Health, Overview as OverviewData } from "../types";
 import { Card, Icon, Pill, StatCard } from "../ui";
+import { SetupAndForecast } from "./Completeness";
 import { CustomersTable } from "./Customers";
 
 interface Concern { kind: "bad" | "warn"; text: string; go?: PageId }
@@ -83,6 +84,8 @@ export function OverviewPage({ data, api, database, onRefresh, busy, onGo }: {
           </ul>
         </Card>
       </div>
+
+      <SetupAndForecast />
 
       <div className="grid">
         <Card title="Customers" sub="One row each, aggregate numbers only">

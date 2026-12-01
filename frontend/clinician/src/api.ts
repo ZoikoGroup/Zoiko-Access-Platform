@@ -1,3 +1,5 @@
+import type { NewQualification, Privilege, Qualification } from "@shared/Qualifications";
+import type { AttachmentPayload, AttachmentRef } from "@shared/Attachments";
 // The only file that talks to the backend. Pages call these functions, never fetch().
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
@@ -142,9 +144,38 @@ export const sendReferral = (body: { patient: string; service: string; reason: s
 export const getThreads = async () => (await v1<{ threads: Thread[] }>("clinician/messages")).threads;
 export const getThread = async (id: string) =>
   (await v1<{ thread: ThreadView }>(`messages/threads/${encodeURIComponent(id)}`)).thread;
-export const replyToThread = (id: string, body: string, key: string) =>
+export const replyToThread = (id: string, body: string, key: string, attachments?: AttachmentPayload[]) =>
   v1<unknown>(`messages/threads/${encodeURIComponent(id)}/reply`, {
-    method: "POST", body: JSON.stringify({ body }), headers: { "Idempotency-Key": key } });
+    method: "POST", body: JSON.stringify({ body, attachments }), headers: { "Idempotency-Key": key } });
+/** Save one attached file. The browser cannot send the login with a plain link, so it is fetched here,
+ *  with the same reason for working as every other look at a patient. */
+export async function downloadMessageAttachment(a: AttachmentRef): Promise<void> {
+  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
+  const res = await fetch(`/api/v1/messages/attachments/${encodeURIComponent(a.id)}`, {
+    headers: { Authorization: `Bearer ${current.token}`, "X-Zoiko-Purpose": purpose } });
+  if (!res.ok) throw new ApiError("Could not download the file");
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = a.name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+/** A pointer to a record held in a clinic's own system: never the record. */
+export interface RecordReference {
+  id: string; kind: string; refers_to: string; system: string; external_id: string;
+  status: "active" | "withdrawn"; withdrawn_reason: string | null; organization: { id: string; name: string };
+}
+export const getReferences = async (person: string) =>
+  (await v1<{ references: RecordReference[] }>(`clinician/patients/${encodeURIComponent(person)}/references`)).references;
+export const addReference = (person: string, body: { system: string; external_id: string; kind: string; refers_to: string }) =>
+  v1<unknown>(`clinician/patients/${encodeURIComponent(person)}/references`, { method: "POST", body: JSON.stringify(body) });
+export const withdrawReference = (id: string, reason: string) =>
+  v1<unknown>(`clinician/references/${encodeURIComponent(id)}/withdraw`, { method: "POST", body: JSON.stringify({ reason }) });
+export const getMyCredentials = () =>
+  v1<{ qualifications: Qualification[]; privileges: Privilege[]; registration_in_force?: boolean; registration_expires_soon?: string | null }>("clinician/qualifications");
+export const addQualification = (q: NewQualification) =>
+  v1<unknown>("clinician/qualifications", { method: "POST", body: JSON.stringify(q) });
 export const getPartnerRequests = async () => (await v1<{ requests: PartnerRequest[] }>("exchange/requests")).requests;
 /** Mark a result reviewed, naming the version the doctor read: any other version is refused (DEV-373). */
 export const reviewPartnerResult = (id: string, version: number) =>
@@ -153,6 +184,55 @@ export const getMe = () => v1<{ cell: string; tenant: string; switched_off?: str
 /** Decide a patient's dispute of a result (DEV-385): it is theirs, or it is not (a note needed). */
 export const decidePartnerDispute = (id: string, outcome: "confirmed" | "not_theirs", note: string) =>
   v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/dispute`, { method: "POST", body: JSON.stringify({ outcome, note }) });
+
+// ---- handoffs (DEV-380, DEV-383) -------------------------------------------------------------
+export interface Handoff {
+  id: string; person: string; patient_name?: string; kind: "care" | "discharge"; from: string; from_name?: string;
+  to: string; to_name?: string; fallback: string; holder: string; holder_name?: string;
+  state: "offered" | "accepted" | "declined" | "timed_out" | "cancelled"; note: string; decline_reason: string;
+  offered_at: string; due_at: string; start_date: string | null; safeguarding_contact: string;
+}
+export interface HandoffData { incoming: Handoff[]; sent: Handoff[]; colleagues: { id: string; name: string }[] }
+export const getHandoffs = () => v1<HandoffData>("clinician/handoffs");
+export const offerHandoff = (body: Record<string, string>) => v1<{ handoff: Handoff }>("clinician/handoffs", { method: "POST", body: JSON.stringify(body) });
+export const handoffStep = (id: string, step: "accept" | "decline" | "cancel", body: Record<string, string> = {}) =>
+  v1<{ handoff: Handoff }>(`clinician/handoffs/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
+
+// ---- emergency access (DEV-379) --------------------------------------------------------------
+export const emergencySearch = (name: string, birth_date: string) =>
+  v1<{ match: { person: string; initials: string } | null }>("clinician/emergency-access/search", { method: "POST", body: JSON.stringify({ name, birth_date }) });
+export const openEmergencyAccess = (body: { person: string; reason: string; note: string; password: string }) =>
+  v1<{ access: { expires_at: string } }>("clinician/emergency-access", { method: "POST", body: JSON.stringify(body) });
+
+// ---- prescriptions (DEV-385) -----------------------------------------------------------------
+export interface Prescription {
+  id: string; person: string; prescriber: string; prescriber_name?: string; medicine: string; code: string; quantity: string;
+  dose?: string; source_ref: string; state: "recorded" | "sent" | "cancelled"; request_ref: string; created_at: string;
+  pharmacy?: string | null; pharmacy_state?: string | null; fulfilment?: string | null; pharmacy_note?: string | null;
+}
+export const getPrescriptions = async (person: string) =>
+  (await v1<{ prescriptions: Prescription[] }>(`clinician/patients/${encodeURIComponent(person)}/prescriptions`)).prescriptions;
+export const recordPrescription = (person: string, body: Record<string, string>) =>
+  v1<{ prescription: Prescription }>(`clinician/patients/${encodeURIComponent(person)}/prescriptions`, { method: "POST", body: JSON.stringify(body) });
+export const prescriptionStep = (id: string, step: "send" | "cancel", body: Record<string, string> = {}) =>
+  v1<{ prescription: Prescription }>(`clinician/prescriptions/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
+
+// ---- care plans (DEV-386) --------------------------------------------------------------------
+export interface CareTask { id: string; title: string; owner_kind: "staff" | "patient"; owner: string; owner_name?: string; due_on: string | null; status: "open" | "done" | "cancelled"; overdue: boolean }
+export interface CarePlan {
+  id: string; person: string; title: string; version: number; status: "active" | "closed"; goals: string[];
+  changed_by_name?: string; tasks: CareTask[]; earlier?: { version: number; goals: string[] }[];
+}
+export interface CarePlansData { plans: CarePlan[]; staff: { id: string; name: string }[] }
+export const getCarePlans = (person: string) => v1<CarePlansData>(`clinician/patients/${encodeURIComponent(person)}/care-plans`);
+export const createCarePlan = (person: string, title: string, goals: string[]) =>
+  v1<{ plan: CarePlan }>(`clinician/patients/${encodeURIComponent(person)}/care-plans`, { method: "POST", body: JSON.stringify({ title, goals }) });
+export const changeGoals = (plan: string, goals: string[], version: number) =>
+  v1<{ plan: CarePlan }>(`care-plans/${encodeURIComponent(plan)}/goals`, { method: "POST", body: JSON.stringify({ goals, version }) });
+export const addCareTask = (plan: string, body: Record<string, string>) =>
+  v1<{ task: CareTask }>(`care-plans/${encodeURIComponent(plan)}/task`, { method: "POST", body: JSON.stringify(body) });
+export const setCareTask = (task: string, status: "done" | "cancelled" | "open") =>
+  v1<{ task: CareTask }>(`care-tasks/${encodeURIComponent(task)}/${status}`, { method: "POST", body: "{}" });
 
 async function ping(path: string): Promise<Health> {
   try {
@@ -370,3 +450,6 @@ export const twoStepApi = makeTwoStepApi(
     body === undefined ? v1<T>(path) : v1<T>(path, { method: "POST", body: JSON.stringify(body) }),
   (token) => { if (current) setSession({ ...current, token }); },
 );
+/** How the account page's security cards call the API as this person. */
+export const securityCall = <T,>(path: string, body?: unknown): Promise<T> =>
+  v1<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });

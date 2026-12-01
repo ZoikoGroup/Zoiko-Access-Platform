@@ -663,7 +663,7 @@ def _alert_critical(request_ref: str, partner_ref: str) -> None:
             target = exchange.critical_target(request_ref=request_ref, tenant_ref=partner_ref)
         if target is not None:
             with tenant_transaction(trust.context_for(target["clinic"])):
-                comms.alert_critical_result(target["orderer"])
+                comms.alert_critical_result(target["orderer"], request_ref=request_ref)
     except Exception as exc:  # noqa: BLE001 - never let an alert undo a delivery
         logging.getLogger("zoiko.alerts").warning("critical alert failed: %s", type(exc).__name__)
 

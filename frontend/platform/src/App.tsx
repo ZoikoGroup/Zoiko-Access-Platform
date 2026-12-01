@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
-import { ApiError, changePassword, clearDisplayName, getDisplayName, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getOverview, loadSession, setSession, signOutEverywhere, twoStepApi, type Session } from "./api";
+import { securityCall, ApiError, changePassword, clearDisplayName, getDisplayName, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getOverview, loadSession, setSession, signOutEverywhere, twoStepApi, type Session } from "./api";
 import { Account } from "./Account";
 import { NAV, type PageId } from "./nav";
 import { Sidebar, Topbar } from "./Shell";
@@ -12,6 +12,7 @@ import { clearLink, LinkPage, readLinkAction } from "./pages/LinkActions";
 import { OverviewPage } from "./pages/Overview";
 import { Planned } from "./pages/Planned";
 import { Hazards } from "./pages/Hazards";
+import { Packs } from "./pages/Packs";
 import { Incidents } from "./pages/Incidents";
 import { Matrix } from "./pages/Matrix";
 import { CodeMaps } from "./pages/CodeMaps";
@@ -22,7 +23,6 @@ import { AiPermits } from "./pages/AiPermits";
 import { Responsibilities } from "./pages/Responsibilities";
 import { Templates } from "./pages/Templates";
 import { Connectors } from "./pages/Connectors";
-import { Packs } from "./pages/Packs";
 import { Readiness } from "./pages/Readiness";
 import { ServiceLevels } from "./pages/ServiceLevels";
 import { PartnerChecks } from "./pages/PartnerChecks";
@@ -86,7 +86,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   const shown = word && data ? data.tenants.filter((t) => t.name.toLowerCase().includes(word)) : data?.tenants ?? [];
   let body;
   if (!item.live) body = <Planned item={item} />;
-  else if (page === "account") body = <Account login={session.login} tenantName={session.tenantName} roles={session.roles.map((r) => r.role)} onChangePassword={changePassword}
+  else if (page === "account") body = <Account login={session.login} tenantName={session.tenantName} roles={session.roles.map((r) => r.role)} security={securityCall} onChangePassword={changePassword}
     name={{ load: getDisplayName, onSave: saveDisplayName, onClear: clearDisplayName }}
     email={{ load: getEmailStatus, onSave: setEmail, onResend: resendVerification }} twoStep={twoStepApi} />;
   else if (page === "hazards") body = <Hazards />;

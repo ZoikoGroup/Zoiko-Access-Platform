@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { language, t } from "@shared/i18n";
-import { ApiError, getThread, getThreads, replyToThread, startThread, type MessageThread, type ThreadView } from "../api";
+import { ApiError, getThread, getThreads, replyToThread, startThread, type MessageThread, type ThreadView, downloadMessageAttachment } from "../api";
+import { AttachPicker, AttachmentLinks, toPayloads } from "@shared/Attachments";
 import { Card, Pill } from "../ui";
 
 function when(iso: string): string {
@@ -14,6 +15,7 @@ const newKey = () => crypto.randomUUID().replace(/-/g, "") + "k";
 function NewMessage({ onSent }: { onSent: (id: string) => Promise<void> }) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
+  const [picked, setPicked] = useState<File[]>([]);
   const keyRef = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -22,7 +24,7 @@ function NewMessage({ onSent }: { onSent: (id: string) => Promise<void> }) {
     e.preventDefault();
     setBusy(true); setError("");
     keyRef.current ??= newKey();
-    try { const id = await startThread({ subject, body }, keyRef.current); keyRef.current = null; setSubject(""); setBody(""); await onSent(id); }
+    try { const id = await startThread({ subject, body, attachments: await toPayloads(picked) }, keyRef.current); keyRef.current = null; setSubject(""); setBody(""); setPicked([]); await onSent(id); }
     catch (err) {
       setError(err instanceof ApiError && err.status === 429 ? t("messages.tooManyHour")
         : err instanceof ApiError && err.status === 422 ? t("messages.needBoth")
@@ -39,6 +41,7 @@ function NewMessage({ onSent }: { onSent: (id: string) => Promise<void> }) {
         <textarea value={body} maxLength={2000} onChange={(e) => { keyRef.current = null; setBody(e.target.value); }} required
           style={{ minHeight: 110, padding: "9px 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)" }} />
       </label>
+      <AttachPicker files={picked} onChange={(f) => { keyRef.current = null; setPicked(f); }} disabled={busy} />
       {error && <div className="error" role="alert">{error}</div>}
       <div><button className="btn" type="submit" disabled={busy || !subject.trim() || !body.trim()}>{busy ? t("rights.sending") : t("messages.sendToClinic")}</button></div>
     </form>
@@ -48,6 +51,7 @@ function NewMessage({ onSent }: { onSent: (id: string) => Promise<void> }) {
 function Conversation({ id, onChanged }: { id: string; onChanged: () => Promise<void> }) {
   const [view, setView] = useState<ThreadView | null>(null);
   const [text, setText] = useState("");
+  const [picked, setPicked] = useState<File[]>([]);
   const replyKey = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -62,7 +66,7 @@ function Conversation({ id, onChanged }: { id: string; onChanged: () => Promise<
     e.preventDefault();
     setBusy(true); setError("");
     replyKey.current ??= newKey();
-    try { await replyToThread(id, text, replyKey.current); replyKey.current = null; setText(""); await load(); }
+    try { await replyToThread(id, text, replyKey.current, await toPayloads(picked)); replyKey.current = null; setText(""); setPicked([]); await load(); }
     catch (err) {
       setError(err instanceof ApiError && err.status === 409 ? t("messages.closedStartNew")
         : err instanceof ApiError && err.status === 429 ? t("messages.waitALittle")
@@ -72,12 +76,13 @@ function Conversation({ id, onChanged }: { id: string; onChanged: () => Promise<
 
   if (!view) return <Card title={t("messages.conversation")}>{error ? <div className="error">{error}</div> : <div className="empty">{t("common.loading")}</div>}</Card>;
   return (
-    <Card title={view.subject} sub={view.status === "closed" ? t("messages.closedByClinic") : t("messages.open")}>
+    <Card title={view.erased ? "Erased conversation" : view.subject} sub={view.status === "closed" ? t("messages.closedByClinic") : t("messages.open")}>
       {view.messages.map((m) => (
         <div key={m.id} className="appt" style={{ alignItems: "flex-start" }}>
           <div className="info">
             <b>{m.mine ? t("messages.you") : m.side === "staff" ? t("messages.theClinic") : t("messages.someoneYouActFor")}</b>
-            <div style={{ whiteSpace: "pre-wrap" }}>{m.body || t("messages.cannotShow")}</div>
+            <div style={{ whiteSpace: "pre-wrap" }}>{m.body || (view.erased ? "(erased after the retention period)" : t("messages.cannotShow"))}</div>
+            <AttachmentLinks items={m.attachments} onOpen={downloadMessageAttachment} />
             <small>{when(m.at)}</small>
             {m.side === "patient" && (
               <small>{m.seen_at ? t("messages.openedBy", { when: when(m.seen_at) }) : t("messages.notOpened")}</small>
@@ -89,6 +94,7 @@ function Conversation({ id, onChanged }: { id: string; onChanged: () => Promise<
         <form className="profile-form" onSubmit={(e) => void send(e)} style={{ marginTop: 12 }}>
           <textarea value={text} maxLength={2000} onChange={(e) => { replyKey.current = null; setText(e.target.value); }} aria-label={t("messages.yourReply")}
             placeholder={t("messages.writeReply")} style={{ minHeight: 80, padding: "9px 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)" }} />
+          <AttachPicker files={picked} onChange={(f) => { replyKey.current = null; setPicked(f); }} disabled={busy} />
           {error && <div className="error" role="alert">{error}</div>}
           <div><button className="btn" type="submit" disabled={busy || !text.trim()}>{busy ? t("rights.sending") : t("messages.reply")}</button></div>
         </form>
@@ -130,7 +136,7 @@ export function Messages({ onChanged }: { onChanged: () => Promise<void> }) {
             : threads.map((th) => (
               <div className="appt" key={th.id}>
                 <div className="info">
-                  <b>{th.subject || t("messages.noSubject")}</b>
+                  <b>{th.erased ? "Erased conversation" : th.subject || t("messages.noSubject")}</b>
                   <small>{t("messages.lastActivity", { when: when(th.last_message_at) })}</small>
                 </div>
                 {(th.unread_for_me ?? th.unread) > 0 && <Pill kind="warn">{t("messages.newCount", { count: th.unread_for_me ?? th.unread })}</Pill>}

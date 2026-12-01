@@ -1,3 +1,4 @@
+import type { AttachmentRef } from "@shared/Attachments";
 // Shapes returned by the backend's /api/v1/clinician endpoints.
 
 export type Health = "ok" | "down" | "checking";
@@ -67,12 +68,13 @@ export interface Thread {
   patient: string;                       // the patient's id
   patient_name?: string | null;
   last_message_at: string;
+  erased?: boolean;                     // its content was erased after the retention period
   unread: number;
   unread_for_me?: number;                // what THIS login has not opened
 }
 
 export interface ThreadView extends Thread {
-  messages: { id: string; side: "patient" | "staff"; body: string; at: string; mine: boolean; seen_at?: string | null; from?: string }[];
+  messages: { id: string; side: "patient" | "staff"; body: string; at: string; mine: boolean; seen_at?: string | null; from?: string; attachments?: AttachmentRef[] }[];
 }
 
 export interface PartnerRequest {
@@ -91,6 +93,9 @@ export interface PartnerRequest {
   dispute?: "open" | "confirmed" | "not_theirs" | null;
   dispute_reason?: "not_me" | "wrong_values" | "wrong_test" | null;
   dispute_decision_note?: string;
+  /** maruthi DEV-377: a withdrawn report; a correction after review needs it again. */
+  withdrawn?: boolean; withdrawn_reason?: string;
+  needs_rereview?: boolean; held?: boolean; held_mismatch?: boolean; fulfilment?: string | null;
 }
 
 export interface ResultValue { name: string; code?: string; value: number | string; unit?: string; low?: number | null; high?: number | null; flag?: string }

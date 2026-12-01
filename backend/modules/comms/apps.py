@@ -20,6 +20,12 @@ class CommsConfig(AppConfig):
 
         periodic.register("comms.late_digest", DIGEST_EVERY_SECONDS, send_late_digests)
 
+        # A patient-record merge moves this module's rows from one patient to the other.
+        from foundation import person_refs
+
+        from .models import Notification
+
+        person_refs.register("comms.Notification", Notification)
         # Held partner requests that wait too long are emailed to the administrator (DEV-310).
         from .exchange_alerts import ESCALATION_EVERY_SECONDS, send_escalation_alerts
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { EmergencyReviews } from "./SafetyCards";
 import { getCompliance } from "../api";
 import type { Compliance as ComplianceData } from "../types";
 import { Gate, useLoad } from "../useLoad";
@@ -37,6 +38,7 @@ function View({ data }: { data: ComplianceData }) {
         </Card>
       </div>
 
+      <div className="grid"><EmergencyReviews /></div>
       <div className="grid">
         <Card title="Access decisions" sub="Every check by the policy engine, newest first"
           action={

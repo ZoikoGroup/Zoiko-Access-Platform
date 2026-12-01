@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { listWaitlist, removeFromWaitlist, setWaitlistPriority, type Staff } from "../api";
+import { listWaitlist, removeFromWaitlist, setWaitlistPriority, type Staff, getWaitRules, setWaitRule, type WaitRules, type WaitServiceRule } from "../api";
 import type { WaitingRow } from "../types";
 import { Card, Patient, Pill, Table } from "../ui";
 import { NoStaff } from "./Appointments";
@@ -48,6 +48,55 @@ function Ranking({ row, onDone }: { row: WaitingRow; onDone: () => void }) {
 }
 
 /** Who is waiting for each service, most urgent then longest first. Patients appear as ids (names are not stored). */
+
+function ServiceRule({ rule, canSet, onSaved }: { rule: WaitServiceRule; canSet: boolean; onSaved: (r: WaitRules) => void }) {
+  const [hours, setHours] = useState(rule.hours === null ? "" : String(rule.hours));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { setHours(rule.hours === null ? "" : String(rule.hours)); }, [rule.hours]);
+  const n = Number(hours);
+  const valid = hours !== "" && Number.isInteger(n) && n >= 1 && n <= 168;
+  async function save(value: number | null) {
+    setBusy(true); setError("");
+    try { onSaved(await setWaitRule(rule.id, value)); }
+    catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="appt">
+      <div className="info">
+        <b>{rule.name} {rule.hours === null ? <Pill kind="info">follows the clinic</Pill> : <Pill kind="ok">own rule</Pill>}</b>
+        <small>A person has {rule.effective_hours} {rule.effective_hours === 1 ? "hour" : "hours"} to use an offered time.</small>
+        {error && <div className="error" role="alert">{error}</div>}
+      </div>
+      {canSet && (
+        <form className="row" onSubmit={(e) => { e.preventDefault(); void save(n); }}>
+          <input type="number" min={1} max={168} value={hours} onChange={(e) => setHours(e.target.value)}
+            aria-label={`Hours to use an offered ${rule.name} time`} placeholder="Hours" style={{ width: 110 }} />
+          <button className="btn" type="submit" disabled={busy || !valid || n === rule.hours}>Save</button>
+          <button className="btn ghost" type="button" disabled={busy || rule.hours === null} onClick={() => void save(null)}>Follow the clinic</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function ServiceRules() {
+  const [rules, setRules] = useState<WaitRules | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    getWaitRules().then(setRules).catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load the rules"));
+  }, []);
+  return (
+    <Card title="Time to use an offered slot, by service"
+      sub={rules ? `The clinic's own rule is ${rules.clinic_hours} hours (changed under Settings). ${rules.can_set ? "A service can have its own." : "Only your clinic administrator can change this."}` : undefined}>
+      {error && <div className="error" role="alert">{error}</div>}
+      {rules === null ? <div className="empty">{error ? "Could not load." : "Loading…"}</div>
+        : rules.services.length === 0 ? <div className="empty">No services yet.</div>
+        : rules.services.map((s) => <ServiceRule key={s.id} rule={s} canSet={rules.can_set} onSaved={setRules} />)}
+    </Card>
+  );
+}
 export function WaitingList({ staff }: { staff: Staff | null }) {
   const [rows, setRows] = useState<WaitingRow[] | null>(null);
   const [asking, setAsking] = useState("");
@@ -98,9 +147,16 @@ export function WaitingList({ staff }: { staff: Staff | null }) {
                   )}
                 </span>,
                 e.joined_at.slice(0, 10),
-                e.state === "offered"
-                  ? <Pill key="s" kind="ok">Told a time opened</Pill>
-                  : <Pill key="s" kind="warn">Waiting</Pill>,
+                <span key="s">
+                  {e.state === "offered"
+                    ? <Pill kind="ok">Told a time opened</Pill>
+                    : <Pill kind="warn">Waiting</Pill>}
+                  {(e.priority ?? 0) > 0 && (
+                    <small style={{ display: "block" }}>
+                      <Pill kind={e.priority === 2 ? "bad" : "warn"}>{LEVELS[e.priority ?? 0]}</Pill> {e.priority_reason}
+                    </small>
+                  )}
+                </span>,
                 <span key="a">
                   <Ranking row={e} onDone={() => void load()} />{" "}
                   {asking !== e.id && (
@@ -116,6 +172,7 @@ export function WaitingList({ staff }: { staff: Staff | null }) {
               ])} />
           )}
         </Card>
+        <ServiceRules />
       </div>
     </>
   );

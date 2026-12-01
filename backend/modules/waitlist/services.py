@@ -16,6 +16,7 @@ from django.db import IntegrityError, transaction
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.outbox import emit
+from foundation.stats import summarize
 from foundation.timeutil import Clock, utc_now
 from modules.catalog import api as catalog
 from modules.evidence.api import AuditOutcome, record
@@ -57,6 +58,15 @@ def entry_dict(e: WaitEntry) -> dict[str, Any]:
         "closed_reason": e.closed_reason, "created_at": e.created_at.isoformat(),
         "priority": int(e.priority), "priority_reason": e.priority_reason,
     }
+
+
+def _event(event_type: str, e: WaitEntry, *, actor_ref: str = "") -> None:
+    """Which entry changed and where it now stands: nothing about the patient or the service."""
+    payload = {"entry_ref": e.public_id, "state": e.state}
+    if actor_ref:
+        payload["actor_ref"] = actor_ref
+    emit(event_type=event_type, aggregate_type="waitlist", aggregate_ref=e.public_id,
+         payload=payload)
 
 
 def _own(entry_ref: str) -> WaitEntry:
@@ -111,11 +121,49 @@ def leave(
         entry.entity_version += 1
         entry.save(update_fields=["state", "closed_reason", "entity_version", "updated_at"])
         _audit(actor_public_id, "waitlist.leave", entry.public_id)
+        _event("waitlist.left.v1", entry, actor_ref=actor_public_id)
         return entry_dict(entry)
 
 
 def get_entry(entry_ref: str) -> dict[str, Any]:
     return entry_dict(_own(entry_ref))
+
+
+def offer_hours_for(organization_ref: str, service_ref: str = "") -> int:
+    """How long a person has to use an offered time: the service's own rule, else the clinic's,
+    else the product default."""
+    found = dict(WaitRule.objects.filter(
+        organization_ref=organization_ref, service_ref__in={"", service_ref}, **_scope()
+    ).values_list("service_ref", "offer_hours"))
+    return int(found.get(service_ref) or found.get("") or settings.WAITLIST_OFFER_HOURS)
+
+
+def service_rules(organization_ref: str) -> dict[str, int]:
+    """The services of this clinic that have their own window: {service_ref: hours}."""
+    rows = WaitRule.objects.filter(
+        organization_ref=organization_ref, offer_hours__isnull=False, **_scope()
+    ).exclude(service_ref="")
+    return {ref: hours for ref, hours in rows.values_list("service_ref", "offer_hours") if hours}
+
+
+def set_offer_hours(organization_ref: str, hours: Any, *, by: str, service_ref: str = "") -> int:
+    """Set the offer window (1 to 168 hours) for one service, or for the whole clinic when no
+    service is named. None goes back to the rule above it. Returns the window now in force. The
+    caller has checked that the service belongs to this clinic."""
+    if hours is not None and (
+            isinstance(hours, bool) or not isinstance(hours, int)
+            or not 1 <= hours <= MAX_OFFER_HOURS):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["waitlist_offer_hours"])
+    with transaction.atomic():
+        rule, _ = WaitRule.objects.get_or_create(
+            organization_ref=organization_ref, service_ref=service_ref,
+            defaults={"offer_hours": hours}, **_scope())
+        if rule.offer_hours != hours:
+            rule.offer_hours = hours
+            rule.entity_version += 1
+            rule.save(update_fields=["offer_hours", "entity_version", "updated_at"])
+        _audit(by, "waitlist.set_offer_hours", rule.public_id)
+    return offer_hours_for(organization_ref, service_ref)
 
 
 def list_entries(
@@ -176,33 +224,6 @@ def set_priority(
         return entry_dict(entry)
 
 
-def offer_hours_for(organization_ref: str) -> int:
-    """How long this clinic gives a person to use an offered time: its own choice, or the service
-    default (DEV-366)."""
-    own = WaitRule.objects.filter(organization_ref=organization_ref, **_scope()).values_list(
-        "offer_hours", flat=True).first()
-    return int(own or settings.WAITLIST_OFFER_HOURS)
-
-
-def set_offer_hours(organization_ref: str, hours: Any, *, by: str) -> int:
-    """Set this clinic's offer window (1 to 168 hours), or None for the service default. Returns
-    the window now in force."""
-    if hours is not None and (
-            isinstance(hours, bool) or not isinstance(hours, int)
-            or not 1 <= hours <= MAX_OFFER_HOURS):
-        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["waitlist_offer_hours"])
-    with transaction.atomic():
-        rule, made = WaitRule.objects.get_or_create(
-            organization_ref=organization_ref, defaults={"offer_hours": hours}, **_scope())
-        if not made and rule.offer_hours != hours:
-            rule.offer_hours = hours
-            rule.entity_version += 1
-            rule.save(update_fields=["offer_hours", "entity_version", "updated_at"])
-        record(actor_ref=by, action="waitlist.set_offer_hours", object_type="waitlist_rule",
-               object_ref=rule.public_id, outcome=AuditOutcome.ALLOWED)
-    return offer_hours_for(organization_ref)
-
-
 def waiting_counts(organization_ref: str = "") -> dict[str, int]:
     """How many people are waiting for each service: {service_ref: n}. Numbers only."""
     rows = WaitEntry.objects.filter(state=WaitState.WAITING, **_scope())
@@ -237,9 +258,7 @@ def offer_open_times(service_ref: str, *, clock: Clock | None = None) -> int:
             entry.entity_version += 1
             entry.save(update_fields=["state", "offered_at", "entity_version", "updated_at"])
             _audit("system", "waitlist.offer", entry.public_id)
-            emit(event_type="waitlist.offered.v1", aggregate_type="waitlist",
-                 aggregate_ref=entry.public_id,
-                 payload={"entry_ref": entry.public_id, "state": entry.state})
+            _event("waitlist.offered.v1", entry)
         return len(queue)
 
 
@@ -254,6 +273,7 @@ def close_for_booking(person_ref: str, service_ref: str) -> int:
             entry.entity_version += 1
             entry.save(update_fields=["state", "closed_reason", "entity_version", "updated_at"])
             _audit("system", "waitlist.booked", entry.public_id)
+            _event("waitlist.booked.v1", entry)
         return len(entries)
 
 
@@ -274,39 +294,76 @@ def close_for_death(person_ref: str) -> int:
 
 def expire_old_offers(*, older_than: dt.timedelta | None = None, clock: Clock | None = None) -> int:
     """An offer nobody used goes back to waiting after a while, so the next free time can be
-    offered again. The while is each clinic's own window (`set_offer_hours`, DEV-366) unless
-    `older_than` says otherwise. Runs in the worker for the bound tenant."""
+    offered again. The window is each clinic's own (`set_offer_hours`) unless `older_than` says
+    otherwise. Runs in the worker for the bound tenant."""
     now = utc_now(clock)
-    windows: dict[str, dt.timedelta] = {}
+    windows: dict[tuple[str, str], dt.timedelta] = {}
 
-    def window(org: str) -> dt.timedelta:
+    def window(org: str, service: str) -> dt.timedelta:
         if older_than is not None:
             return older_than
-        if org not in windows:
-            windows[org] = dt.timedelta(hours=offer_hours_for(org))
-        return windows[org]
+        if (org, service) not in windows:
+            windows[org, service] = dt.timedelta(hours=offer_hours_for(org, service))
+        return windows[org, service]
 
     with transaction.atomic():
         offered = WaitEntry.objects.select_for_update(skip_locked=True).filter(
             state=WaitState.OFFERED, offered_at__isnull=False, **_scope())
         stale = [e for e in offered
-                 if e.offered_at is not None and e.offered_at <= now - window(e.organization_ref)]
+                 if e.offered_at is not None
+                 and e.offered_at <= now - window(e.organization_ref, e.service_ref)]
         for entry in stale:
             entry.state = WaitState.WAITING
             entry.offered_at = None
             entry.entity_version += 1
             entry.save(update_fields=["state", "offered_at", "entity_version", "updated_at"])
+            _event("waitlist.returned.v1", entry)
         return len(stale)
 
 
-def report(organization_ref: str, since: dt.datetime, until: dt.datetime) -> dict[str, int]:
+def report(organization_ref: str, since: dt.datetime, until: dt.datetime) -> dict[str, Any]:
     """Counts for this organization's waiting lists: people who joined in the period, how many of
-    them booked or left since, and how many are waiting right now (whenever they joined)."""
+    them booked or left since, how many are waiting right now (whenever they joined), and how long
+    those who booked had waited (in hours, from joining to booking)."""
     rows = WaitEntry.objects.filter(organization_ref=organization_ref, **_scope())
     joined = rows.filter(created_at__gte=since, created_at__lt=until)
+    booked = joined.filter(closed_reason=CloseReason.BOOKED)
+    waited = [
+        (closed - created).total_seconds() / 3600
+        for created, closed in booked.values_list("created_at", "updated_at")[:5000]
+        if closed >= created
+    ]
     return {
         "joined": joined.count(),
-        "booked": joined.filter(closed_reason=CloseReason.BOOKED).count(),
+        "booked": booked.count(),
         "left": joined.filter(closed_reason=CloseReason.LEFT).count(),
         "waiting_now": rows.filter(state__in=OPEN_STATES).count(),
+        "hours_to_book": summarize(waited),
     }
+
+
+def weekly_flow(organization_ref: str | None, *, weeks_back: int = 8,
+                clock: Clock | None = None) -> dict[str, Any]:
+    """The waiting list per week (DEV-375): how many joined, how many left it (booked or gave up),
+    and how many wait now. Counts only. A closing is dated by the entry's last change."""
+    now = utc_now(clock)
+    monday = (now - dt.timedelta(days=now.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0)
+    first = monday - dt.timedelta(weeks=weeks_back - 1)
+    rows = WaitEntry.objects.filter(**_scope())
+    if organization_ref is not None:
+        rows = rows.filter(organization_ref=organization_ref)
+    weeks: list[dict[str, Any]] = [
+        {"week": (first + dt.timedelta(weeks=i)).date().isoformat(), "joined": 0,
+              "booked": 0, "left": 0} for i in range(weeks_back)]
+    for created in rows.filter(created_at__gte=first).values_list("created_at", flat=True):
+        i = (created - first).days // 7
+        if 0 <= i < weeks_back:
+            weeks[i]["joined"] += 1
+    for changed, reason in rows.filter(state=WaitState.CLOSED, updated_at__gte=first).values_list(
+            "updated_at", "closed_reason"):
+        i = (changed - first).days // 7
+        if 0 <= i < weeks_back:
+            weeks[i]["booked" if reason == CloseReason.BOOKED else "left"] += 1
+    return {"weeks": weeks, "waiting_now": rows.filter(state__in=OPEN_STATES).count()}
+

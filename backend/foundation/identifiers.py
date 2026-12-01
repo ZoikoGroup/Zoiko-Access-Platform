@@ -123,6 +123,12 @@ IDENTIFIERS: dict[str, Kind] = {
     "grant_ref": _ref("a family or delegation grant (trust ProxyGrant)", in_models=False),
     "assignment_ref": _ref("a role given to a login (trust RoleAssignment)", in_models=False),
     "instance_ref": _ref("a running workflow (orchestration WorkflowInstance)", in_models=False),
+    "consent_ref": _ref(
+        "a consent a person gave or withdrew (consent ConsentGrant)", in_models=False),
+    "coverage_ref": _ref("an insurance policy (coverage Coverage)", leaves=False),
+    "recipient_ref": _ref(
+        "who information about a patient was sent to: a clinic organization or another "
+        "customer (evidence Disclosure)", leaves=False),
     # ---------------------------------------------------------------- numbers people read out
     "ref_no": Kind(
         names="a case number staff and patients can read out (DSR-, XCH-, M-0007, hazard codes)",
@@ -226,7 +232,9 @@ FIELDS: dict[str, str] = {
     "slot_ref": "slot_ref", "referral_ref": "referral_ref", "entry_ref": "entry_ref",
     "thread_ref": "thread_ref", "case_ref": "case_ref", "grant_ref": "grant_ref",
     "assignment_ref": "assignment_ref", "instance_ref": "instance_ref",
+    "consent_ref": "consent_ref",
     "ref_no": "ref_no", "claim_no": "ref_no", "pack_ref": "pack_ref",
+    "auth_no": "ref_no", "payer_ref": "external_ref", "authorization_ref": "object_ref",  # DEV-384
     "definition_key": "definition_key",
     "feature_id": "feature_id", "release_ref": "release_ref", "req_id": "req_id",
     "key_id": "key_id", "signing_key_id": "key_id",
@@ -243,6 +251,11 @@ FIELDS: dict[str, str] = {
     "connector_key": "connector_key", "operation_ref": "operation_ref",
     "proof_ref": "proof_ref", "external_id": "clinical_record_id",
     "member_ref": "member_ref", "member_id": "member_ref", "member_ref_enc": "member_ref",
+    "coverage_ref": "coverage_ref", "source_ref": "external_ref",
+    "record_ref": "object_ref", "recipient_ref": "recipient_ref",
+    "customer_a_ref": "tenant_ref", "customer_b_ref": "tenant_ref",
+    "applicant_tenant_ref": "tenant_ref",                           # DEV-373
+    "person_a_ref": "person_ref", "person_b_ref": "person_ref",
 }
 # Every name for a login: who did, approved, checked, owns or watches something.
 FIELDS.update(dict.fromkeys((
@@ -261,6 +274,15 @@ FIELDS.update(dict.fromkeys((
     "responsible_ref", "reviewed_by_ref", "reviewer_ref", "set_by_ref", "signer_ref",
     "started_by_ref", "updated_by_ref", "viewer_ref", "withdrawn_by_ref",
     "enrolled_by_ref", "certified_by_ref", "live_by_ref",          # DEV-230
+    "merged_by_ref", "unmerged_by_ref",                            # identity merge
+    "prioritized_by_ref",                                          # waiting-list priority
+    "uploaded_by_ref",                                             # message attachments
+    "granted_by_ref",                                              # DEV-357
+    "a_answered_by_ref", "b_answered_by_ref",                      # DEV-363
+    "applicant_actor_ref",                                         # DEV-373
+    "prescriber_ref",                                              # DEV-385
+    "done_by_ref", "orderer_ref", "previous_reviewer_ref",         # DEV-386, DEV-381, DEV-377
+    "from_ref", "to_ref", "holder_ref",                            # DEV-380
     "deputy_ref",                                                  # DEV-202
     "delivered_by_ref", "replaced_by_ref",                         # DEV-325
     "death_recorded_by_ref",                                       # DEV-333
@@ -289,6 +311,7 @@ MODEL_FIELDS: dict[tuple[str, str], str] = {
 # Fields shaped like identifiers that are not identifiers, and why. A keyed fingerprint of personal
 # data finds duplicates; it must never be used to name, link or look up a record from outside.
 NOT_IDENTIFIERS: dict[str, str] = {
+    "match_key": "keyed fingerprint shared between customers for matching only (DEV-363)",
     "birth_key": "keyed fingerprint of a birth date (crypto.blind_index), for duplicate finding",
     "phone_key": "keyed fingerprint of a phone number (crypto.blind_index), for duplicate finding",
     "member_key": "keyed fingerprint of a payer's member number (crypto.blind_index), for lookup "
@@ -296,6 +319,9 @@ NOT_IDENTIFIERS: dict[str, str] = {
     "code_key": "keyed fingerprint of a one-time programme code (crypto.blind_index), so the code "
                 "itself is never kept (DEV-312)",
     "attempt_no": "a counter of email send attempts",
+    "login_actor_id": "a login's internal id, kept so an identity merge can be undone; it never "
+                      "leaves the cell",
+    "row_id": "the id of a row an identity merge moved, so unmerge can move it back",
 }
 
 

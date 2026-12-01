@@ -34,8 +34,8 @@ from foundation.ids import new_internal_id, new_public_id
 SHAPE = re.compile(
     r"^(?:id|public_id|ref_no|reference|.+_(?:ref|refs|ref_enc|id|ids|key|token|no))$")
 PERSONAL_WORDS = ("email", "phone", "name", "birth", "dob", "nhs", "passport", "address", "ssn")
-EVENT_FIELDS = {f for _, always, sometimes in {**event_catalog.EVENTS, **event_catalog.DIRECT}
-                .values() for f in (*always, *sometimes)}
+EVENT_FIELDS = {f for _, always, sometimes in event_catalog.EVENTS.values()
+                for f in (*always, *sometimes)}
 
 
 def product_models() -> list[type[models.Model]]:

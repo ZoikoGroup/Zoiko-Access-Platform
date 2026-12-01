@@ -4,6 +4,7 @@ DEBUG = True
 DEV_AUTH_STUB = True
 # The pretend partner connector (modules/connector/simulator.py). Never set in production.
 CONNECTOR_SIMULATOR = True
+CONNECTOR_ALLOW_INSECURE = True
 # The pretend payment provider (modules/billing/payments.py). Never set in production.
 BILLING_PRETEND_PROVIDER = True
 BILLING_PAYMENT_PROVIDER = env("BILLING_PAYMENT_PROVIDER", "pretend")  # noqa: F405
@@ -23,3 +24,7 @@ ZOIKO_TEMPLATE_GATING = env("ZOIKO_TEMPLATE_GATING", "report")  # noqa: F405
 ZOIKO_RATE_LIMITING = env("ZOIKO_RATE_LIMITING", "report")  # noqa: F405
 # Nobody approves report measures on a development machine: show, and log (DEV-389).
 ZOIKO_MEASURE_GATING = env("ZOIKO_MEASURE_GATING", "report")  # noqa: F405
+COVER_SIMULATOR = True
+# Pointers to records in a clinic's own system (DEV-041) are on in development; production keeps
+# them off. Set ZOIKO_CLINICAL_REFERENCES=false to see the apps with them off.
+CLINICAL_REFERENCES_ENABLED = env("ZOIKO_CLINICAL_REFERENCES", "true").lower() == "true"  # noqa: F405

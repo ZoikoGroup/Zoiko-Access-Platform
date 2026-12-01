@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { claimCheck, claimStep, downloadClaimAttachmentIncoming, getClaims } from "../api";
+import { StepHistory } from "@shared/StepHistory";
+import { claimCheck, claimStep, downloadClaimAttachmentIncoming, getClaims, getClaimHistory } from "../api";
 import type { Claim, ClaimCheck } from "../types";
 import { Card, Pill } from "../ui";
 import { Gate, useLoad } from "../useLoad";
@@ -26,6 +27,7 @@ function Row({ c, onChanged }: { c: Claim; onChanged: () => void }) {
   const [paidAmount, setPaidAmount] = useState("");   // in currency units; empty = the full amount
   const [paidOn, setPaidOn] = useState("");
   const [remittance, setRemittance] = useState("");
+  const [approved, setApproved] = useState("");
   const [check, setCheck] = useState<ClaimCheck | null>(null);
   async function run(step: "approve" | "decline" | "pay") {
     setBusy(true); setError("");
@@ -34,7 +36,7 @@ function Row({ c, onChanged }: { c: Claim; onChanged: () => void }) {
       ...(paidAmount.trim() ? { amount_paid_minor: Math.round(Number(paidAmount) * 100) } : {}),
       ...(paidOn ? { paid_on: paidOn } : {}),
       ...(remittance.trim() ? { remittance_advice: remittance.trim() } : {}),
-    } : {}); onChanged(); }
+    } : approved.trim() ? { approved_amount: Math.round(Number(approved) * 100) } : {}); onChanged(); }
     catch (err) {
       const code = (err as { code?: string }).code;
       setError(code === "VALIDATION_FAILED" ? (step === "pay" ? "Give your payment reference (3 to 40 letters, digits or . _ : -)." : "Choose a reason.")
@@ -82,6 +84,7 @@ function Row({ c, onChanged }: { c: Claim; onChanged: () => void }) {
       {c.state === "submitted" && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <button className="btn ghost" disabled={busy} onClick={() => void runCheck()}>Check cover</button>
+          <input aria-label={`Amount you approve for ${c.claim_no}`} placeholder={`Approve all (${money(c.amount_minor, c.currency)})`} inputMode="decimal" value={approved} onChange={(e) => setApproved(e.target.value)} style={{ maxWidth: 170 }} />
           <button className="btn" disabled={busy} onClick={() => void run("approve")}>Approve</button>
           <select aria-label={`Reason for declining ${c.claim_no}`} value={reason} onChange={(e) => setReason(e.target.value)}>
             {REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -100,6 +103,7 @@ function Row({ c, onChanged }: { c: Claim; onChanged: () => void }) {
           <input className="field" aria-label={`Remittance advice for ${c.claim_no}`} placeholder="Remittance advice (optional explanation of adjustments / copay / deductible)" value={remittance} onChange={(e) => setRemittance(e.target.value)} maxLength={500} style={{ width: "100%" }} />
         </div>
       )}
+      <StepHistory label={c.claim_no} load={() => getClaimHistory(c.id)} />
     </div>
   );
 }

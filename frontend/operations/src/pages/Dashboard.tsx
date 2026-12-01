@@ -3,11 +3,9 @@ import type { Dashboard as DashboardData, Health } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import type { PageId } from "../nav";
 import { Card, Donut, Icon, Pill, StatCard, Table, timeOf } from "../ui";
+import { Forecast } from "./Forecast";
+import { UrgentUnreached } from "./SafetyCards";
 
-const PLANNED = [
-  { title: "Claims processed", note: "A later commercial phase." },
-  { title: "Patients by region", note: "Needs more than one cell; not planned yet." },
-];
 
 export function Dashboard({ tenantName, api, database, onGo }: {
   tenantName: string; api: Health; database: Health; onGo: (page: PageId) => void;
@@ -31,6 +29,8 @@ const ATTENTION: { key: keyof DashboardData["attention"]; text: (n: number) => s
   { key: "partner_results", page: "exchange", text: (n) => `${n} result${n === 1 ? "" : "s"} from a partner waiting for a doctor to review` },
   { key: "workflows_without_owner", page: "engine", text: (n) => `${n} workflow${n === 1 ? "" : "s"} whose owner can no longer act, waiting to be reassigned` },
   { key: "webhooks_gave_up", page: "integrations", text: (n) => `${n} webhook deliver${n === 1 ? "y" : "ies"} gave up and need${n === 1 ? "s" : ""} someone to look` },
+  { key: "handoffs_timed_out", page: "workflows", text: (n) => `${n} handoff${n === 1 ? "" : "s"} nobody answered: back with ${n === 1 ? "its" : "their"} sender` },
+  { key: "care_tasks_overdue", page: "patients", text: (n) => `${n} care-plan task${n === 1 ? " is" : "s are"} overdue` },
   { key: "family_requests", page: "family", text: (n) => `${n} family request${n === 1 ? "" : "s"} waiting for proof to be checked` },
   { key: "waiting_list", page: "waitlist", text: (n) => `${n} ${n === 1 ? "person" : "people"} on a waiting list` },
 ];
@@ -95,6 +95,22 @@ function View({ d, tenantName, api, database, onGo }: {
         {d.evidence && <StatCard icon="bolt" label="Recent access checks" value={d.decisions.length} note={`${denied} denied`} />}
       </div>
 
+      {d.claims && (
+        <div className="grid">
+          <Card title="Claims" sub="Claims this clinic sent to payers, by where they stand"
+            action={<button className="btn ghost" onClick={() => onGo("claims")}>Open claims</button>}>
+            {d.claims.waiting + d.claims.approved + d.claims.paid + d.claims.declined === 0
+              ? <div className="empty">No claims sent yet.</div> : (
+                <div className="appt">
+                  <div className="info">
+                    <b>{d.claims.waiting} waiting for the payer · {d.claims.approved} approved, not yet paid · {d.claims.paid} paid · {d.claims.declined} declined</b>
+                  </div>
+                </div>
+              )}
+          </Card>
+        </div>
+      )}
+
       {!d.evidence && (
         <div className="notice">Your role does not include the audit and access-check panels, so they are hidden.</div>
       )}
@@ -146,13 +162,23 @@ function View({ d, tenantName, api, database, onGo }: {
         </div>
       )}
 
-      <div className="grid cols-3">
-        {PLANNED.map((p) => (
-          <Card key={p.title} className="planned" title={<>{p.title} <Pill kind="warn">not built yet</Pill></>}>
-            <div className="empty">{p.note}</div>
+      <div className="grid"><UrgentUnreached items={d.urgent ?? []} contact={d.urgent_contact ?? null} onDone={() => window.location.reload()} /></div>
+
+      <Forecast />
+
+      {d.patients_by_region && (
+        <div className="grid">
+          <Card title="Patients by region" sub="How many patients each of your sites is connected to, grouped by the region each site gave (Settings). Counts only. A patient seen at two sites counts once in a region.">
+            {d.patients_by_region.length === 0 ? <div className="empty">No site yet.</div> : (
+              <Table headers={["Region", "Patients", "Sites"]} empty=""
+                rows={d.patients_by_region.map((r) => [
+                  r.region || <i key="n">No region set</i>, String(r.patients),
+                  r.sites.map((s) => `${s.name} (${s.patients})`).join(", "),
+                ])} />
+            )}
           </Card>
-        ))}
-      </div>
+        </div>
+      )}
     </>
   );
 }

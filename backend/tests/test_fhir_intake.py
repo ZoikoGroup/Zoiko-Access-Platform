@@ -462,7 +462,6 @@ def test_a_loinc_only_report_is_held_because_uk_core_needs_snomed_ct(
     mock_exchange.partner_step.assert_not_called()  # no clinical state
 
 
-
 # ------------------------------------------------ corrections (DEV-325, FHIR step 5)
 def _corrected_report(status):
     return {
@@ -613,3 +612,16 @@ def test_a_report_for_a_patient_in_a_duplicate_check_is_quarantined(
     assert res["error"] == "identity_check_open"
     mock_exchange.partner_step.assert_not_called()
     mock_exchange.correct_result.assert_not_called()
+
+
+# ------------------------------------------------ corrections (DEV-325, FHIR step 5)
+
+
+_PATCHES = [
+    patch("modules.integration.fhir.tenant_transaction", dummy_cm),
+    patch("modules.integration.fhir.transaction.atomic", dummy_cm),
+    patch("modules.integration.fhir.require_context",
+          return_value=MagicMock(tenant_id="tenant_01")),
+]
+
+

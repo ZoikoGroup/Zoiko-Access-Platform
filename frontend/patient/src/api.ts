@@ -1,6 +1,7 @@
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi } from "@shared/twoStepApi";
 import type { BookingHistoryData } from "@shared/BookingHistory";
+import type { AttachmentPayload, AttachmentRef } from "@shared/Attachments";
 import { friendlyEmailError } from "@shared/EmailCard";
 import { friendlyPasswordError } from "@shared/ChangePassword";
 // The only file that talks to the backend. Pages call these functions, never fetch().
@@ -105,6 +106,19 @@ export interface CoverageRow {
   in_force: boolean;
 }
 
+/** What an insurer said when a policy was checked. Indicative: not a promise that a claim is paid. */
+export interface CoverCheck {
+  id: string; coverage_ref: string; category: string;
+  result: "eligible" | "not_eligible" | "unknown";
+  reason: string; reason_text: string; checked_at: string; fresh: boolean; disclaimer: string;
+  answered_by?: "payer_plans" | "insurer" | "nobody"; plan?: string | null;
+}
+export const checkCover = async (coverageId: string, category = "") =>
+  (await request<{ check: CoverCheck }>(`coverage/${encodeURIComponent(coverageId)}/check`, {
+    method: "POST", body: JSON.stringify({ category }) })).body.check;
+export const getCoverChecks = async (coverageId: string) =>
+  (await request<{ checks: CoverCheck[] }>(`coverage/${encodeURIComponent(coverageId)}/checks`)).body.checks;
+
 export interface CareTeamPerson {
   person: string;
   team: { clinician: string; basis: string; since: string; until: string | null }[];
@@ -137,12 +151,13 @@ export interface MessageThread {
   subject: string;
   status: "open" | "closed";
   last_message_at: string;
+  erased?: boolean;                     // its content was erased after the retention period
   unread: number;
   unread_for_me?: number;               // what THIS login has not opened
 }
 
 export interface ThreadView extends MessageThread {
-  messages: { id: string; side: "patient" | "staff"; body: string; at: string; mine: boolean; seen_at?: string | null }[];
+  messages: { id: string; side: "patient" | "staff"; body: string; at: string; mine: boolean; seen_at?: string | null; attachments?: AttachmentRef[] }[];
 }
 
 export interface WaitEntry {
@@ -432,6 +447,34 @@ export async function endCoverage(id: string): Promise<void> {
 }
 
 export const getCareTeam = async () => (await request<{ people: CareTeamPerson[] }>("care-team")).body.people;
+/** One doctor in the provider directory, with where each claim comes from and when. */
+export interface DirectoryDoctor {
+  id: string; name: string; verified: boolean;
+  name_check: { state: "none" } | { state: "verified"; basis: string; checked_on: string };
+  organization: { id: string; name: string };
+  services: { id: string; name: string }[];
+  places: { id: string; name: string; address: string; phone: string }[];
+  free_times: number;
+  next_free: { local_start: string; zone: string; service: string } | null;
+  booking_method: "clinic" | "booking_system";
+  qualifications: { title: string; issuer: string; kind: string; checked_on: string | null }[];
+}
+export interface Directory {
+  doctors: DirectoryDoctor[]; disclaimer: string;
+  availability: { as_of: string; source: string };
+}
+export const getDirectory = async (q = "") =>
+  (await request<Directory>(q ? "directory/doctors?q=" + encodeURIComponent(q) : "directory/doctors")).body;
+
+/** One time information about me was sent to another organization (the disclosure log). */
+export interface DisclosureEntry {
+  id: string; kind: "referral" | "request" | "claim"; person: string; at: string;
+  to: string; what: string; state: string;
+  /** Whether that organization can see my details now (after I agreed, where I must agree). */
+  shared: boolean;
+}
+export const getDisclosures = async () => (await request<{ entries: DisclosureEntry[] }>("disclosures")).body.entries;
+
 export const getAccessLog = async () => (await request<{ entries: AccessEntry[] }>("access-log")).body.entries;
 
 export interface Invoice {
@@ -446,6 +489,20 @@ export interface Invoice {
   due_on: string | null;
 }
 export const getInvoices = async () => (await request<{ invoices: Invoice[] }>("billing/invoices")).body.invoices;
+
+/** Where one of the patient's records is held: never the record, nor its number in that system. */
+export interface RecordReference {
+  id: string; kind: string; refers_to: string; system: string; status: "active" | "withdrawn";
+  organization: { id: string; name: string };
+}
+export interface MyHealth {
+  notes: MyNote[]; notes_enabled: boolean; results: MyRequest[];
+  references: RecordReference[] | { available: false };
+  counts: { notes: number; results: number; values_ready: number; references: number };
+}
+export const getMyHealth = async () => (await request<MyHealth>("my/health")).body;
+export const getMyReferences = async () =>
+  (await request<{ references: RecordReference[] }>("my/references")).body.references;
 
 export interface PaymentAttempt {
   /** DEV-400: the provider's own payment page (Stripe), when the patient pays there. */
@@ -511,16 +568,28 @@ export const getThreads = async () => (await request<{ threads: MessageThread[] 
 export const getThread = async (id: string) =>
   (await request<{ thread: ThreadView }>(`messages/threads/${encodeURIComponent(id)}`)).body.thread;
 
-export async function startThread(body: { subject: string; body: string }, key?: string): Promise<string> {
+export async function startThread(body: { subject: string; body: string; attachments?: AttachmentPayload[] }, key?: string): Promise<string> {
   const { body: made } = await request<{ thread: { id: string } }>("messages/threads", {
     method: "POST", body: JSON.stringify(body), headers: key ? { "Idempotency-Key": key } : {},
   });
   return made.thread.id;
 }
 
-export async function replyToThread(id: string, body: string, key?: string): Promise<void> {
+export async function replyToThread(id: string, body: string, key?: string, attachments?: AttachmentPayload[]): Promise<void> {
   await request(`messages/threads/${encodeURIComponent(id)}/reply`, {
-    method: "POST", body: JSON.stringify({ body }), headers: key ? { "Idempotency-Key": key } : {} });
+    method: "POST", body: JSON.stringify({ body, attachments }), headers: key ? { "Idempotency-Key": key } : {} });
+}
+
+/** Save one attached file. The browser cannot send the login with a plain link, so it is fetched here. */
+export async function downloadMessageAttachment(a: AttachmentRef): Promise<void> {
+  const res = await fetch(`/api/v1/messages/attachments/${encodeURIComponent(a.id)}`, { headers: { ...authHeader() } });
+  if (!res.ok) throw new ApiError("Could not download the file", "ERROR", res.status);
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = a.name;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 export const getWaitlist = async () => (await request<{ entries: WaitEntry[] }>("waitlist")).body.entries;
@@ -683,7 +752,20 @@ export interface MyClaim {
   id: string; payer: string; label: string; category: string; amount_minor: number; currency: string;
   service_date: string; state: "submitted" | "approved" | "declined" | "paid" | "withdrawn";
   consent: "pending" | "granted" | "declined" | "withdrawn"; created_at: string;
+  /** DEV-384: the explanation of benefits, once the payer decided. */
+  approved_minor?: number | null; patient_share_minor?: number | null; decline_reason?: string; paid_at?: string | null;
 }
+// ---- DEV-379, DEV-380, DEV-385, DEV-386 ----------------------------------------------------------
+export interface MyPrescription { id: string; medicine: string; quantity: string; pharmacy: string | null; state: string; fulfilment: string | null; created_at: string }
+export const getMyPrescriptions = async () => (await request<{ prescriptions: MyPrescription[] }>("my/prescriptions")).body.prescriptions;
+export interface MyCareTask { id: string; title: string; owner_kind: "staff" | "patient"; owner_name?: string; due_on: string | null; status: "open" | "done" | "cancelled"; overdue: boolean }
+export interface MyCarePlan { id: string; title: string; goals: string[]; tasks: MyCareTask[] }
+export const getMyCarePlans = async () => (await request<{ plans: MyCarePlan[] }>("my/care-plans")).body.plans;
+export const markMyTaskDone = async (id: string) => (await request<{ task: MyCareTask }>(`care-tasks/${encodeURIComponent(id)}/done`, { method: "POST", body: "{}" })).body.task;
+export interface MyHandoff { person: string; kind: "care" | "discharge"; now_with: string; since: string | null; start_date: string | null }
+export const getMyCareHandoffs = async () => (await request<{ handoffs: MyHandoff[] }>("my/care-handoffs")).body.handoffs;
+export const getMyEmergencyAccess = async () =>
+  (await request<{ uses: { doctor: string; reason: string; started_at: string; reviewed: boolean }[] }>("my/emergency-access")).body.uses;
 export const getMyClaims = async () => (await request<{ claims: MyClaim[] }>("claims/mine")).body.claims;
 export const answerMyClaim = async (id: string, step: "agree" | "decline" | "withdraw") =>
   (await request<{ claim: MyClaim }>(`claims/mine/${encodeURIComponent(id)}/${step}`, { method: "POST", body: "{}" })).body.claim;
@@ -699,6 +781,35 @@ export const getMyRequestsPage = async (cursor?: string | null) =>
   (await request<{ requests: MyRequest[]; next_cursor?: string | null }>(
     `exchange/mine?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)).body;
 
+// ---- who can see my information (backend/api/access.py) ----------------------------------------------
+export interface DelegateRow {
+  id: string; who: string; relationship: string; status: "active" | "suspended" | "expired";
+  scopes: string[]; valid_until: string | null; proof_kind: string;
+  /** After coming of age: this person's access is paused until you decide. */
+  waiting_for_you: boolean; review_reason: string;
+}
+export interface ConsentRow {
+  purpose: string; audience: string; label: string; state: "granted" | "withdrawn" | "expired";
+  /** What the buttons for this choice say (for example "Allow emails" and "Stop the emails"). */
+  yes_label?: string; no_label?: string;
+  shared: boolean; expires_at: string | null; changed_at: string | null; changed_by: string;
+  /** On until the patient says no (it was already happening before patients could choose). */
+  default_on?: boolean; chosen?: boolean;
+}
+export interface AccessData {
+  person: string | null; delegates: DelegateRow[]; consents: ConsentRow[]; age_of_majority: number;
+}
+export const getAccess = async () => (await request<AccessData>("access")).body;
+export async function setConsent(purpose: string, grant: boolean, days?: number): Promise<void> {
+  await request("access/consent", {
+    method: "POST", body: JSON.stringify({ purpose, grant, ...(grant && days ? { days } : {}) }),
+  });
+}
+export async function delegateAction(
+  id: string, action: "narrow" | "end" | "keep", body: { scopes?: string[]; valid_until?: string } = {},
+): Promise<void> {
+  await request(`access/delegates/${encodeURIComponent(id)}/${action}`, { method: "POST", body: JSON.stringify(body) });
+}
 /** Routine reminder emails wait until these quiet hours end; null clears them. */
 export const setQuietHours = async (quiet: QuietHours | null) =>
   (await request<EmailNotices>("my/email-notices", { method: "POST", body: JSON.stringify({ quiet }) })).body;
@@ -723,3 +834,7 @@ export const twoStepApi = makeTwoStepApi(
     (await request<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) })).body,
   (token) => { if (current) setSession({ ...current, token }); },
 );
+
+/** How the account page's security cards call the API as this person. */
+export const securityCall = async <T,>(path: string, body?: unknown): Promise<T> =>
+  (await request<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) })).body;

@@ -32,7 +32,7 @@ export function Patients({ initialSearch = "" }: { initialSearch?: string }) {
           </div>
           <div className="grid">
             <Card title={word ? `${patients.length} of ${all.length} patients` : `${all.length} patient${all.length === 1 ? "" : "s"}`}>
-              <Table headers={["Patient", "Status", "Own login", "Clinicians with a care relationship", "Guardians with a proxy", "Details"]}
+              <Table headers={["Patient", "Status", "Identity", "Own login", "Clinicians with a care relationship", "Guardians with a proxy", "Details"]}
                 empty={word ? "No patient matches that name." : "No patients yet."}
                 rows={patients.map((p) => [
                   <Patient key="i" name={p.patient_name} id={p.id} />,

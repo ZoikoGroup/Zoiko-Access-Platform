@@ -203,6 +203,7 @@ td.mono, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-siz
 }
 @media (forced-colors: active) { .pill, .btn, .slot { border: 1px solid CanvasText; } }
 
+.success { padding: 12px 14px; border-radius: 10px; background: var(--ok-bg); color: var(--ok); margin-top: 12px; }
 /* A phone, or a screen magnified to 400%: nothing may force sideways scrolling (WCAG 1.4.10). */
 @media (max-width: 860px) {
   .shell > * { min-width: 0; }                  /* a grid item may shrink below its content */

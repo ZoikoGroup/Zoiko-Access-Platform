@@ -3,6 +3,7 @@ import { BookingHistory } from "@shared/BookingHistory";
 import { CLINIC_REASONS, reasonText } from "@shared/cancelReasons";
 import { askProvider, cancelBooking, confirmBooking, getBookingHistory, getBookingSystem, listBookings, listFreeTimes, markAttendance, rescheduleBooking, type Staff } from "../api";
 import type { BookingRow, FreeTime } from "../types";
+import { BookingStage } from "./BookingStage";
 import { Card, Patient, Pill, Table, shortId, type PillKind } from "../ui";
 
 const STATUS: Record<BookingRow["status"], { text: string; kind: PillKind }> = {
@@ -164,7 +165,7 @@ export function Appointments({ staff }: { staff: Staff | null }) {
                   : b.status === "requested" && b.rescheduled_from ? (
                     <span key="s"><Pill kind={STATUS[b.status].kind}>{STATUS[b.status].text}</Pill>
                       <small style={{ display: "block" }}>A move request: confirming it releases the earlier time.</small></span>)
-                  : <span key="s"><Pill kind={STATUS[b.status].kind}>{STATUS[b.status].text}</Pill>{b.status === "cancelled" && b.cancel_reason && <small style={{ display: "block" }}>{reasonText(b.cancel_reason)}</small>}</span>,
+                  : <span key="s"><Pill kind={STATUS[b.status].kind}>{STATUS[b.status].text}</Pill>{b.lifecycle && b.lifecycle.state !== "CONFIRMED" && b.lifecycle.state !== "REQUEST_SUBMITTED" && <small style={{ display: "block" }}>{b.lifecycle.label}</small>}{b.status === "cancelled" && b.cancel_reason && <small style={{ display: "block" }}>{reasonText(b.cancel_reason)}</small>}</span>,
                 <span key="a">
                   <button className="btn ghost" onClick={() => setHistoryFor(historyFor === b.id ? "" : b.id)}>{historyFor === b.id ? "Hide history" : "History"}</button>{" "}
                   {b.status === "confirmed" && b.starts_at <= new Date().toISOString() && (
@@ -213,8 +214,11 @@ export function Appointments({ staff }: { staff: Staff | null }) {
       </div>
       {historyFor && (
         <div className="grid">
-          <Card title="History of this appointment" sub="Every step, oldest first. Patients appear only as the patient or family."
+          <Card title="Where this appointment stands"
             action={<button className="btn ghost" onClick={() => setHistoryFor("")}>Close</button>}>
+            <BookingStage key={historyFor} id={historyFor} />
+          </Card>
+          <Card title="History of this appointment" sub="Every step, oldest first. Patients appear only as the patient or family.">
             <BookingHistory key={historyFor} load={loadHistory} />
           </Card>
         </div>

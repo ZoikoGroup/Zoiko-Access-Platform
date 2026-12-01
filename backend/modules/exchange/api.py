@@ -16,6 +16,7 @@ from .services import (
     clinic_step,
     correct_result,
     critical_target,
+    decide_held,
     decline_consent,
     delivery_lookup,
     grant_consent,
@@ -24,6 +25,7 @@ from .services import (
     kind_of,
     list_attachments,
     list_for_patients,
+    list_held,
     list_incoming,
     list_sent,
     open_attachment,
@@ -47,6 +49,7 @@ from .services import (
 )
 
 __all__ = [
+    "decide_held", "list_held",                             # maruthi: mismatch holds
     "DISPUTE_REASONS", "decide_dispute", "raise_dispute",   # DEV-385
     "attach_pdf",
     "list_attachments",

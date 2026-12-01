@@ -144,7 +144,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
         <h2>{registering ? "Create your account" : "Welcome back!"}</h2>
         <p className="lead">{registering ? "It takes a minute." : "Sign in to your Zoiko Access account."}</p>
 
-        <SsoButtons />
+        <SsoButtons organization={organization} onError={setError}
+          onReply={(r) => {        // an outside sign-in may still owe the two-step code
+            const reply = r as LoginReply;
+            if (reply.second_step && reply.ticket) setTicket(reply.ticket); else finish(reply);
+          }} />
         <div className="divider">or use your email</div>
 
         <form onSubmit={(e) => void submit(e)}>

@@ -78,6 +78,13 @@ GATED: dict[str, str] = {
     "staff/waitlist/<str:entry_id>/priority": WAITING_LIST,
     # provider directory: the services and places patients look up
     "services": DIRECTORY,
+    # from the maruthi branch (merged 30 Nov 2026)
+    "directory/doctors": DIRECTORY,
+    "messages/attachments/<str:attachment_id>": MESSAGING,
+    "staff/waitlist-rules": WAITING_LIST,
+    "referrals/<str:referral_id>/stages": REFERRALS,
+    "bookings/<str:booking_id>/intent": BOOKING,
+    "bookings/<str:booking_id>/stages": BOOKING,
     "services/<str:service_id>/listing": DIRECTORY,
     "services/<str:service_id>/status": DIRECTORY,
     "locations": DIRECTORY,
@@ -99,6 +106,8 @@ _PARTNER = "partners' own portal and inbound feeds (governed by partner agreemen
 _UNDECIDED = ("lab results and record exchange: the pack names (diagnostics, record_exchange) are "
               "still marked not built, so gating them would switch them off for good; for the lead")
 _CLINICAL = "consultation notes and the care team (clinical records, not a market feature)"
+_IN_VIEW = ("emergency access: the view checks the `emergency_access` capability itself "
+            "(support.require_feature), under the same mode")
 
 UNGATED: dict[str, str] = {
     **{r: _ACCOUNT for r in (
@@ -196,6 +205,38 @@ UNGATED: dict[str, str] = {
         "staff/integrations/webhooks", "staff/integrations/webhooks/<str:endpoint_id>/<str:step>",
         "webhooks/sendgrid/events", "webhooks/twilio/status", "webhooks/ses/events",
         "webhooks/stripe/events")},
+    # ---- from the maruthi branch (merged 30 Nov 2026)
+    **{r: _ACCOUNT for r in (
+        "auth/identities", "auth/identities/<str:identity_id>/<str:step>", "auth/sso/start",
+        "auth/sso/finish")},
+    **{r: _CLINICAL for r in (
+        "clinician/patients/<str:person_id>/prescriptions",
+        "clinician/prescriptions/<str:prescription_id>/<str:step>", "my/prescriptions",
+        "clinician/patients/<str:person_id>/care-plans", "care-plans/<str:plan_id>/<str:step>",
+        "care-tasks/<str:task_id>/<str:status>", "my/care-plans", "clinician/handoffs",
+        "clinician/handoffs/<str:handoff_id>/<str:step>", "my/care-handoffs")},
+    **{r: _UNDECIDED for r in ("exchange/held", "exchange/held/<str:held_id>/<str:step>")},
+    **{r: _IN_VIEW for r in (
+        "clinician/emergency-access/search", "clinician/emergency-access")},
+    **{r: _SAFETY for r in (
+        "staff/urgent-failures/<str:failure_id>/resolve", "staff/emergency-access",
+        "staff/emergency-access/<str:access_id>/review", "staff/exceptions",
+        "staff/cross-matching", "staff/cross-matching/<str:case_id>/<str:answer>")},
+    **{r: _RIGHTS for r in (
+        "my/emergency-access", "access", "disclosures", "access/consent",
+        "access/delegates/<str:grant_id>/<str:action>", "staff/disclosures", "my/health")},
+    **{r: _ADMIN for r in (
+        "clinician/qualifications", "staff/providers/<str:provider_id>/qualifications",
+        "staff/providers/<str:provider_id>/qualifications/<str:qualification_id>/<str:step>",
+        "staff/providers/<str:provider_id>/privileges",
+        "staff/providers/<str:provider_id>/privileges/<str:privilege_id>/withdraw",
+        "staff/forecast")},
+    **{r: _MONEY for r in (
+        "claims/authorizations", "claims/authorizations/<str:auth_id>/answer",
+        "claims/payer-authorizations", "claims/payer-authorizations/<str:auth_id>/<str:step>",
+        "coverage/<str:coverage_id>/check", "coverage/<str:coverage_id>/checks",
+        "staff/billing")},
+    **{r: _PARTNER for r in ("portal/certification",)},
 }
 
 PLATFORM_PREFIX = "platform/"          # every platform/... route: Zoiko's own console
@@ -221,6 +262,18 @@ def switched_off(auth: trust.Authenticated) -> list[str]:
         return []
     on = jurisdiction.customer_capabilities(auth.context.tenant_id)
     return sorted(set(GATED.values()) - on)
+
+
+def require(capability: str, tenant_id: object) -> None:
+    """The same rule for a capability that depends on what the request asks for, so is checked
+    inside the view rather than from `GATED` (`support.require_feature`)."""
+    current = mode()
+    if current == OFF or capability in jurisdiction.customer_capabilities(tenant_id):
+        return
+    if current == REPORT:
+        log.warning("pack_gating would_refuse capability=%s", capability)
+        return
+    raise ZoikoError(ErrorCode.JURISDICTION_INACTIVE, fields=[capability])
 
 
 def check(request: HttpRequest, auth: trust.Authenticated) -> None:

@@ -52,6 +52,7 @@ def staff_matches(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
         first = case.pop("first_reviewer_ref")
         case["first_reviewer"] = labels.get(first, "") if first else ""
         case["you_agreed_first"] = bool(first) and first == auth.actor_public_id
+        case["merge"] = merged.get(case["public_id"])
     return JsonResponse({"cases": cases, "can_decide": can_decide})
 
 

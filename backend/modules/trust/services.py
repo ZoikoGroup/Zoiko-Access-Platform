@@ -376,6 +376,40 @@ def tenant_public_id(tenant_id: Any) -> str:
 MAX_RESPONSE_TARGET_HOURS = 168       # a week
 
 
+def business_hours_of(organization_public_id: str) -> dict[str, Any] | None:
+    """This clinic's working days and opening times, or None when it has not set any (then
+    deadlines count every hour). Plain data: see foundation/business_time.py."""
+    ctx = require_context()
+    own = Organization.objects.filter(
+        public_id=organization_public_id, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id
+    ).values_list("business_hours", flat=True).first()
+    return dict(own) if own else None
+
+
+def set_business_hours(
+    organization_public_id: str, spec: Any, *, by: str
+) -> dict[str, Any] | None:
+    """Set this clinic's working days and opening times, or None to go back to counting every
+    hour. The days, times and holidays are checked and stored in their plain form. A journey
+    that is already running keeps the hours it started with. Returns what is now in force."""
+    from foundation.business_time import BusinessHours, BusinessHoursError
+
+    clean: dict[str, Any] | None = None
+    if spec is not None:
+        try:
+            clean = BusinessHours.from_spec(spec).spec
+        except BusinessHoursError as problem:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[str(problem)]) from None
+    with transaction.atomic():
+        org = _own(Organization, organization_public_id)
+        org.business_hours = clean
+        org.entity_version += 1
+        org.save(update_fields=["business_hours", "entity_version", "updated_at"])
+        _audit(by, "organization.set_business_hours", "organization", org.public_id,
+               set=int(clean is not None))
+    return business_hours_of(organization_public_id)
+
+
 def response_target_hours(organization_public_id: str) -> int:
     """How many hours this clinic aims to answer within: its own choice, or the service default."""
     ctx = require_context()
@@ -402,38 +436,106 @@ def set_response_target(organization_public_id: str, hours: int | None, *, by: s
     return response_target_hours(organization_public_id)
 
 
-def business_hours_of(organization_public_id: str) -> dict[str, Any] | None:
-    """This clinic's working days and opening times, or None when it has not set any (then
-    deadlines count every hour). Plain data: see foundation/business_time.py (DEV-367)."""
+def region_of(organization_public_id: str) -> str:
     ctx = require_context()
-    own = Organization.objects.filter(
+    return str(Organization.objects.filter(
         public_id=organization_public_id, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id
-    ).values_list("business_hours", flat=True).first()
-    return dict(own) if own else None
+    ).values_list("region", flat=True).first() or "")
 
 
-def set_business_hours(
-    organization_public_id: str, spec: Any, *, by: str
-) -> dict[str, Any] | None:
-    """Set this clinic's working days and opening times, or None to go back to counting every
-    hour. The days, times and holidays are checked and stored in their plain form. Returns what is
-    now in force."""
-    from foundation.business_time import BusinessHours, BusinessHoursError
-
-    clean: dict[str, Any] | None = None
-    if spec is not None:
-        try:
-            clean = BusinessHours.from_spec(spec).spec
-        except BusinessHoursError as problem:
-            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[str(problem)]) from None
+def set_region(organization_public_id: str, region: Any, *, by: str) -> str:
+    """The region this site serves, in the clinic's own words (DEV-368). "" clears it."""
+    if not isinstance(region, str) or len(region.strip()) > 60 or any(
+            ord(c) < 32 for c in region):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["region"])
+    words = " ".join(region.split())
     with transaction.atomic():
         org = _own(Organization, organization_public_id)
-        org.business_hours = clean
+        org.region = words
         org.entity_version += 1
-        org.save(update_fields=["business_hours", "entity_version", "updated_at"])
-        _audit(by, "organization.set_business_hours", "organization", org.public_id,
-               set=int(clean is not None))
-    return business_hours_of(organization_public_id)
+        org.save(update_fields=["region", "entity_version", "updated_at"])
+        _audit(by, "organization.set_region", "organization", org.public_id)
+    return words
+
+
+def site_setup() -> dict[str, int]:
+    """How many active sites this customer has, and how many lack a region or opening hours
+    (DEV-376). Counts only."""
+    ctx = require_context()
+    sites = Organization.objects.filter(status=Status.ACTIVE, cell_id=ctx.cell_id,
+                                        tenant_id=ctx.tenant_id)
+    return {"sites": sites.count(), "without_region": sites.filter(region="").count(),
+            "without_hours": sites.filter(business_hours__isnull=True).count()}
+
+
+def role_counts_outside(allowed: frozenset[str]) -> int:
+    """Roles in force here that the customer's kind should not give (DEV-374, DEV-376)."""
+    ctx = require_context()
+    return RoleAssignment.objects.filter(
+        status=Status.ACTIVE, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id
+    ).exclude(role__role_code__in=allowed).count()
+
+
+URGENT_CONTACT_STALE_DAYS = 30
+
+
+def urgent_contact_of(organization_public_id: str, clock: Clock | None = None
+                      ) -> dict[str, Any]:
+    """The clinic's urgent contact and whether it was confirmed in the last 30 days (DEV-381)."""
+    ctx = require_context()
+    org = Organization.objects.filter(public_id=organization_public_id, cell_id=ctx.cell_id,
+                                      tenant_id=ctx.tenant_id).first()
+    if org is None:
+        return {"contact": "", "confirmed_at": None, "stale": True}
+    at = org.urgent_contact_confirmed_at
+    stale = (not org.urgent_contact or at is None
+             or at < utc_now(clock) - dt.timedelta(days=URGENT_CONTACT_STALE_DAYS))
+    return {"contact": org.urgent_contact, "confirmed_at": at.isoformat() if at else None,
+            "stale": stale}
+
+
+def confirm_urgent_contact(organization_public_id: str, contact: Any, *, by: str) -> dict[str, Any]:
+    """An administrator sets the urgent contact, or confirms it is still right (DEV-381)."""
+    if not isinstance(contact, str) or not 3 <= len(contact.strip()) <= 80:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["urgent_contact"])
+    with transaction.atomic():
+        org = _own(Organization, organization_public_id)
+        org.urgent_contact = " ".join(contact.split())
+        org.urgent_contact_confirmed_at = utc_now()
+        org.entity_version += 1
+        org.save(update_fields=["urgent_contact", "urgent_contact_confirmed_at",
+                                "entity_version", "updated_at"])
+        _audit(by, "organization.confirm_urgent_contact", "organization", org.public_id)
+    return urgent_contact_of(organization_public_id)
+
+
+def patients_by_region() -> list[dict[str, Any]]:
+    """How many patients each site of this customer is connected to, grouped by the region each
+    site gave (DEV-368). Counts only. A patient connected to two sites counts at both; the region
+    total counts them once."""
+    from django.db.models import Count
+
+    from .models import PersonSite
+
+    ctx = require_context()
+    scope = {"cell_id": ctx.cell_id, "tenant_id": ctx.tenant_id}
+    sites = list(Organization.objects.filter(status=Status.ACTIVE, **scope)
+                 .values_list("public_id", "name", "region").order_by("name"))
+    counts = dict(PersonSite.objects.filter(**scope).values("organization_ref")
+                  .annotate(n=Count("person", distinct=True))
+                  .values_list("organization_ref", "n"))
+    grouped: dict[str, list[tuple[str, str]]] = {}
+    for ref, name, region in sites:
+        grouped.setdefault(region or "", []).append((ref, name))
+    out = []
+    for region in sorted(grouped, key=lambda r: (r == "", r.lower())):
+        refs = [ref for ref, _ in grouped[region]]
+        total = (PersonSite.objects.filter(organization_ref__in=refs, **scope)
+                 .values("person").distinct().count())
+        out.append({"region": region, "patients": total,
+                    "sites": [{"name": name, "patients": counts.get(ref, 0)}
+                              for ref, name in grouped[region]]})
+    return out
 
 
 def booking_system_of(organization_public_id: str) -> str:

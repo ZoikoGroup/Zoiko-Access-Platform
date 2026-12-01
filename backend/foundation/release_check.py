@@ -69,7 +69,11 @@ def release_problems(conf: Any = settings) -> list[str]:
         problems.append("email still goes to a development inbox (EMAIL_HOST, EMAIL_PORT)")
     if getattr(conf, "ZOIKO_BUILD", "").strip().lower() in ("", "dev"):
         problems.append("ZOIKO_BUILD is still 'dev' (every audit row records which build wrote it)")
+    if getattr(conf, "COVER_SIMULATOR", False):
+        problems.append("the pretend insurer (COVER_SIMULATOR) is on")
     # DEV-227: pretend partners and payments see synthetic data only; never on a real server.
+    if getattr(conf, "CONNECTOR_ALLOW_INSECURE", False):
+        problems.append("partner addresses may be plain http (CONNECTOR_ALLOW_INSECURE)")
     if getattr(conf, "CONNECTOR_SIMULATOR", False):
         problems.append("the pretend partner (CONNECTOR_SIMULATOR) is on")
     if getattr(conf, "BILLING_PRETEND_PROVIDER", False):

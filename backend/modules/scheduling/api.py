@@ -22,6 +22,7 @@ from .services import (
     list_open_slots,
     mark_attendance,
     monthly_activity,
+    open_slots_with_doctor,
     overdue_requests,
     patients_with_upcoming_visits,
     provider_load,
@@ -30,18 +31,20 @@ from .services import (
     today_counts,
     usual_confirmation_hours,
     waiting_requests,
+    weekly_activity,
     withdraw_slot,
     withdraw_slots,
 )
 
 __all__ = [
+    "weekly_activity",
     "future_bookings_of",
     "keep",                                       # DEV-390
     "book", "booking_counts", "booking_history", "cancel", "confirm", "confirm_from_provider",
     "create_slots", "decline_from_provider",
     "forecast_week", "get_booking", "get_slot",
     "list_bookings", "list_bookings_for_provider", "list_open_slots",
-    "patients_with_upcoming_visits", "mark_attendance",
+    "patients_with_upcoming_visits", "mark_attendance", "open_slots_with_doctor",
     "monthly_activity",
     "overdue_requests", "provider_load", "report", "reschedule", "today_counts",
     "usual_confirmation_hours", "waiting_requests", "withdraw_slot", "withdraw_slots",

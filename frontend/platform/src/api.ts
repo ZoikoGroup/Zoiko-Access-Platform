@@ -122,6 +122,20 @@ export const addCustomer = (body: { customer: string; site: string; admin_email:
   });
 
 export const getOverview = () => v1<Overview>("platform/overview");
+/** What each customer still has to set up (DEV-376). */
+export interface CompletenessRow {
+  id: string; name: string; type: string; country: string; sites: number; sites_without_region: number;
+  sites_without_hours: number; roles_outside_table: number; missing: string[];
+}
+export interface CompletenessData { customers: CompletenessRow[]; complete: number }
+export const getCompleteness = () => v1<CompletenessData>("platform/completeness");
+/** Appointments across every clinic customer (DEV-375). Counts only. */
+export interface PlatformForecast {
+  method: string; waiting_now: number;
+  ahead: { week: string; booked: number; expected: number }[];
+  missed: { week: string; recorded: number; missed: number; rate: number | null }[];
+}
+export const getPlatformForecast = () => v1<PlatformForecast>("platform/forecast");
 
 /** Support opens or closes a customer's patient self-sign-up. */
 export const setCustomerSignUp = (customerId: string, enabled: boolean) =>
@@ -286,6 +300,9 @@ export interface MatrixData {
 }
 export const getMatrix = (source: string, status: string) =>
   v1<MatrixData>(`platform/traceability?source=${encodeURIComponent(source)}&status=${encodeURIComponent(status)}`);
+export const updateRequirement = (id: string, status: string, evidence: string) =>
+  v1<unknown>(`platform/traceability/${encodeURIComponent(id)}/update`,
+    { method: "POST", body: JSON.stringify({ status, evidence }) });
 export const importMatrixSeed = () =>
   v1<{ added: number; changed: number; unchanged: number }>("platform/traceability/import",
     { method: "POST", body: JSON.stringify({ seed: true }) });
@@ -336,7 +353,18 @@ export interface PackRow {
   expired: boolean;
   signature: { key_id: string; valid: boolean } | null;   // DEV-210: null unless signed
 }
-export const getPacks = async () => (await v1<{ packs: PackRow[] }>("platform/packs")).packs;
+/** Per country with a pack: what a signed, current pack switches on now, and for how many customers. */
+export interface PackCountry { country: string; on: string[]; customers: number }
+export interface PacksData { packs: PackRow[]; enforced: boolean; countries: PackCountry[] }
+export const getPacksData = () => v1<PacksData>("platform/packs");
+/** What signing a pack would change, without changing anything (DEV-178). */
+export interface PackPreflight {
+  pack_ref: string; revision: number; country: string; status: string; missing: string[];
+  would_enable: string[]; already_enabled: string[]; newly_enabled: string[]; changes_nothing: boolean;
+}
+export const getPackPreflight = async (id: string) =>
+  (await v1<{ preflight: PackPreflight }>(`platform/packs/${encodeURIComponent(id)}/preflight`)).preflight;
+export const getPacks = async () => (await getPacksData()).packs;
 export const createPack = (body: { pack_ref: string; country: string; service: string; manifest: PackManifest }) =>
   v1<{ pack: PackRow }>("platform/packs", { method: "POST", body: JSON.stringify(body) });
 export const packStep = (id: string, step: string, body: Record<string, unknown> = {}) =>
@@ -495,9 +523,19 @@ export interface ConnectorCert {
 }
 export interface ConnectorRow {
   connector_key: string; profile_version: string; simulated: boolean; certification: ConnectorCert | null;
+  source?: "built_in" | "plugin" | "http";
+}
+export interface NotLoaded { name: string; reason: string }
+/** A partner developer's application for certification (DEV-373). */
+export interface CertApplicationRow {
+  id: string; connector_key: string; profile_version: string; note: string;
+  status: "submitted" | "accepted" | "declined"; applicant: string; decision_note: string;
+  created_at: string; stage: string | null; known_here: boolean;
 }
 export const getConnectors = () =>
-  v1<{ connectors: ConnectorRow[]; can_write: boolean; can_attest: boolean }>("platform/connectors");
+  v1<{ connectors: ConnectorRow[]; can_write: boolean; can_attest: boolean; not_loaded?: NotLoaded[]; applications?: CertApplicationRow[] }>("platform/connectors");
+export const decideCertApplication = (id: string, step: "accept" | "decline", note = "") =>
+  v1<{ application: CertApplicationRow }>(`platform/certification-applications/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify({ note }) });
 export const connectorStep = (key: string, step: "enrol" | "certify" | "live" | "suspend", body: Record<string, unknown> = {}) =>
   v1<{ certification: ConnectorCert }>(`platform/connectors/${encodeURIComponent(key)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 
@@ -639,3 +677,6 @@ export const overrideBudget = (id: string, reason: string, days: number) =>
   v1<{ release: ReleaseReadiness }>(`platform/readiness/${encodeURIComponent(id)}/budget-override`, {
     method: "POST", body: JSON.stringify({ reason, days }),
   });
+/** How the account page's card of outside sign-ins calls the API as this person. */
+export const securityCall = <T,>(path: string, body?: unknown): Promise<T> =>
+  v1<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });

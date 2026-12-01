@@ -40,6 +40,7 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
         <b>{r.label} <Pill kind={state.kind}>{state.text}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">urgent</Pill></>}{r.result_flag === "critical" && <> <Pill kind="bad">CRITICAL RESULT</Pill></>}{r.result_flag === "abnormal" && <> <Pill kind="warn">abnormal</Pill></>}{(r.result_version ?? 0) > 1 && <> <Pill kind="warn">{r.result_correction ?? "corrected"}: version {r.result_version}</Pill></>}{r.result_preliminary && <> <Pill kind="warn">PRELIMINARY: not final</Pill></>}</b>
+        {r.withdrawn && r.withdrawn_reason && <small>The partner withdrew this report: {r.withdrawn_reason}</small>}
         <small>{KIND[r.kind]} · {r.partner} · {r.patient_name || r.patient} · order {r.token}</small>
         {r.result_ref && <small>The partner holds the result under reference {r.result_ref}. Opening it is done with the partner, outside this screen.</small>}
         {r.state === "declined" && r.decision_note && <small>Reason given: {r.decision_note}</small>}
@@ -85,7 +86,12 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
           not see it, until the lab sends the final result.
         </div>
       )}
-      {r.state === "result_available" && !r.result_preliminary && (
+      {r.withdrawn && (
+        <div className="notice" role="status">
+          The partner <b>withdrew</b> this report, so it cannot be marked reviewed.
+        </div>
+      )}
+      {r.state === "result_available" && !r.result_preliminary && !r.withdrawn && (
         <div>
           <button className="btn" disabled={busy} onClick={() => void review()}>I have reviewed this result</button>
           <small style={{ display: "block", marginTop: 4 }}>This records that you, a clinician, have reviewed it. A result being ready is never treated as reviewed.</small>
@@ -152,7 +158,7 @@ function NewOrder({ onSent }: { onSent: (message: string) => void }) {
   const ready = f.patient && f.partner && f.label.trim().length >= 3;
   return (
     <Card title="Place an order">
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div className="ref-form">
         <label>Patient{" "}
           <select aria-label="Order patient" value={f.patient} onChange={(e) => set("patient", e.target.value)}>
             <option value="">Choose a patient</option>

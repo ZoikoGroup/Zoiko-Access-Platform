@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
-import { changePassword, clearDisplayName, getDisplayName, getNameCheck, getPartnerRequests, getThreads, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, getPurpose, loadSession, setPurpose, setSession, signOutEverywhere, twoStepApi, type Purpose, type Session } from "./api";
+import { changePassword, clearDisplayName, getDisplayName, getNameCheck, getPartnerRequests, getThreads, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, getPurpose, loadSession, setPurpose, setSession, signOutEverywhere, twoStepApi, type Purpose, type Session, securityCall } from "./api";
 import { NAV, type PageId } from "./nav";
 import { Account } from "./Account";
 import { AlertPhone } from "./pages/AlertPhone";
 import { Patients } from "./pages/Patients";
 import { Planned } from "./pages/Planned";
+import { Credentials } from "./pages/Credentials";
+import { CarePlans } from "./pages/CarePlans";
+import { Emergency } from "./pages/Emergency";
+import { Handoffs } from "./pages/Handoffs";
+import { Medicines } from "./pages/Medicines";
 import { Messages } from "./pages/Messages";
 import { Notes } from "./pages/Notes";
 import { PartnerResults } from "./pages/PartnerResults";
@@ -65,7 +70,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   let body;
   if (!item.live) body = <Planned item={item} />;
   else if (item.capability && off.includes(item.capability)) body = <SwitchedOff label={item.label} />;
-  else if (page === "account") body = <Account login={session.login} tenantName={session.tenantName} roles={session.roles.map((r) => r.role)} onChangePassword={changePassword}
+  else if (page === "account") body = <Account login={session.login} tenantName={session.tenantName} roles={session.roles.map((r) => r.role)} security={securityCall} onChangePassword={changePassword}
     name={{ load: getDisplayName, onSave: saveDisplayName, onClear: clearDisplayName }}
     nameCheck={getNameCheck}
     email={{ load: getEmailStatus, onSave: setEmail, onResend: resendVerification }} twoStep={twoStepApi} />;
@@ -75,6 +80,11 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (page === "notes") body = <Notes />;
   else if (page === "messages" && !(item.capability && off.includes(item.capability))) body = <Messages />;
   else if (page === "results") body = <PartnerResults />;
+  else if (page === "credentials") body = <Credentials />;
+  else if (page === "handoffs") body = <Handoffs />;
+  else if (page === "medicines") body = <Medicines />;
+  else if (page === "careplans") body = <CarePlans />;
+  else if (page === "emergency") body = <Emergency onOpen={(id) => { setPatientQuery(id); setPage("patients"); }} />;
   else if (!(item.capability && off.includes(item.capability)) && page !== "account") body = <Schedule />;
 
   return (

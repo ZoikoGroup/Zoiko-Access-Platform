@@ -109,7 +109,9 @@ def test_an_approved_measure_is_shown(settings):
                                 actor_ref="sam-ref")
     got = report_of(Practice())
     assert "waiting_list_flow" not in got["withheld"]
-    assert got["waiting_list"] == {"joined": 0, "booked": 0, "left": 0, "waiting_now": 0}
+    # maruthi adds the wait before booking (hours_to_book)
+    flow = {k: v for k, v in got["waiting_list"].items() if k != "hours_to_book"}
+    assert flow == {"joined": 0, "booked": 0, "left": 0, "waiting_now": 0}
     assert next(m for m in got["measures"] if m["key"] == "waiting_list_flow")["approved"]
 
 

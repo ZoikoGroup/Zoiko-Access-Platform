@@ -1,6 +1,49 @@
-// Shapes returned by the staff console's identity matching and proofing endpoints
-// (backend/api/identity.py). Masked details and states only: no full names or numbers.
+// Shapes returned by the staff console's partner connection, journey and integration endpoints
+// (backend/api/console.py). References, states and codes only: no patient names or details.
 
+export type OperationState =
+  | "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead";
+
+export interface ConnectorOp {
+  public_id: string;
+  connector_key: string;
+  operation_type: string;
+  subject_ref: string;
+  organization_ref: string;
+  state: OperationState;
+  attempts: number;
+  polls: number;
+  partner_ref: string;
+  last_code: string;
+  last_error: string;
+  created_at: string;
+  sent_at: string | null;
+  finished_at: string | null;
+  /** True only when the partner itself confirmed. A person settling it by hand is never this. */
+  source_confirmed: boolean;
+}
+
+export interface ExceptionsData {
+  can_act: boolean;
+  connector: { attention: ConnectorOp[]; waiting: ConnectorOp[]; recent: ConnectorOp[] };
+}
+
+export interface OperationHistory {
+  operation_ref: string;
+  state: OperationState;
+  chain_ok: boolean;
+  bad_seq: number | null;
+  events: { seq: number; event_type: string; state_after: string; code: string; occurred_at: string; by: string }[];
+}
+
+export interface BookingSystem {
+  /** The partner connector that confirms this clinic's bookings; "" means the clinic confirms by hand. */
+  system: string;
+  options: { key: string; label: string }[];
+  can_set: boolean;
+}
+
+// ---- identity matching and identity checks (backend/api/identity.py) -------------------------------
 export type MatchState = "possible_match" | "matched_pending_auth" | "linked" | "split_review" | "closed_not_same";
 export type MatchFactor = "same" | "close" | "transposed" | "differ" | "missing";
 
@@ -96,4 +139,26 @@ export interface InsuranceStatusData {
   ending_soon_days: number;
   patients: InsurancePatient[];
   attention: InsurancePatient[];
+}
+
+// ---- billing & claims overview (backend/api/billing.py): insurance only, no money yet ---------------
+
+export interface BillingPatient {
+  id: string;
+  patient_name: string | null;
+  state: CoverState;
+  /** A visit at this clinic that is still to come and has not been cancelled. */
+  upcoming_visit: boolean;
+  /** Empty unless the patient chose to share their insurance with staff. */
+  insurer: string;
+  plan: string;
+  valid_until: string | null;
+  member_last4: string;
+}
+
+export interface BillingData {
+  counts: { patients: number; covered: number; ending_soon: number; none_in_force: number; not_shared: number; needs_attention: number };
+  ending_soon_days: number;
+  patients: BillingPatient[];
+  attention: BillingPatient[];
 }

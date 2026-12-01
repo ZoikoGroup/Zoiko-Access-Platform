@@ -8,6 +8,12 @@ class CoverageConfig(AppConfig):
     label = "coverage"
 
     def ready(self) -> None:
+        # A patient-record merge (DEV-365): these rows stay with the record they were made for.
+        from foundation import person_refs as _person_refs
+
+        from .models import CoverCheck as _Kept
+
+        _person_refs.keep("coverage.CoverCheck", _Kept)
         # `manage.py rotate_field_keys` moves this module's encrypted values onto the current key.
         from foundation import rotation
 

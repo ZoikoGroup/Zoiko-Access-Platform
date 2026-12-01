@@ -78,6 +78,9 @@ export interface Incoming {
   token: string; label: string; urgency: "routine" | "urgent"; state: IncomingState;
   decision_note: string; result_ref: string; on_hold: boolean; consent: "pending" | "granted" | "declined" | "withdrawn" | "expired"; identity: { name: string; birth_date: string } | null; created_at: string; accepted_at: string | null; result_at: string | null;
   result_version?: number; result_correction?: "amended" | "corrected" | "appended" | null;
+  /** DEV-370 (main): not final yet. maruthi: withdrawn reports, what a pharmacy dispensed, a held result. */
+  result_preliminary?: boolean; withdrawn?: boolean; withdrawn_reason?: string; fulfilment?: string | null;
+  last_held?: { status: string; reason: string; note: string } | null;
 }
 
 export interface ClaimAttachment {

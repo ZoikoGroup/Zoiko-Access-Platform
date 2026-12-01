@@ -257,6 +257,22 @@ def _open_slots(service_ref: str, now: dt.datetime) -> QuerySet[Slot]:
     )
 
 
+def open_slots_with_doctor(
+    *, limit: int = 1000, clock: Clock | None = None
+) -> list[dict[str, Any]]:
+    """Every free future time that has a named doctor, soonest first, across all services (for the
+    provider directory). Times without a doctor are not listed: they name nobody to find."""
+    taken = Booking.objects.filter(slot=OuterRef("pk"), status__in=ACTIVE_BOOKING)
+    rows = (
+        Slot.objects.filter(status=SlotStatus.OPEN, starts_at__gt=utc_now(clock), **_scope())
+        .exclude(provider_ref="")
+        .annotate(is_taken=Exists(taken))
+        .filter(is_taken=False)
+        .order_by("starts_at")
+    )
+    return [slot_dict(s) for s in rows[: max(1, min(limit, 5000))]]
+
+
 def list_open_slots(
     service_ref: str, *, until: dt.datetime | None = None, limit: int = 60,
     clock: Clock | None = None,
@@ -379,6 +395,34 @@ def confirm(
         return booking_dict(booking)
 
 
+def decline_from_provider(
+    *, booking_ref: str, operation_ref: str, clock: Clock | None = None
+) -> dict[str, Any]:
+    """The clinic's booking system refused a requested booking: it is cancelled and the time is
+    free again. Only a REQUESTED booking can be refused; repeating changes nothing."""
+    with transaction.atomic():
+        booking = _own_booking(booking_ref)
+        if booking.status == BookingStatus.CANCELLED:
+            return booking_dict(booking)
+        if booking.status != BookingStatus.REQUESTED:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        booking.status = BookingStatus.CANCELLED
+        booking.pending_change = ""
+        booking.cancelled_by_ref = "system"
+        booking.entity_version += 1
+        booking.save(update_fields=["status", "cancelled_by_ref", "pending_change",
+                                    "entity_version", "updated_at"])
+        _audit("system", "booking.decline_from_provider", "booking", booking.public_id)
+        _event("booking.cancelled.v1", booking, actor_ref="system", side="system")
+        log_event(booking, "cancelled", state_from=BookingStatus.REQUESTED,
+                  state_to=booking.status, source="system", actor_ref="system",
+                  reason_code="provider_refused", related_ref=operation_ref[:22], clock=clock)
+        _restore_origin(booking, "system", "system")
+        if booking.slot.starts_at > utc_now(clock):
+            _times_opened(booking.slot.service_ref)
+        return booking_dict(booking)
+
+
 CARE_LINK_AFTER_VISIT = dt.timedelta(days=30)
 
 
@@ -408,34 +452,6 @@ def confirm_from_provider(
                   state_to=booking.status, source="system", actor_ref="system",
                   related_ref=operation_ref[:22], clock=clock)
         _finish_move(booking, "system", "system")
-        return booking_dict(booking)
-
-
-def decline_from_provider(
-    *, booking_ref: str, operation_ref: str, clock: Clock | None = None
-) -> dict[str, Any]:
-    """The clinic's booking system refused a requested booking: it is cancelled and the time is
-    free again. Only a REQUESTED booking can be refused; repeating changes nothing."""
-    with transaction.atomic():
-        booking = _own_booking(booking_ref)
-        if booking.status == BookingStatus.CANCELLED:
-            return booking_dict(booking)
-        if booking.status != BookingStatus.REQUESTED:
-            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
-        booking.status = BookingStatus.CANCELLED
-        booking.pending_change = ""
-        booking.cancelled_by_ref = "system"
-        booking.entity_version += 1
-        booking.save(update_fields=["status", "cancelled_by_ref", "pending_change",
-                                    "entity_version", "updated_at"])
-        _audit("system", "booking.decline_from_provider", "booking", booking.public_id)
-        _event("booking.cancelled.v1", booking, actor_ref="system", side="system")
-        log_event(booking, "cancelled", state_from=BookingStatus.REQUESTED,
-                  state_to=booking.status, source="system", actor_ref="system",
-                  reason_code="provider_refused", related_ref=operation_ref[:22], clock=clock)
-        _restore_origin(booking, "system", "system")
-        if booking.slot.starts_at > utc_now(clock):
-            _times_opened(booking.slot.service_ref)
         return booking_dict(booking)
 
 
@@ -975,7 +991,31 @@ def report(
         slot__starts_at__gte=since, slot__starts_at__lt=until, **scope)
     for starts, zone in coming.values_list("slot__starts_at", "slot__local_zone")[:5000]:
         weekdays[starts.astimezone(get_zone(zone)).weekday()] += 1
+    # How far ahead people book (days from booking to the appointment, bookings still wanted), and
+    # how full the clinic's offered times were: the share of this period's open times that someone
+    # holds. Counts and shares only.
+    lead = [
+        (starts - created).total_seconds() / 86400
+        for created, starts in made.exclude(status=BookingStatus.CANCELLED).values_list(
+            "created_at", "slot__starts_at")[:5000]
+        if starts >= created
+    ]
+    offered = Slot.objects.filter(
+        organization_ref=organization_ref, status=SlotStatus.OPEN,
+        starts_at__gte=since, starts_at__lt=until, **scope)
+    offered_count = offered.count()
+    taken_count = offered.filter(bookings__status__in=[
+        BookingStatus.REQUESTED, BookingStatus.CONFIRMED]).distinct().count()
+    total_made = sum(status.values())
+    recorded_visits = attendance.get("attended", 0) + attendance.get("no_show", 0)
     return {
+        "lead_time_days": summarize(lead),
+        "utilisation": {
+            "offered": offered_count, "taken": taken_count,
+            "rate": round(taken_count / offered_count, 3) if offered_count else None},
+        "cancel_rate": round(status.get("cancelled", 0) / total_made, 3) if total_made else None,
+        "no_show_rate": _rate(attendance.get("no_show", 0), attendance.get("attended", 0))
+        if recorded_visits else None,
         "by_weekday": weekdays,
         "by_doctor": [
             {"provider_ref": ref, **n, "no_show_rate": _rate(n["no_show"], n["attended"])}
@@ -1092,3 +1132,35 @@ def future_bookings_of(person_ref: str) -> list[str]:
             **_scope(),
         ).values_list("public_id", flat=True)
     )
+
+
+def weekly_activity(
+    organization_ref: str | None, *, weeks_back: int = 8, weeks_ahead: int = 4,
+    clock: Clock | None = None,
+) -> list[dict[str, Any]]:
+    """Appointments per week (Monday to Sunday, UTC), for the last `weeks_back` weeks and the next
+    `weeks_ahead` (DEV-375): booked (not cancelled), attended and missed. Counts only, never a
+    patient. `organization_ref` None counts the whole customer."""
+    now = utc_now(clock)
+    monday = (now - dt.timedelta(days=now.weekday())).replace(
+        hour=0, minute=0, second=0, microsecond=0)
+    first = monday - dt.timedelta(weeks=weeks_back)
+    last = monday + dt.timedelta(weeks=weeks_ahead)
+    rows = Booking.objects.filter(slot__starts_at__gte=first, slot__starts_at__lt=last,
+                                  **_scope()).exclude(status=BookingStatus.CANCELLED)
+    if organization_ref is not None:
+        rows = rows.filter(slot__organization_ref=organization_ref)
+    weeks: list[dict[str, Any]] = [
+        {"week": (first + dt.timedelta(weeks=i)).date().isoformat(), "booked": 0,
+              "attended": 0, "missed": 0, "future": first + dt.timedelta(weeks=i) >= monday}
+             for i in range(weeks_back + weeks_ahead)]
+    for starts, attendance in rows.values_list("slot__starts_at", "attendance"):
+        i = (starts - first).days // 7
+        if 0 <= i < len(weeks):
+            weeks[i]["booked"] += 1
+            if attendance == Attendance.ATTENDED:
+                weeks[i]["attended"] += 1
+            elif attendance == Attendance.NO_SHOW:
+                weeks[i]["missed"] += 1
+    return weeks
+

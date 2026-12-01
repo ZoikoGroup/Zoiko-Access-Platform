@@ -1,7 +1,45 @@
 import { useCallback, useEffect, useState } from "react";
 import { t } from "@shared/i18n";
-import { ApiError, addCoverage, endCoverage, getSharing, setSharing, type CoverageRow, type SharingChoice } from "../api";
+import { ApiError, addCoverage, endCoverage, getSharing, setSharing, type CoverageRow, type SharingChoice, checkCover, getCoverChecks, type CoverCheck } from "../api";
 import { Card, Pill } from "../ui";
+
+const RESULT: Record<CoverCheck["result"], { text: string; kind: "ok" | "bad" | "warn" }> = {
+  eligible: { text: "Covered", kind: "ok" },
+  not_eligible: { text: "Not covered", kind: "bad" },
+  unknown: { text: "Could not be confirmed", kind: "warn" },
+};
+
+/** Ask the insurer whether this policy covers a visit. The answer is what the insurer said, not a promise to pay. */
+function CoverCheckPanel({ c }: { c: CoverageRow }) {
+  const [checks, setChecks] = useState<CoverCheck[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { getCoverChecks(c.id).then(setChecks).catch(() => setChecks([])); }, [c.id]);
+  async function ask() {
+    setBusy(true); setError("");
+    try { const made = await checkCover(c.id); setChecks([made, ...checks]); }
+    catch (e) {
+      setError(e instanceof ApiError && e.status === 429 ? "You have checked a lot in the last hour. Please wait a little."
+        : e instanceof Error ? e.message : "Could not check");
+    } finally { setBusy(false); }
+  }
+  const latest = checks[0];
+  return (
+    <div className="info">
+      <button className="btn ghost" disabled={busy} onClick={() => void ask()} aria-label={`Check my cover with ${c.insurer}`}>
+        {busy ? "Asking the insurer…" : "Check my cover"}
+      </button>
+      {latest && (
+        <small>
+          <Pill kind={RESULT[latest.result].kind}>{RESULT[latest.result].text}</Pill> {latest.reason_text}{latest.answered_by === "payer_plans" && <small> Your insurer answered from its own plan records{latest.plan ? ` (plan ${latest.plan})` : ""}.</small>}
+          {" "}Checked {new Date(latest.checked_at).toLocaleString()}{latest.fresh ? "" : " (an old answer: check again)"}.
+          {" "}{latest.disclaimer}
+        </small>
+      )}
+      {error && <small className="error" role="alert">{error}</small>}
+    </div>
+  );
+}
 
 function Row({ c, onChanged }: { c: CoverageRow; onChanged: () => Promise<void> }) {
   const [asking, setAsking] = useState(false);
@@ -21,6 +59,7 @@ function Row({ c, onChanged }: { c: CoverageRow; onChanged: () => Promise<void> 
         </small>
       </div>
       <Pill kind={c.in_force ? "info" : "warn"}>{c.in_force ? t("insurance.current") : t("insurance.expired")}</Pill>
+      {c.in_force && <CoverCheckPanel c={c} />}
       {!asking && <button className="btn ghost" onClick={() => setAsking(true)}>{t("insurance.remove")}</button>}
       {asking && (
         <span>
@@ -131,9 +170,6 @@ export function Insurance({ coverage, hasPatient, onChanged }: {
         </Card>
         {hasPatient && <SharingCard />}
         {hasPatient && <Card title={t("insurance.addTitle")}><AddForm onAdded={onChanged} /></Card>}
-        <Card title={t("insurance.claims")}>
-          <div className="empty">{t("insurance.claimsNotBuilt")}</div>
-        </Card>
       </div>
     </>
   );

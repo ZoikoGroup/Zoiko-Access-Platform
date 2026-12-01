@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { getIncoming, getOrderSystem, incomingStep, setOrderSystem, type OrderSystem } from "../api";
+import { getIncoming, getOrderSystem, incomingStep, setOrderSystem, type OrderSystem, getRequestHistory } from "../api";
 import { ValuesEditor, toValues, type ValueRow } from "./ResultValues";
 import { ReportPdf } from "./ReportPdf";
+import { StepHistory } from "@shared/StepHistory";
 import type { Incoming, IncomingState } from "../types";
 import { Card, Pill } from "../ui";
 import { Gate, useLoad } from "../useLoad";
@@ -24,13 +25,18 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
   const [correcting, setCorrecting] = useState(false);
   const [rows, setRows] = useState<ValueRow[]>([]);
   const [correction, setCorrection] = useState("corrected");
+  const [preliminary, setPreliminary] = useState(false);   // main's DEV-370 flag
+  const [orderRef, setOrderRef] = useState("");
+  const [birth, setBirth] = useState("");
+  const [fulfilment, setFulfilment] = useState("dispensed");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function run(step: "accept" | "decline" | "start" | "deliver" | "correct") {
+  async function run(step: "accept" | "decline" | "start" | "deliver" | "correct" | "withdraw") {
     setBusy(true); setError("");
     try {
       await incomingStep(r.id, step, step === "decline" ? { note }
-        : step === "deliver" ? { result_ref: result, ...(summary.trim() || toValues(rows).length ? { flag } : {}), ...(summary.trim() ? { summary } : {}), ...(toValues(rows).length ? { values: toValues(rows) } : {}) }
+        : step === "deliver" ? { result_ref: result, ...(preliminary ? { preliminary: true } : {}), ...(orderRef.trim() ? { order_ref: orderRef.trim() } : {}), ...(birth ? { patient_birth_date: birth } : {}), ...(r.kind === "pharmacy_request" ? { fulfilment } : {}), ...(summary.trim() || toValues(rows).length ? { flag } : {}), ...(summary.trim() ? { summary } : {}), ...(toValues(rows).length ? { values: toValues(rows) } : {}) }
+        : step === "withdraw" ? { note }
         : step === "correct" ? { result_ref: result, summary, flag, correction, values: toValues(rows) } : {});
       onChanged();
     } catch (err) {
@@ -75,14 +81,31 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
             </select>
           </label>
           <ValuesEditor rows={rows} onChange={setRows} label={`Measured values for ${r.token}`} />
+          <label><input type="checkbox" checked={preliminary} onChange={(e) => setPreliminary(e.target.checked)} /> Preliminary: not final yet (it cannot be reviewed until you send the final one)</label>
+          {r.kind === "pharmacy_request" && (
+            <label>What you did<select value={fulfilment} onChange={(e) => setFulfilment(e.target.value)} aria-label={`Dispensing for ${r.token}`}>
+              <option value="dispensed">Dispensed</option><option value="partly_dispensed">Partly dispensed</option><option value="not_dispensed">Could not dispense</option></select></label>
+          )}
+          <label>Order number on your result (optional check)<input value={orderRef} onChange={(e) => setOrderRef(e.target.value)} placeholder={r.token} /></label>
+          <label>Patient's date of birth on your result (optional check)<input type="date" value={birth} onChange={(e) => setBirth(e.target.value)} /></label>
+          <small style={{ flexBasis: "100%" }}>If either does not match the request, your result is held for the clinic to check and nobody is told.</small>
           <small style={{ flexBasis: "100%" }}>Only the ordering clinic's treating doctor can read the summary and the values. A critical rating stands out to them. Do not put the patient's name in them.</small>
           <button className="btn" disabled={busy || result.trim().length < 3} onClick={() => void run("deliver")}>Mark the result as available</button>
         </div>
       )}
       {(r.state === "result_available" || r.state === "reviewed") && <ReportPdf requestId={r.id} token={r.token} />}
-      {(r.state === "result_available" || r.state === "reviewed") && !correcting && (
-        <div><button className="btn ghost" onClick={() => { setCorrecting(true); setResult(r.result_ref); }}>Send a correction</button></div>
+      {r.last_held && r.last_held.status !== "released" && (
+        <div className="notice" role="status">{r.last_held.status === "rejected" ? `The clinic sent your result back: ${r.last_held.note}. Check it and send it again.` : "Your result did not match the request and is held for the clinic to check."}</div>
       )}
+      {r.result_preliminary && <small>You sent this as preliminary: send a correction when the final result is ready.</small>}
+      {(r.state === "result_available" || r.state === "reviewed") && !correcting && !r.withdrawn && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button className="btn ghost" onClick={() => { setCorrecting(true); setResult(r.result_ref); }}>Send a correction</button>
+          <input className="field" aria-label={`Reason to withdraw ${r.token}`} placeholder="Reason, if you withdraw the report" value={note} onChange={(e) => setNote(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+          <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("withdraw")}>Withdraw the report</button>
+        </div>
+      )}
+      {r.withdrawn && <small>You withdrew this report.</small>}
       {(r.state === "result_available" || r.state === "reviewed") && correcting && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} role="region" aria-label={`Correction for ${r.token}`}>
           <label>What changed{" "}
@@ -107,6 +130,7 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
           <button className="btn ghost" disabled={busy} onClick={() => setCorrecting(false)}>Cancel</button>
         </div>
       )}
+      <StepHistory label={r.ref_no} load={() => getRequestHistory(r.id)} />
     </div>
   );
 }

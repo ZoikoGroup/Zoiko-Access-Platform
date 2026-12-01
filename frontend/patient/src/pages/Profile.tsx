@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { TwoStepCard } from "@shared/TwoStep";
-import { changePassword, getEmailStatus, resendVerification, saveProfile, setEmail, twoStepApi, type ProfileRow } from "../api";
+import { SecurityCards } from "@shared/Security";
+import { changePassword, getEmailStatus, resendVerification, saveProfile, setEmail, twoStepApi, type ProfileRow, securityCall } from "../api";
 import { ChangePassword } from "../ChangePassword";
 import { EmailCard } from "../EmailCard";
 import { Card } from "../ui";
@@ -86,6 +87,7 @@ export function Profile({ profiles, onSaved }: { profiles: ProfileRow[]; onSaved
         <EmailCard load={getEmailStatus} onSave={setEmail} onResend={resendVerification} />
         <ChangePassword onChange={changePassword} />
         <TwoStepCard api={twoStepApi} />
+        <SecurityCards call={securityCall} />
       </div>
     </>
   );

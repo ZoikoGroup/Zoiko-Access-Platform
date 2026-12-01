@@ -137,6 +137,14 @@ class ExchangeRequest(CellScopedModel):
     dispute_decided_by_ref = models.CharField(max_length=22, blank=True, default="")
     dispute_decided_at = models.DateTimeField(null=True, blank=True)
     dispute_decision_note = models.CharField(max_length=300, blank=True, default="")
+    # maruthi (merged): a partner withdraws a delivered report with a reason; the patient no longer
+    # sees it and the doctor sees why. A correction after a doctor's review asks for review again.
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_reason = models.CharField(max_length=200, blank=True, default="")
+    needs_rereview = models.BooleanField(default=False)
+    previous_reviewer_ref = models.CharField(max_length=22, blank=True, default="")
+    # maruthi (merged): for a pharmacy request, what the pharmacy says it did.
+    fulfilment = models.CharField(max_length=20, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [
@@ -224,3 +232,29 @@ class ExchangeEvent(CellScopedModel):
             models.UniqueConstraint(fields=["request", "seq"], name="exchange_event_seq")
         ]
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="exchange_event_scope_idx")]
+
+
+class HeldStatus(models.TextChoices):
+    HELD = "held", "Held: does not match"
+    RELEASE_PROPOSED = "proposed", "Release proposed, waiting for a second person"
+    RELEASED = "released", "Released to the request"
+    REJECTED = "rejected", "Sent back to the partner"
+
+
+class HeldResult(CellScopedModel):
+    """A result whose order number or patient did not match its request (DEV-377). It reaches no
+    doctor and no patient and nobody is notified. The clinic's staff release it (two different
+    people) or send it back. The result itself is sealed here until then."""
+
+    request = models.ForeignKey(ExchangeRequest, on_delete=models.PROTECT, related_name="held")
+    reason = models.CharField(max_length=20)                 # order_mismatch | patient_mismatch
+    payload_enc = models.TextField()
+    delivered_by_ref = models.CharField(max_length=22)
+    status = models.CharField(max_length=10, choices=HeldStatus.choices, default=HeldStatus.HELD)
+    proposed_by_ref = models.CharField(max_length=22, blank=True, default="")
+    decided_by_ref = models.CharField(max_length=22, blank=True, default="")
+    note = models.CharField(max_length=200, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="heldresult_scope_idx")]
+

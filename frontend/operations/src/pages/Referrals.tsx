@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { acknowledgeReferral, getReferralInbox, listIncomingReferrals, setReferralInbox } from "../api";
+import { StageList } from "@shared/StageList";
+import { acknowledgeReferral, getReferralInbox, getReferralStages, listIncomingReferrals, setReferralInbox } from "../api";
 import type { IncomingReferral, ReferralInbox } from "../types";
 import { Card, Patient, Pill, Table, type PillKind } from "../ui";
 
@@ -20,9 +21,11 @@ function Receipt({ r, onDone }: { r: IncomingReferral; onDone: () => Promise<voi
     catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
     finally { setBusy(false); }
   }
-  if (!open) return <span>{r.decision_reason}</span>;
+  const stages = <StageList label="this referral" load={() => getReferralStages(r.id)} />;
+  if (!open) return <span>{r.decision_reason}{stages}</span>;
   return (
     <span>
+      {stages}
       {r.acknowledged_at
         ? <small>Marked received {r.acknowledged_at.slice(0, 10)}. Only the doctor can accept.</small>
         : <button className="btn ghost" disabled={busy} onClick={() => void mark()}>Mark received</button>}
@@ -82,6 +85,11 @@ function WhoAnswers({ onChanged }: { onChanged: () => void }) {
   );
 }
 
+const JOURNEY: Record<string, string> = {
+  sent: "sent, waiting for the clinic", acknowledged: "seen by staff, waiting for the doctor",
+  needs_info: "waiting for more information from the sender", accepted: "accepted", declined: "declined",
+};
+
 export function Referrals() {
   const [rows, setRows] = useState<IncomingReferral[] | null>(null);
   const [error, setError] = useState("");
@@ -118,8 +126,10 @@ export function Referrals() {
                 <Pill key="u" kind={r.urgency === "urgent" ? "bad" : "info"}>{r.urgency}</Pill>,
                 r.reason,
                 <span key="s"><Pill kind={STATE[r.state].kind}>{STATE[r.state].text}</Pill>
+                  {r.lifecycle && <small style={{ display: "block" }} title={(r.timeline ?? []).map((t) => t.label).join(" → ")}>{r.lifecycle.label}</small>}
                   {r.escalated && <small style={{ display: "block", color: "var(--bad)" }}>Not answered for over 24 hours: with the fallback doctor.</small>}
-                  {r.state === "declined" && <small style={{ display: "block" }}>Stays with {r.responsible.name || "the sending doctor"}.</small>}</span>,
+                  {r.state === "declined" && <small style={{ display: "block" }}>Stays with {r.responsible.name || "the sending doctor"}.</small>}
+                  {r.journey && <small style={{ display: "block" }}>Journey step: {JOURNEY[r.journey]}.</small>}</span>,
                 r.owner ? (r.owner.name || r.owner.id) : <Pill key="o" kind="warn">Nobody named</Pill>,
                 <Receipt key="d" r={r} onDone={load} />,
               ])} />

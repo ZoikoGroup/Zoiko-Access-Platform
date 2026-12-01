@@ -1,8 +1,9 @@
 """Possible duplicate patient records, and the people who decide (GHE-06 sections 04 and W03).
 
 Rules this follows, from the specification:
-- A possible match is HELD for a human. Nothing is ever merged automatically, and no data is merged
-  at all: a confirmed link records the decision and nothing else.
+- A possible match is HELD for a human. Nothing is ever merged automatically: a confirmed link
+  records the decision and nothing else. Merging the records is a separate, deliberate step that can
+  be undone (identity_merge.py).
 - Two reviewers when it is critical (a wrong link could harm someone), and nobody reviews a case
   about themselves or someone they act for (separation of duties).
 - "Not the same" is remembered: the pair is not proposed again unless new evidence appears.
@@ -11,7 +12,7 @@ Rules this follows, from the specification:
   last digits), never full names, to keep demographic exposure small.
 
 The thresholds below are our own proposed starting point (policy version m1): the specification says
-they must be tuned and validated on real data per market, which has not been done (DEV-129).
+they must be tuned and validated on real data per market, which has not been done (DEV-183).
 """
 from __future__ import annotations
 

@@ -18,6 +18,8 @@ function hoursText(h: number | null): string {
 /** A count as shown: small numbers are not shown (DEV-389, GHE-10 small-cell protection). */
 const show = (n: Count | undefined, k: number) => (n === null || n === undefined ? `fewer than ${k}` : n);
 const num = (n: Count | undefined) => (typeof n === "number" ? n : 0);
+const percent = (share: number | null | undefined) =>
+  share === null || share === undefined ? "-" : `${Math.round(share * 100)}%`;
 
 const timingNote = (t: Timing | null, what: string, k: number) =>
   !t ? "not shown" : t.count === null ? `fewer than ${k} ${what}: not shown`
@@ -85,6 +87,18 @@ function View({ r, days, onDays }: { r: ReportsData; days: number; onDays: (n: n
           note={`middle value; ${timingNote(b.hours_to_confirm, "confirmations", k)}`} />
         <StatCard icon="bolt" label="Time to first reply" value={hoursText(messages?.hours_to_first_reply?.median ?? null)}
           note={`middle value; ${timingNote(messages?.hours_to_first_reply ?? null, "replies", k)}`} />
+        {r.bookings.utilisation && (
+          <StatCard icon="appointments" label="Times taken" value={percent(r.bookings.utilisation.rate)}
+            note={r.bookings.utilisation.offered ? `${r.bookings.utilisation.taken} of ${r.bookings.utilisation.offered} open times` : "no open times in this period"} />
+        )}
+        {r.bookings.cancel_rate !== undefined && (
+          <StatCard icon="appointments" label="Cancelled" value={percent(r.bookings.cancel_rate)}
+            note={`of ${r.bookings.total} bookings; missed visits ${percent(r.bookings.no_show_rate)}`} />
+        )}
+        {r.bookings.lead_time_days && (
+          <StatCard icon="bolt" label="Booked ahead" value={r.bookings.lead_time_days.median === null ? "-" : `${r.bookings.lead_time_days.median} days`}
+            note={r.bookings.lead_time_days.count ? `middle value, from ${r.bookings.lead_time_days.count} bookings` : "no bookings yet"} />
+        )}
       </div>
 
       <div className="grid cols-2">

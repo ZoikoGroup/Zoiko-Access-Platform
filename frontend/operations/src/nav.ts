@@ -3,7 +3,7 @@
 export type PageId =
   | "dashboard" | "patients" | "providers" | "organizations" | "team" | "services" | "appointments"
   | "waitlist" | "family" | "referrals" | "workflows" | "messages" | "billing" | "compliance" | "reports"
-  | "integrations" | "ai" | "settings" | "rights" | "engine" | "exchange" | "matches" | "retention" | "partner-systems" | "claims" | "insurance";
+  | "integrations" | "ai" | "settings" | "rights" | "engine" | "exchange" | "matches" | "retention" | "partner-systems" | "claims" | "insurance" | "exceptions";
 
 export interface NavItem {
   id: PageId;
@@ -37,6 +37,7 @@ export const NAV: NavItem[] = [
   { id: "rights", label: "Data requests", icon: "compliance", live: true },
   { id: "engine", label: "Workflow engine", icon: "workflows", live: true },
   { id: "reports", label: "Reports", icon: "reports", live: true },
+  { id: "exceptions", label: "Exceptions", icon: "shield", live: true },
   { id: "integrations", label: "Integrations", icon: "integrations", live: true },
   { id: "partner-systems", label: "Partner systems", icon: "integrations", live: true },
   { id: "ai", label: "AI permits", icon: "settings", live: true },

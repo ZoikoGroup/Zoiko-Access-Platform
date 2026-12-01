@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
-import { changePassword, clearDisplayName, getDisplayName, getNameCheck, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, loadSession, setSession, signOutEverywhere, twoStepApi, type Session } from "./api";
+import { changePassword, clearDisplayName, getDisplayName, getNameCheck, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, loadSession, setSession, signOutEverywhere, twoStepApi, type Session, securityCall } from "./api";
 import { navFor, type PageId } from "./nav";
 import { Account } from "./Account";
 import { Documents } from "./pages/Documents";
 import { Sandbox } from "./pages/Sandbox";
+import { Authorizations } from "./pages/Authorizations";
+import { Certification } from "./pages/Certification";
 import { Home } from "./pages/Home";
 import { Keys } from "./pages/Keys";
 import { Webhooks } from "./pages/Webhooks";
@@ -48,7 +50,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
 
   const item = items.find((n) => n.id === page) ?? items[0];
   let body;
-  if (item.id === "account") body = <Account login={session.login} tenantName={session.tenantName} roles={session.roles.map((r) => r.role)} onChangePassword={changePassword}
+  if (item.id === "account") body = <Account login={session.login} tenantName={session.tenantName} roles={session.roles.map((r) => r.role)} security={securityCall} onChangePassword={changePassword}
     name={{ load: getDisplayName, onSave: saveDisplayName, onClear: clearDisplayName }}
     nameCheck={getNameCheck}
     email={{ load: getEmailStatus, onSave: setEmail, onResend: resendVerification }} twoStep={twoStepApi} />;
@@ -56,10 +58,12 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (item.id === "team") body = <Team />;
   else if (item.id === "requests") body = <Requests />;
   else if (item.id === "claims") body = <Claims />;
+  else if (item.id === "authorizations") body = <Authorizations />;
   else if (item.id === "keys") body = <Keys />;
   else if (item.id === "webhooks") body = <Webhooks />;
   else if (item.id === "documents") body = <Documents />;
   else if (item.id === "sandbox") body = <Sandbox />;
+  else if (item.id === "certification") body = <Certification />;
   else if (item.id === "programme") body = <Programme />;
   else if (item.id === "plans") body = <Plans />;
   else body = <Home />;

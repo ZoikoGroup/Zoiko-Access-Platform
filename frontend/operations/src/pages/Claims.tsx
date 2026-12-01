@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { deleteClaimAttachment, downloadClaimAttachmentSent, getPatients, listClaimPayers, listClaims, sendClaim, uploadClaimAttachment, withdrawClaim } from "../api";
+import { Authorizations } from "./SafetyCards";
+import { StepHistory } from "@shared/StepHistory";
+import { deleteClaimAttachment, downloadClaimAttachmentSent, getPatients, listClaimPayers, listClaims, sendClaim, uploadClaimAttachment, withdrawClaim, getClaimHistory } from "../api";
 import type { Claim, ClaimState, PatientRow } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
 
@@ -99,6 +101,7 @@ function Row({ c, onDone }: { c: Claim; onDone: () => Promise<void> }) {
           </>
         )}
       </div>
+      <StepHistory label={c.claim_no} load={() => getClaimHistory(c.id)} />
     </div>
   );
 }
@@ -124,7 +127,7 @@ function Send({ payers, patients, onDone }: { payers: { id: string; name: string
     } finally { setBusy(false); }
   }
   return (
-    <form onSubmit={(e) => void submit(e)} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <form className="profile-form" onSubmit={(e) => void submit(e)}>
       <label>Payer
         <select value={f.payer} onChange={(e) => set("payer", e.target.value)}>
           {payers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -167,6 +170,7 @@ export function Claims() {
         <p>Ask a payer to cover something you have done for a patient, and see where each claim stands. The payer sees only the member id, the service, the amount and the date.</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
+      {payers && patients && <div className="grid"><Authorizations payers={payers} patients={patients} /></div>}
       <div className="grid">
         <Card title={`Your claims (${rows?.length ?? 0})`}>
           {rows === null ? <div className="empty">Loading…</div> : rows.length === 0

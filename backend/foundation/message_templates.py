@@ -115,6 +115,14 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "on the Notifications page." + _SIGN,
         {"headline": _SENTENCE, "app_url": _URL}),
     EmailTemplate(
+        # A parent or guardian, only when the patient agreed and the guardian turned emails on.
+        "guardian_update", SERVICE, "patient", "An update on Zoiko Access",
+        "Hello,\n\nThere is an update about an appointment for someone you act for.\n\n"
+        "Sign in to see the details: {app_url}/?page=notifications\n\n"
+        "You are getting this because they agreed to it and you turned on email updates. You can "
+        "turn them off on the Notifications page." + _SIGN,
+        {"app_url": _URL}),
+    EmailTemplate(
         "critical_result", CLINICAL_ALERT, "staff", "A critical result is waiting for you",
         "A result you ordered has come back rated critical.\n\n"
         "Open the doctor app: {doctor_app_url}\n(or the staff app: {staff_app_url})\n",

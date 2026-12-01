@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
-import { getServices, type Booking, type Me, type Notice, type Referral, type Service } from "../api";
+import { getServices, type Booking, type Me, type Notice, type Referral, type Service, getMyHealth, type MyHealth } from "../api";
 import type { PageId } from "../App";
 import { dateBlock, timeLabel, whenLabel } from "../format";
 import { Card, Icon, Pill, type PillKind } from "../ui";
@@ -19,6 +19,24 @@ const STATUS: Record<Booking["status"], { text: MessageKey; kind: PillKind }> = 
   confirmed: { text: "dashboard.confirmed", kind: "ok" },
   cancelled: { text: "dashboard.cancelled", kind: "bad" },
 };
+
+/** The patient's health record at a glance (DEV-362). */
+function HealthOverview({ goTo }: { goTo: (page: PageId) => void }) {
+  const [data, setData] = useState<MyHealth | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { getMyHealth().then(setData).catch(() => setFailed(true)); }, []);
+  return (
+    <Card title="My Health Overview" action={<button className="btn ghost" onClick={() => goTo("records")}>Open my records</button>}>
+      {failed ? <div className="error" role="alert">Your records could not be loaded. Try again in a moment.</div>
+        : data === null ? <div className="empty">Loading…</div> : (
+          <div className="info">
+            <b>{data.counts.notes} visit note{data.counts.notes === 1 ? "" : "s"} · {data.counts.results} result{data.counts.results === 1 ? "" : "s"} · {data.counts.references} record{data.counts.references === 1 ? "" : "s"} held by clinics</b>
+            <small style={{ display: "block", marginTop: 6 }}>{data.counts.values_ready > 0 ? `${data.counts.values_ready} result${data.counts.values_ready === 1 ? " has" : "s have"} values you can see.` : "No result values to see yet."}</small>
+          </div>
+        )}
+    </Card>
+  );
+}
 
 export function Dashboard({ name, me, bookings, notices, referrals, goTo }: {
   name: string; me: Me; bookings: Booking[]; notices: Notice[]; referrals: Referral[]; goTo: (p: PageId) => void;
@@ -55,9 +73,9 @@ export function Dashboard({ name, me, bookings, notices, referrals, goTo }: {
           <span className="icon"><Icon name="appointments" size={22} /></span>
           <span><b>{t("dashboard.tile.book")}</b><small>{t("dashboard.tile.bookSub")}</small></span>
         </button>
-        <button className="tile" disabled title={t("dashboard.notBuiltTitle")}>
+        <button className="tile" onClick={() => goTo("records")}>
           <span className="icon"><Icon name="services" size={22} /></span>
-          <span><b>{t("dashboard.tile.records")}</b><small>{t("dashboard.tile.recordsSub")}</small></span>
+          <span><b>{t("dashboard.tile.records")}</b><small>See which clinics hold your records</small></span>
         </button>
         <button className="tile" onClick={() => goTo("referrals")}>
           <span className="icon"><Icon name="referrals" size={22} /></span>
@@ -87,9 +105,7 @@ export function Dashboard({ name, me, bookings, notices, referrals, goTo }: {
           })}
         </Card>
 
-        <Card title={t("dashboard.healthOverview")} className="planned" action={<Pill kind="warn">{t("planned.notBuilt")}</Pill>}>
-          <div className="empty">{t("dashboard.healthOverviewNote")}</div>
-        </Card>
+        <HealthOverview goTo={goTo} />
       </div>
 
       <div className="grid cols-2">
@@ -127,8 +143,8 @@ export function Dashboard({ name, me, bookings, notices, referrals, goTo }: {
               </div>
             ))}
           </Card>
-          <Card className="planned" title={t("dashboard.bills")} action={<Pill kind="warn">{t("planned.notBuilt")}</Pill>}>
-            <div className="empty">{t("dashboard.billsNote")}</div>
+          <Card title="Bills & Payments" action={<button className="btn ghost" onClick={() => goTo("bills")}>View bills</button>}>
+            <div className="empty">See your bills from the clinic, and pay them here where online payment is switched on.</div>
           </Card>
         </div>
       </div>

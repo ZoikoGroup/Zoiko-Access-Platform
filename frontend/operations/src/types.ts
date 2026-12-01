@@ -1,3 +1,4 @@
+import type { AttachmentRef } from "@shared/Attachments";
 // Shapes returned by the backend's /api/v1 staff endpoints.
 
 export type Health = "ok" | "down" | "checking";
@@ -51,10 +52,14 @@ export interface Compliance extends Evidence {
 
 export interface Dashboard extends Evidence {
   tenant: string;
+  patients_by_region?: RegionCount[] | null;
+  urgent?: { id: string; doctor: string; created_at: string }[];
+  urgent_contact?: { contact: string; confirmed_at: string | null; stale: boolean } | null;
   counts: { patients: number; organizations: number; staff: number; roles_in_force: number; care_links: number };
   late: { hours: number; bookings: number; messages: number; data_requests: number };
   today: { confirmed: number; waiting: number; still_to_come: number };
-  attention: { bookings_to_confirm: number; family_requests: number; waiting_list: number; referrals_to_decide: number; messages: number; data_requests: number; workflows_without_owner: number; partner_results: number; partner_on_hold: number; partner_held_mine: number; partner_hold_escalated: number; webhooks_gave_up: number };
+  claims: { waiting: number; approved: number; paid: number; declined: number } | null;  // null: not yours to see
+  attention: { bookings_to_confirm: number; family_requests: number; waiting_list: number; referrals_to_decide: number; messages: number; data_requests: number; workflows_without_owner: number; partner_results: number; partner_on_hold: number; partner_held_mine: number; partner_hold_escalated: number; webhooks_gave_up: number; handoffs_timed_out: number; urgent_unreached: number; care_tasks_overdue: number };
 }
 
 export interface Directory {
@@ -95,8 +100,13 @@ export interface Me {
 }
 
 // ---- /api/v1 shapes (staff screens) ----
+/** Where a booking or referral stands in the standard lifecycle (GHE-14), and what may follow. */
+export interface Lifecycle { state: string; label: string; final: boolean; next: string[] }
+export interface TimelineStep { state: string; label: string; at: string | null }
+
 export interface BookingRow {
   id: string;
+  lifecycle?: Lifecycle;
   status: "requested" | "confirmed" | "cancelled";
   person: string;
   service: { id: string; name: string; mode: string };
@@ -112,6 +122,8 @@ export interface BookingRow {
   pending_change?: "cancel" | "rebook" | null;   // a change the patient asked for, not yet answered
   late?: boolean;
   patient_name?: string | null;
+  /** Where the booking stands with the clinic's booking system (null: the clinic confirms by hand). */
+  provider_stage?: { stage: string; operation: string } | null;
 }
 
 export interface CoverageRow {
@@ -140,6 +152,8 @@ export interface FamilyRequest {
   requested_by_name: string | null;
   proof_kind?: string;
   proof_ref?: string;
+  /** "age_of_majority": paused because the person came of age; only they can decide. */
+  review_reason?: string;
 }
 
 export interface MessageThread {
@@ -149,12 +163,13 @@ export interface MessageThread {
   patient: string;
   patient_name?: string | null;
   last_message_at: string;
+  erased?: boolean;                     // its content was erased after the retention period
   unread: number;
   unread_for_me?: number;                // what THIS login has not opened (others' openings do not count)
 }
 
 export interface ThreadView extends MessageThread {
-  messages: { id: string; side: "patient" | "staff"; body: string; at: string; mine: boolean; from: string; seen_at?: string | null }[];
+  messages: { id: string; side: "patient" | "staff"; body: string; at: string; mine: boolean; from: string; seen_at?: string | null; attachments?: AttachmentRef[] }[];
 }
 
 /** A count, or null when it is fewer than the small-number threshold and so not shown (DEV-389). */
@@ -195,9 +210,15 @@ export interface Reports {
     by_weekday: Count[] | null;           // Monday first: appointments in the period, by the clinic's own day
     by_doctor: { provider_ref: string; name: string; attended: Count; no_show: Count;
       not_recorded: Count; no_show_rate: number | null }[] | null;
+    /** Days from booking to the appointment, for bookings still wanted. */
+    lead_time_days?: Timing;
+    /** How full the offered times were: times someone holds, of the open times in the period. */
+    utilisation?: { offered: number; taken: number; rate: number | null };
+    cancel_rate?: number | null;          // 0 to 1; null when nothing was booked
+    no_show_rate?: number | null;         // of recorded visits; null when none were recorded
   };
   referrals: { received: Count; issued: Count; accepted: Count; needs_info: Count; declined: Count } | null;
-  waiting_list: { joined: Count; booked: Count; left: Count; waiting_now: Count } | null;
+  waiting_list: { joined: Count; booked: Count; left: Count; waiting_now: Count; hours_to_book?: Timing } | null;
   messages: { started: Count; closed: Count; waiting_for_clinic: Count; hours_to_first_reply: Timing | null } | null;
   measures?: ReportMeasure[];
   small_cell_k?: number;
@@ -230,6 +251,20 @@ export interface ClinicSettings {
   late_email_recipients: number;
   weekly_report?: boolean;                // the weekly summary email to administrators (DEV-392)
   weekly_report_recipients?: number;      // administrators with a verified address
+  region?: string;                        // the region this site serves, for counts only
+  urgent_contact?: { contact: string; confirmed_at: string | null; stale: boolean };
+  privileges_enforced?: boolean;          // doctors need a privilege for a service's times
+  /** What the signed country pack for this customer's country switches on. */
+  market?: { enforced: boolean; country: string; on: string[]; all: string[] };
+}
+
+/** Patients per region and site of this customer (administrators only): counts, never names. */
+export interface RegionCount { region: string; patients: number; sites: { name: string; patients: number }[] }
+
+/** A clinic's working days and opening times (0 = Monday), or null when it has not set any. */
+export interface BusinessHours { days: number[]; opens: string; closes: string; holidays: string[] }
+export interface BusinessHoursData {
+  business_hours: BusinessHours | null; zone: string; zone_source: string; can_set: boolean;
 }
 
 export interface NameCheck {
@@ -482,6 +517,8 @@ export interface RightsCase {
 
 export interface IncomingReferral {
   id: string;
+  lifecycle?: Lifecycle;
+  timeline?: TimelineStep[];
   patient: string;                       // an id: names are not stored yet
   state: "issued" | "accepted" | "needs_info" | "declined";
   urgency: "routine" | "urgent";
@@ -498,6 +535,8 @@ export interface IncomingReferral {
   escalated: boolean;                    // no answer for too long: it goes to the fallback
   owner: { id: string; name: string } | null;
   responsible: { id: string; name: string };
+  /** Where it stands in its journey (J2.referral); null for a referral sent before journeys. */
+  journey?: "sent" | "acknowledged" | "needs_info" | "accepted" | "declined" | null;
 }
 
 export interface ReferralInbox {
@@ -558,10 +597,4 @@ export interface FhirQuarantineItem {
   decided_at: string | null;
   decided_by: string;
   decision_note: string;
-}
-
-/** A clinic's working days and opening times (0 = Monday), or null when it has not set any (DEV-367). */
-export interface BusinessHours { days: number[]; opens: string; closes: string; holidays: string[] }
-export interface BusinessHoursData {
-  business_hours: BusinessHours | null; zone: string; zone_source: string; can_set: boolean;
 }

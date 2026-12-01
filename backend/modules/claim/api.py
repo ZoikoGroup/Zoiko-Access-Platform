@@ -4,6 +4,7 @@ function runs with the platform tenant bound.
 This is the ONLY module other domain modules may import from `modules.claim`.
 """
 
+from . import authorizations
 from .models import DeclineReason
 from .services import (
     add_attachment,
@@ -27,7 +28,7 @@ from .services import (
     withdraw,
 )
 
-__all__ = [
+__all__ = ["authorizations", 
     "DeclineReason",
     "add_attachment",
     "announce_consent_needed",

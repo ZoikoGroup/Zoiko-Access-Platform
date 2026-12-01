@@ -13,6 +13,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+      start_period: 300s         # a database that is recovering after an unclean stop may take minutes
 
   backend:
     # No fixed image name: Compose names it <project>-backend, so two checkouts on one machine never
