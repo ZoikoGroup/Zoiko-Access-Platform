@@ -137,8 +137,9 @@ export function Sandbox() {
 
         <form onSubmit={handleCreateOrder} style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-end", marginBottom: 20 }}>
           <div>
-            <label style={{ display: "block", fontSize: 13, fontWeight: "bold", marginBottom: 4 }}>Synthetic Patient</label>
+            <label htmlFor="sandbox-patient" style={{ display: "block", fontSize: 13, fontWeight: "bold", marginBottom: 4 }}>Synthetic Patient</label>
             <select
+              id="sandbox-patient"
               className="field"
               value={selectedPatient}
               onChange={(e) => setSelectedPatient(e.target.value)}
@@ -153,8 +154,9 @@ export function Sandbox() {
           </div>
 
           <div>
-            <label style={{ display: "block", fontSize: 13, fontWeight: "bold", marginBottom: 4 }}>Order Kind</label>
+            <label htmlFor="sandbox-kind" style={{ display: "block", fontSize: 13, fontWeight: "bold", marginBottom: 4 }}>Order Kind</label>
             <select
+              id="sandbox-kind"
               className="field"
               value={selectedKind}
               onChange={(e) => setSelectedKind(e.target.value)}
@@ -167,8 +169,9 @@ export function Sandbox() {
           </div>
 
           <div>
-            <label style={{ display: "block", fontSize: 13, fontWeight: "bold", marginBottom: 4 }}>Diagnostic Test</label>
+            <label htmlFor="sandbox-test" style={{ display: "block", fontSize: 13, fontWeight: "bold", marginBottom: 4 }}>Diagnostic Test</label>
             <select
+              id="sandbox-test"
               className="field"
               value={selectedTest}
               onChange={(e) => setSelectedTest(e.target.value)}
@@ -180,8 +183,9 @@ export function Sandbox() {
           </div>
 
           <div>
-            <label style={{ display: "block", fontSize: 13, fontWeight: "bold", marginBottom: 4 }}>Urgency</label>
+            <label htmlFor="sandbox-urgency" style={{ display: "block", fontSize: 13, fontWeight: "bold", marginBottom: 4 }}>Urgency</label>
             <select
+              id="sandbox-urgency"
               className="field"
               value={selectedUrgency}
               onChange={(e) => setSelectedUrgency(e.target.value)}
