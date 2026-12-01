@@ -4,6 +4,9 @@ import { APPS, LOGINS, PARTNER_LOGINS, signIn } from "../helpers";
 // Robot 21: the whole journey of a request between separate customers, through the screens. The
 // clinic sends it, the lab answers it, a doctor of the clinic marks the result as reviewed, and the
 // clinic sees every step. Only an order number, a short description and the urgency reach the lab.
+// The whole journey crosses five screens and waits for the event worker: more than the 60-second default.
+test.setTimeout(120_000);
+
 test("a clinic sends a lab order, the lab delivers a result and a doctor reviews it", async ({ page }) => {
   const lab = PARTNER_LOGINS[0];
   const token = `RB-${Date.now()}`;
@@ -77,9 +80,13 @@ test("a clinic sends a lab order, the lab delivers a result and a doctor reviews
   await page.locator(".nav-item", { hasText: "My Tests & Requests" }).click();
   await expect(page.locator(".appt", { hasText: label }).getByText("Reviewed by your doctor")).toBeVisible();
 
-  // 3c. and was told, once, in their notifications (the event worker delivers it within moments)
-  await page.locator(".nav-item", { hasText: "Notifications" }).click();
-  await expect(page.getByText("Your doctor reviewed a result").first()).toBeVisible({ timeout: 30_000 });
+  // 3c. and was told, once, in their notifications. The event worker delivers it on its own
+  // schedule, and the page reads the list when it opens, so open it again until it is there.
+  await expect(async () => {
+    await page.reload();
+    await page.locator(".nav-item", { hasText: "Notifications" }).click();
+    await expect(page.getByText("Your doctor reviewed a result").first()).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 60_000, intervals: [2_000, 5_000] });
 
   // 4. the clinic sees that a doctor reviewed it (its staff session is still open in this browser)
   await page.goto(`${APPS.staff}/`);
