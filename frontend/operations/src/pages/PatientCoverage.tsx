@@ -31,8 +31,8 @@ function Cover({ policy }: { policy: CoverageRow }) {
   }
   return (
     <div>
-      <button type="button" className="btn ghost" disabled={busy} onClick={() => void ask()}>
-        {busy ? "Asking…" : "Check cover"}<span className="sr-only"> with {policy.insurer}</span>
+      <button type="button" className="btn ghost" disabled={busy} onClick={() => void ask()} aria-label={`Check cover with ${policy.insurer}`}>
+        {busy ? "Asking…" : "Check cover"}
       </button>
       {latest && (
         <small style={{ display: "block" }} role="status">

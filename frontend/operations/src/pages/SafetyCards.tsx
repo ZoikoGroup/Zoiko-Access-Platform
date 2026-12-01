@@ -118,11 +118,11 @@ export function Authorizations({ payers, patients }: { payers: { id: string; nam
     <Card title={`Prior authorizations (${rows?.length ?? 0})`} sub="Ask a payer to approve a service before it happens. An approved one carries the payer's reference and an end date; a claim can then rely on it.">
       {error && <div className="error" role="alert">{error}</div>}
       <form className="add-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { await requestAuthorization(f); setF({ ...f, label: "", member_id: "" }); }); }}>
-        <label>Payer<select value={f.payer} onChange={(e) => setF({ ...f, payer: e.target.value })}>{payers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label>Patient<select value={f.patient} onChange={(e) => setF({ ...f, patient: e.target.value })}>{patients.map((p) => <option key={p.id} value={p.id}>{p.patient_name || p.id}</option>)}</select></label>
-        <label>Payer membership number<input required maxLength={40} value={f.member_id} onChange={(e) => setF({ ...f, member_id: e.target.value })} /></label>
-        <label>Kind of service<input required maxLength={40} value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} /></label>
-        <label>Service<input required maxLength={80} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></label>
+        <label>Insurer to ask<select value={f.payer} onChange={(e) => setF({ ...f, payer: e.target.value })}>{payers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>For which patient<select value={f.patient} onChange={(e) => setF({ ...f, patient: e.target.value })}>{patients.map((p) => <option key={p.id} value={p.id}>{p.patient_name || p.id}</option>)}</select></label>
+        <label>Membership number at the insurer<input required maxLength={40} value={f.member_id} onChange={(e) => setF({ ...f, member_id: e.target.value })} /></label>
+        <label>Type of service<input required maxLength={40} value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })} /></label>
+        <label>Service to approve<input required maxLength={80} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></label>
         <div><button className="btn" type="submit" disabled={busy}>Ask for authorization</button></div>
       </form>
       {(rows ?? []).map((a) => (
