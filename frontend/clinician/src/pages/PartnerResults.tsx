@@ -93,7 +93,7 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
       )}
       {r.state === "result_available" && !r.result_preliminary && !r.withdrawn && (
         <div>
-          <button className="btn" disabled={busy} onClick={() => void review()}>I have reviewed version {r.result_version ?? 1}</button>
+          <button className="btn" disabled={busy} onClick={() => void review()}>I have reviewed this result</button>
           <small style={{ display: "block", marginTop: 4 }}>This records that you, a clinician, have reviewed it. A result being ready is never treated as reviewed.</small>
         </div>
       )}

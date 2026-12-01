@@ -26,8 +26,8 @@ function CoverCheckPanel({ c }: { c: CoverageRow }) {
   const latest = checks[0];
   return (
     <div className="info">
-      <button className="btn ghost" disabled={busy} onClick={() => void ask()}>
-        {busy ? "Asking the insurer…" : "Check my cover"}<span className="sr-only"> with {c.insurer}</span>
+      <button className="btn ghost" disabled={busy} onClick={() => void ask()} aria-label={`Check my cover with ${c.insurer}`}>
+        {busy ? "Asking the insurer…" : "Check my cover"}
       </button>
       {latest && (
         <small>
