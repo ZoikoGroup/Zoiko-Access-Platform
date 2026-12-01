@@ -3442,6 +3442,7 @@ export const en = {
   "common.showOlderRequests": "Show older requests",
   "ops.pr.reviewedByDoctor": "Reviewed by a doctor",
   "ops.pr.nothingSent": "Nothing sent yet.",
+  "plat.supportAccess.needsTwoStep": "Support access needs two-step sign-in. Switch it on under My account, then come back here.",
 } as const;
 
 export type MessageKey = keyof typeof en;

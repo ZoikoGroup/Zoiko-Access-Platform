@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { askSupportAccess, endSupportAccess, getSupportAccess, lookSupportAccess, type SupportAccessData, type SupportAccessRow } from "../api";
+import { askSupportAccess, endSupportAccess, getSupportAccess, lookSupportAccess, twoStepApi, type SupportAccessData, type SupportAccessRow } from "../api";
 import { Card, Pill } from "../ui";
 
 import { t } from "@shared/i18n";
@@ -125,8 +125,16 @@ export function SupportAccess() {
   const [error, setError] = useState("");
   const [open, setOpen] = useState<{ row: SupportAccessRow; scope: string; view: Record<string, unknown> } | null>(null);
   const [now, setNow] = useState(Date.now());
+  // Support access needs two-step sign-in on (DEV-381). Without it the server always refuses, so
+  // say so plainly and send no request that is bound to be refused (robot 06 counts refusals).
+  const [twoStepOff, setTwoStepOff] = useState(false);
   const load = useCallback(async () => {
-    try { setData(await getSupportAccess()); setError(""); }
+    try {
+      const status = await twoStepApi.status().catch(() => null);
+      if (status && status.available && !status.on) { setTwoStepOff(true); return; }
+      setTwoStepOff(false);
+      setData(await getSupportAccess()); setError("");
+    }
     catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
   }, []);
   useEffect(() => {
@@ -153,8 +161,9 @@ export function SupportAccess() {
         <p>{t("plat.supportAccess.youHaveNoStanding")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
+      {twoStepOff && <div className="notice" role="status">{t("plat.supportAccess.needsTwoStep")}</div>}
       {data && <Ask data={data} onAsked={() => void load()} />}
-      <Card title={t("plat.supportAccess.myRequests")}>
+      {!twoStepOff && <Card title={t("plat.supportAccess.myRequests")}>
         {!data ? <p>{t("common.loading")}</p> : data.access.length === 0 ? <p>{t("plat.supportAccess.noneYet")}</p> : (
           <div style={{ display: "grid", gap: 10 }}>
             {data.access.map((r) => (
@@ -180,7 +189,7 @@ export function SupportAccess() {
             ))}
           </div>
         )}
-      </Card>
+      </Card>}
       {open && (
         <Card title={`${open.row.customer.name}: ${open.scope}`} sub={t("plat.supportAccess.recordedOnTheCustomer")}>
           <View data={open.view} />
