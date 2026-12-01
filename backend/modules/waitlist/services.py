@@ -24,13 +24,20 @@ from modules.policy import api as policy
 from modules.scheduling import api as scheduling
 from modules.trust import api as trust
 
-from .models import OPEN_STATES, CloseReason, WaitEntry, WaitPriority, WaitRule, WaitState
+from .models import (
+    OPEN_STATES,
+    CloseReason,
+    PriorityReason,
+    WaitEntry,
+    WaitPriority,
+    WaitRule,
+    WaitState,
+)
 
 # The same right as booking: being on the list is a way of asking to book.
 WRITE_BOOKING = "write:booking"
 MAX_OFFERS_PER_OPENING = 20
-MAX_OFFER_HOURS = 168                    # a week
-MAX_REASON_LENGTH = 200
+MAX_OFFER_HOURS = 168                    # a clinic's own offer window: 1 hour to a week
 
 
 def _scope() -> dict[str, Any]:
@@ -90,7 +97,10 @@ def join(
                 **_scope())
             trust.link_person_to_site(person_ref, service["organization_ref"], "waitlist")
             _audit(actor_public_id, "waitlist.join", entry.public_id)
-            _event("waitlist.joined.v1", entry, actor_ref=actor_public_id)
+            # References only: which entry, and that it is waiting (DEV-395).
+            emit(event_type="waitlist.joined.v1", aggregate_type="waitlist",
+                 aggregate_ref=entry.public_id,
+                 payload={"entry_ref": entry.public_id, "state": entry.state})
             return entry_dict(entry)
     except IntegrityError:
         raise ZoikoError(ErrorCode.CONFLICT_VERSION) from None            # already on the list
@@ -117,40 +127,6 @@ def leave(
 
 def get_entry(entry_ref: str) -> dict[str, Any]:
     return entry_dict(_own(entry_ref))
-
-
-def set_priority(
-    *, entry_ref: str, priority: Any, reason: str, actor_public_id: str,
-    decision: policy.Decision,
-) -> dict[str, Any]:
-    """Clinic staff move someone up (or back down) the queue for a service. Anything above
-    routine needs a reason in words, so the decision can be explained to the patient later. Only
-    an entry still waiting or offered can change; the caller must be clinic staff (the patient
-    must never rank themselves)."""
-    if isinstance(priority, bool) or not isinstance(priority, int) \
-            or priority not in WaitPriority.values:
-        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["priority"])
-    reason = (reason or "").strip()
-    if len(reason) > MAX_REASON_LENGTH or (priority != WaitPriority.ROUTINE and not reason):
-        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["reason"])
-    with transaction.atomic():
-        entry = _own(entry_ref)
-        policy.check_receipt(
-            decision, actor_public_id=actor_public_id, operation=WRITE_BOOKING,
-            organization_public_id=entry.organization_ref, subject_ref=entry.person_ref)
-        if entry.state not in OPEN_STATES:
-            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
-        if entry.priority == priority and entry.priority_reason == reason:
-            return entry_dict(entry)                                       # repeating is harmless
-        entry.priority = priority
-        entry.priority_reason = reason if priority != WaitPriority.ROUTINE else ""
-        entry.prioritized_by_ref = actor_public_id
-        entry.entity_version += 1
-        entry.save(update_fields=[
-            "priority", "priority_reason", "prioritized_by_ref", "entity_version", "updated_at"])
-        _audit(actor_public_id, "waitlist.set_priority", entry.public_id)
-        _event("waitlist.prioritized.v1", entry, actor_ref=actor_public_id)
-        return entry_dict(entry)
 
 
 def offer_hours_for(organization_ref: str, service_ref: str = "") -> int:
@@ -192,9 +168,11 @@ def set_offer_hours(organization_ref: str, hours: Any, *, by: str, service_ref: 
 
 def list_entries(
     *, person_refs: list[str] | None = None, organization_ref: str = "", open_only: bool = True,
-    limit: int = 200,
+    limit: int = 200, page: Any = None,
 ) -> list[dict[str, Any]]:
     """Newest first. The caller has authorized each patient or organization it asks for."""
+    from foundation import pagination
+
     rows = WaitEntry.objects.filter(**_scope())
     if open_only:
         rows = rows.filter(state__in=OPEN_STATES)
@@ -202,7 +180,48 @@ def list_entries(
         rows = rows.filter(person_ref__in=person_refs)
     if organization_ref:
         rows = rows.filter(organization_ref=organization_ref)
-    return [entry_dict(e) for e in rows.order_by("-created_at")[: max(1, min(limit, 500))]]
+    found = (
+        pagination.apply(rows, page)
+        if page is not None
+        else list(rows.order_by("-created_at")[: max(1, min(limit, 500))])
+    )
+    return [entry_dict(e) for e in found]
+
+
+def set_priority(
+    *, entry_ref: str, priority: Any, reason: Any, actor_public_id: str,
+    decision: policy.Decision,
+) -> dict[str, Any]:
+    """Clinic staff move someone up (or back down) the queue for a service (DEV-366). Anything
+    above routine needs a reason code (`PriorityReason`). Only an entry still waiting or offered
+    can change. The caller must be clinic staff: a patient never ranks themselves."""
+    if (isinstance(priority, bool) or not isinstance(priority, int)
+            or priority not in WaitPriority.values):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["priority"])
+    reason = reason if isinstance(reason, str) else ""
+    if priority == WaitPriority.ROUTINE:
+        reason = ""
+    elif reason not in PriorityReason.values:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["reason"])
+    with transaction.atomic():
+        entry = WaitEntry.objects.select_for_update().filter(
+            public_id=entry_ref, **_scope()).first()
+        if entry is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        policy.check_receipt(
+            decision, actor_public_id=actor_public_id, operation=WRITE_BOOKING,
+            organization_public_id=entry.organization_ref, subject_ref=entry.person_ref)
+        if entry.state not in OPEN_STATES:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if entry.priority == priority and entry.priority_reason == reason:
+            return entry_dict(entry)                                       # repeating is harmless
+        entry.priority, entry.priority_reason = priority, reason
+        entry.prioritized_by_ref = actor_public_id
+        entry.entity_version += 1
+        entry.save(update_fields=[
+            "priority", "priority_reason", "prioritized_by_ref", "entity_version", "updated_at"])
+        _audit(actor_public_id, "waitlist.set_priority", entry.public_id)
+        return entry_dict(entry)
 
 
 def waiting_counts(organization_ref: str = "") -> dict[str, int]:
@@ -232,7 +251,7 @@ def offer_open_times(service_ref: str, *, clock: Clock | None = None) -> int:
         queue = list(
             WaitEntry.objects.select_for_update(skip_locked=True)
             .filter(service_ref=service_ref, state=WaitState.WAITING, **_scope())
-            .order_by("-priority", "created_at")[:room])
+            .order_by("-priority", "created_at")[:room])     # most urgent first
         for entry in queue:
             entry.state = WaitState.OFFERED
             entry.offered_at = now
@@ -255,6 +274,21 @@ def close_for_booking(person_ref: str, service_ref: str) -> int:
             entry.save(update_fields=["state", "closed_reason", "entity_version", "updated_at"])
             _audit("system", "waitlist.booked", entry.public_id)
             _event("waitlist.booked.v1", entry)
+        return len(entries)
+
+
+def close_for_death(person_ref: str) -> int:
+    """The patient is recorded as having died (DEV-343): every open entry closes, so no time is
+    offered to them. Returns how many closed."""
+    with transaction.atomic():
+        entries = list(WaitEntry.objects.select_for_update().filter(
+            person_ref=person_ref, state__in=OPEN_STATES, **_scope()))
+        for entry in entries:
+            entry.state = WaitState.CLOSED
+            entry.closed_reason = CloseReason.DIED
+            entry.entity_version += 1
+            entry.save(update_fields=["state", "closed_reason", "entity_version", "updated_at"])
+            _audit("system", "waitlist.closed_patient_died", entry.public_id)
         return len(entries)
 
 

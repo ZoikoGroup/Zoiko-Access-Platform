@@ -9,6 +9,7 @@ note. The text is encrypted at rest and returned only by `read`, which is itself
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any
 
 from django.conf import settings
@@ -23,7 +24,7 @@ from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
 
-from .models import AmendReason, ClinicalNote, NoteAddendum, NoteState
+from .models import AmendReason, ClinicalNote, NoteAddendum, NoteAttachment, NoteState, ScanState
 
 READ, WRITE, ATTEST = "read:note", "write:note", "attest:note"
 MAX_BODY = 20_000
@@ -98,7 +99,394 @@ def meta_dict(n: ClinicalNote) -> dict[str, Any]:
         "created_at": n.created_at.isoformat(),
         "guardian_hidden": n.guardian_hidden,
         "erased": n.erased_at is not None,
+        "has_diagnoses": bool(n.diagnoses_enc),
+        "has_medications": bool(n.medications_enc),
+        "has_attachments": NoteAttachment.objects.filter(note=n, **_scope()).exists(),
     }
+
+
+MAX_DIAGNOSES = 10
+DIAGNOSIS_STATUS = ("confirmed", "provisional", "ruled_out")
+
+
+def _clean_diagnoses(value: Any) -> list[dict[str, str]]:
+    """Up to 10 coded diagnoses: a SNOMED CT concept, its words (up to 120 characters) and a
+    status (confirmed, provisional, ruled out). Nothing else, so no free text hides in them."""
+    from foundation import fhir
+
+    if value in (None, []):
+        return []
+    if not isinstance(value, list) or len(value) > MAX_DIAGNOSES:
+        raise _bad("diagnoses")
+    out, seen = [], set()
+    for d in value:
+        if not isinstance(d, dict) or not set(d) <= {"code", "text", "status"}:
+            raise _bad("diagnoses")
+        code, text = d.get("code"), d.get("text")
+        status = d.get("status") or "confirmed"
+        if not isinstance(code, str) or not fhir.sctid_ok(code) or code in seen:
+            raise _bad("diagnoses")
+        if not isinstance(text, str) or not 1 <= len(text.strip()) <= 120 or any(
+                ord(ch) < 32 for ch in text):
+            raise _bad("diagnoses")
+        if status not in DIAGNOSIS_STATUS:
+            raise _bad("diagnoses")
+        seen.add(code)
+        out.append({"code": code, "text": text.strip(), "status": status})
+    return out
+
+
+def _seal_diagnoses(note: ClinicalNote, items: list[dict[str, str]]) -> str:
+    if not items:
+        return ""
+    import json
+
+    return encrypt(json.dumps(items), tenant_id=require_context().tenant_id,
+                   context=f"note:{note.public_id}:diagnoses")
+
+
+def _open_diagnoses(note: ClinicalNote) -> list[dict[str, str]]:
+    if not note.diagnoses_enc:
+        return []
+    import json
+
+    try:
+        found = json.loads(decrypt(note.diagnoses_enc, tenant_id=require_context().tenant_id,
+                                   context=f"note:{note.public_id}:diagnoses"))
+    except (CryptoError, ValueError):
+        return []
+    return found if isinstance(found, list) else []
+
+
+MAX_MEDICATIONS = 10
+MEDICATION_STATUS = ("active", "suspended", "stopped")
+
+
+def _clean_medications(value: Any) -> list[dict[str, str]]:
+    """Up to 10 structured medications (DEV-375): a SNOMED CT / dm+d concept, a name
+    (up to 120 characters), dose/instructions (up to 120 characters) and a status
+    (active, suspended, stopped). Nothing else, so no free text hides in them."""
+    from foundation import fhir
+
+    if value in (None, []):
+        return []
+    if not isinstance(value, list) or len(value) > MAX_MEDICATIONS:
+        raise _bad("medications")
+    out, seen = [], set()
+    for m in value:
+        if not isinstance(m, dict) or not set(m) <= {"code", "name", "dose", "status"}:
+            raise _bad("medications")
+        code = m.get("code")
+        name = m.get("name")
+        dose = m.get("dose") or ""
+        status = m.get("status") or "active"
+        if not isinstance(code, str) or not fhir.sctid_ok(code) or code in seen:
+            raise _bad("medications")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120 or any(
+                ord(ch) < 32 for ch in name):
+            raise _bad("medications")
+        if not isinstance(dose, str) or len(dose.strip()) > 120 or any(
+                ord(ch) < 32 for ch in dose):
+            raise _bad("medications")
+        if status not in MEDICATION_STATUS:
+            raise _bad("medications")
+        seen.add(code)
+        out.append({"code": code, "name": name.strip(), "dose": dose.strip(), "status": status})
+    return out
+
+
+def _seal_medications(note: ClinicalNote, items: list[dict[str, str]]) -> str:
+    if not items:
+        return ""
+    import json
+
+    return encrypt(json.dumps(items), tenant_id=require_context().tenant_id,
+                   context=f"note:{note.public_id}:medications")
+
+
+def _open_medications(note: ClinicalNote) -> list[dict[str, str]]:
+    if not note.medications_enc:
+        return []
+    import json
+
+    try:
+        found = json.loads(decrypt(note.medications_enc, tenant_id=require_context().tenant_id,
+                                   context=f"note:{note.public_id}:medications"))
+    except (CryptoError, ValueError):
+        return []
+    return found if isinstance(found, list) else []
+
+
+MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+MAX_ATTACHMENTS = 5
+_ACTIVE_PDF = re.compile(
+    rb"/(JavaScript|JS|Launch|EmbeddedFile|OpenAction|AA|RichMedia|XFA)(?![A-Za-z0-9])"
+)
+_SAFE_NAME = re.compile(r"[^A-Za-z0-9 ._()-]")
+
+
+def _attach_context(note: ClinicalNote, a: NoteAttachment) -> str:
+    return f"note:{note.public_id}:attachment:{a.public_id}"
+
+
+def attachment_dict(a: NoteAttachment) -> dict[str, Any]:
+    return {
+        "id": a.public_id,
+        "filename": a.filename,
+        "content_type": a.content_type,
+        "size": a.size,
+        "scan": a.scan_state,
+        "uploaded_at": a.created_at.isoformat(),
+    }
+
+
+def _apply_scan(a: NoteAttachment, data: bytes, clock: Clock | None = None) -> None:
+    from foundation import scanner
+
+    verdict = scanner.scan(data)
+    if verdict == "pending":
+        return
+    a.scan_state = ScanState.CLEAN if verdict == "clean" else ScanState.INFECTED
+    a.scanned_at = utc_now(clock)
+    if a.scan_state == ScanState.INFECTED:
+        a.content_enc = ""  # never kept, never opened
+    a.entity_version += 1
+    a.save(
+        update_fields=[
+            "scan_state",
+            "scanned_at",
+            "content_enc",
+            "entity_version",
+            "updated_at",
+        ]
+    )
+    _audit("system", f"attachment_{a.scan_state}", a.note)
+
+
+def _detect_type(data: bytes, filename: str) -> tuple[str, str]:
+    if not isinstance(data, bytes) or not 1 <= len(data) <= MAX_ATTACHMENT_BYTES:
+        raise _bad("file")
+    if data.startswith(b"%PDF-") and b"%%EOF" in data[-2048:]:
+        if _ACTIVE_PDF.search(data):
+            raise _bad("file")
+        ctype = "application/pdf"
+        ext = ".pdf"
+    elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+        ctype = "image/png"
+        ext = ".png"
+    elif data.startswith(b"\xff\xd8\xff"):
+        ctype = "image/jpeg"
+        ext = ".jpg"
+    else:
+        raise _bad("file")
+
+    name = (
+        _SAFE_NAME.sub("_", filename.strip())[:100]
+        if isinstance(filename, str) and filename.strip()
+        else ""
+    )
+    if not name:
+        name = f"attachment{ext}"
+    elif not name.lower().endswith(ext):
+        name = f"{name[:96]}{ext}"
+    return ctype, name
+
+
+def _attachments(note: ClinicalNote, for_patient: bool = False) -> list[dict[str, Any]]:
+    rows = NoteAttachment.objects.filter(note=note, **_scope()).order_by("created_at")
+    if for_patient:
+        return [attachment_dict(a) for a in rows if a.scan_state == ScanState.CLEAN]
+    return [attachment_dict(a) for a in rows]
+
+
+def add_attachment(
+    *,
+    note_ref: str,
+    filename: str,
+    data: bytes,
+    by: str,
+    decision: policy.Decision,
+    clock: Clock | None = None,
+) -> dict[str, Any]:
+    """Attach a PDF or image to a draft note (DEV-376). Refused once signed."""
+    _require_on()
+    import base64
+    import hashlib
+
+    ctype, name = _detect_type(data, filename)
+    with transaction.atomic():
+        note = _mine(note_ref)
+        policy.check_receipt(
+            decision,
+            actor_public_id=by,
+            operation=WRITE,
+            organization_public_id=note.organization_ref,
+            subject_ref=note.person_ref,
+        )
+        if note.author_ref != by:
+            raise ZoikoError(ErrorCode.POLICY_DENIED)
+        if note.state != NoteState.DRAFT:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if NoteAttachment.objects.filter(note=note, **_scope()).count() >= MAX_ATTACHMENTS:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        a = NoteAttachment(
+            note=note,
+            filename=name,
+            content_type=ctype,
+            size=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
+            content_enc="",
+            uploaded_by_ref=by,
+            **_scope(),
+        )
+        a.content_enc = encrypt(
+            base64.b64encode(data).decode("ascii"),
+            tenant_id=require_context().tenant_id,
+            context=_attach_context(note, a),
+        )
+        a.save()
+        _audit(by, "attachment_added", note)
+        _apply_scan(a, data, clock)
+        return attachment_dict(a)
+
+
+def remove_attachment(
+    *, note_ref: str, attachment_ref: str, by: str, decision: policy.Decision
+) -> None:
+    """Remove an attachment from a draft note."""
+    _require_on()
+    with transaction.atomic():
+        note = _mine(note_ref)
+        policy.check_receipt(
+            decision,
+            actor_public_id=by,
+            operation=WRITE,
+            organization_public_id=note.organization_ref,
+            subject_ref=note.person_ref,
+        )
+        if note.author_ref != by:
+            raise ZoikoError(ErrorCode.POLICY_DENIED)
+        if note.state != NoteState.DRAFT:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        a = NoteAttachment.objects.filter(
+            public_id=attachment_ref, note=note, **_scope()
+        ).first()
+        if a is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        a.delete()
+        _audit(by, "attachment_removed", note)
+
+
+def open_attachment(
+    *, note_ref: str, attachment_ref: str, by: str, decision: policy.Decision
+) -> tuple[str, str, bytes]:
+    """Open an attachment on a note for a clinician caring for this patient."""
+    _require_on()
+    import base64
+
+    note = ClinicalNote.objects.filter(public_id=note_ref, **_scope()).first()
+    if note is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    policy.check_receipt(
+        decision,
+        actor_public_id=by,
+        operation=READ,
+        organization_public_id=note.organization_ref,
+        subject_ref=note.person_ref,
+    )
+    a = NoteAttachment.objects.filter(
+        public_id=attachment_ref, note=note, **_scope()
+    ).first()
+    if a is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    if a.scan_state != ScanState.CLEAN:
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+    try:
+        data = base64.b64decode(
+            decrypt(
+                a.content_enc,
+                tenant_id=require_context().tenant_id,
+                context=_attach_context(note, a),
+            )
+        )
+    except (CryptoError, ValueError):
+        raise ZoikoError(ErrorCode.NOT_FOUND) from None
+    _audit(by, "attachment_opened", note)
+    return a.filename, a.content_type, data
+
+
+def patient_open_attachment(
+    *,
+    note_ref: str,
+    attachment_ref: str,
+    person_ref: str,
+    by: str,
+    decision: policy.Decision,
+    clock: Clock | None = None,
+    as_guardian: bool = False,
+) -> tuple[str, str, bytes]:
+    """Open an attachment on a note for the patient (or guardian), after the 24-hour embargo."""
+    _require_on()
+    import base64
+
+    note = ClinicalNote.objects.filter(
+        public_id=note_ref, person_ref=person_ref, **_scope()
+    ).first()
+    if note is None or not _patient_sees(note, utc_now(clock), as_guardian):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    policy.check_receipt(
+        decision,
+        actor_public_id=by,
+        operation=READ,
+        organization_public_id=None,
+        subject_ref=person_ref,
+    )
+    a = NoteAttachment.objects.filter(
+        public_id=attachment_ref, note=note, **_scope()
+    ).first()
+    if a is None or a.scan_state != ScanState.CLEAN:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    try:
+        data = base64.b64decode(
+            decrypt(
+                a.content_enc,
+                tenant_id=require_context().tenant_id,
+                context=_attach_context(note, a),
+            )
+        )
+    except (CryptoError, ValueError):
+        raise ZoikoError(ErrorCode.NOT_FOUND) from None
+    _audit(
+        by,
+        "attachment_opened_by_guardian" if as_guardian else "attachment_opened_by_patient",
+        note,
+    )
+    return a.filename, a.content_type, data
+
+
+def scan_pending_attachments(limit: int = 20, clock: Clock | None = None) -> int:
+    import base64
+
+    done = 0
+    for a in (
+        NoteAttachment.objects.select_related("note")
+        .filter(scan_state=ScanState.PENDING, **_scope())
+        .order_by("created_at")[:limit]
+    ):
+        try:
+            data = base64.b64decode(
+                decrypt(
+                    a.content_enc,
+                    tenant_id=require_context().tenant_id,
+                    context=_attach_context(a.note, a),
+                )
+            )
+        except (CryptoError, ValueError):
+            continue
+        with transaction.atomic():
+            _apply_scan(a, data, clock)
+        done += a.scan_state != ScanState.PENDING
+    return done
 
 
 def _clean_body(value: Any) -> str:
@@ -155,6 +543,8 @@ def create_draft(
     by: str,
     decision: policy.Decision,
     clock: Clock | None = None,
+    diagnoses: Any = None,
+    medications: Any = None,
 ) -> dict[str, Any]:
     _require_on()
     policy.check_receipt(
@@ -165,6 +555,8 @@ def create_draft(
         subject_ref=person_ref,
     )
     text, day = _clean_body(body), _clean_date(note_date, clock)
+    coded = _clean_diagnoses(diagnoses)
+    meds = _clean_medications(medications)
     with transaction.atomic():
         note = ClinicalNote(
             person_ref=person_ref,
@@ -175,13 +567,27 @@ def create_draft(
             **_scope(),
         )
         note.body_enc = _seal(note, text)
+        note.diagnoses_enc = _seal_diagnoses(note, coded)
+        note.medications_enc = _seal_medications(note, meds)
         note.save()
         _audit(by, "draft_created", note)
     return meta_dict(note)
 
 
-def edit_draft(*, note_ref: str, body: Any, by: str, decision: policy.Decision) -> dict[str, Any]:
+def edit_draft(
+    *,
+    note_ref: str,
+    body: Any,
+    by: str,
+    decision: policy.Decision,
+    diagnoses: Any = None,
+    medications: Any = None,
+) -> dict[str, Any]:
+    """Change a draft's text and, when given, its diagnoses or medications (None keeps them as
+    they are)."""
     text = _clean_body(body)
+    coded = None if diagnoses is None else _clean_diagnoses(diagnoses)
+    meds = None if medications is None else _clean_medications(medications)
     with transaction.atomic():
         note = _mine(note_ref)
         policy.check_receipt(
@@ -196,8 +602,15 @@ def edit_draft(*, note_ref: str, body: Any, by: str, decision: policy.Decision) 
         if note.state != NoteState.DRAFT:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)  # a signed note is never edited
         note.body_enc = _seal(note, text)
+        update_fields = ["body_enc", "entity_version", "updated_at"]
+        if coded is not None:
+            note.diagnoses_enc = _seal_diagnoses(note, coded)
+            update_fields.append("diagnoses_enc")
+        if meds is not None:
+            note.medications_enc = _seal_medications(note, meds)
+            update_fields.append("medications_enc")
         note.entity_version += 1
-        note.save(update_fields=["body_enc", "entity_version", "updated_at"])
+        note.save(update_fields=update_fields)
         _audit(by, "draft_edited", note)
         return meta_dict(note)
 
@@ -278,7 +691,41 @@ def amend(*, note_ref: str, reason: Any, by: str, decision: policy.Decision) -> 
             **_scope(),
         )
         new.body_enc = _seal(new, _open(old))
+        new.diagnoses_enc = _seal_diagnoses(new, _open_diagnoses(old))
+        new.medications_enc = _seal_medications(new, _open_medications(old))
         new.save()
+        import base64
+        for old_a in NoteAttachment.objects.filter(
+            note=old, scan_state=ScanState.CLEAN, **_scope()
+        ):
+            try:
+                old_data = base64.b64decode(
+                    decrypt(
+                        old_a.content_enc,
+                        tenant_id=require_context().tenant_id,
+                        context=_attach_context(old, old_a),
+                    )
+                )
+            except (CryptoError, ValueError):
+                continue
+            new_a = NoteAttachment(
+                note=new,
+                filename=old_a.filename,
+                content_type=old_a.content_type,
+                size=old_a.size,
+                sha256=old_a.sha256,
+                content_enc="",
+                scan_state=ScanState.CLEAN,
+                scanned_at=old_a.scanned_at,
+                uploaded_by_ref=by,
+                **_scope(),
+            )
+            new_a.content_enc = encrypt(
+                base64.b64encode(old_data).decode("ascii"),
+                tenant_id=require_context().tenant_id,
+                context=_attach_context(new, new_a),
+            )
+            new_a.save()
         _audit(by, "amendment_started", new, reason)
         return meta_dict(new)
 
@@ -353,7 +800,14 @@ def read(*, note_ref: str, by: str, decision: policy.Decision) -> dict[str, Any]
         subject_ref=note.person_ref,
     )
     _audit(by, "read", note)
-    return {**meta_dict(note), "body": _open(note), "addenda": _addenda(note)}
+    return {
+        **meta_dict(note),
+        "body": _open(note),
+        "addenda": _addenda(note),
+        "diagnoses": _open_diagnoses(note),
+        "medications": _open_medications(note),
+        "attachments": _attachments(note, for_patient=False),
+    }
 
 
 def list_for_person(
@@ -480,7 +934,8 @@ def keep_until(
 ) -> dt.date | None:
     """The first day a patient's notes may be erased under the NHS rules, or None when it cannot
     be worked out safely (no birth date known: a child's notes must never go early). For a patient
-    recorded as having died: 8 years after death (DEV-333)."""
+    recorded as having died: 8 years after death or conclusion of care, whichever is later
+    (DEV-333, DEV-377)."""
     death = _birth(died_on)
     if death is not None:
         return max(_plus_years(death, ADULT_YEARS), _plus_years(last_care, ADULT_YEARS))
@@ -527,9 +982,22 @@ def erase_expired(
         with transaction.atomic():
             for note in rows.select_for_update().filter(erased_at__isnull=True):
                 NoteAddendum.objects.filter(note=note, **_scope()).update(body_enc="")
-                note.body_enc, note.erased_at = "", now
+                NoteAttachment.objects.filter(note=note, **_scope()).update(content_enc="")
+                note.body_enc = ""
+                note.diagnoses_enc = ""
+                note.medications_enc = ""
+                note.erased_at = now
                 note.entity_version += 1
-                note.save(update_fields=["body_enc", "erased_at", "entity_version", "updated_at"])
+                note.save(
+                    update_fields=[
+                        "body_enc",
+                        "diagnoses_enc",
+                        "medications_enc",
+                        "erased_at",
+                        "entity_version",
+                        "updated_at",
+                    ]
+                )
                 _audit("system", "erased_retention", note)
                 erased += 1
     return erased
@@ -603,4 +1071,7 @@ def patient_read(
         **_patient_meta(note),
         "body": _open(note),
         "addenda": _addenda(note, utc_now(clock)),
+        "diagnoses": _open_diagnoses(note),
+        "medications": _open_medications(note),
+        "attachments": _attachments(note, for_patient=True),
     }

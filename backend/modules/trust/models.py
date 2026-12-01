@@ -45,6 +45,9 @@ class Tenant(models.Model):
     self_registration = models.BooleanField(default=False)
     # ISO 3166 country the customer operates in, set by Zoiko support. Empty = not set (DEV-133).
     country = models.CharField(max_length=2, blank=True, default="")
+    # Every staff login here must use two-step sign-in (DEV-380). Off unless the customer's
+    # administrator turns it on; patients are never required to.
+    staff_two_step_required = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=utc_now, editable=False)
 
     class Meta:
@@ -63,13 +66,13 @@ class Organization(CellScopedModel):
     # means the service-wide default (RESPONSE_TARGET_HOURS). The specification says there is no
     # universal timeout: each clinic's own target is what "late" means for it.
     response_target_hours = models.PositiveSmallIntegerField(null=True, blank=True)
+    # The clinic's working days and opening times (foundation/business_time.py, DEV-367):
+    # {"days": [0..6], "opens": "09:00", "closes": "17:00", "holidays": ["2026-12-25", ...]}.
+    # Empty means every hour counts towards the response target, as before.
+    business_hours = models.JSONField(null=True, blank=True)
     # The partner connector that confirms this clinic's bookings (modules/bookingflow). Empty means
     # the clinic's own staff confirm them by hand, as before.
     booking_system = models.CharField(max_length=32, blank=True, default="")
-    # The clinic's working days and opening times (foundation/business_time.py): {"days": [0..6],
-    # "opens": "09:00", "closes": "17:00", "holidays": ["2026-12-25"]}. Empty means not set, and
-    # deadlines then count every hour of the day.
-    business_hours = models.JSONField(null=True, blank=True)
     # The region this site serves, in the clinic's own words ("North", "Lagos Island"), for counts
     # only (DEV-368). Empty means not set.
     region = models.CharField(max_length=60, blank=True, default="")
@@ -172,16 +175,16 @@ class Person(CellScopedModel):
     linked_actor = models.OneToOneField(
         Actor, null=True, blank=True, on_delete=models.PROTECT, related_name="person"
     )
-    # Set when this record was merged into another (a confirmed duplicate). The record is kept, with
-    # status "ended", so the merge can be undone; its records live under `merged_into`.
-    merged_into = models.ForeignKey(
-        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="merged_from"
-    )
     # Recorded by a clinic administrator (DEV-333); withdrawn only by a second person.
     died_on = models.DateField(null=True, blank=True)
     death_source = models.CharField(max_length=20, blank=True, default="")
     death_recorded_by_ref = models.CharField(max_length=22, blank=True, default="")
     death_recorded_at = models.DateTimeField(null=True, blank=True)
+    # Set when this record was merged into another (a confirmed duplicate, DEV-365). The record is
+    # kept, with status "ended", so the merge can be undone; its records live under `merged_into`.
+    merged_into = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="merged_from"
+    )
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="person_scope_idx")]
@@ -312,6 +315,9 @@ class ProxyGrant(CellScopedModel):
     # document itself.
     proof_kind = models.CharField(max_length=24, blank=True, default="")
     proof_ref = models.CharField(max_length=64, blank=True, default="")
+    # Who checked the document when the proof came in (DEV-352): for an adult's attorney or
+    # deputy, a DIFFERENT staff member must approve.
+    proof_checked_by_ref = models.CharField(max_length=22, blank=True, default="")
     # Why a suspended grant is waiting for a decision ("age_of_majority": the person has come of age
     # and must say whether the guardian keeps access). Empty otherwise.
     review_reason = models.CharField(max_length=24, blank=True, default="")
@@ -344,26 +350,20 @@ class Credential(CellScopedModel):
     # Where mail for this person goes. Verified only after they click the link we send to it.
     email = models.CharField(max_length=254, blank=True, default="")
     email_verified_at = models.DateTimeField(null=True, blank=True)
+    # Two-step sign-in with an authenticator app (DEV-380). The shared secret is ENCRYPTED, bound
+    # to this login; `totp_pending_enc` holds a new one until its first code is entered.
+    # `totp_last_step` stops one code being used twice. Recovery codes: keyed hashes only.
+    totp_secret_enc = models.TextField(blank=True, default="")
+    totp_pending_enc = models.TextField(blank=True, default="")
+    totp_enabled_at = models.DateTimeField(null=True, blank=True)
+    totp_last_step = models.BigIntegerField(default=0)
+    recovery_code_hashes = models.JSONField(default=list, blank=True)
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="cred_scope_idx")]
         constraints = [
             models.UniqueConstraint(fields=["tenant_id", "login"], name="trust_login_unique"),
         ]
-
-
-class SecondFactor(CellScopedModel):
-    """A person's two-step sign-in (DEV-356): the secret their authenticator app holds, kept
-    encrypted, and hashes of their unused recovery codes. Off until `confirmed_at` is set."""
-
-    actor = models.OneToOneField(Actor, on_delete=models.PROTECT, related_name="second_factor")
-    secret_enc = models.TextField()                       # ciphertext only
-    confirmed_at = models.DateTimeField(null=True, blank=True)
-    last_used_step = models.BigIntegerField(default=0)    # a code works once
-    recovery_hashes = models.JSONField(default=list)
-
-    class Meta(CellScopedModel.Meta):
-        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="secondfactor_scope_idx")]
 
 
 class TokenPurpose(models.TextChoices):
@@ -688,7 +688,8 @@ class MergeState(models.TextChoices):
 
 class PersonMerge(CellScopedModel):
     """One merge of a confirmed duplicate into the surviving record, and what it moved, so it can be
-    undone. References and counts only. The reviewers' steps are in the case's own history."""
+    undone (DEV-365, from the maruthi branch). References and counts only. The reviewers' steps are
+    in the case's own history."""
 
     case = models.ForeignKey(MatchCase, on_delete=models.PROTECT, related_name="merges")
     primary = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="merges_kept")
@@ -702,6 +703,9 @@ class PersonMerge(CellScopedModel):
     login_actor_id = models.UUIDField(null=True, blank=True)
     left_behind = models.PositiveIntegerField(default=0)    # rows that could not move (clashes)
     access_not_carried = models.PositiveIntegerField(default=0)    # guardian and care grants
+    # Records on the ended record that a merge never moves (clinical notes and references, bills,
+    # claims, data requests, lab exchanges, consent choices): counted so a reviewer knows.
+    not_moved = models.PositiveIntegerField(default=0)
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="personmerge_scope_idx")]
@@ -758,6 +762,41 @@ class ProofingRecord(CellScopedModel):
             models.Index(fields=["cell_id", "tenant_id"], name="proofing_scope_idx"),
             models.Index(fields=["person", "checked_at"], name="proofing_person_idx"),
         ]
+
+
+class SupportAccessState(models.TextChoices):
+    REQUESTED = "requested", "Waiting for the customer"
+    APPROVED = "approved", "Approved (active until it ends)"
+    REFUSED = "refused", "Refused by the customer"
+    ENDED = "ended", "Ended early"
+
+
+class SupportAccess(CellScopedModel):
+    """Zoiko support asking to look inside THIS customer for a short time (DEV-381, GHE-05 W10).
+
+    Kept in the customer's own tenant, so the customer sees, approves and ends it, and every look is
+    in the customer's own audit chain. The requester lives in Zoiko's platform tenant: only their
+    public id and the login shown to the customer are kept. Never patient data: the views a grant
+    opens are setup and status only (api/support_access.py)."""
+
+    requester_ref = models.CharField(max_length=22)        # a platform-tenant actor
+    requester_label = models.CharField(max_length=128)     # their login, as the customer sees it
+    ticket_ref = models.CharField(max_length=40)
+    reason = models.CharField(max_length=300)
+    scopes = models.JSONField(default=list)
+    minutes = models.PositiveSmallIntegerField()
+    state = models.CharField(max_length=12, choices=SupportAccessState.choices,
+                             default=SupportAccessState.REQUESTED)
+    decided_by_ref = models.CharField(max_length=22, blank=True, default="")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)  # approval + minutes
+    ended_by_ref = models.CharField(max_length=22, blank=True, default="")
+    ended_at = models.DateTimeField(null=True, blank=True)
+    uses = models.PositiveIntegerField(default=0)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="supportaccess_scope_idx")]
 
 
 class ExternalIdentity(CellScopedModel):

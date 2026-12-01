@@ -1,23 +1,17 @@
 import type { StoredStage } from "@shared/StageList";
 import type { NewQualification, Privilege, Qualification } from "@shared/Qualifications";
-import { finishSignIn } from "@shared/signInStep";
 // The only file that talks to the backend. Pages call these functions, never fetch().
+import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
+import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
+import type { IdentityData, InsuranceStatusData, MatchesData, MergeInfo } from "./consoleTypes";
 import type { BookingHistoryData } from "@shared/BookingHistory";
 import type { AttachmentPayload, AttachmentRef } from "@shared/Attachments";
 import type { Step } from "@shared/StepHistory";
 import { friendlyEmailError } from "@shared/EmailCard";
 import { friendlyNameError } from "@shared/NameCard";
 import { friendlyPasswordError } from "@shared/ChangePassword";
-import type {
-  BillingData, DeveloperClient, IdentityData, MatchesData, MergeInfo, DeveloperData, ExceptionsData, JourneyHistory, JourneysData, OperationHistory,
-} from "./consoleTypes";
-import type {
-  BusinessHours, BusinessHoursData,
-  Claim,
-  ClinicSettings, CoverageRow, ExchangeRequest, WorkItem, FamilyRequest, FreeTime, IncomingReferral, ReferralInbox, RightsCase, FeeRow, InvoiceRow, Escalation, WorkflowHistory, WorkflowInstance, InboundEvent, PartnerClient, WebhookDelivery, WebhookEndpoint, MessageThread, Profile, ProviderRow, Reports, ThreadView, WaitingRow,
-  BookingRow, Compliance, Dashboard, Directory, Health, LocationRow, Me, PatientRow, ServiceRow,
-  FhirQuarantineItem,
-} from "./types";
+import type { BillingData, ExceptionsData, OperationHistory } from "./consoleTypes";
+import type { BookingRow, BusinessHours, BusinessHoursData, Claim, ClaimAttachment, ClinicSettings, Compliance, CoverageRow, Dashboard, Directory, Escalation, ExchangeRequest, FamilyRequest, FeeRow, FhirQuarantineItem, FreeTime, Health, InboundEvent, IncomingReferral, InvoiceRow, LocationRow, Me, MessageThread, PartnerClient, PatientRow, Profile, ProviderRow, ReferralInbox, Reports, RightsCase, ServiceRow, ThreadView, WaitingRow, WebhookDelivery, WebhookEndpoint, WorkItem, WorkflowDefinitions, WorkflowHistory, WorkflowInstance } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -96,6 +90,9 @@ export function staffFromSession(session: Session | null): Staff | null {
 }
 
 export interface LoginReply {
+  second_step?: boolean;          // two-step sign-in: the code is still to come (DEV-380)
+  ticket?: string;
+  must_set_up_two_step?: boolean;
   token: string;
   home: string;
   tenant: { id: string; name: string };
@@ -116,7 +113,7 @@ export async function signIn(organization: string, login: string, password: stri
   const body = (await res.json()) as LoginReply & { title?: string; code?: string };
   if (res.status === 401) throw new ApiError("Wrong organization, login or password.", "UNAUTHENTICATED");
   if (!res.ok) throw new ApiError(body.title ?? `Sign-in failed (${res.status})`, body.code);
-  return finishSignIn<LoginReply>(body);   // asks for a code if one is owed
+  return body;
 }
 
 /** Sign out everywhere: the server revokes every token this person was issued. */
@@ -131,7 +128,7 @@ export async function signOutEverywhere(): Promise<void> {
   setSession(null);
 }
 
-async function v1<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function v1<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
   const res = await fetch(`/api/v1/${path}`, {
     ...init,
@@ -144,7 +141,17 @@ async function v1<T>(path: string, init: RequestInit = {}): Promise<T> {
   const isJson = (res.headers.get("Content-Type") ?? "").includes("json");
   if (!isJson) throw new ApiError("The server sent something that is not JSON (is the backend reachable?)");
   const body = (await res.json()) as T & { title?: string; code?: string };
-  if (!res.ok) throw new ApiError(body.title ?? `Request failed (${res.status})`, body.code);
+  if (!res.ok) {
+    // Two-step sign-in (DEV-380): a risky action may ask for the code again; then retry once.
+    const sent = body as { code?: string; fields?: string[] };
+    const fresh = retried || !current ? null : await recheckIfAsked(res.status, sent, current.token);
+    if (fresh && current) {
+      setSession({ ...current, token: fresh });
+      return v1<T>(path, init, true);
+    }
+    if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
+    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code);
+  }
   return body;
 }
 
@@ -159,6 +166,9 @@ export const markAttendance = (id: string, outcome: "attended" | "no_show") =>
   post(`bookings/${encodeURIComponent(id)}/attendance`, { outcome });
 export const listWaitlist = async () => (await v1<{ entries: WaitingRow[] }>("staff/waitlist")).entries;
 export const removeFromWaitlist = (id: string) => post(`waitlist/${encodeURIComponent(id)}/leave`);
+/** Staff set how soon someone is offered a time (DEV-366). Above routine needs a reason code. */
+export const setWaitlistPriority = (id: string, priority: 0 | 1 | 2, reason: string) =>
+  post(`staff/waitlist/${encodeURIComponent(id)}/priority`, { priority, reason });
 export const getProfile = async (person: string) =>
   (await v1<{ profile: Profile }>(`people/${encodeURIComponent(person)}/profile`)).profile;
 export interface DisclosureLine {
@@ -188,14 +198,17 @@ export const getCoverChecks = async (coverageId: string) =>
   (await v1<{ checks: CoverCheck[] }>(`coverage/${encodeURIComponent(coverageId)}/checks`)).checks;
 export const listFamilyRequests = async () =>
   await v1<{ requests: FamilyRequest[]; approved: FamilyRequest[] }>("staff/family-requests");
-export const familyStep = (id: string, step: "proof-needed" | "proof-received" | "suspend" | "resume", reason = "") =>
-  post(`staff/family-requests/${encodeURIComponent(id)}/${step}`, reason ? { reason } : {});
+export const familyStep = (id: string, step: "proof-needed" | "proof-received" | "suspend" | "resume" | "review", reason = "") =>
+  post(`staff/family-requests/${encodeURIComponent(id)}/${step}`, step === "review" ? { still_in_force: true } : reason ? { reason } : {});
 export const approveFamily = (id: string, validUntil: string, scopes: string[], proofKind: string, proofRef: string) =>
   post(`staff/family-requests/${encodeURIComponent(id)}/approve`, { verified: true, valid_until: validUntil, scopes, proof_kind: proofKind, proof_ref: proofRef });
 export const rejectFamily = (id: string) => post(`staff/family-requests/${encodeURIComponent(id)}/reject`);
 export const listMessageThreads = async () => (await v1<{ threads: MessageThread[] }>("messages/threads")).threads;
 export const getMessageThread = async (id: string) =>
   (await v1<{ thread: ThreadView }>(`messages/threads/${encodeURIComponent(id)}`)).thread;
+/** DEV-399: a draft for staff to read, change and send (only under an authorized AI permit). */
+export const draftMessageReply = (id: string) =>
+  post<{ draft: string; decision: string; note: string }>(`messages/threads/${encodeURIComponent(id)}/draft-reply`, {});
 export const replyMessageThread = (id: string, body: string, attachments?: AttachmentPayload[]) =>
   post(`messages/threads/${encodeURIComponent(id)}/reply`, { body, attachments });
 /** Save one attached file. The browser cannot send the login with a plain link, so it is fetched here. */
@@ -253,14 +266,15 @@ export const getSettings = () => v1<ClinicSettings>("staff/settings");
 export const setResponseTarget = (hours: number | null) => post("staff/settings", { hours });
 export const setRegion = (region: string) => post("staff/settings", { region });
 export const setPrivilegesEnforced = (on: boolean) => post("staff/settings", { privileges_enforced: on });
+/** The clinic's own waiting-list offer window, 1 to 168 hours, or null for the standard (DEV-366). */
 export const setWaitlistOfferHours = (hours: number | null) =>
   post("staff/settings", { waitlist_offer_hours: hours });
-export const setWeeklyReport = (weekly_report: boolean) => post("staff/settings", { weekly_report });
+/** The weekly summary email to the clinic's administrators, on or off (DEV-392). */
+export const setWeeklyReport = (on: boolean) => post("staff/settings", { weekly_report: on });
+/** The clinic's working days and opening times (DEV-367): null clears them. */
 export const getBusinessHours = () => v1<BusinessHoursData>("staff/business-hours");
 export const setBusinessHours = (business_hours: BusinessHours | null) =>
   post("staff/business-hours", { business_hours });
-export const setWaitlistPriority = (id: string, priority: 0 | 1 | 2, reason: string) =>
-  post(`staff/waitlist/${encodeURIComponent(id)}/priority`, { priority, reason });
 export const getProviders = async () =>
   (await v1<{ days: number; can_manage: boolean; bases: Record<string, string>; providers: ProviderRow[] }>("staff/providers"));
 export interface ProviderCredentialsData {
@@ -330,6 +344,13 @@ export const listRightsCases = async () =>
   await v1<{ requests: RightsCase[]; can_close: boolean }>("staff/rights");
 export const listWorkflows = async (workbench: boolean) =>
   (await v1<{ instances: WorkflowInstance[] }>(`staff/workflows${workbench ? "?view=workbench" : ""}`)).instances;
+export const listWorkflowDefinitions = () => v1<WorkflowDefinitions>("staff/workflows/definitions");
+/** Add one standard journey (referral or waiting list) and publish it: two audited steps by the
+ *  administrator. Its deadlines follow the clinic's own settings (DEV-394). */
+export async function addStandardJourney(template: string) {
+  const made = await post<{ definition: { public_id: string } }>("staff/workflows/definitions", { template });
+  return post(`staff/workflows/definitions/${encodeURIComponent(made.definition.public_id)}/publish`, {});
+}
 export const getWorkflowHistory = (id: string) =>
   v1<WorkflowHistory>(`staff/workflows/${encodeURIComponent(id)}`);
 export const listEscalations = async () =>
@@ -391,8 +412,10 @@ export const getBillingFees = () =>
   v1<{ fees: FeeRow[]; can_set: boolean }>("staff/billing/fees");
 export const setFee = (service: string, currency: string, amount_minor: number) =>
   post("staff/billing/fees", { service, currency, amount_minor });
-export const getInvoices = () =>
-  v1<{ invoices: InvoiceRow[]; can_admin: boolean }>("staff/billing/invoices");
+// One page of invoices, newest first (DEV-337); pass the cursor from the last page for older ones.
+export const getInvoices = (cursor?: string) =>
+  v1<{ invoices: InvoiceRow[]; can_admin: boolean; next_cursor?: string | null }>(
+    `staff/billing/invoices?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
 export const getInvoice = async (id: string) =>
   (await v1<{ invoice: InvoiceRow }>(`staff/billing/invoices/${encodeURIComponent(id)}`)).invoice;
 export const createInvoice = (person: string, lines: { service: string; quantity: number }[]) =>
@@ -413,8 +436,10 @@ export const addWebhook = async (label: string, url: string, topics: string[]) =
   (await post<{ endpoint: WebhookEndpoint }>("staff/integrations/webhooks", { label, url, topics })).endpoint;
 export const webhookStep = async (id: string, step: "verify" | "pause" | "resume" | "revoke" | "rotate-secret") =>
   (await post<{ endpoint: WebhookEndpoint }>(`staff/integrations/webhooks/${encodeURIComponent(id)}/${step}`)).endpoint;
-export const listWebhookDeliveries = async () =>
-  (await v1<{ deliveries: WebhookDelivery[] }>("staff/integrations/deliveries")).deliveries;
+// One page of deliveries, newest first (DEV-337); the cursor from the last page gives older ones.
+export const listWebhookDeliveries = async (cursor?: string) =>
+  v1<{ deliveries: WebhookDelivery[]; next_cursor?: string | null }>(
+    `staff/integrations/deliveries?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
 export const redriveDelivery = (id: string) =>
   post(`staff/integrations/deliveries/${encodeURIComponent(id)}/redrive`);
 export const rightsStep = (id: string, step: "start" | "verify" | "complete" | "decline" | "hold" | "release", note = "") =>
@@ -441,9 +466,9 @@ export const getPatients = async () => (await v1<{ patients: PatientRow[] }>("st
 export const inviteStaff = (email: string, role: string) => post("staff/members", { email, role });
 export const setMemberStatus = (id: string, status: "active" | "suspended") =>
   post(`staff/members/${encodeURIComponent(id)}/status`, { status });
-export const resetSecondFactor = (id: string) =>
-  post(`staff/members/${encodeURIComponent(id)}/second-factor-reset`);
 export const resendInvite = (id: string) => post(`staff/members/${encodeURIComponent(id)}/resend-invite`);
+export const resetMemberTwoStep = (id: string) =>
+  post(`staff/members/${encodeURIComponent(id)}/reset-two-step`);
 
 // ---- links in emails (no sign-in needed): choosing a password from an invitation ----
 export async function verifyEmail(token: string): Promise<boolean> {
@@ -517,12 +542,7 @@ const enc = encodeURIComponent;
 export const getExceptions = () => v1<ExceptionsData>("staff/exceptions");
 export const getConnectorHistory = async (id: string) =>
   (await v1<{ history: OperationHistory }>(`staff/connector/${enc(id)}/history`)).history;
-export const resolveJourneyException = (id: string) =>
-  post(`staff/workflow-exceptions/${enc(id)}/resolve`);
 
-export const getJourneys = () => v1<JourneysData>("staff/journeys");
-export const getJourneyHistory = async (id: string) =>
-  (await v1<{ history: JourneyHistory }>(`staff/journeys/${enc(id)}/history`)).history;
 
 export const getBilling = () => v1<BillingData>("staff/billing");
 export const getMatches = () => v1<MatchesData>("staff/matches");
@@ -537,21 +557,7 @@ export const recordIdentityCheck = (person: string, body: { evidence_type: strin
   post(`people/${enc(person)}/identity/check`, body);
 export const withdrawIdentityCheck = (person: string, reason: string) =>
   post(`people/${enc(person)}/identity/withdraw`, { reason });
-export const resetPatientSecondFactor = (person: string) =>
-  post(`people/${enc(person)}/second-factor/reset`);
 
-export const getDeveloper = () => v1<DeveloperData>("staff/developer");
-export const createApiClient = (body: { name: string; environment: string; scopes: string[]; rate_limit?: number }) =>
-  post<{ client: DeveloperClient; key: string }>("staff/developer/clients", body);
-export const revokeApiClient = (id: string) => post(`staff/developer/clients/${enc(id)}/revoke`);
-export const rotateApiClientKey = (id: string, grace_hours: number) =>
-  post<{ client: DeveloperClient; key: string }>(`staff/developer/clients/${enc(id)}/rotate`, { grace_hours });
-export const setApiClientExpiry = (id: string, days: number | null) =>
-  post<{ client: DeveloperClient }>(`staff/developer/clients/${enc(id)}/expiry`, { days });
-export const testWebhook = (client: string, hook: string) =>
-  post(`staff/developer/clients/${enc(client)}/webhooks/${enc(hook)}/test`);
-export const redriveClientDelivery = (client: string, delivery: string) =>
-  post(`staff/developer/clients/${enc(client)}/deliveries/${enc(delivery)}/redrive`);
 
 export const listExchangePartners = async () =>
   (await v1<{ partners: { id: string; name: string }[] }>("exchange/partners")).partners;
@@ -589,8 +595,40 @@ export const sendClaim = async (body: { payer: string; patient: string; member_i
   (await post<{ claim: Claim }>("claims/sent", body)).claim;
 export const withdrawClaim = async (id: string) =>
   (await post<{ claim: Claim }>(`claims/sent/${encodeURIComponent(id)}/withdraw`)).claim;
+export async function uploadClaimAttachment(claimId: string, file: File): Promise<ClaimAttachment> {
+  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
+  const res = await fetch(`/api/v1/claims/sent/${encodeURIComponent(claimId)}/attachments?filename=${encodeURIComponent(file.name)}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${current.token}`, "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new ApiError(err.title ?? `Upload failed (${res.status})`, err.code);
+  }
+  const body = (await res.json()) as { attachment: ClaimAttachment };
+  return body.attachment;
+}
+export const deleteClaimAttachment = async (claimId: string, attachmentId: string) =>
+  v1<{ deleted: boolean }>(`claims/sent/${encodeURIComponent(claimId)}/attachments/${encodeURIComponent(attachmentId)}`, { method: "DELETE" });
+export async function downloadClaimAttachmentSent(claimId: string, a: ClaimAttachment): Promise<void> {
+  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
+  const res = await fetch(`/api/v1/claims/sent/${encodeURIComponent(claimId)}/attachments/${encodeURIComponent(a.id)}`, {
+    headers: { Authorization: `Bearer ${current.token}` },
+  });
+  if (!res.ok) throw new ApiError(`Download failed (${res.status})`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = a.filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
 export const cancelExchangeRequest = async (id: string) =>
   (await post<{ request: ExchangeRequest }>(`exchange/requests/${encodeURIComponent(id)}/cancel`)).request;
+/** Insurance status of this clinic's patients and who to ask before a visit (DEV-368). */
+export const getInsuranceStatus = () => v1<InsuranceStatusData>("staff/insurance-status");
 // ------------------------------------------------------------------ retention (DEV-213)
 export interface RetentionRule {
   public_id: string; data_class: string; period_days: number | null; basis: string;
@@ -600,21 +638,28 @@ export interface RetentionRule {
 export interface RetentionClass {
   data_class: string; label: string; age_from: string;
   rule: RetentionRule | null; proposal: RetentionRule | null; past_period: number | null;
-  erasable: boolean;                                    // the product can erase this kind
+  /** DEV-398: a period proposed for Legal to confirm (never in force by itself). */
+  suggested_days: number | null; can_anonymise: boolean;
+}
+export interface RetentionBatch {
+  public_id: string; data_class: string; cutoff: string; expected_count: number; done_count: number | null;
+  status: "prepared" | "done" | "withdrawn"; prepared_by_ref: string; decided_by_ref: string;
+  decided_at: string | null; created_at: string;
 }
 export interface RetentionReport {
-  classes: RetentionClass[]; patients_on_hold: number; deletes_anything: boolean; can_set: boolean;
+  classes: RetentionClass[]; patients_on_hold: number; deletes_anything: false; can_set: boolean;
+  batches: RetentionBatch[];
 }
 export const getRetention = () => v1<RetentionReport>("staff/retention");
 export const proposeRetention = (data_class: string, period_days: number | null, basis: string) =>
   post<RetentionReport>("staff/retention", { data_class, period_days, basis });
 export const decideRetention = (rule: string, step: "approve" | "withdraw") =>
   post<{ rule: RetentionRule }>(`staff/retention/${rule}/${step}`);
-export interface ErasurePreview { data_class: string; enabled: boolean; due: number; older_than: string }
-export const previewErasure = (data_class: string) =>
-  v1<ErasurePreview>(`staff/retention-erasure/${encodeURIComponent(data_class)}`);
-export const eraseRecords = (data_class: string, confirm: number) =>
-  post<{ data_class: string; erased: number }>(`staff/retention-erasure/${encodeURIComponent(data_class)}`, { confirm });
+/** DEV-398: one administrator prepares a batch; a different one approves it and it runs. */
+export const prepareRetentionBatch = (data_class: string) =>
+  post<{ batch: RetentionBatch }>("staff/retention-batches", { data_class });
+export const decideRetentionBatch = (batch: string, step: "approve" | "withdraw") =>
+  post<{ batch: RetentionBatch }>(`staff/retention-batches/${encodeURIComponent(batch)}/${step}`);
 
 // ------------------------------------------------------------------ partner systems (DEV-217)
 export interface BookingSystem {
@@ -647,17 +692,18 @@ export const getCircuits = () => v1<{ circuits: ConnectorCircuit[]; can_act: boo
 export const resetCircuit = (key: string) =>
   post<{ circuit: ConnectorCircuit }>(`staff/connector/circuits/${encodeURIComponent(key)}/reset`);
 
-export const listFhirQuarantine = async (state?: string) => {
-  const query = state ? `state=${encodeURIComponent(state)}` : "";
-  return (await v1<{ items: FhirQuarantineItem[] }>(`staff/fhir/quarantine?${query}`)).items;
+// One page of held messages, newest first (DEV-337).
+export const listFhirQuarantine = async (state?: string, cursor?: string) => {
+  const query = [state ? `state=${encodeURIComponent(state)}` : "", "limit=50",
+    cursor ? `cursor=${encodeURIComponent(cursor)}` : ""].filter(Boolean).join("&");
+  return v1<{ items: FhirQuarantineItem[]; next_cursor?: string | null }>(`staff/fhir/quarantine?${query}`);
 };
 
-export const fhirQuarantineStep = (id: string, step: "discard" | "re-request", note?: string) =>
+export const fhirQuarantineStep = (id: string, step: "discard" | "re-request" | "retry", note?: string) =>
   v1<{ item: FhirQuarantineItem }>(`staff/fhir/quarantine/${encodeURIComponent(id)}/${encodeURIComponent(step)}`, {
     method: "POST",
     body: JSON.stringify({ note }),
   }).then((r) => r.item);
-
 
 // Recording that a patient has died (DEV-333).
 export interface DeathInfo {
@@ -666,7 +712,7 @@ export interface DeathInfo {
 }
 export const getDeath = (person: string) => v1<{ death: DeathInfo }>(`people/${enc(person)}/death`);
 export const recordDeath = (person: string, died_on: string, source: string) =>
-  post<{ death: DeathInfo; bookings_cancelled: number }>(`people/${enc(person)}/death`, { died_on, source });
+  post<{ death: DeathInfo; bookings_cancelled: number; waitlist_closed: number; requests_cancelled: number }>(`people/${enc(person)}/death`, { died_on, source });
 export const withdrawDeath = (person: string, reason: string) =>
   post<{ death: DeathInfo }>(`people/${enc(person)}/death/withdraw`, { reason });
 
@@ -682,6 +728,35 @@ export const setCriticalTexts = async (critical_texts: boolean) =>
 export const setHoldTexts = async (hold_texts: boolean) =>
   (await v1<{ alert_phone: AlertPhone }>("staff/alert-phone", { method: "POST", body: JSON.stringify({ hold_texts }) })).alert_phone;
 
-/** How the account page's security cards call the API as this person. */
+// ------------------------------------------------------------------ two-step sign-in (DEV-380)
+/** The session as it is now (the two-step set-up swaps in a fresh token). */
+export const getSession = (): Session | null => current;
+/** The code after the password: the same reply a one-step sign-in gives. */
+export const finishSecondStep = (ticket: string, code: string) => finishSignIn<LoginReply>(ticket, code);
+export const twoStepApi = makeTwoStepApi(
+  <T,>(path: string, body?: unknown) =>
+    body === undefined ? v1<T>(path) : v1<T>(path, { method: "POST", body: JSON.stringify(body) }),
+  (token) => { if (current) setSession({ ...current, token }); },
+);
+/** The customer's rule: two-step sign-in required for every staff login (DEV-380). */
+export interface TwoStepRule { required: boolean; staff_without_two_step: number; can_set: boolean; mine_on: boolean }
+export const getTwoStepRule = () => v1<TwoStepRule>("staff/two-step-rule");
+export const setTwoStepRule = (required: boolean) => post<TwoStepRule>("staff/two-step-rule", { required });
+
+// ------------------------------------------------------------------ short-term support access (DEV-381)
+export interface SupportAccessRow {
+  id: string; requester: string; ticket: string; reason: string; scopes: string[]; minutes: number;
+  state: "requested" | "lapsed" | "active" | "expired" | "refused" | "ended";
+  asked_at: string; decided_by: string; decided_at: string | null; ends_at: string | null;
+  ended_by: string; ended_at: string | null; uses: number; last_used_at: string | null;
+}
+export interface SupportAccessData {
+  access: SupportAccessRow[]; can_decide: boolean; scopes: { code: string; label: string }[];
+}
+export const getSupportAccess = () => v1<SupportAccessData>("staff/support-access");
+/** Approving re-asks for the two-step code when the last one is old (handled by v1). */
+export const supportAccessStep = (id: string, step: "approve" | "refuse" | "end") =>
+  post<{ access: SupportAccessRow }>(`staff/support-access/${encodeURIComponent(id)}/${step}`);
+/** How the account page's card of outside sign-ins calls the API as this person. */
 export const securityCall = <T,>(path: string, body?: unknown): Promise<T> =>
   v1<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });

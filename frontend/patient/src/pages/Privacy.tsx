@@ -1,34 +1,36 @@
 import { useEffect, useState } from "react";
-import { downloadMyData, getAccessLog, getDisclosures, type AccessEntry, type DisclosureEntry } from "../api";
+import { language, t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
+import { downloadMyData, getAccessLog, type AccessEntry, getDisclosures, type DisclosureEntry } from "../api";
 import { Card, Pill } from "../ui";
 import { RightsRequests } from "./RightsRequests";
 import { WhoCanSee } from "./WhoCanSee";
 
-// What each recorded action means, in plain words.
-const WHAT: Record<string, string> = {
-  "read:person": "Looked at your details",
-  "write:person": "Changed your details",
-  "read:booking": "Looked at your appointments",
-  "write:booking": "Changed an appointment",
-  "read:referral": "Looked at your referrals",
-  "write:referral": "Changed a referral",
-  "read:coverage": "Looked at your insurance",
-  "write:coverage": "Changed your insurance",
-  "read:comms": "Looked at your notifications",
-  "read:evidence": "Looked at the access log",
+// What each recorded action means, in plain words (keys: looked up when the screen is drawn).
+const WHAT: Record<string, MessageKey> = {
+  "read:person": "privacy.what.readPerson",
+  "write:person": "privacy.what.writePerson",
+  "read:booking": "privacy.what.readBooking",
+  "write:booking": "privacy.what.writeBooking",
+  "read:referral": "privacy.what.readReferral",
+  "write:referral": "privacy.what.writeReferral",
+  "read:coverage": "privacy.what.readCoverage",
+  "write:coverage": "privacy.what.writeCoverage",
+  "read:comms": "privacy.what.readComms",
+  "read:evidence": "privacy.what.readEvidence",
 };
 
-const WHY: Record<string, string> = {
-  DIRECT_CARE: "to treat you",
-  OPERATIONS: "to run the clinic",
-  CONTINUITY_OF_CARE: "to keep your care going",
-  SELF_SERVICE: "you",
-  PAYMENT_COVERAGE: "for payment and coverage",
-  SUPPORT: "support",
+const WHY: Record<string, MessageKey> = {
+  DIRECT_CARE: "privacy.why.directCare",
+  OPERATIONS: "privacy.why.operations",
+  CONTINUITY_OF_CARE: "privacy.why.continuity",
+  SELF_SERVICE: "privacy.why.self",
+  PAYMENT_COVERAGE: "privacy.why.payment",
+  SUPPORT: "privacy.why.support",
 };
 
 function when(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  return new Date(iso).toLocaleString(language(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
 export function Privacy() {
@@ -40,41 +42,41 @@ export function Privacy() {
   async function download() {
     setPreparing(true); setError("");
     try { await downloadMyData(); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not prepare your data"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("privacy.couldNotPrepare")); }
     finally { setPreparing(false); }
   }
 
   useEffect(() => {
-    getAccessLog().then(setEntries).catch((e) => setError(e instanceof Error ? e.message : "Could not load"));
+    getAccessLog().then(setEntries).catch((e) => setError(e instanceof Error ? e.message : t("common.couldNotLoad")));
     getDisclosures().then(setSent).catch((e) => setError(e instanceof Error ? e.message : "Could not load"));
   }, []);
 
   return (
     <>
       <div className="hero"><div>
-        <h1>Privacy &amp; Consent</h1>
-        <p>Every time someone else looks at your information, or tries to, it is recorded. This is the list, newest first. It shows who, when and why, never what they saw.</p>
+        <h1>{t("privacy.title")}</h1>
+        <p>{t("privacy.lead")}</p>
       </div></div>
       {error && <div className="error">{error}</div>}
       <WhoCanSee />
       <div className="grid">
         <RightsRequests />
-        <Card title="Download my data" sub="Everything the app shows you, in one file you can keep: appointments (with each appointment's steps), referrals, messages (with their text), insurance, family links and the access list below.">
-          <button className="btn" disabled={preparing} onClick={() => void download()}>{preparing ? "Preparing…" : "Download my data"}</button>
-          <small style={{ display: "block", marginTop: 8 }}>The file is not encrypted: keep it somewhere safe. To ask for your data to be deleted, use the request form above.</small>
+        <Card title={t("privacy.downloadTitle")} sub={t("privacy.downloadSub")}>
+          <button className="btn" disabled={preparing} onClick={() => void download()}>{preparing ? t("privacy.preparing") : t("privacy.downloadTitle")}</button>
+          <small style={{ display: "block", marginTop: 8 }}>{t("privacy.notEncrypted")}</small>
         </Card>
-        <Card title={`Who looked at my information${entries ? ` (${entries.length})` : ""}`}
-          sub="Your own visits are not listed. A blocked attempt means the system refused it.">
-          {entries === null ? <div className="empty">Loading…</div> : entries.length === 0 ? (
-            <div className="empty">Nobody else has looked at your information yet.</div>
+        <Card title={entries ? t("privacy.whoLookedCount", { count: entries.length }) : t("privacy.whoLooked")}
+          sub={t("privacy.whoLookedSub")}>
+          {entries === null ? <div className="empty">{t("common.loading")}</div> : entries.length === 0 ? (
+            <div className="empty">{t("privacy.nobody")}</div>
           ) : entries.map((e, i) => (
             <div className="appt" key={`${e.at}-${i}`}>
               <div className="info">
                 <b>{e.who}</b>
-                <small>{WHAT[e.operation] ?? e.operation}{WHY[e.purpose] ? ` (${WHY[e.purpose]})` : ""}</small>
+                <small>{WHAT[e.operation] ? t(WHAT[e.operation]) : e.operation}{WHY[e.purpose] ? ` (${t(WHY[e.purpose])})` : ""}</small>
                 <small>{when(e.at)}</small>
               </div>
-              <Pill kind={e.allowed ? "info" : "bad"}>{e.allowed ? "Allowed" : "Blocked"}</Pill>
+              <Pill kind={e.allowed ? "info" : "bad"}>{e.allowed ? t("privacy.allowed") : t("privacy.blocked")}</Pill>
             </div>
           ))}
         </Card>

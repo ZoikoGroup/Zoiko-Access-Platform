@@ -63,6 +63,26 @@ class AuditEvent(CellScopedModel):
         raise PermissionError("audit events are append-only")
 
 
+class AuditCheckpoint(CellScopedModel):
+    """How far one customer's audit chain has been proven (decided 30 Nov 2026, DEV-414).
+
+    `verified_seq`/`verified_hash`: the newest event proven to fit the chain. A screen then checks
+    only events after it, plus that this event is unchanged. The worker re-checks the WHOLE chain
+    once a day (`full_checked_at`, `full_ok`, `full_bad_seq`), so a change to an older event is
+    still found, within a day; until fixed, a failed full check is reported on every screen."""
+
+    verified_seq = models.PositiveBigIntegerField(default=0)
+    verified_hash = models.CharField(max_length=64, blank=True, default="")
+    full_checked_at = models.DateTimeField(null=True, blank=True)
+    full_ok = models.BooleanField(default=True)
+    full_bad_seq = models.PositiveBigIntegerField(null=True, blank=True)
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [models.UniqueConstraint(fields=["tenant_id"],
+                                               name="evidence_one_checkpoint_per_tenant")]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="evidence_ckpt_scope_idx")]
+
+
 class DisclosureKind(models.TextChoices):
     REFERRAL = "referral", "A referral"
     REQUEST = "request", "A request to a partner"

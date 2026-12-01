@@ -1,18 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 import { ApiError, getFamily, requestFamily, withdrawFamily, type FamilyRow } from "../api";
 import { Card, Pill } from "../ui";
 
-const RELATIONSHIP: Record<string, string> = { parent: "Your child", guardian: "Someone you are guardian for", caregiver: "Someone you care for" };
+// Keys only: the words are looked up when the screen is drawn, in the chosen language.
+const RELATIONSHIP: Record<string, MessageKey> = {
+  parent: "family.rel.parent", guardian: "family.rel.guardian", caregiver: "family.rel.caregiver",
+  lpa_attorney: "family.rel.attorney", court_deputy: "family.rel.deputy",
+};
 
-const SCOPE_WORDS: Record<string, string> = {
-  appointments: "book and see appointments", messages: "send and read messages",
-  referrals: "see referrals", insurance: "see and manage insurance",
-  notes: "read their consultation notes until they turn 16",
+const SCOPE_WORDS: Record<string, MessageKey> = {
+  appointments: "family.scope.appointments", messages: "family.scope.messages",
+  referrals: "family.scope.referrals", insurance: "family.scope.insurance",
+  notes: "family.scope.notes",
 };
 /** What the clinic allowed this person to do, in words. */
 const allowed = (scopes?: string[]) => {
-  const list = (scopes ?? []).map((c) => SCOPE_WORDS[c]).filter(Boolean);
-  return list.length ? `The clinic allows you to ${list.join(", ")}.` : "The clinic has not allowed anything yet.";
+  const list = (scopes ?? []).map((c) => SCOPE_WORDS[c]).filter(Boolean).map((k) => t(k));
+  return list.length ? t("family.allows", { list: list.join(", ") }) : t("family.allowsNothing");
 };
 
 function Row({ f, onChanged }: { f: FamilyRow; onChanged: () => Promise<void> }) {
@@ -24,23 +30,24 @@ function Row({ f, onChanged }: { f: FamilyRow; onChanged: () => Promise<void> })
   }
   const waiting = f.status === "proposed" || f.status === "proof_required" || f.status === "approval_pending";
   const paused = f.status === "suspended";
+  const until = f.valid_until ? ` ${t("family.lastsUntil", { date: f.valid_until.slice(0, 10) })}` : "";
   return (
     <div className="appt">
       <div className="info">
-        <b>{f.name || "Family member"}</b>
-        <small>{RELATIONSHIP[f.relationship] ?? f.relationship}{f.birth_date ? `, born ${f.birth_date}` : ""}</small>
-        <small>{f.status === "proof_required" ? "The clinic needs to see proof of your identity and authority. Bring it in. Nothing is shared until they approve."
-          : f.status === "approval_pending" ? "The clinic has seen your proof and is deciding. Nothing is shared until they approve."
-          : waiting ? "Waiting for the clinic to check your proof of identity. Nothing is shared until they approve."
-          : paused ? "The clinic has paused this link. Contact the clinic to ask why."
-          : `${allowed(f.scopes)}${f.valid_until ? ` This lasts until ${f.valid_until.slice(0, 10)}.` : ""} Their other medical records are not shared.`}</small>
+        <b>{f.name || t("family.member")}</b>
+        <small>{RELATIONSHIP[f.relationship] ? t(RELATIONSHIP[f.relationship]) : f.relationship}{f.birth_date ? `, ${t("family.born", { date: f.birth_date })}` : ""}</small>
+        <small>{f.status === "proof_required" ? t("family.proofRequired")
+          : f.status === "approval_pending" ? t("family.approvalPending")
+          : waiting ? t("family.waitingProof")
+          : paused ? t("family.paused")
+          : `${allowed(f.scopes)}${until} ${t("family.otherNotShared")}`}</small>
       </div>
-      <Pill kind={waiting ? "warn" : paused ? "bad" : "ok"}>{waiting ? "Waiting for the clinic" : paused ? "Paused" : "Approved"}</Pill>
-      {!asking && <button className="btn ghost" onClick={() => setAsking(true)}>{waiting ? "Withdraw" : "Stop acting for them"}</button>}
+      <Pill kind={waiting ? "warn" : paused ? "bad" : "ok"}>{waiting ? t("family.waitingClinic") : paused ? t("family.pausedPill") : t("family.approved")}</Pill>
+      {!asking && <button className="btn ghost" onClick={() => setAsking(true)}>{waiting ? t("family.withdraw") : t("family.stopActing")}</button>}
       {asking && (
         <span>
-          <button className="btn" disabled={busy} onClick={() => void end()}>Yes, {waiting ? "withdraw" : "stop"}</button>{" "}
-          <button className="btn ghost" onClick={() => setAsking(false)}>Keep it</button>
+          <button className="btn" disabled={busy} onClick={() => void end()}>{waiting ? t("family.yesWithdraw") : t("family.yesStop")}</button>{" "}
+          <button className="btn ghost" onClick={() => setAsking(false)}>{t("family.keepIt")}</button>
         </span>
       )}
     </div>
@@ -61,33 +68,38 @@ function AddForm({ onAdded }: { onAdded: () => Promise<void> }) {
     try { await requestFamily({ relationship, name, birth_date: birth }); setName(""); setBirth(""); setDone(true); await onAdded(); }
     catch (err) {
       setError(err instanceof ApiError && err.status === 409
-        ? "You already have the most requests we can hold. Wait for the clinic or withdraw one."
+        ? t("family.tooMany")
         : err instanceof ApiError && err.status === 422
-          ? "Check the details: a name and a real past birth date are needed."
+          ? t("family.checkDetails")
           : err instanceof ApiError && err.status === 403
-            ? "Only a patient with a record of their own can add a family member."
-            : err instanceof Error ? err.message : "Could not send the request");
+            ? t("family.onlyPatients")
+            : err instanceof Error ? err.message : t("family.couldNotSend"));
     } finally { setBusy(false); }
   }
 
   return (
     <form className="profile-form" onSubmit={(e) => void submit(e)}>
-      <label>Who are they to you?
+      <label>{t("family.whoLabel")}
         <select value={relationship} onChange={(e) => setRelationship(e.target.value)}>
-          <option value="parent">My child (I am the parent)</option>
-          <option value="guardian">I am their legal guardian</option>
-          <option value="caregiver">I care for them</option>
+          <option value="parent">{t("family.opt.parent")}</option>
+          <option value="guardian">{t("family.opt.guardian")}</option>
+          <option value="caregiver">{t("family.opt.caregiver")}</option>
+          <option value="lpa_attorney">{t("family.opt.attorney")}</option>
+          <option value="court_deputy">{t("family.opt.deputy")}</option>
         </select>
       </label>
-      <label>Their full name
+      {(relationship === "lpa_attorney" || relationship === "court_deputy") && (
+        <small>{t("family.adultNote")}</small>
+      )}
+      <label>{t("family.nameLabel")}
         <input value={name} maxLength={120} onChange={(e) => setName(e.target.value)} required />
       </label>
-      <label>Their birth date
+      <label>{t("family.birthLabel")}
         <input type="date" value={birth} onChange={(e) => setBirth(e.target.value)} required />
       </label>
       {error && <div className="error" role="alert">{error}</div>}
-      {done && <div className="success" role="status">Request sent. Bring proof of identity to the clinic so they can approve it.</div>}
-      <div><button className="btn" type="submit" disabled={busy || !name.trim() || !birth}>{busy ? "Sending…" : "Ask to add them"}</button></div>
+      {done && <div className="success" role="status">{t("family.requestSent")}</div>}
+      <div><button className="btn" type="submit" disabled={busy || !name.trim() || !birth}>{busy ? t("rights.sending") : t("family.askToAdd")}</button></div>
     </form>
   );
 }
@@ -98,7 +110,7 @@ export function Family({ onChanged }: { onChanged: () => Promise<void> }) {
 
   const load = useCallback(async () => {
     try { setRows(await getFamily()); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -109,22 +121,22 @@ export function Family({ onChanged }: { onChanged: () => Promise<void> }) {
   return (
     <>
       <div className="hero"><div>
-        <h1>Family Members</h1>
-        <p>Act for a child or someone you care for: book their appointments and see their care. The clinic must check your proof of identity first. You can read their details but not change them.</p>
+        <h1>{t("family.title")}</h1>
+        <p>{t("family.lead")}</p>
       </div></div>
       {error && <div className="error">{error}</div>}
       <div className="grid">
-        <Card title={`People I act for (${approved.length})`}>
-          {rows === null ? <div className="empty">Loading…</div> : approved.length === 0
-            ? <div className="empty">Nobody yet.</div>
+        <Card title={t("family.actFor", { count: approved.length })}>
+          {rows === null ? <div className="empty">{t("common.loading")}</div> : approved.length === 0
+            ? <div className="empty">{t("family.nobody")}</div>
             : approved.map((f) => <Row key={f.id} f={f} onChanged={changed} />)}
         </Card>
         {waiting.length > 0 && (
-          <Card title={`Waiting for the clinic (${waiting.length})`}>
+          <Card title={t("family.waitingCount", { count: waiting.length })}>
             {waiting.map((f) => <Row key={f.id} f={f} onChanged={changed} />)}
           </Card>
         )}
-        <Card title="Add a family member"><AddForm onAdded={changed} /></Card>
+        <Card title={t("family.addTitle")}><AddForm onAdded={changed} /></Card>
       </div>
     </>
   );

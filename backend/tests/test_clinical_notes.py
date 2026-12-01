@@ -11,6 +11,7 @@ from modules.trust import api as trust
 from tests.test_clinician import Practice
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
+FAC = trust.ActorType.FACILITY_USER
 
 TEXT = "Pt reports intermittent chest tightness on exertion for two weeks. Plan: ECG, review."
 TEXT2 = "Pt reports intermittent chest tightness on exertion. ECG normal. Reassured."
@@ -251,6 +252,7 @@ def backdate(clinic, note_id, hours):
 
     with tenant_transaction(clinic.clinic.ctx):
         row = ClinicalNote.objects.get(public_id=note_id)
+        assert row.signed_at is not None
         row.signed_at = row.signed_at - timedelta(hours=hours)
         row.save(update_fields=["signed_at"])
 
@@ -518,11 +520,11 @@ def test_retention_erases_the_text_and_keeps_the_rows(clinic):
     assert erase_expired_all_tenants() == 1  # 2010 + 8 years has passed
     with tenant_transaction(clinic.clinic.ctx):
         row = ClinicalNote.objects.get(public_id=old)
-        assert row.body_enc == "" and row.erased_at is not None
+        assert row.body_enc == "" and row.medications_enc == "" and row.erased_at is not None
         assert NoteAddendum.objects.get(note=row).body_enc == ""
         assert AuditEvent.objects.filter(action="clinicalnote.erased_retention").count() == 1
     read = body(clinic.get(f"clinician/notes/{old}", subject="doc"))["note"]
-    assert read["body"] == "" and read["erased"] is True
+    assert read["body"] == "" and read["medications"] == [] and read["erased"] is True
     assert erase_expired_all_tenants() == 0  # nothing left to erase
 
 
@@ -534,3 +536,460 @@ def test_recent_care_keeps_older_notes_and_an_unknown_birth_date_erases_nothing(
     _born(clinic, clinic.person, "1960-01-01", "Pat Adult")
     draft(clinic, day="2026-01-05")  # recent care: the 2010 note stays too
     assert erase_expired_all_tenants() == 0
+
+
+def test_retention_erases_notes_8_years_after_death(clinic):
+    from modules.clinicalnote.jobs import erase_expired_all_tenants
+    from modules.clinicalnote.models import ClinicalNote, NoteAddendum, NoteAttachment
+
+    _, pat = clinic.patient("pat_dead_ret")
+    with tenant_transaction(clinic.clinic.ctx):
+        trust.ensure_care_relationship(
+            actor_public_id=clinic.doc,
+            person_public_id=pat,
+            basis=trust.CareBasis.CARE_TEAM,
+            organization_ref=clinic.clinic.org,
+            by="system",
+        )
+
+    clinic.person = pat
+    old = draft(clinic, day="2010-01-05")
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+        b"\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4"
+    )
+    r_att = clinic.client.post(
+        f"/api/v1/clinician/notes/{old}/attachments?filename=scan.png",
+        png_bytes,
+        content_type="image/png",
+        **clinic.header("doc"),
+    )
+    assert r_att.status_code == 201, r_att.content
+    att = body(r_att)["attachment"]
+    step(clinic, old, "sign")
+    step(clinic, old, "addendum", body=ADD)
+
+    # Before death is recorded, birth date is unknown -> retention does NOT erase
+    assert erase_expired_all_tenants() == 0
+
+    # Clinic administrator records death on 2014-06-01 (over 8 years ago)
+    clinic.login("boss_ret", FAC, "R13")
+    r = clinic.post(
+        f"people/{pat}/death",
+        {"died_on": "2014-06-01", "source": "death_certificate"},
+        subject="boss_ret",
+    )
+    assert r.status_code == 201
+
+    # 8 years after death has elapsed -> erase_expired_all_tenants erases body/meds/attachments
+    assert erase_expired_all_tenants() == 1
+    with tenant_transaction(clinic.clinic.ctx):
+        row = ClinicalNote.objects.get(public_id=old)
+        assert row.body_enc == "" and row.medications_enc == ""
+        assert row.diagnoses_enc == "" and row.erased_at is not None
+        assert NoteAddendum.objects.get(note=row).body_enc == ""
+        assert NoteAttachment.objects.get(public_id=att["id"]).content_enc == ""
+        assert AuditEvent.objects.filter(action="clinicalnote.erased_retention").count() >= 1
+
+    read = body(clinic.get(f"clinician/notes/{old}", subject="doc"))["note"]
+    assert read["body"] == "" and read["medications"] == [] and read["erased"] is True
+    assert erase_expired_all_tenants() == 0
+
+
+def test_recent_death_keeps_notes_until_8_years_elapse(clinic):
+    from modules.clinicalnote.jobs import erase_expired_all_tenants
+
+    _, pat = clinic.patient("pat_dead_rec")
+    with tenant_transaction(clinic.clinic.ctx):
+        trust.ensure_care_relationship(
+            actor_public_id=clinic.doc,
+            person_public_id=pat,
+            basis=trust.CareBasis.CARE_TEAM,
+            organization_ref=clinic.clinic.org,
+            by="system",
+        )
+
+    clinic.person = pat
+    note = draft(clinic, day="2020-01-05")
+    step(clinic, note, "sign")
+
+    # Patient died 2 years ago -> 8 years has not yet elapsed
+    clinic.login("boss_rec", FAC, "R13")
+    clinic.post(
+        f"people/{pat}/death",
+        {"died_on": "2024-06-01", "source": "hospital_notice"},
+        subject="boss_rec",
+    )
+
+    assert erase_expired_all_tenants() == 0
+
+
+def test_guardian_access_terminates_on_patient_death_and_restores_on_withdrawal(clinic):
+    child = _child_of_guardian(clinic, _years_ago(10))
+    with tenant_transaction(clinic.clinic.ctx):
+        trust.link_person_to_site(child, clinic.clinic.org, "booking")
+    note = signed(clinic)
+    backdate(clinic, note, 25)
+
+    # Guardian sees child's note before death
+    shown = body(mine(clinic, G))["notes"]
+    assert [n["id"] for n in shown] == [note]
+    assert clinic.get(f"my/notes/{note}", subject=G).status_code == 200
+
+    # Clinic administrator records child's death
+    clinic.login("boss_d1", FAC, "R13")
+    clinic.login("boss_d2", FAC, "R13")
+    r = clinic.post(
+        f"people/{child}/death",
+        {"died_on": "2026-11-20", "source": "hospital_notice"},
+        subject="boss_d1",
+    )
+    assert r.status_code == 201
+
+    # AHRA 1990: Guardian proxy access terminates upon death
+    assert body(mine(clinic, G))["notes"] == []
+    assert clinic.get(f"my/notes/{note}", subject=G).status_code == 404
+
+    # Clinician still has access for post-mortem/clinical audit
+    doc_read = clinic.get(f"clinician/notes/{note}", subject="doc")
+    assert doc_read.status_code == 200
+
+    # Second administrator withdraws death recorded in error
+    w = clinic.post(
+        f"people/{child}/death/withdraw", {"reason": "recorded_in_error"}, subject="boss_d2"
+    )
+    assert w.status_code == 200
+
+    # Proxy access is restored
+    assert [n["id"] for n in body(mine(clinic, G))["notes"]] == [note]
+    assert clinic.get(f"my/notes/{note}", subject=G).status_code == 200
+
+
+# ------------------------------------------------------------------ coded diagnoses (DEV-344)
+DX = [{"code": "38341003", "text": "Hypertension", "status": "confirmed"},
+      {"code": "73211009", "text": "Diabetes mellitus", "status": "provisional"}]
+
+
+def test_a_draft_carries_coded_diagnoses_signed_with_the_note_and_shown_to_the_patient(clinic):
+    r = clinic.post("clinician/notes", {"patient": clinic.person, "note_date": "2026-11-16",
+                                        "body": TEXT, "diagnoses": DX}, subject="doc")
+    assert r.status_code == 201, r.content
+    note = body(r)["note"]["id"]
+    got = body(clinic.get(f"clinician/notes/{note}", subject="doc"))["note"]
+    assert got["diagnoses"] == DX and got["has_diagnoses"] is True
+    assert "Hypertension" not in listing(clinic).content.decode()  # never in the list
+    step(clinic, note, "edit", body=TEXT2)  # no diagnoses given: they stay
+    assert body(clinic.get(f"clinician/notes/{note}", subject="doc"))["note"]["diagnoses"] == DX
+    step(clinic, note, "sign")
+    assert step(clinic, note, "edit", body=TEXT, diagnoses=[]).status_code == 409  # signed
+    new = body(step(clinic, note, "amend", reason="clarification"))["note"]["id"]
+    assert body(clinic.get(f"clinician/notes/{new}", subject="doc"))["note"]["diagnoses"] == DX
+    backdate(clinic, note, 25)
+    assert body(clinic.get(f"my/notes/{note}", subject="pat"))["note"]["diagnoses"] == DX
+
+
+def test_diagnoses_are_stored_encrypted_and_bad_ones_refused(clinic):
+    from django.db import connection
+
+    for bad in ([{"code": "38341004", "text": "x"}], [{"code": "38341003", "text": ""}],
+                [{"code": "38341003", "text": "x", "status": "maybe"}],
+                [{"code": "38341003", "text": "x", "note": "free"}],
+                [DX[0], DX[0]], [DX[0]] * 11, "Hypertension"):
+        r = clinic.post("clinician/notes", {"patient": clinic.person, "note_date": "2026-11-16",
+                                            "body": TEXT, "diagnoses": bad}, subject="doc")
+        assert r.status_code == 422, bad
+    clinic.post("clinician/notes", {"patient": clinic.person, "note_date": "2026-11-16",
+                                    "body": TEXT, "diagnoses": DX}, subject="doc")
+    with connection.cursor() as cur:
+        cur.execute("select diagnoses_enc from clinicalnote_clinicalnote")
+        stored = " ".join(row[0] for row in cur.fetchall())
+    assert stored and "Hypertension" not in stored and "38341003" not in stored
+
+
+# ------------------------------------------------ structured medications (DEV-375)
+MEDS = [
+    {
+        "code": "38341003",
+        "name": "Amoxicillin 500mg capsules",
+        "dose": "500mg TDS for 7 days",
+        "status": "active",
+    },
+    {
+        "code": "73211009",
+        "name": "Paracetamol 500mg tablets",
+        "dose": "1g QDS PRN",
+        "status": "suspended",
+    },
+]
+
+
+def test_a_draft_carries_structured_medications_signed_with_the_note_and_shown_to_the_patient(
+    clinic,
+):
+    r = clinic.post("clinician/notes", {"patient": clinic.person, "note_date": "2026-11-16",
+                                        "body": TEXT, "medications": MEDS}, subject="doc")
+    assert r.status_code == 201, r.content
+    note = body(r)["note"]["id"]
+    got = body(clinic.get(f"clinician/notes/{note}", subject="doc"))["note"]
+    assert got["medications"] == MEDS and got["has_medications"] is True
+    assert "Amoxicillin" not in listing(clinic).content.decode()  # never in the list
+    step(clinic, note, "edit", body=TEXT2)  # no medications given: they stay
+    assert body(clinic.get(f"clinician/notes/{note}", subject="doc"))["note"]["medications"] == MEDS
+    step(clinic, note, "edit", body=TEXT2, medications=[MEDS[0]])
+    got_meds = body(clinic.get(f"clinician/notes/{note}", subject="doc"))["note"]["medications"]
+    assert got_meds == [MEDS[0]]
+    step(clinic, note, "sign")
+    assert step(clinic, note, "edit", body=TEXT, medications=[]).status_code == 409  # signed
+    new = body(step(clinic, note, "amend", reason="clarification"))["note"]["id"]
+    new_meds = body(clinic.get(f"clinician/notes/{new}", subject="doc"))["note"]["medications"]
+    assert new_meds == [MEDS[0]]
+    # embargo: patient cannot read before 24h
+    assert clinic.get(f"my/notes/{note}", subject="pat").status_code == 404
+    backdate(clinic, note, 25)
+    pat_note = body(clinic.get(f"my/notes/{note}", subject="pat"))["note"]
+    assert pat_note["medications"] == [MEDS[0]]
+
+
+def test_medications_are_stored_encrypted_and_bad_ones_refused(clinic):
+    from django.db import connection
+
+    for bad in (
+        [{"code": "38341004", "name": "Amoxicillin", "status": "active"}],  # bad check digit
+        [{"code": "38341003", "name": "", "status": "active"}],  # empty name
+        [{"code": "38341003", "name": "x", "status": "unknown"}],  # bad status
+        [{"code": "38341003", "name": "x", "status": "active", "route": "oral"}],  # extra field
+        [MEDS[0], MEDS[0]],  # duplicate code
+        [MEDS[0]] * 11,  # more than 10
+        "Amoxicillin 500mg",  # not a list
+    ):
+        r = clinic.post("clinician/notes", {"patient": clinic.person, "note_date": "2026-11-16",
+                                            "body": TEXT, "medications": bad}, subject="doc")
+        assert r.status_code == 422, bad
+    clinic.post("clinician/notes", {"patient": clinic.person, "note_date": "2026-11-16",
+                                    "body": TEXT, "medications": MEDS}, subject="doc")
+    with connection.cursor() as cur:
+        cur.execute("select medications_enc from clinicalnote_clinicalnote")
+        stored = " ".join(row[0] for row in cur.fetchall())
+    assert (
+        stored
+        and "Amoxicillin" not in stored
+        and "38341003" not in stored
+        and "500mg TDS" not in stored
+    )
+
+
+# ------------------------------------------------ attachments (DEV-376)
+def _pdf(extra=b""):
+    return (
+        b"%PDF-1.4\n1 0 obj<< /Type /Catalog /Font /AAAAAB+Arial >>endobj\n"
+        + extra
+        + b"\ntrailer<<>>\n%%EOF\n"
+    )
+
+
+_PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+    b"\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15c4"
+)
+_JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x01\x00`\x00`\x00\x00\xff\xdb"
+
+
+def upload_att(
+    clinic, note_id, data, name="letter.pdf", content_type="application/pdf", subject="doc"
+):
+    return clinic.client.post(
+        f"/api/v1/clinician/notes/{note_id}/attachments?filename={name}",
+        data,
+        content_type=content_type,
+        **clinic.header(subject),
+    )
+
+
+def delete_att(clinic, note_id, att_id, subject="doc"):
+    return clinic.client.delete(
+        f"/api/v1/clinician/notes/{note_id}/attachments/{att_id}",
+        **clinic.header(subject),
+    )
+
+
+def get_att(clinic, note_id, att_id, subject="doc"):
+    return clinic.client.get(
+        f"/api/v1/clinician/notes/{note_id}/attachments/{att_id}",
+        **clinic.header(subject),
+    )
+
+
+def get_pat_att(clinic, note_id, att_id, subject="pat"):
+    return clinic.client.get(
+        f"/api/v1/my/notes/{note_id}/attachments/{att_id}",
+        **clinic.header(subject),
+    )
+
+
+def test_a_draft_accepts_attachments_and_signed_refuses_new_ones(clinic, settings):
+    settings.ATTACHMENT_SCANNER = "pretend"
+    note = draft(clinic)
+    # Upload PDF
+    r1 = upload_att(clinic, note, _pdf(), "referral letter.pdf")
+    assert r1.status_code == 201, r1.content
+    a1 = body(r1)["attachment"]
+    assert a1["scan"] == "clean" and a1["filename"] == "referral letter.pdf"
+    assert a1["content_type"] == "application/pdf"
+    # Upload PNG
+    r2 = upload_att(clinic, note, _PNG, "ecg_trace.png", content_type="image/png")
+    assert r2.status_code == 201, r2.content
+    a2 = body(r2)["attachment"]
+    assert a2["scan"] == "clean" and a2["content_type"] == "image/png"
+    # Note reading shows attachments metadata
+    got = body(clinic.get(f"clinician/notes/{note}", subject="doc"))["note"]
+    assert got["has_attachments"] is True
+    assert len(got["attachments"]) == 2
+    # Download attachment
+    downloaded = get_att(clinic, note, a1["id"])
+    assert downloaded.status_code == 200
+    assert downloaded["Content-Type"] == "application/pdf"
+    assert downloaded.content == _pdf()
+    # Delete PNG attachment
+    del_res = delete_att(clinic, note, a2["id"])
+    assert del_res.status_code == 200
+    got_after_del = body(clinic.get(f"clinician/notes/{note}", subject="doc"))["note"]
+    assert len(got_after_del["attachments"]) == 1
+    # Sign note
+    step(clinic, note, "sign")
+    # Refuse attach to signed note
+    assert upload_att(clinic, note, _pdf(), "late.pdf").status_code == 409
+    # Refuse delete from signed note
+    assert delete_att(clinic, note, a1["id"]).status_code == 409
+    # Amend note -> attachment carried forward
+    new_note = body(step(clinic, note, "amend", reason="clarification"))["note"]["id"]
+    new_got = body(clinic.get(f"clinician/notes/{new_note}", subject="doc"))["note"]
+    assert len(new_got["attachments"]) == 1
+    assert new_got["attachments"][0]["filename"] == "referral letter.pdf"
+    # Embargo: patient cannot download before 24h
+    assert get_pat_att(clinic, note, a1["id"]).status_code == 404
+    backdate(clinic, note, 25)
+    pat_res = get_pat_att(clinic, note, a1["id"])
+    assert pat_res.status_code == 200
+    assert pat_res.content == _pdf()
+    assert pat_res["Content-Type"] == "application/pdf"
+
+
+def test_attachment_validation_virus_scan_and_retention(clinic, settings):
+    from foundation.scanner import EICAR
+    from modules.clinicalnote.jobs import erase_expired_all_tenants, scan_attachments_all_tenants
+    from modules.clinicalnote.models import NoteAttachment
+
+    settings.ATTACHMENT_SCANNER = "pretend"
+    note = draft(clinic)
+    # Refuse text file
+    assert upload_att(clinic, note, b"not a valid pdf or image", "doc.txt").status_code == 422
+    # Refuse broken PDF
+    assert upload_att(clinic, note, b"%PDF-broken", "broken.pdf").status_code == 422
+    # Refuse PDF with active JS
+    assert upload_att(clinic, note, _pdf(b"/JavaScript (malicious())"), "x.pdf").status_code == 422
+    # Refuse > 10MB
+    huge_pdf = b"%PDF-" + b"0" * (10 * 1024 * 1024 + 1) + b"%%EOF"
+    assert upload_att(clinic, note, huge_pdf, "huge.pdf").status_code == 422
+    # Virus check: EICAR standard test file is detected as infected
+    infected_res = upload_att(clinic, note, _pdf(EICAR), "eicar.pdf")
+    assert infected_res.status_code == 201
+    infected_id = body(infected_res)["attachment"]["id"]
+    assert body(infected_res)["attachment"]["scan"] == "infected"
+    # Cannot open infected attachment
+    assert get_att(clinic, note, infected_id).status_code == 409
+    with connection.cursor() as cur:
+        cur.execute(
+            "select content_enc from clinicalnote_noteattachment where public_id = %s",
+            [infected_id],
+        )
+        assert cur.fetchone()[0] == ""  # wiped on infection
+    # Pending scan worker test
+    settings.ATTACHMENT_SCANNER = ""  # no scanner available: stays pending
+    pending_res = upload_att(clinic, note, _pdf(), "pending.pdf")
+    pending_id = body(pending_res)["attachment"]["id"]
+    assert body(pending_res)["attachment"]["scan"] == "pending"
+    assert get_att(clinic, note, pending_id).status_code == 409  # cannot open while pending
+    settings.ATTACHMENT_SCANNER = "pretend"
+    assert scan_attachments_all_tenants() >= 1
+    assert get_att(clinic, note, pending_id).status_code == 200  # now clean and openable
+    # Encryption at rest: ciphertext in DB
+    with connection.cursor() as cur:
+        cur.execute(
+            "select content_enc from clinicalnote_noteattachment where public_id = %s",
+            [pending_id],
+        )
+        stored = cur.fetchone()[0]
+    assert stored and "Type /Catalog" not in stored and "AAAAAB+Arial" not in stored
+    # Max attachments: 5 per note
+    # Currently have 2 (infected, pending). Add 3 more:
+    for i in range(3):
+        assert upload_att(clinic, note, _pdf(), f"file_{i}.pdf").status_code == 201
+    # 6th is refused with 409
+    assert upload_att(clinic, note, _pdf(), "file_extra.pdf").status_code == 409
+    # Retention test: a separate patient with no recent care
+    _, old_person = clinic.patient("pat_old")
+    treat(clinic, clinic.doc)
+    with tenant_transaction(clinic.clinic.ctx):
+        trust.ensure_care_relationship(
+            actor_public_id=clinic.doc,
+            person_public_id=old_person,
+            basis=trust.CareBasis.CARE_TEAM,
+            organization_ref=clinic.clinic.org,
+            by="system",
+        )
+    _born(clinic, old_person, "1960-01-01", "Pat Old")
+    old_res = clinic.post(
+        "clinician/notes",
+        {"patient": old_person, "note_date": "2010-01-05", "body": TEXT},
+        subject="doc",
+    )
+    old_note = body(old_res)["note"]["id"]
+    att = body(upload_att(clinic, old_note, _pdf(), "old.pdf"))["attachment"]
+    step(clinic, old_note, "sign")
+    assert erase_expired_all_tenants() >= 1
+    with tenant_transaction(clinic.clinic.ctx):
+        row = NoteAttachment.objects.get(public_id=att["id"])
+        assert row.content_enc == ""
+
+
+# ------------------------------------------------ an adult's attorney reads their notes (DEV-353)
+def _attorney_of(clinic, rights=("appointments", "notes"), relationship="lpa_attorney"):
+    from modules.trust.models import ProxyGrant
+
+    adult = _child_of_guardian(clinic, _years_ago(84), rights=rights)  # "child" helper, an adult
+    with tenant_transaction(clinic.clinic.ctx):
+        ProxyGrant.objects.filter(person__public_id=adult).update(relationship_type=relationship)
+    return adult
+
+
+def test_an_attorney_with_the_notes_part_reads_the_adults_notes(clinic):
+    _attorney_of(clinic)
+    note = signed(clinic)
+    backdate(clinic, note, 25)
+    assert [n["id"] for n in body(mine(clinic, G))["notes"]] == [note]
+    assert clinic.get(f"my/notes/{note}", subject=G).status_code == 200
+    step(clinic, note, "guardian", hidden=True)  # kept from guardians: from attorneys too
+    assert body(mine(clinic, G))["notes"] == []
+
+
+def test_without_the_notes_part_or_as_a_mere_carer_an_adults_notes_stay_closed(clinic):
+    _attorney_of(clinic, rights=("appointments",), relationship="court_deputy")
+    note = signed(clinic)
+    backdate(clinic, note, 25)
+    assert body(mine(clinic, G))["notes"] == []
+    from modules.trust.models import ProxyGrant
+
+    with tenant_transaction(clinic.clinic.ctx):  # a carer of an adult, even with "notes"
+        ProxyGrant.objects.update(relationship_type="caregiver", rights=["notes"])
+    assert body(mine(clinic, G))["notes"] == []
+
+
+# ------------------------------------------------------------------ paging the notes (DEV-320)
+
+
+# ------------------------------------------------------------------ guardians (DEV-324)
+
+
+# ------------------------------------------------------------------ retention (DEV-324)
+
+

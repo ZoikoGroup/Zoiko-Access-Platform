@@ -4,10 +4,14 @@ status only). Every function runs with the platform tenant bound.
 This is the ONLY module other domain modules may import from `modules.exchange`.
 """
 
+from .disputes import REASONS as DISPUTE_REASONS
+from .disputes import decide_dispute, raise_dispute
 from .models import KIND_ROLE, Kind
 from .services import (
     announce_consent_needed,
     announce_reviewed,
+    attach_pdf,
+    cancel_open_for_patient,
     clinic_counts,
     clinic_step,
     correct_result,
@@ -15,33 +19,43 @@ from .services import (
     decide_held,
     decline_consent,
     delivery_lookup,
-    files_of,
     grant_consent,
     history,
     hold_open_for,
     kind_of,
+    list_attachments,
     list_for_patients,
     list_held,
     list_incoming,
     list_sent,
+    open_attachment,
     open_count_for,
     order_to_send,
     page_incoming,
     page_sent,
     partner_counts,
     partner_step,
+    patient_value_trend,
     patient_values,
     person_of,
     read_result,
     release_open_for,
-    result_file,
     role_for,
+    scan_pending_attachments,
     send,
     sent_kind_of,
+    value_trend,
     withdraw_consent,
 )
 
-__all__ = ["decide_held", "list_held", "files_of", "result_file", 
+__all__ = [
+    "decide_held", "list_held",                             # maruthi: mismatch holds
+    "DISPUTE_REASONS", "decide_dispute", "raise_dispute",   # DEV-385
+    "attach_pdf",
+    "list_attachments",
+    "open_attachment",
+    "scan_pending_attachments",
+    "cancel_open_for_patient",
     "KIND_ROLE",
     "Kind",
     "announce_consent_needed",
@@ -58,7 +72,9 @@ __all__ = ["decide_held", "list_held", "files_of", "result_file",
     "hold_open_for",
     "open_count_for",
     "order_to_send",
+    "patient_value_trend",
     "patient_values",
+    "value_trend",
     "kind_of",
     "list_for_patients",
     "list_incoming",

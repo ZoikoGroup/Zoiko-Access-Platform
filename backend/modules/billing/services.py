@@ -1,3 +1,4 @@
+
 """A clinic's fees, invoices and credit notes (GHE-17 WF-09, WF-10, WF-16).
 
 The rules (proposed, DEV-139):
@@ -21,6 +22,7 @@ from typing import Any
 
 from django.db import IntegrityError, transaction
 
+from foundation import pagination
 from foundation.cell_context import require_context, tenant_transaction
 from foundation.chain import GENESIS, chain_digest, verify_chain
 from foundation.errors import ErrorCode, ZoikoError
@@ -43,7 +45,7 @@ MAX_FEE_MINOR = 100_000_000                       # a million units of currency,
 CREDIT_REASONS = ("error", "service_not_given", "goodwill", "other")
 VOID_REASONS = ("error", "service_not_given", "duplicate", "other")
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
-_PAYMENT_REF = re.compile(r"^[A-Za-z0-9._:-]{4,64}$")
+_PAYMENT_REF = re.compile(r"^[A-Za-z0-9._:-]{4,128}$")    # a Stripe session id is ~66 long
 
 
 def _scope() -> dict[str, Any]:
@@ -345,14 +347,15 @@ def credit_note(
 
 # ------------------------------------------------------------------ reading
 def list_invoices(
-    organization_ref: str, status: str | None = None, limit: int = 100
+    organization_ref: str, status: str | None = None, limit: int = 100,
+    page: pagination.PageRequest | None = None,
 ) -> list[dict[str, Any]]:
     rows = Invoice.objects.filter(organization_ref=organization_ref, **_scope())
     if status:
         if status not in InvoiceStatus.values:
             raise _bad("status")
         rows = rows.filter(status=status)
-    shown = rows.order_by("-created_at")[: min(limit, 200)]
+    shown = pagination.apply(rows, page, cap=min(limit, 200))
     return [invoice_dict(i, with_credits=False) for i in shown]
 
 
@@ -517,8 +520,16 @@ def start_payment(
                object_ref=attempt.public_id, outcome=AuditOutcome.ALLOWED,
                reason_code=provider.key)
     ref, status = _ask_start(provider, inv.public_id, balance, inv.currency, idempotency_key)
-    return {**_apply_answer(attempt.public_id, ref, status, actor_public_id, now),
+    done = {**_apply_answer(attempt.public_id, ref, status, actor_public_id, now),
             "replayed": False}
+    # DEV-400: a provider with its own payment page (Stripe) says where the patient pays.
+    page = getattr(provider, "payment_page", None)
+    if page is not None and ref and status == PaymentStatus.PENDING:
+        try:
+            done["pay_url"] = page(ref)
+        except Exception:                                # the page can be asked for again
+            done["pay_url"] = None
+    return done
 
 
 def refresh_payment(
@@ -547,6 +558,23 @@ def refresh_payment(
     return _apply_answer(a.public_id, ref, status, actor_public_id, now)
 
 
+def refresh_by_provider_ref(provider_ref: str, clock: Clock | None = None) -> bool:
+    """A provider said something changed about one of ITS payments (DEV-403, Stripe's webhook):
+    if that payment is ours, in the bound customer, and still open, ask the provider and record
+    the answer as "system". Returns False when it is not ours. Runs its own transactions."""
+    with tenant_transaction():
+        a = PaymentAttempt.objects.filter(provider_ref=provider_ref, **_scope()).first()
+        if a is None:
+            return False
+        if a.status not in _OPEN:
+            return True
+    provider = payments.active()
+    if provider is None or provider.key != a.provider:
+        return True
+    _apply_answer(a.public_id, "", _ask_status(provider, provider_ref), "system", utc_now(clock))
+    return True
+
+
 def payer_payments(invoice_ref: str, person_ref: str) -> list[dict[str, Any]]:
     """The attempts to pay one of the patient's own invoices, newest first."""
     inv = Invoice.objects.filter(public_id=invoice_ref, person_ref=person_ref, **_scope()).exclude(
@@ -557,10 +585,14 @@ def payer_payments(invoice_ref: str, person_ref: str) -> list[dict[str, Any]]:
     return [payment_dict(a, inv) for a in rows]
 
 
-def list_payments(organization_ref: str, invoice_ref: str | None = None) -> list[dict[str, Any]]:
+def list_payments(
+    organization_ref: str,
+    invoice_ref: str | None = None,
+    page: pagination.PageRequest | None = None,
+) -> list[dict[str, Any]]:
     """For clinic staff: attempts to pay this clinic's invoices (optionally one invoice)."""
     rows = PaymentAttempt.objects.select_related("invoice").filter(
         invoice__organization_ref=organization_ref, **_scope())
     if invoice_ref:
         rows = rows.filter(invoice__public_id=invoice_ref)
-    return [payment_dict(a, a.invoice) for a in rows.order_by("-created_at")[:200]]
+    return [payment_dict(a, a.invoice) for a in pagination.apply(rows, page)]

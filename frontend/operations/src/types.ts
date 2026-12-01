@@ -68,7 +68,7 @@ export interface Directory {
     id: string; login: string; name?: string; type: string; status: string;
     roles: { role: string; organization_id: string; organization_name: string; status: string }[];
     pending_invite: boolean;
-    second_factor?: boolean;
+    two_step_on?: boolean;
   }[];
   can_manage: boolean;
   me: string;
@@ -95,6 +95,8 @@ export interface Me {
   tenant: string;
   cell: string;
   home: string;
+  /** Features the organization's country pack has not switched on (DEV-383). */
+  switched_off?: string[];
 }
 
 // ---- /api/v1 shapes (staff screens) ----
@@ -140,6 +142,7 @@ export interface FamilyRequest {
   id: string;
   status: string;
   scopes?: string[];
+  valid_until?: string | null;
   relationship: string;
   person: string;
   name: string;
@@ -169,44 +172,59 @@ export interface ThreadView extends MessageThread {
   messages: { id: string; side: "patient" | "staff"; body: string; at: string; mine: boolean; from: string; seen_at?: string | null; attachments?: AttachmentRef[] }[];
 }
 
+/** A count, or null when it is fewer than the small-number threshold and so not shown (DEV-389). */
+export type Count = number | null;
+
 export interface Timing {
-  count: number;
+  count: Count;
   median: number | null;               // hours
   average: number | null;              // hours
+}
+
+/** What one report number means (GHE-10: no number without an approved definition, DEV-389). */
+export interface ReportMeasure {
+  key: string; title: string; counts: string; out_of: string; leaves_out: string;
+  covers: string[]; version: string; approved: boolean;
 }
 
 export interface Reports {
   forecast?: {
     enough_history: boolean; history_days: number;
     days: { date: string; weekday: number; booked: number; open: number; usual: number | null }[];
-  };
+  } | null;
   days: number;
   from: string;
   to: string;
   /** The clock the days run on: the time zone this clinic's places share, else UTC (see zone_source). */
   zone: string;
   zone_source: "places" | "mixed" | "none";
+  /** A section is null when its measure is not approved (withheld); a number is null when small. */
   bookings: {
-    per_day: { date: string; count: number }[];
-    total: number;
-    status: { requested: number; confirmed: number; cancelled: number };
-    attendance: { attended: number; no_show: number; not_recorded: number };
-    busiest_services: { name: string; count: number }[];
-    hours_to_confirm: Timing;
-    cancel_reasons: Record<string, number>;
-    by_weekday: number[];                 // Monday first: appointments in the period, by the clinic's own day
+    per_day: { date: string; count: Count }[] | null;
+    total: Count;
+    status: { requested: Count; confirmed: Count; cancelled: Count } | null;
+    attendance: { attended: Count; no_show: Count; not_recorded: Count } | null;
+    busiest_services: { name: string; count: Count }[] | null;
+    hours_to_confirm: Timing | null;
+    cancel_reasons: Record<string, Count> | null;
+    by_weekday: Count[] | null;           // Monday first: appointments in the period, by the clinic's own day
+    by_doctor: { provider_ref: string; name: string; attended: Count; no_show: Count;
+      not_recorded: Count; no_show_rate: number | null }[] | null;
     /** Days from booking to the appointment, for bookings still wanted. */
     lead_time_days?: Timing;
     /** How full the offered times were: times someone holds, of the open times in the period. */
     utilisation?: { offered: number; taken: number; rate: number | null };
     cancel_rate?: number | null;          // 0 to 1; null when nothing was booked
     no_show_rate?: number | null;         // of recorded visits; null when none were recorded
-    by_doctor: { provider_ref: string; name: string; attended: number; no_show: number;
-      not_recorded: number; no_show_rate: number | null }[];
   };
-  referrals: { received: number; issued: number; accepted: number; needs_info: number; declined: number };
-  waiting_list: { joined: number; booked: number; left: number; waiting_now: number; hours_to_book?: Timing };
-  messages: { started: number; closed: number; waiting_for_clinic: number; hours_to_first_reply: Timing };
+  referrals: { received: Count; issued: Count; accepted: Count; needs_info: Count; declined: Count } | null;
+  waiting_list: { joined: Count; booked: Count; left: Count; waiting_now: Count; hours_to_book?: Timing } | null;
+  messages: { started: Count; closed: Count; waiting_for_clinic: Count; hours_to_first_reply: Timing | null } | null;
+  measures?: ReportMeasure[];
+  small_cell_k?: number;
+  suppressed?: string[];
+  withheld?: string[];
+  evidence?: string;
 }
 
 export interface WorkItem {
@@ -229,9 +247,10 @@ export interface ClinicSettings {
   can_set_target?: boolean;               // only the clinic administrator can change it
   reminder_lead_hours: number;
   waitlist_offer_hours: number;
-  waitlist_offer_default?: number;        // what it is when the clinic has not chosen
-  weekly_report?: boolean;                // the weekly summary email to the clinic's administrators
+  waitlist_offer_default?: number;        // what it is when the clinic has not chosen (DEV-366)
   late_email_recipients: number;
+  weekly_report?: boolean;                // the weekly summary email to administrators (DEV-392)
+  weekly_report_recipients?: number;      // administrators with a verified address
   region?: string;                        // the region this site serves, for counts only
   urgent_contact?: { contact: string; confirmed_at: string | null; stale: boolean };
   privileges_enforced?: boolean;          // doctors need a privilege for a service's times
@@ -276,15 +295,14 @@ export interface WaitingRow {
   state: "waiting" | "offered";
   patient_name?: string | null;
   place: number;                         // 1 = waiting longest for that service
-  /** Where it stands in its journey (J3.waitlist); null for a request that joined before journeys. */
-  journey?: "waiting" | "offered" | "booked" | "left" | null;
   joined_at: string;
   offered_at: string | null;
-  /** 0 routine, 1 priority, 2 urgent: set by clinic staff, never shown to the patient. */
-  priority?: 0 | 1 | 2;
-  priority_reason?: string;
   service: { id: string; name: string };
   organization: { id: string; name: string };
+  /** 0 routine, 1 priority, 2 urgent: set by clinic staff, never shown to the patient (DEV-366). */
+  priority?: 0 | 1 | 2;
+  /** A code from the fixed list (never free text), or "" when routine. */
+  priority_reason?: string;
 }
 
 export interface FreeTime {
@@ -336,6 +354,36 @@ export interface WorkflowInstance {
   open_escalations: number;
   timers: { kind: string; due_at: string; watches: string }[];
   path: string[];
+}
+
+/** A timer runs out after fixed minutes, or after one of the clinic's own settings (DEV-394). */
+export type TimerPolicy =
+  | { state: string; kind: string; after_minutes: number }
+  | { state: string; kind: string; after_setting: "response_target" | "offer_window"; times: number };
+
+export interface WorkflowDefinition {
+  public_id: string;
+  key: string;
+  version: number;
+  journey: string;
+  path: string[];
+  timer_policies: TimerPolicy[];
+  status: "draft" | "published" | "retired";
+}
+
+export interface JourneyTemplate {
+  template: string;
+  key: string;
+  journey: string;
+  label: string;
+  path: string[];
+  timer_policies: TimerPolicy[];
+}
+
+export interface WorkflowDefinitions {
+  definitions: WorkflowDefinition[];
+  templates: JourneyTemplate[];
+  can_write: boolean;
 }
 
 export interface WorkflowStep {
@@ -400,7 +448,7 @@ export interface PartnerClient {
   state: "pending" | "active" | "suspended" | "revoked";
   rate_per_minute: number;
   created_at: string;
-  checks: { identity: boolean; legal: boolean; security: boolean };    // what Zoiko has recorded so far
+  checks: { identity: boolean; legal: boolean; security: boolean; sandbox_test?: boolean };    // what Zoiko has recorded so far
   last_used_at: string | null;
   secret?: string;                  // only in the answer to "issue the secret" and "new secret"
 }
@@ -427,6 +475,8 @@ export interface WebhookEndpoint {
   created_at: string;
   verified_at: string | null;
   failure_streak: number;
+  /** Zoiko's approval of the address (DEV-384): nothing is sent until it is "approved". */
+  address_permit?: "none" | "proposed" | "approved" | "refused" | "revoked";
   secret?: string;                  // only in the answer to "add" and "new secret"
 }
 
@@ -498,11 +548,24 @@ export interface ReferralInbox {
 
 export type ExchangeState = "requested" | "accepted" | "declined" | "in_progress" | "result_available" | "reviewed" | "cancelled";
 export type ClaimState = "submitted" | "approved" | "declined" | "paid" | "withdrawn";
+export interface ClaimAttachment {
+  id: string;
+  filename: string;
+  content_type: string;
+  size: number;
+  sha256: string;
+  scan: "pending" | "clean" | "infected";
+  uploaded_by_side: "clinic" | "payer";
+  created_at: string;
+}
+
 export interface Claim {
   id: string; claim_no: string; payer: string; payer_ref: string; patient: string; patient_name?: string | null;
   member_tail: string; category: string; label: string; amount_minor: number; currency: string; service_date: string;
   state: ClaimState; decision_reason: string | null; payment_ref: string | null; created_at: string;
+  amount_paid_minor?: number | null; paid_on?: string | null; remittance_advice?: string | null;
   decided_at: string | null; paid_at: string | null;
+  attachments?: ClaimAttachment[];
 }
 
 export interface ExchangeRequest {
@@ -518,7 +581,7 @@ export interface FhirIssue {
   text: string;
 }
 
-export type FhirQuarantineState = "held" | "discarded" | "resend_requested";
+export type FhirQuarantineState = "held" | "discarded" | "resend_requested" | "released";
 
 export interface FhirQuarantineItem {
   public_id: string;
@@ -535,4 +598,3 @@ export interface FhirQuarantineItem {
   decided_by: string;
   decision_note: string;
 }
-

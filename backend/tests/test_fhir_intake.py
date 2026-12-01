@@ -9,6 +9,7 @@ import json
 import os
 import time
 from contextlib import contextmanager
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.test")
@@ -21,6 +22,7 @@ import uuid
 
 import pytest
 
+from foundation import fhir
 from foundation.errors import ErrorCode, ZoikoError
 from modules.exchange.models import State
 from modules.integration.delivery import signature_header
@@ -230,6 +232,7 @@ def test_diagnostic_report_for_missing_order_quarantined(
 
     report = {
         "resourceType": "DiagnosticReport",
+        "category": [fhir.LAB_REPORT_CATEGORY],
         "id": "rep-101",
         "status": "final",
         "code": {
@@ -280,6 +283,7 @@ def test_valid_diagnostic_report_advances_exchange_to_result_available(
 
     report = {
         "resourceType": "DiagnosticReport",
+        "category": [fhir.LAB_REPORT_CATEGORY],
         "id": "crit-rep-101",
         "status": "final",
         "code": {
@@ -333,6 +337,7 @@ def test_valid_diagnostic_report_advances_exchange_to_result_available(
         flag="critical",
         clock=None,
         values=[],
+        preliminary=False,                 # a final report (DEV-370)
     )
 
 
@@ -438,6 +443,7 @@ def test_a_loinc_only_report_is_held_because_uk_core_needs_snomed_ct(
     mock_quar.create.return_value = q_mock
     report = {
         "resourceType": "DiagnosticReport",
+        "category": [fhir.LAB_REPORT_CATEGORY],
         "id": "rep-loinc",
         "status": "final",
         "code": {"coding": [{"system": "http://loinc.org", "code": "57021-8"}]},
@@ -456,11 +462,11 @@ def test_a_loinc_only_report_is_held_because_uk_core_needs_snomed_ct(
     mock_exchange.partner_step.assert_not_called()  # no clinical state
 
 
-
 # ------------------------------------------------ corrections (DEV-325, FHIR step 5)
 def _corrected_report(status):
     return {
         "resourceType": "DiagnosticReport",
+        "category": [fhir.LAB_REPORT_CATEGORY],
         "id": "rep-201",
         "status": status,
         "code": {"coding": [{"system": "http://snomed.info/sct", "code": "26604007"}]},
@@ -481,10 +487,14 @@ def _intake(mock_exchange, mock_dec, mock_trust, mock_pclient, mock_quar, report
     mock_trust.tenant_public_id.return_value = "cust12345"
     mock_trust.list_tenants.return_value = [
         {"type": "platform", "status": "active", "public_id": "plat0001"}]
+    mock_trust.open_case_people.return_value = set()
     mock_quar.filter.return_value.count.return_value = 0
     mock_quar.filter.return_value.first.return_value = None
     mock_exchange.delivery_lookup.return_value = {
-        "from_tenant_ref": "cust12345", "to_tenant_ref": "partner_tenant_99", "state": state,
+        "from_tenant_ref": "cust12345",
+        "to_tenant_ref": "partner_tenant_99",
+        "person_ref": "per_001",
+        "state": state,
     }
     mock_exchange.correct_result.return_value = {"changed": True, "state": "result_available"}
     mock_exchange.partner_step.return_value = {"changed": True, "state": "result_available"}
@@ -494,7 +504,7 @@ def _intake(mock_exchange, mock_dec, mock_trust, mock_pclient, mock_quar, report
     return client, receive_fhir(raw_body=raw, signature=sig, delivery_id=delivery_id)
 
 
-_PATCHES = [
+_PATCHES: list[Any] = [
     patch("modules.integration.fhir.tenant_transaction", dummy_cm),
     patch("modules.integration.fhir.transaction.atomic", dummy_cm),
     patch("modules.integration.fhir.require_context",
@@ -502,7 +512,7 @@ _PATCHES = [
 ]
 
 
-def _patched(fn):
+def _patched(fn: Any) -> Any:
     for p in reversed(_PATCHES):
         fn = p(fn)
     return fn
@@ -526,7 +536,7 @@ def test_a_corrected_report_for_a_delivered_result_becomes_a_new_version(
     mock_exchange.correct_result.assert_called_once_with(
         request_ref="req-valid-001", tenant_ref="partner_tenant_99", actor_ref=client.public_id,
         result_ref="rep-201", summary="Corrected: haemoglobin 128 g/L.", flag="normal",
-        correction="corrected", clock=None, values=[],
+        correction="corrected", clock=None, values=[], preliminary=False,
     )
     assert mock_rec.call_args.kwargs["action"] == "integration.fhir_report_corrected"
 
@@ -566,3 +576,52 @@ def test_a_withdrawn_report_is_held_for_a_person_and_changes_nothing(
         assert status == 202 and res["quarantined"] is True and res["error"] == "withdrawn"
     mock_exchange.correct_result.assert_not_called()
     mock_exchange.partner_step.assert_not_called()
+
+
+@_patched
+@patch("modules.integration.fhir.FhirQuarantine.objects")
+@patch("modules.integration.fhir.PartnerClient.objects")
+@patch("modules.integration.fhir.trust")
+@patch("modules.integration.fhir.decrypt")
+@patch("modules.integration.fhir.encrypt", return_value="enc_payload")
+@patch("modules.integration.fhir.exchange")
+@patch("modules.integration.fhir.record")
+def test_a_report_for_a_patient_in_a_duplicate_check_is_quarantined(
+    mock_rec, mock_exchange, mock_enc, mock_dec, mock_trust, mock_pclient, mock_quar, _ctx
+):
+    client = DummyClient()
+    mock_pclient.select_for_update.return_value.filter.return_value.first.return_value = client
+    mock_dec.return_value = client.secret
+    mock_trust.context_for.return_value = MagicMock()
+    mock_trust.tenant_public_id.return_value = "cust12345"
+    mock_trust.list_tenants.return_value = [
+        {"type": "platform", "status": "active", "public_id": "plat0001"}]
+    mock_trust.open_case_people.return_value = {"per_001"}
+    mock_quar.filter.return_value.count.return_value = 0
+    mock_quar.filter.return_value.first.return_value = None
+    mock_exchange.delivery_lookup.return_value = {
+        "from_tenant_ref": "cust12345",
+        "to_tenant_ref": "partner_tenant_99",
+        "person_ref": "per_001",
+        "state": "in_progress",
+    }
+    raw = json.dumps(_corrected_report("final")).encode()
+    sig = signature_header(client.secret, client.key_id, int(time.time()), "del-dup-01", raw)
+    status, res, _ = receive_fhir(raw_body=raw, signature=sig, delivery_id="del-dup-01")
+    assert status == 202 and res["quarantined"] is True
+    assert res["error"] == "identity_check_open"
+    mock_exchange.partner_step.assert_not_called()
+    mock_exchange.correct_result.assert_not_called()
+
+
+# ------------------------------------------------ corrections (DEV-325, FHIR step 5)
+
+
+_PATCHES = [
+    patch("modules.integration.fhir.tenant_transaction", dummy_cm),
+    patch("modules.integration.fhir.transaction.atomic", dummy_cm),
+    patch("modules.integration.fhir.require_context",
+          return_value=MagicMock(tenant_id="tenant_01")),
+]
+
+

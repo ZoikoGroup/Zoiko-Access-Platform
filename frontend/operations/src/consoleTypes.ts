@@ -23,25 +23,9 @@ export interface ConnectorOp {
   source_confirmed: boolean;
 }
 
-export interface JourneyException {
-  public_id: string;
-  instance_ref: string;
-  kind: string;
-  detail: string;
-  status: "open" | "resolved";
-  raised_at: string;
-  resolved_at: string | null;
-  subject_ref: string;
-  journey: string;
-  journey_state: string;
-  /** A staff pathway's escalation: settled on the Workflow engine page by recording who was reached. */
-  pathway?: boolean;
-}
-
 export interface ExceptionsData {
   can_act: boolean;
   connector: { attention: ConnectorOp[]; waiting: ConnectorOp[]; recent: ConnectorOp[] };
-  journeys: JourneyException[];
 }
 
 export interface OperationHistory {
@@ -50,97 +34,6 @@ export interface OperationHistory {
   chain_ok: boolean;
   bad_seq: number | null;
   events: { seq: number; event_type: string; state_after: string; code: string; occurred_at: string; by: string }[];
-}
-
-export interface JourneyDefinition {
-  public_id: string;
-  key: string;
-  version: number;
-  state: "released" | "retired";
-  body_digest: string;
-  released_at: string;
-  initial: string;
-  states: string[];
-  terminal: Record<string, string>;
-  transitions: string[];
-  timers: Record<string, number>;
-}
-
-export interface JourneyInstance {
-  public_id: string;
-  definition_key: string;
-  definition_version: number;
-  subject_ref: string;
-  state: string;
-  status: "running" | "completed" | "cancelled";
-  owner_ref: string;
-  zone: string;
-  created_at: string;
-  completed_at: string | null;
-}
-
-export interface JourneysData {
-  definitions: JourneyDefinition[];
-  instances: JourneyInstance[];
-  by_state: Record<string, number>;
-}
-
-export interface JourneyHistory {
-  instance_ref: string;
-  chain_ok: boolean;
-  bad_seq: number | null;
-  steps: {
-    seq: number; transition: string; from_state: string; to_state: string; by: string;
-    actor_kind: string; evidence: { kind: string; ref: string }[]; occurred_at: string;
-  }[];
-}
-
-export interface DeveloperDelivery {
-  public_id: string;
-  event_id: string;
-  event_type: string;
-  state: "pending" | "delivered" | "dead";
-  attempts: number;
-  last_status: number | null;
-  last_error: string;
-  delivered_at: string | null;
-}
-
-export interface DeveloperWebhook {
-  public_id: string;
-  url: string;
-  event_prefixes: string[];
-  status: "active" | "paused" | "disabled";
-  dead_streak: number;
-  deliveries: DeveloperDelivery[];
-}
-
-export interface DeveloperClient {
-  public_id: string;
-  name: string;
-  environment: "sandbox" | "production";
-  scopes: string[];
-  /** How many requests a minute this client may make. */
-  rate_limit_per_minute: number;
-  status: "active" | "revoked";
-  expires_at: string | null;
-  expired?: boolean;
-  expiring_soon?: boolean;
-  /** When the key was last replaced, and until when the old key still works (null once it has ended). */
-  rotated_at?: string | null;
-  previous_key_valid_until?: string | null;
-  last_used_at: string | null;
-  created_at: string;
-  webhooks: DeveloperWebhook[];
-}
-
-export interface DeveloperData {
-  can_manage: boolean;
-  clients: DeveloperClient[];
-  scopes: string[];
-  event_families: string[];
-  default_rate_limit: number;
-  max_rate_limit: number;
 }
 
 export interface BookingSystem {
@@ -173,6 +66,8 @@ export interface MergeInfo {
   left_behind: number;
   /** Guardian and doctor access that stays on the ended record and must be approved again. */
   access_not_carried: number;
+  /** Records a merge never moves (clinical notes, bills, claims, lab requests, data requests, sharing choices). */
+  not_moved: number;
   moved: number;
 }
 
@@ -221,11 +116,32 @@ export interface IdentityCheck {
   withdraw_reason: string;
 }
 
-export interface SecondFactorState { has_login: boolean; on: boolean }
-export interface IdentityData { identity: IdentityInfo; history?: IdentityCheck[]; second_factor?: SecondFactorState | null }
+export interface IdentityData { identity: IdentityInfo; history?: IdentityCheck[] }
+
+// ---- insurance status (backend/api/insurance.py, DEV-368): insurance only, never a full member id ----
+export type CoverState = "covered" | "ending_soon" | "none_in_force" | "not_shared";
+
+export interface InsurancePatient {
+  id: string;
+  patient_name: string | null;
+  state: CoverState;
+  /** A visit at this clinic that is still to come and has not been cancelled. */
+  upcoming_visit: boolean;
+  /** Empty unless the patient chose to share their insurance with staff. */
+  insurer: string;
+  plan: string;
+  valid_until: string | null;
+  member_last4: string;
+}
+
+export interface InsuranceStatusData {
+  counts: { patients: number; covered: number; ending_soon: number; none_in_force: number; not_shared: number; needs_attention: number };
+  ending_soon_days: number;
+  patients: InsurancePatient[];
+  attention: InsurancePatient[];
+}
 
 // ---- billing & claims overview (backend/api/billing.py): insurance only, no money yet ---------------
-export type CoverState = "covered" | "ending_soon" | "none_in_force" | "not_shared";
 
 export interface BillingPatient {
   id: string;

@@ -1,28 +1,31 @@
 import { useEffect, useState } from "react";
 import { getEmailNotices, markNotificationRead, setEmailNotices, confirmPhoneCode, sendPhoneCode, setQuietHours, setTexts, type EmailNotices, type Notice } from "../api";
+import { language, t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 import { Card, Pill, type PillKind } from "../ui";
 
-const KIND: Record<string, { label: string; kind: PillKind }> = {
-  booking_requested: { label: "Requested", kind: "warn" },
-  booking_confirmed: { label: "Confirmed", kind: "ok" },
-  booking_cancelled: { label: "Cancelled", kind: "bad" },
-  booking_rescheduled: { label: "Moved", kind: "info" },
-  booking_reminder: { label: "Reminder", kind: "warn" },
-  waitlist_offer: { label: "Time open", kind: "ok" },
-  family_approved: { label: "Family", kind: "ok" },
-  message_received: { label: "Message", kind: "info" },
-  family_rejected: { label: "Family", kind: "warn" },
-  booking_attended: { label: "Attended", kind: "ok" },
-  booking_no_show: { label: "Missed", kind: "bad" },
-  referral_issued: { label: "Referral", kind: "info" },
-  referral_accepted: { label: "Referral accepted", kind: "ok" },
-  referral_needs_info: { label: "Referral", kind: "warn" },
-  referral_declined: { label: "Referral declined", kind: "bad" },
+// Keys only: the words are looked up when the screen is drawn, in the chosen language.
+const KIND: Record<string, { label: MessageKey; kind: PillKind }> = {
+  booking_requested: { label: "notices.kind.requested", kind: "warn" },
+  booking_confirmed: { label: "notices.kind.confirmed", kind: "ok" },
+  booking_cancelled: { label: "notices.kind.cancelled", kind: "bad" },
+  booking_rescheduled: { label: "notices.kind.moved", kind: "info" },
+  booking_reminder: { label: "notices.kind.reminder", kind: "warn" },
+  waitlist_offer: { label: "notices.kind.timeOpen", kind: "ok" },
+  family_approved: { label: "notices.kind.family", kind: "ok" },
+  message_received: { label: "notices.kind.message", kind: "info" },
+  family_rejected: { label: "notices.kind.family", kind: "warn" },
+  booking_attended: { label: "notices.kind.attended", kind: "ok" },
+  booking_no_show: { label: "notices.kind.missed", kind: "bad" },
+  referral_issued: { label: "notices.kind.referral", kind: "info" },
+  referral_accepted: { label: "notices.kind.referralAccepted", kind: "ok" },
+  referral_needs_info: { label: "notices.kind.referral", kind: "warn" },
+  referral_declined: { label: "notices.kind.referralDeclined", kind: "bad" },
 };
 
 function when(iso: string): string {
   const d = new Date(iso);
-  return d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  return d.toLocaleString(language(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
 /** The switch for short emails ("something changed, sign in to see"). Off until turned on, and it
@@ -33,13 +36,13 @@ function EmailSwitch({ goToProfile }: { goToProfile: () => void }) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    getEmailNotices().then(setState).catch((e) => setError(e instanceof Error ? e.message : "Could not load"));
+    getEmailNotices().then(setState).catch((e) => setError(e instanceof Error ? e.message : t("common.couldNotLoad")));
   }, []);
 
   async function change(enabled: boolean) {
     setBusy(true); setError("");
     try { setState(await setEmailNotices(enabled)); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not change it"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotChange")); }
     finally { setBusy(false); }
   }
 
@@ -54,62 +57,62 @@ function EmailSwitch({ goToProfile }: { goToProfile: () => void }) {
     try {
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
       setState(await setQuietHours(clear ? null : { start: times.start, end: times.end, zone }));
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not change it"); }
+    } catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotChange")); }
     finally { setBusy(false); }
   }
 
   return (
-    <Card title="Email me about changes"
-      sub="A short email when an appointment is confirmed, cancelled, moved or coming up, or when your clinic writes to you. It never says which clinic, service or time: you sign in to see the details.">
-      {state === null ? <div className="empty">{error || "Loading…"}</div> : (
+    <Card title={t("notices.emailTitle")}
+      sub={t("notices.emailSub")}>
+      {state === null ? <div className="empty">{error || t("common.loading")}</div> : (
         <>
           <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <input type="checkbox" checked={state.enabled} disabled={busy} onChange={(e) => void change(e.target.checked)} />
-            Send me these emails
+            {t("notices.sendEmails")}
           </label>
           {state.enabled && (
             <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
               <input type="checkbox" checked={state.texts} disabled={busy}
-                onChange={async (e) => { const on = e.target.checked; setBusy(true); setError(""); try { setState(await setTexts(on)); } catch (err) { setError(err instanceof Error ? err.message : "Could not change it"); } finally { setBusy(false); } }} />
-              Also send me a text message (it only says there is an update; your phone number must start with + and the country code)
+                onChange={async (e) => { const on = e.target.checked; setBusy(true); setError(""); try { setState(await setTexts(on)); } catch (err) { setError(err instanceof Error ? err.message : t("common.couldNotChange")); } finally { setBusy(false); } }} />
+              {t("notices.alsoText")}
             </label>
           )}
           {state.enabled && state.texts && (state.phone_verified ? (
-            <p className="sub">Your phone number is verified for texts.</p>
+            <p className="sub">{t("notices.phoneVerified")}</p>
           ) : (
             <div className="form-row" style={{ marginTop: 8 }}>
-              <span className="sub">Texts are sent only after you prove the number is yours.</span>
+              <span className="sub">{t("notices.proveNumber")}</span>
               {codeSent ? (
                 <>
-                  <input aria-label="The six-digit code we texted you" inputMode="numeric" maxLength={6} value={code}
+                  <input aria-label={t("notices.codeLabel")} inputMode="numeric" maxLength={6} value={code}
                     onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ""))} />
                   <button className="btn" disabled={busy || code.length !== 6}
-                    onClick={async () => { setBusy(true); setError(""); try { await confirmPhoneCode(code); setState(await getEmailNotices()); setCodeSent(false); setCode(""); } catch { setError("That code did not work. Check it, or ask for a new one."); } finally { setBusy(false); } }}>
-                    Confirm
+                    onClick={async () => { setBusy(true); setError(""); try { await confirmPhoneCode(code); setState(await getEmailNotices()); setCodeSent(false); setCode(""); } catch { setError(t("notices.codeWrong")); } finally { setBusy(false); } }}>
+                    {t("common.confirm")}
                   </button>
                 </>
               ) : (
                 <button className="btn ghost" disabled={busy}
-                  onClick={async () => { setBusy(true); setError(""); try { await sendPhoneCode(); setCodeSent(true); } catch { setError("We could not send a code. Check that your number in My Profile starts with + and the country code, or try again in an hour."); } finally { setBusy(false); } }}>
-                  Text me a code
+                  onClick={async () => { setBusy(true); setError(""); try { await sendPhoneCode(); setCodeSent(true); } catch { setError(t("notices.codeNotSent")); } finally { setBusy(false); } }}>
+                  {t("notices.textMeCode")}
                 </button>
               )}
             </div>
           ))}
           {state.enabled && !state.can_email && (
-            <p><Pill kind="warn">no confirmed address</Pill> Nothing is sent until you add an email address and confirm it in <button className="link" onClick={goToProfile}>My Profile</button>.</p>
+            <p><Pill kind="warn">{t("notices.noAddress")}</Pill> {t("notices.addAddress")} <button className="link" onClick={goToProfile}>{t("notices.myProfile")}</button>.</p>
           )}
           {state.enabled && (
             <fieldset style={{ border: 0, padding: 0, margin: "12px 0 0" }}>
-              <legend><b>Quiet hours</b></legend>
-              <p className="sub">Reminder emails wait until these hours end. Changes to an appointment, and messages from your clinic, are never held back.</p>
+              <legend><b>{t("notices.quietHours")}</b></legend>
+              <p className="sub">{t("notices.quietLead")}</p>
               <div className="form-row">
-                <label>From <input type="time" value={times.start} disabled={busy} onChange={(e) => setTimes({ ...times, start: e.target.value })} /></label>
-                <label>Until <input type="time" value={times.end} disabled={busy} onChange={(e) => setTimes({ ...times, end: e.target.value })} /></label>
-                <button className="btn" disabled={busy || !times.start || !times.end || times.start === times.end} onClick={() => void saveQuiet(false)}>Save quiet hours</button>
-                {state.quiet && <button className="btn ghost" disabled={busy} onClick={() => void saveQuiet(true)}>Clear</button>}
+                <label>{t("notices.from")} <input type="time" value={times.start} disabled={busy} onChange={(e) => setTimes({ ...times, start: e.target.value })} /></label>
+                <label>{t("notices.until")} <input type="time" value={times.end} disabled={busy} onChange={(e) => setTimes({ ...times, end: e.target.value })} /></label>
+                <button className="btn" disabled={busy || !times.start || !times.end || times.start === times.end} onClick={() => void saveQuiet(false)}>{t("notices.saveQuiet")}</button>
+                {state.quiet && <button className="btn ghost" disabled={busy} onClick={() => void saveQuiet(true)}>{t("common.clear")}</button>}
               </div>
-              {state.quiet && <p className="sub">Quiet from {state.quiet.start} to {state.quiet.end} ({state.quiet.zone}).</p>}
+              {state.quiet && <p className="sub">{t("notices.quietFrom", { start: state.quiet.start, end: state.quiet.end, zone: state.quiet.zone })}</p>}
             </fieldset>
           )}
           {error && <div className="error" role="alert">{error}</div>}
@@ -134,7 +137,7 @@ export function Notifications({ notices, unread, onChanged, goToProfile }: {
       }
       await onChanged();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update");
+      setError(e instanceof Error ? e.message : t("common.couldNotUpdate"));
     } finally { setBusy(""); }
   }
 
@@ -143,28 +146,28 @@ export function Notifications({ notices, unread, onChanged, goToProfile }: {
     <>
       <div className="hero">
         <div>
-          <h1>Notifications</h1>
-          <p>Updates about your appointments, newest first. {unread > 0 ? <b>{unread} unread.</b> : "You are all caught up."}</p>
+          <h1>{t("notices.title")}</h1>
+          <p>{t("notices.lead")} {unread > 0 ? <b>{t("notices.unread", { count: unread })}</b> : t("notices.caughtUp")}</p>
         </div>
         <span className="spacer" />
         <button className="btn ghost" disabled={unreadIds.length === 0 || busy !== ""} onClick={() => void read(unreadIds)}>
-          Mark all as read
+          {t("notices.markAll")}
         </button>
       </div>
       {error && <div className="error">{error}</div>}
       <div className="grid">
         <EmailSwitch goToProfile={goToProfile} />
-        <Card title={`${notices.length} notification${notices.length === 1 ? "" : "s"}`}>
-          {notices.length === 0 ? <div className="empty">Nothing yet. Updates appear here when you book, or when a clinic confirms or cancels.</div> : notices.map((n) => (
+        <Card title={t(notices.length === 1 ? "notices.countOne" : "notices.countMany", { count: notices.length })}>
+          {notices.length === 0 ? <div className="empty">{t("notices.empty")}</div> : notices.map((n) => (
             <div key={n.id} className={`appt note ${n.read ? "" : "unread"}`}>
               <div className="info">
-                <b>{!n.read && <span className="unread-dot" role="img" aria-label="unread" />}{n.title}</b>
+                <b>{!n.read && <span className="unread-dot" role="img" aria-label={t("notices.unreadMark")} />}{n.title}</b>
                 <small>{n.body}</small>
                 <small>{when(n.created_at)}</small>
               </div>
-              <Pill kind={(KIND[n.kind] ?? { kind: "info" as PillKind }).kind}>{(KIND[n.kind] ?? { label: n.kind }).label}</Pill>
+              <Pill kind={(KIND[n.kind] ?? { kind: "info" as PillKind }).kind}>{KIND[n.kind] ? t(KIND[n.kind].label) : n.kind}</Pill>
               {!n.read && (
-                <button className="btn ghost" disabled={busy === n.id} onClick={() => void read([n.id])}>Mark as read</button>
+                <button className="btn ghost" disabled={busy === n.id} onClick={() => void read([n.id])}>{t("notices.markRead")}</button>
               )}
             </div>
           ))}

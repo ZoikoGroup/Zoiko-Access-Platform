@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.conf import settings
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import QuerySet
 
 from foundation.cell_context import CellContext, require_context
@@ -17,7 +17,7 @@ from foundation.payloads import check_reference_payload
 from foundation.request_context import get_audit_extra, get_request_id
 from foundation.timeutil import UTC, Clock, utc_now
 
-from .models import GENESIS_HASH, AuditEvent, AuditOutcome
+from .models import GENESIS_HASH, AuditCheckpoint, AuditEvent, AuditOutcome
 
 _NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 _ACTION = re.compile(r"^[a-z][a-z0-9_.]{0,99}$")
@@ -134,11 +134,13 @@ class ChainReport:
     problem: str = ""
 
 
-def verify_chain() -> ChainReport:
-    """Re-compute every hash for the current tenant and report the first mismatch."""
+def verify_chain(after_seq: int = 0, after_hash: str = GENESIS_HASH) -> ChainReport:
+    """Re-compute every hash for the current tenant and report the first mismatch. With
+    `after_seq`/`after_hash` (a proven point), only the events after it are checked."""
     ctx = require_context()
-    expected_prev, expected_seq, checked = GENESIS_HASH, 1, 0
-    for event in _chain(ctx).order_by("chain_seq").iterator(chunk_size=500):
+    expected_prev, expected_seq, checked = after_hash, after_seq + 1, 0
+    rows = _chain(ctx).filter(chain_seq__gt=after_seq)
+    for event in rows.order_by("chain_seq").iterator(chunk_size=500):
         checked += 1
         if event.chain_seq != expected_seq:
             return ChainReport(False, checked, expected_seq, "a row is missing")
@@ -148,6 +150,85 @@ def verify_chain() -> ChainReport:
             return ChainReport(False, checked, event.chain_seq, "row content was changed")
         expected_prev, expected_seq = event.event_hash, expected_seq + 1
     return ChainReport(True, checked)
+
+
+# ------------------------------------------------------------------ checkpoints (DEV-414)
+def _existing(ctx: CellContext) -> AuditCheckpoint | None:
+    return AuditCheckpoint.objects.select_for_update().filter(
+        cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
+
+
+def _checkpoint(ctx: CellContext) -> AuditCheckpoint:
+    """This customer's checkpoint, locked. Two requests at once (the platform app asks for its
+    overview twice as it opens) may both find none: the first creates it, the second, refused by
+    the one-per-customer rule, simply uses that one."""
+    found = _existing(ctx)
+    if found is not None:
+        return found
+    try:
+        with transaction.atomic():                 # a savepoint: a refusal undoes only this
+            AuditCheckpoint.objects.create(cell_id=ctx.cell_id, tenant_id=ctx.tenant_id)
+    except IntegrityError:
+        pass                                       # another request made it first
+    return AuditCheckpoint.objects.select_for_update().get(
+        cell_id=ctx.cell_id, tenant_id=ctx.tenant_id)
+
+
+def _advance(point: AuditCheckpoint, ctx: CellContext, seq: int) -> None:
+    """Move the proven point to event `seq`, which was just checked."""
+    found = _chain(ctx).filter(chain_seq=seq).values_list("event_hash", flat=True).first()
+    if found is not None:
+        point.verified_seq, point.verified_hash = seq, found
+        point.save()
+
+
+def verify_since_checkpoint() -> ChainReport:
+    """The fast check every screen uses (decided 30 Nov 2026): the proven point is still exactly
+    as it was, then every event after it; the new end becomes the proven point. A failed daily
+    full check is reported as a failure until a full check passes again."""
+    ctx = require_context()
+    with transaction.atomic():
+        point = _checkpoint(ctx)
+        if not point.full_ok:
+            return ChainReport(False, 0, point.full_bad_seq, "the daily full check failed")
+        if point.verified_seq:
+            row = _chain(ctx).filter(chain_seq=point.verified_seq).first()
+            if row is None or row.event_hash != point.verified_hash or \
+                    compute_hash(row) != row.event_hash:
+                return ChainReport(False, 1, point.verified_seq, "a proven row was changed")
+        report = verify_chain(point.verified_seq, point.verified_hash or GENESIS_HASH)
+        if report.ok and report.checked:
+            # Only as far as was actually checked: events written meanwhile wait for next time.
+            _advance(point, ctx, point.verified_seq + report.checked)
+        return report
+
+
+def full_check(clock: Clock | None = None) -> ChainReport:
+    """The whole chain of the current tenant, from the first event (the worker, daily). The result
+    is kept on the checkpoint, and a pass moves the proven point to the end."""
+    ctx = require_context()
+    report = verify_chain()
+    with transaction.atomic():
+        point = _checkpoint(ctx)
+        point.full_checked_at, point.full_ok = utc_now(clock), report.ok
+        point.full_bad_seq = report.first_bad_seq
+        if report.ok and report.checked:
+            _advance(point, ctx, report.checked)
+        point.save()
+    return report
+
+
+def full_check_all_tenants() -> int:
+    """For the worker, once a day: every customer's whole chain. Returns how many failed."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    failed = 0
+    for tenant in trust.list_tenants():
+        with tenant_transaction(trust.context_for(tenant["public_id"])):
+            if not full_check().ok:
+                failed += 1
+    return failed
 
 
 def recent_events(limit: int = 50) -> list[dict[str, Any]]:
@@ -171,9 +252,12 @@ def activity_summary(since: dt.datetime) -> dict[str, Any]:
     ctx = require_context()
     events = _chain(ctx)
     last = events.order_by("-chain_seq").values_list("occurred_at", flat=True).first()
-    report = verify_chain()
+    report = verify_since_checkpoint()                 # fast; the full check runs daily (DEV-414)
+    point = AuditCheckpoint.objects.filter(cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
     return {
         "chain_ok": report.ok, "chain_checked": report.checked,
+        "chain_full_checked_at": point.full_checked_at.isoformat()
+        if point and point.full_checked_at else None,
         "chain_bad_seq": report.first_bad_seq,
         "last_event_at": last.isoformat() if last else None,
         "failed_logins": events.filter(

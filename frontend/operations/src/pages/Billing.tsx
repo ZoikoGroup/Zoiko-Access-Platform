@@ -12,7 +12,8 @@ const REASONS = [["error", "A mistake"], ["service_not_given", "Service not give
 const money = (minor: number, currency: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency }).format(minor / 100);
 
-function Fees({ canSet }: { canSet: boolean }) {
+// onChanged: a new price must reach the invoice form at once, not after a page reload.
+function Fees({ canSet, onChanged }: { canSet: boolean; onChanged: () => Promise<void> }) {
   const [rows, setRows] = useState<FeeRow[] | null>(null);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [currency, setCurrency] = useState("GBP");
@@ -25,7 +26,7 @@ function Fees({ canSet }: { canSet: boolean }) {
     setError("");
     const major = Number(amounts[ref]);
     if (!Number.isFinite(major) || major < 0) { setError("Enter an amount such as 45.00."); return; }
-    try { await setFee(ref, currency, Math.round(major * 100)); setAmounts({ ...amounts, [ref]: "" }); await load(); }
+    try { await setFee(ref, currency, Math.round(major * 100)); setAmounts({ ...amounts, [ref]: "" }); await load(); await onChanged(); }
     catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
   }
   return (
@@ -181,11 +182,17 @@ export function Billing() {
   const [canSet, setCanSet] = useState(false);
   const [invoices, setInvoices] = useState<InvoiceRow[] | null>(null);
   const [canAdmin, setCanAdmin] = useState(false);
+  const [more, setMore] = useState<string | null>(null);
   const [error, setError] = useState("");
+  async function older() {
+    if (!more) return;
+    try { const i = await getInvoices(more); setInvoices([...(invoices ?? []), ...i.invoices]); setMore(i.next_cursor ?? null); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not load older invoices"); }
+  }
   const load = useCallback(async () => {
     try {
       const f = await getBillingFees(); setFees(f.fees); setCanSet(f.can_set);
-      const i = await getInvoices(); setInvoices(i.invoices); setCanAdmin(i.can_admin); setError("");
+      const i = await getInvoices(); setInvoices(i.invoices); setCanAdmin(i.can_admin); setMore(i.next_cursor ?? null); setError("");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load billing"); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -197,11 +204,12 @@ export function Billing() {
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="grid">
-        <Fees canSet={canSet} />
+        <Fees canSet={canSet} onChanged={load} />
         <NewInvoice fees={fees} onDone={load} />
-        <Card title={`Invoices (${invoices?.length ?? 0})`}>
+        <Card title={`Invoices (${invoices?.length ?? 0}${more ? " shown" : ""})`}>
           {invoices === null ? <div className="empty">Loading…</div> : invoices.length === 0
             ? <div className="empty">No invoice yet.</div> : invoices.map((i) => <Row key={i.public_id} inv={i} canAdmin={canAdmin} onDone={load} />)}
+          {more && <div style={{ marginTop: 8 }}><button className="btn ghost" onClick={() => void older()}>Show older invoices</button></div>}
         </Card>
         <Attempts />
       </div>

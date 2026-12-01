@@ -1,4 +1,5 @@
-import { finishSignIn } from "@shared/signInStep";
+import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
+import { finishSignIn, makeTwoStepApi } from "@shared/twoStepApi";
 import type { BookingHistoryData } from "@shared/BookingHistory";
 import type { AttachmentPayload, AttachmentRef } from "@shared/Attachments";
 import { friendlyEmailError } from "@shared/EmailCard";
@@ -21,6 +22,7 @@ export interface Me {
   purpose: string;
   persons: string[];
   roles: { role: string; organization: { id: string; name: string } }[];
+  switched_off?: string[];
 }
 
 export interface Service {
@@ -229,6 +231,8 @@ function authHeader(): Record<string, string> {
 }
 
 export interface LoginReply {
+  second_step?: boolean;
+  ticket?: string;
   token: string;
   expires_at?: string;
   remembered?: boolean;
@@ -250,7 +254,7 @@ export async function signIn(organization: string, login: string, password: stri
   const body = (await res.json()) as LoginReply & { title?: string; code?: string };
   if (res.status === 401) throw new ApiError("Wrong organization, login or password.", "UNAUTHENTICATED", 401);
   if (!res.ok) throw new ApiError(body.title ?? `Sign-in failed (${res.status})`, body.code ?? "ERROR", res.status);
-  return finishSignIn<LoginReply>(body);   // asks for a code if one is owed
+  return body;
 }
 
 /** Create a patient account (only works where the organization has turned self-registration on). */
@@ -299,7 +303,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<{ body:
   }
   const body = (await res.json()) as T & { title?: string; code?: string };
   if (!res.ok) {
-    throw new ApiError(body.title ?? `Request failed (${res.status})`, body.code ?? "ERROR", res.status);
+    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code ?? "ERROR", res.status);
   }
   return { body, replayed: res.headers.get("Idempotent-Replayed") === "true" };
 }
@@ -401,6 +405,14 @@ export async function cancelBooking(id: string, reason = ""): Promise<Booking> {
   return body.booking;
 }
 
+/** Take back a request to cancel a confirmed appointment, before the clinic answers (DEV-390). */
+export async function keepBooking(id: string): Promise<Booking> {
+  const { body } = await request<{ booking: Booking }>(`bookings/${encodeURIComponent(id)}/keep`, {
+    method: "POST", body: "{}",
+  });
+  return body.booking;
+}
+
 export async function rescheduleBooking(id: string, slot: string): Promise<Booking> {
   const { body } = await request<{ booking: Booking }>(`bookings/${encodeURIComponent(id)}/reschedule`, {
     method: "POST",
@@ -476,24 +488,7 @@ export interface Invoice {
   status: "draft" | "issued" | "paid" | "void";
   due_on: string | null;
 }
-export interface OnlinePayment { available: boolean; pretend: boolean }
-export const getBills = async () => {
-  const { body } = await request<{ invoices: Invoice[]; online_payment: OnlinePayment }>("billing/invoices");
-  return { invoices: body.invoices, online: body.online_payment };
-};
-export interface Payment {
-  public_id: string; invoice_number: string; amount_minor: number; currency: string; provider_ref: string;
-  status: "pending" | "succeeded" | "failed" | "unknown"; created_at: string;
-}
-export const getPayments = async (invoice: string) =>
-  (await request<{ payments: Payment[] }>(`billing/invoices/${encodeURIComponent(invoice)}/payments`)).body.payments;
-export async function payBill(invoice: string, key: string): Promise<void> {
-  await request(`billing/invoices/${encodeURIComponent(invoice)}/payments`, {
-    method: "POST", body: JSON.stringify({ idempotency_key: key }) });
-}
-export async function refreshPayment(id: string): Promise<void> {
-  await request(`billing/payments/${encodeURIComponent(id)}/refresh`, { method: "POST", body: "{}" });
-}
+export const getInvoices = async () => (await request<{ invoices: Invoice[] }>("billing/invoices")).body.invoices;
 
 /** Where one of the patient's records is held: never the record, nor its number in that system. */
 export interface RecordReference {
@@ -508,6 +503,37 @@ export interface MyHealth {
 export const getMyHealth = async () => (await request<MyHealth>("my/health")).body;
 export const getMyReferences = async () =>
   (await request<{ references: RecordReference[] }>("my/references")).body.references;
+
+export interface PaymentAttempt {
+  /** DEV-400: the provider's own payment page (Stripe), when the patient pays there. */
+  pay_url?: string | null;
+  public_id: string;
+  invoice_ref: string;
+  invoice_number: string;
+  provider: string;
+  provider_ref: string;
+  amount_minor: number;
+  currency: string;
+  status: "pending" | "succeeded" | "failed" | "unknown";
+  attempts: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export const getInvoicePayments = async (invoiceId: string) =>
+  (await request<{ payments: PaymentAttempt[] }>(`billing/invoices/${encodeURIComponent(invoiceId)}/payments`)).body.payments;
+
+export const payInvoice = async (invoiceId: string, idempotencyKey: string) =>
+  (await request<{ payment: PaymentAttempt }>(`billing/invoices/${encodeURIComponent(invoiceId)}/payments`, {
+    method: "POST",
+    body: JSON.stringify({ idempotency_key: idempotencyKey }),
+  })).body.payment;
+
+export const refreshPayment = async (paymentId: string) =>
+  (await request<{ payment: PaymentAttempt }>(`billing/payments/${encodeURIComponent(paymentId)}/refresh`, {
+    method: "POST",
+    body: "{}",
+  })).body.payment;
 
 export interface RightsRequest {
   id: string;
@@ -555,7 +581,7 @@ export async function replyToThread(id: string, body: string, key?: string, atta
 }
 
 /** Save one attached file. The browser cannot send the login with a plain link, so it is fetched here. */
-export async function downloadAttachment(a: AttachmentRef): Promise<void> {
+export async function downloadMessageAttachment(a: AttachmentRef): Promise<void> {
   const res = await fetch(`/api/v1/messages/attachments/${encodeURIComponent(a.id)}`, { headers: { ...authHeader() } });
   if (!res.ok) throw new ApiError("Could not download the file", "ERROR", res.status);
   const url = URL.createObjectURL(await res.blob());
@@ -661,32 +687,67 @@ export interface MyRequest {
   consent: "pending" | "granted" | "declined" | "withdrawn" | "expired"; consent_expires_at: string | null;
   created_at: string; result_at: string | null; reviewed_at: string | null;
   values_ready?: boolean;
+  /** Held from you (DEV-385): while your records are being checked, while your dispute is open,
+   *  or because your clinic agreed it is not yours. */
+  held?: "identity_check" | "dispute" | "not_theirs" | null;
+  dispute?: "open" | "confirmed" | "not_theirs" | null;
 }
+export type DisputeReason = "not_me" | "wrong_values" | "wrong_test";
+export const disputeMyResult = async (id: string, reason: DisputeReason) =>
+  (await request<{ dispute: { dispute: string } }>(`exchange/mine/${encodeURIComponent(id)}/dispute`, { method: "POST", body: JSON.stringify({ reason }) })).body.dispute;
 // The measured values of a reviewed result, a day after the doctor's review (DEV-332).
-export interface MyValue { name: string; value: number | string; unit?: string; low?: number | null; high?: number | null; flag?: string }
+export interface MyValue { name: string; code?: string; value: number | string; unit?: string; low?: number | null; high?: number | null; flag?: string }
 export const getMyValues = async (id: string) =>
-  (await request<{ result: { id: string; label: string; reviewed_at: string | null; values: MyValue[]; files?: AttachmentRef[] } }>(`exchange/mine/${encodeURIComponent(id)}/values`)).body.result;
-/** Save a file of one of my results (DEV-372). */
-export async function downloadMyResultFile(requestId: string, f: AttachmentRef): Promise<void> {
-  const res = await fetch(`/api/v1/exchange/mine/${encodeURIComponent(requestId)}/files/${encodeURIComponent(f.id)}`, { headers: { ...authHeader() } });
-  if (!res.ok) throw new ApiError("Could not download the file", "ERROR", res.status);
-  const url = URL.createObjectURL(await res.blob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = f.name;
-  link.click();
-  URL.revokeObjectURL(url);
+  (await request<{ result: { id: string; label: string; reviewed_at: string | null; values: MyValue[] } }>(`exchange/mine/${encodeURIComponent(id)}/values`)).body.result;
+export interface TrendPoint {
+  request: string; label: string; at: string | null; value: number | string | null;
+  unit: string; low: number | null; high: number | null; flag: string; reviewed: boolean; version: number;
 }
+export const getMyTrend = async (id: string, key: string) =>
+  (await request<{ points: TrendPoint[] }>(`exchange/mine/${encodeURIComponent(id)}/trend?key=${encodeURIComponent(key)}`)).body.points;
 export const answerMyRequest = async (id: string, step: "agree" | "decline" | "withdraw") =>
   (await request<{ request: MyRequest }>(`exchange/mine/${encodeURIComponent(id)}/${step}`, { method: "POST", body: "{}" })).body.request;
+export interface MyMedication {
+  code: string;
+  name: string;
+  dose?: string;
+  status: "active" | "suspended" | "stopped";
+}
+
+export interface MyNoteAttachment {
+  id: string;
+  filename: string;
+  content_type: string;
+  size: number;
+  scan: "pending" | "clean" | "infected";
+  uploaded_at: string;
+}
+
 export interface MyNote {
   id: string; note_date: string; version: number; corrected: boolean; amend_reason: string | null;
   author_name: string; signed_at: string | null; body?: string;
   for_name?: string | null; erased?: boolean;
+  held?: string;
+  diagnoses?: { code: string; text: string; status: string }[];
+  medications?: MyMedication[];
+  attachments?: MyNoteAttachment[];
   addenda?: { id: string; added_at: string; body: string }[];
 }
 export const getMyNotes = async () => (await request<{ notes: MyNote[]; enabled?: boolean }>("my/notes")).body;
 export const getMyNote = async (id: string) => (await request<{ note: MyNote }>(`my/notes/${encodeURIComponent(id)}`)).body.note;
+
+export async function downloadMyNoteAttachment(noteId: string, a: MyNoteAttachment): Promise<void> {
+  const res = await fetch(`/api/v1/my/notes/${encodeURIComponent(noteId)}/attachments/${encodeURIComponent(a.id)}`, {
+    headers: { ...authHeader() },
+  });
+  if (!res.ok) throw new ApiError("Could not download the attachment", "ERROR", res.status);
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = a.filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
 export interface MyClaim {
   id: string; payer: string; label: string; category: string; amount_minor: number; currency: string;
   service_date: string; state: "submitted" | "approved" | "declined" | "paid" | "withdrawn";
@@ -715,6 +776,10 @@ export const joinProgramme = async (code: string) =>
 export const leaveProgramme = async (id: string) =>
   (await request<{ programme: MyProgramme }>(`programme/mine/${encodeURIComponent(id)}/leave`, { method: "POST", body: "{}" })).body.programme;
 export const getMyRequests = async () => (await request<{ requests: MyRequest[] }>("exchange/mine")).body.requests;
+// One page, newest first (DEV-337); the cursor from the last page gives older ones.
+export const getMyRequestsPage = async (cursor?: string | null) =>
+  (await request<{ requests: MyRequest[]; next_cursor?: string | null }>(
+    `exchange/mine?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)).body;
 
 // ---- who can see my information (backend/api/access.py) ----------------------------------------------
 export interface DelegateRow {
@@ -761,6 +826,14 @@ export const sendPhoneCode = async () => { await request("my/phone-check", { met
 export const confirmPhoneCode = async (code: string) => {
   await request("my/phone-check/confirm", { method: "POST", body: JSON.stringify({ code }) });
 };
+
+// Two-step sign-in (DEV-380, optional for patients).
+export const finishSecondStep = (ticket: string, code: string) => finishSignIn<LoginReply>(ticket, code);
+export const twoStepApi = makeTwoStepApi(
+  async <T,>(path: string, body?: unknown) =>
+    (await request<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) })).body,
+  (token) => { if (current) setSession({ ...current, token }); },
+);
 
 /** How the account page's security cards call the API as this person. */
 export const securityCall = async <T,>(path: string, body?: unknown): Promise<T> =>

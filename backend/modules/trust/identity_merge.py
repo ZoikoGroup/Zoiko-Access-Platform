@@ -1,4 +1,5 @@
-"""Merging a confirmed duplicate patient record into the surviving one, and undoing it (GHE-06).
+"""Merging a confirmed duplicate patient record into the surviving one, and undoing it (GHE-06;
+DEV-365, ported from the maruthi branch and extended for what this branch has since added).
 
 A merge is a SEPARATE, deliberate step after reviewers confirm two records are the same person:
 confirming alone still moves nothing. Rules this follows:
@@ -14,7 +15,10 @@ confirming alone still moves nothing. Rules this follows:
 - ACCESS is not carried over. Guardian grants and doctor care links belong to a person's own record
   and were approved for it: they stay on the ended record and must be approved again for the
   survivor. The survivor keeps its own identity check and its own details. Consent and sharing
-  choices, billing, data-rights requests and partner exchanges are left alone.
+  choices, billing, claims, data-rights requests, partner exchanges and, on this branch, CLINICAL
+  records (notes and clinical references) are left alone: they are counted ("not moved") so the
+  reviewer knows. Whether clinical records should follow a merge is for clinical safety to decide.
+- A record with a death recorded (DEV-333) is not merged: that is for a person to sort out first.
 - Two records that both have a login are not merged: one login must be retired first.
 - Unmerge moves back exactly what moved, and nothing created since. The case returns to "under
   review" so the decision is looked at again.
@@ -76,7 +80,7 @@ def _summary(merge: PersonMerge) -> dict[str, Any]:
         "id": merge.public_id, "state": merge.state,
         "kept": merge.primary.public_id, "ended": merge.secondary.public_id,
         "login_moved": merge.login_actor_id is not None, "left_behind": merge.left_behind,
-        "access_not_carried": merge.access_not_carried,
+        "access_not_carried": merge.access_not_carried, "not_moved": merge.not_moved,
         "moved": merge.items.count() if merge.state == MergeState.MERGED else 0,
     }
 
@@ -101,6 +105,8 @@ def merge(
         keep, end = locked[keep.pk], locked[end.pk]
         if any(p.status != Status.ACTIVE or p.merged_into_id for p in (keep, end)):
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if keep.died_on or end.died_on:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["died_on"])
         if keep.linked_actor_id and end.linked_actor_id:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["login"])
 
@@ -112,6 +118,7 @@ def merge(
             keep.linked_actor_id = login_actor
             keep.save(update_fields=["linked_actor", "updated_at"])
 
+        not_moved = person_refs.count_kept(person_ref=end.public_id, scope=scope)
         moved, left = person_refs.repoint(src=end.public_id, dst=keep.public_id, scope=scope)
         have = set(PersonSite.objects.filter(person=keep, **scope).values_list(
             "organization_ref", flat=True))
@@ -133,14 +140,16 @@ def merge(
         end.save()
         done = PersonMerge.objects.create(
             case=case, primary=keep, secondary=end, merged_by_ref=actor_public_id, merged_at=now,
-            login_actor_id=login_actor, left_behind=left, access_not_carried=not_carried, **scope)
+            login_actor_id=login_actor, left_behind=left, access_not_carried=not_carried,
+            not_moved=not_moved, **scope)
         PersonMergeItem.objects.bulk_create(
             [PersonMergeItem(merge=done, kind=kind, row_id=row, **scope) for kind, row in moved])
         case.entity_version += 1
         case.save()
         _log(case, "merge", actor_public_id, "", now)
         _audit(actor_public_id, "match.merge", "match_case", case.public_id,
-               moved=len(moved), left_behind=left, access_not_carried=not_carried)
+               moved=len(moved), left_behind=left, access_not_carried=not_carried,
+               not_moved=not_moved)
         _announce(case, "merged")
         return {"case": case_dict(case), "merge": _summary(done)}
 

@@ -46,8 +46,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import UTC, Clock, utc_now
 from modules.evidence.api import AuditOutcome
 
-from . import second_factor
-from .auth import LoginResult, _audit, challenge_for, session_for
+from .auth import LoginResult, _audit, second_step_for, session_for
 from .models import (
     Credential,
     ExternalIdentity,
@@ -453,8 +452,8 @@ def _sign_in(provider: Provider, claims: dict[str, Any], tenant: Tenant, now: dt
             if link is not None:
                 link.last_login_at = now
                 link.save(update_fields=["last_login_at", "updated_at"])
-                if second_factor.required_for(actor.pk):
-                    result = challenge_for(tenant, cred, remember=False, now=now)
+                if cred.totp_enabled_at is not None:          # two-step sign-in (DEV-380)
+                    result = second_step_for(tenant, cred, remember=False, now=now)
                 else:                  # "remember me" is a password-form choice only
                     result = session_for(tenant, cred, remember=False, now=now,
                                          action="auth.sso_login", reason=provider.key)

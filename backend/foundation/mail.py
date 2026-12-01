@@ -1,6 +1,6 @@
 """Reliable email: queue it in the same transaction as the change, send it from the worker.
 
-    queue_email(kind="verify_email", to_address=..., subject=..., body=...)  # inside a transaction
+    queue_email(kind="verify_email", to_address=..., values={"link": ...})  # inside a transaction
     send_due()                                                                # the worker loop
 
 Why a queue: sending mail inside a web request means a slow or broken mail server breaks
@@ -8,6 +8,10 @@ sign-up, and a rolled-back change can still have sent its email. Queued in the s
 the email exists only if the change committed; the worker sends it later and retries on failure.
 
 Safety rules
+- Only approved wording (DEV-386): `kind` names a template (foundation/message_templates.py) and
+  only its gaps are filled, each with a value of a fixed shape. A version not yet approved by a
+  safety officer and, separately, privacy is HELD (foundation/template_policy.py) and sent once
+  it is approved.
 - Header injection: addresses and subjects containing line breaks are refused.
 - The body may hold a one-time link, so it is erased the moment the mail is sent, and the address is
   replaced by a masked form ("a***@example.org").
@@ -25,10 +29,10 @@ import re
 from dataclasses import dataclass
 
 from django.conf import settings
+from django.core.mail import EmailMessage
 from django.db import IntegrityError, connection, transaction
 
 from .errors import ErrorCode, ZoikoError
-from .mail_providers import MailMessage, MailProvider, get_provider
 from .models import EmailAttempt, MailState, QueuedEmail
 from .timeutil import Clock, utc_now
 
@@ -55,20 +59,29 @@ def mask_address(address: str) -> str:
     return f"{local[:1]}***@{domain}" if domain else "***"
 
 
-def queue_email(*, kind: str, to_address: str, subject: str, body: str) -> QueuedEmail:
-    """Queue one email. Call inside the transaction that makes it necessary."""
+def queue_email(*, kind: str, to_address: str, values: dict[str, str] | None = None
+                ) -> QueuedEmail:
+    """Queue one email built from the approved template named `kind`, filling only its gaps.
+    Call inside the transaction that makes it necessary. An unapproved template version is held."""
+    from .message_templates import render_email
+    from .template_policy import HOLD, decide
+
     if not connection.in_atomic_block:
         raise MailError("queue_email() must run inside the same transaction as the change")
     address = to_address.strip().lower()
     if not _KIND.match(kind) or len(address) > 254 or not _ADDRESS.match(address):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["email"])
+    template, subject, body = render_email(kind, values)
     if "\n" in subject or "\r" in subject or not subject.strip():
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["subject"])
     if len(subject) > 200 or len(body) > 5000:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["body"])
     cleaned = subject.strip()
+    held = decide("email", kind, template.version) == HOLD
     return QueuedEmail.objects.create(
         kind=kind, to_address=address, subject=cleaned, body=body,
+        template_key=kind, template_version=template.version,
+        state=MailState.HELD if held else MailState.QUEUED,
         content_digest=hashlib.sha256(f"{cleaned}\n{body}".encode()).hexdigest())
 
 
@@ -116,13 +129,11 @@ def send_due(*, limit: int = 20, clock: Clock | None = None) -> SendResult:
                    for row in rows]
 
     sent = retrying = failed = 0
-    provider: MailProvider | None = None
     for pk, ref, address, subject, body, attempts in claimed:
         try:
-            provider = provider or get_provider()
-            made = provider.send(MailMessage(
-                to=address, subject=subject, body=body, from_email=settings.DEFAULT_FROM_EMAIL,
-                reference=ref))
+            EmailMessage(subject=subject, body=body, to=[address],
+                         from_email=settings.DEFAULT_FROM_EMAIL,
+                         headers={"X-Zoiko-Ref": ref}).send(fail_silently=False)
         except Exception as exc:  # noqa: BLE001 - any failure means "try again later"
             error = type(exc).__name__[:64]
             _record_attempt(ref, attempts, "failed", error)
@@ -140,9 +151,7 @@ def send_due(*, limit: int = 20, clock: Clock | None = None) -> SendResult:
             # Wipe the body (it may hold a one-time link) and keep only a masked address.
             QueuedEmail.objects.filter(pk=pk).update(
                 state=MailState.SENT, sent_at=now, body="", to_address=mask_address(address),
-                last_error="", locked_until=None, provider=provider.name,
-                provider_ref=made.provider_ref, delivery_status="accepted",
-                delivery_updated_at=now)
+                last_error="", locked_until=None)
             sent += 1
     return SendResult(sent, retrying, failed)
 
@@ -166,12 +175,27 @@ def mail_stats(clock: Clock | None = None) -> dict[str, int]:
     return {
         "queued": rows.filter(state__in=[MailState.QUEUED, MailState.SENDING]).count(),
         "failed": rows.filter(state=MailState.FAILED).count(),
+        "held": rows.filter(state=MailState.HELD).count(),        # template not approved yet
         "failed_attempts_24h": tries.filter(outcome="failed").count(),
         "accepted_attempts_24h": tries.filter(outcome="accepted").count(),
-        # What providers said happened to mail we handed them, in the last day.
-        "delivered_24h": rows.filter(
-            delivery_status="delivered", delivery_updated_at__gte=since).count(),
-        "bounced_24h": rows.filter(
-            delivery_status__in=["bounced", "complained"],
-            delivery_updated_at__gte=since).count(),
+        **{f"receipt_{s}": rows.filter(delivery_status=s).count() for s in DELIVERY_STATES},
     }
+
+
+DELIVERY_STATES = ("delivered", "bounced", "dropped", "deferred")
+# A later word never undoes a final one: delivered, bounced and dropped are final.
+_FINAL = ("delivered", "bounced", "dropped")
+
+
+def record_delivery(ref: str, status: str, at: dt.datetime) -> bool:
+    """The provider's receipt for one email (DEV-354). Unknown ids and statuses are ignored; a
+    final outcome is never replaced by a later "deferred". Returns True if something changed."""
+    if status not in DELIVERY_STATES or not isinstance(ref, str) or not 1 <= len(ref) <= 32:
+        return False
+    with transaction.atomic():
+        row = QueuedEmail.objects.select_for_update().filter(public_id=ref).first()
+        if row is None or row.delivery_status in _FINAL:
+            return False
+        row.delivery_status, row.delivery_at = status, at
+        row.save(update_fields=["delivery_status", "delivery_at", "updated_at"])
+        return True

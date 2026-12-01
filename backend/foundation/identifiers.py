@@ -122,10 +122,9 @@ IDENTIFIERS: dict[str, Kind] = {
     "case_ref": _ref("a data rights case (rights RightsCase)", in_models=False),
     "grant_ref": _ref("a family or delegation grant (trust ProxyGrant)", in_models=False),
     "assignment_ref": _ref("a role given to a login (trust RoleAssignment)", in_models=False),
-    "instance_ref": _ref("a running workflow (WorkflowInstance)", in_models=False),
+    "instance_ref": _ref("a running workflow (orchestration WorkflowInstance)", in_models=False),
     "consent_ref": _ref(
         "a consent a person gave or withdrew (consent ConsentGrant)", in_models=False),
-    "client_ref": _ref("an API client (developer ApiClient)", leaves=False),
     "coverage_ref": _ref("an insurance policy (coverage Coverage)", leaves=False),
     "recipient_ref": _ref(
         "who information about a patient was sent to: a clinic organization or another "
@@ -140,8 +139,8 @@ IDENTIFIERS: dict[str, Kind] = {
         format="lower-case slug, 3-61 characters", scope="global", leaves_cell=True,
         pattern=SLUG),
     "definition_key": Kind(
-        names="a workflow definition (journey or pathway)",
-        format="short code", scope="global", leaves_cell=True),
+        names="a workflow definition (orchestration WorkflowDefinition)",
+        format="short code", scope="global", leaves_cell=False),
     "feature_id": Kind(
         names="an AI feature a permit allows", format="lower-case dotted code",
         scope="global", leaves_cell=False),
@@ -152,6 +151,14 @@ IDENTIFIERS: dict[str, Kind] = {
         names="a requirement in a specification (traceability Requirement)",
         format="the specification's own id, up to 24 characters", scope="global",
         leaves_cell=False),
+    "template_key": Kind(
+        names="a message template (foundation message_templates, DEV-386), e.g. verify_email",
+        format="a name in the template catalogue (checked there)", scope="global",
+        leaves_cell=False),
+    "test_ref": Kind(
+        names="an automated test that proves a hazard control (safety HazardControl, DEV-382)",
+        format="tests/test_<file>.py::test_<name>", scope="global", leaves_cell=False,
+        pattern=re.compile(r"^tests/test_[a-z0-9_]+\.py::test_[A-Za-z0-9_]+$")),
     "key_id": Kind(
         names="which signing secret signed something (never the secret itself)",
         format="short code, e.g. \"whk_1a2b3c4d\"", scope="tenant", leaves_cell=True),
@@ -225,10 +232,10 @@ FIELDS: dict[str, str] = {
     "slot_ref": "slot_ref", "referral_ref": "referral_ref", "entry_ref": "entry_ref",
     "thread_ref": "thread_ref", "case_ref": "case_ref", "grant_ref": "grant_ref",
     "assignment_ref": "assignment_ref", "instance_ref": "instance_ref",
-    "consent_ref": "consent_ref", "client_ref": "client_ref",
+    "consent_ref": "consent_ref",
     "ref_no": "ref_no", "claim_no": "ref_no", "pack_ref": "pack_ref",
     "auth_no": "ref_no", "payer_ref": "external_ref", "authorization_ref": "object_ref",  # DEV-384
-    "definition_key": "definition_key", "pathway_key": "definition_key",
+    "definition_key": "definition_key",
     "feature_id": "feature_id", "release_ref": "release_ref", "req_id": "req_id",
     "key_id": "key_id", "signing_key_id": "key_id",
     "event_id": "event_id", "source_event_id": "event_id",
@@ -238,6 +245,9 @@ FIELDS: dict[str, str] = {
     "ordering_key": "outbox_key", "dedupe_key": "outbox_key",
     "payment_ref": "external_ref", "result_ref": "external_ref", "subject_token": "external_ref",
     "authority_ref": "external_ref", "reference": "external_ref", "partner_ref": "external_ref",
+    "ticket_ref": "external_ref",                       # a support ticket number (DEV-381)
+    "test_ref": "test_ref", "control_no": "ref_no",     # DEV-382
+    "template_key": "template_key",                     # DEV-386
     "connector_key": "connector_key", "operation_ref": "operation_ref",
     "proof_ref": "proof_ref", "external_id": "clinical_record_id",
     "member_ref": "member_ref", "member_id": "member_ref", "member_ref_enc": "member_ref",
@@ -250,9 +260,12 @@ FIELDS: dict[str, str] = {
 # Every name for a login: who did, approved, checked, owns or watches something.
 FIELDS.update(dict.fromkeys((
     "actor_ref", "delegate_ref", "acknowledged_by_ref", "added_by_ref", "approved_by_ref",
+    "holder_ref", "appointed_by_ref",                               # DEV-396
+    "prepared_by_ref",                                              # DEV-398
+    "zoiko_signer_ref",                                             # DEV-399
     "approver_ref", "approver_refs", "assessed_by_ref", "assigned_to_ref", "attendance_by_ref",
     "author_ref", "blocked_owner_ref", "booked_by_ref", "cancelled_by_ref", "changed_by_ref",
-    "checked_by_ref", "clinical_owner_ref", "consent_by_ref", "signed_by_ref",
+    "checked_by_ref", "clinical_owner_ref", "closed_by_ref", "consent_by_ref", "signed_by_ref",
     "created_by_ref", "decided_by_ref",
     "ended_by_ref", "fallback_ref", "first_reviewer_ref", "handoff_by_ref", "hold_by_ref",
     "identity_checked_by_ref", "joined_by_ref", "on_hold_owner_ref", "owner_ref",
@@ -273,6 +286,14 @@ FIELDS.update(dict.fromkeys((
     "deputy_ref",                                                  # DEV-202
     "delivered_by_ref", "replaced_by_ref",                         # DEV-325
     "death_recorded_by_ref",                                       # DEV-333
+    "uploaded_by_ref",                                             # DEV-345
+    "proof_checked_by_ref",                                        # DEV-352
+    "merged_by_ref", "unmerged_by_ref",                            # DEV-365
+    "prioritized_by_ref",                                          # DEV-366
+    "requester_ref",                                               # DEV-381
+    "verified_by_ref",                                             # DEV-382
+    "dispute_by_ref", "dispute_decided_by_ref",                    # DEV-385
+    "clinical_by_ref", "privacy_by_ref",                           # DEV-386
 ), "actor_ref"))
 
 # Where one field name means different things in different tables: (app_label.Model, field).
@@ -282,6 +303,9 @@ MODEL_FIELDS: dict[tuple[str, str], str] = {
     ("integration.FhirQuarantine", "delivery_id"): "partner_delivery_id",
     # a payment provider's own reference for a payment, not a clinician (DEV-139 skeleton)
     ("billing.PaymentAttempt", "provider_ref"): "external_ref",
+    # a patient-record merge (DEV-365): the moved login, and each moved row, by internal id only
+    ("trust.PersonMerge", "login_actor_id"): "id",
+    ("trust.PersonMergeItem", "row_id"): "id",
 }
 
 # Fields shaped like identifiers that are not identifiers, and why. A keyed fingerprint of personal
@@ -295,7 +319,6 @@ NOT_IDENTIFIERS: dict[str, str] = {
     "code_key": "keyed fingerprint of a one-time programme code (crypto.blind_index), so the code "
                 "itself is never kept (DEV-312)",
     "attempt_no": "a counter of email send attempts",
-    "secret_token": "a webhook signing secret, kept encrypted; a secret, not an identifier",
     "login_actor_id": "a login's internal id, kept so an identity merge can be undone; it never "
                       "leaves the cell",
     "row_id": "the id of a row an identity merge moved, so unmerge can move it back",

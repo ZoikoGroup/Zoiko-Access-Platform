@@ -1,17 +1,25 @@
-"""A weekly summary email to a clinic's administrators, if the clinic asked for one.
+"""A weekly summary email to a clinic's administrators, if the clinic asked for one (DEV-392, ported
+from the maruthi branch).
 
 COUNTS only, for the seven whole days before today on the clinic's own clock: no patient, name or
-message. It goes to verified addresses of people holding R13 (clinic administrator), at most once
-per clinic per week (the ISO week is part of the subject, and a queued email with the same subject
-means it was already sent that week). A clinic that never turned it on is never emailed.
+message. It follows the same rules as the Reports page (DEV-389): a count under the small-number
+threshold says "fewer than 5", a rate needs at least 5 cases, and a part whose measure is not
+approved says "not shown". The wording is an approved template (`weekly_report`, DEV-386), so it is
+held until a safety officer and privacy have approved it.
+
+It goes to verified addresses of the clinic administrators (R13), at most once per clinic per week
+(the ISO week is in the subject; a queued email with the same subject means it was already sent).
+A clinic that never turned it on is never emailed.
 """
 from __future__ import annotations
 
 import datetime as dt
+from typing import Any
 
 from django.conf import settings
 from django.db import transaction
 
+from foundation import measures
 from foundation.cell_context import require_context, tenant_transaction
 from foundation.mail import queue_email
 from foundation.models import QueuedEmail
@@ -27,10 +35,6 @@ KIND = "weekly_report"
 REPORT_EVERY_SECONDS = 3600.0
 RECIPIENT_ROLE = "R13"
 DAYS = 7
-
-
-def _percent(share: float | None) -> str:
-    return "-" if share is None else f"{round(share * 100)}%"
 
 
 def _week(today: dt.date) -> str:
@@ -49,6 +53,43 @@ def report_period(
     return today, since.astimezone(UTC), until.astimezone(UTC)
 
 
+def _n(value: Any) -> str:
+    return f"fewer than {measures.small_cell_k()}" if value is None else str(value)
+
+
+def summary_lines(report: dict[str, Any]) -> str:
+    """The summary's lines, from the report AFTER suppression and withholding (DEV-389)."""
+    b = report.get("bookings") or {}
+    lines = []
+    status = b.get("status")
+    if b.get("total", 0) is None and status is None:
+        lines.append("- Bookings: not shown (measure not approved)")
+    else:
+        made = _n(b.get("total"))
+        if status:
+            lines.append(f"- Bookings made: {made} ({_n(status.get('confirmed'))} confirmed, "
+                         f"{_n(status.get('cancelled'))} cancelled)")
+        else:
+            lines.append(f"- Bookings made: {made}")
+    attendance = b.get("attendance")
+    if attendance is None:
+        lines.append("- Visits: not shown (measure not approved)")
+    else:
+        attended, missed = attendance.get("attended"), attendance.get("no_show")
+        lines.append(f"- Visits: {_n(attended)} attended, {_n(missed)} missed")
+        decided = (attended or 0) + (missed or 0)
+        if attended is not None and missed is not None and decided >= measures.small_cell_k():
+            lines.append(f"- Missed-visit rate: {round(missed * 100 / decided)}%")
+    waiting = report.get("waiting_list")
+    if waiting is None:
+        lines.append("- Waiting list: not shown (measure not approved)")
+    else:
+        lines.append(f"- Waiting list: {_n(waiting.get('joined'))} joined, "
+                     f"{_n(waiting.get('booked'))} booked, {_n(waiting.get('waiting_now'))} "
+                     "waiting now")
+    return "\n".join(lines)
+
+
 def send_weekly_report(clock: Clock | None = None) -> int:
     """For the bound customer: queue one summary per clinic that asked for it and has not had this
     week's. Returns how many emails were queued."""
@@ -59,33 +100,28 @@ def send_weekly_report(clock: Clock | None = None) -> int:
             continue
         zone = catalog.organization_zone(org)["zone"]
         today, since, until = report_period(zone, clock)
-        subject = f"Weekly summary for {name}: {_week(today)}"[:200]
+        week = _week(today)
+        subject = f"Weekly summary for {name}: {week}"[:200]
         if QueuedEmail.objects.filter(
                 kind=KIND, subject=subject, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).exists():
             continue                                    # already sent this week
         recipients = trust.verified_emails_for_role(org, RECIPIENT_ROLE, clock)
         if not recipients:
             continue
-        bookings = scheduling.report(org, since, until, zone)
-        waiting = waitlist.report(org, since, until)
-        status, attendance = bookings["status"], bookings["attendance"]
-        first = since.astimezone(get_zone(zone)).date().isoformat()
-        last = (until - dt.timedelta(seconds=1)).astimezone(get_zone(zone)).date().isoformat()
-        body = (
-            f"{name}: the week {first} to {last}\n\n"
-            f"- Bookings made: {bookings['total']} ({status['confirmed']} confirmed, "
-            f"{status['cancelled']} cancelled)\n"
-            f"- Visits: {attendance['attended']} attended, {attendance['no_show']} missed\n"
-            f"- Cancellation rate: {_percent(bookings['cancel_rate'])}; "
-            f"missed-visit rate: {_percent(bookings['no_show_rate'])}\n"
-            f"- Times taken: {_percent(bookings['utilisation']['rate'])} of "
-            f"{bookings['utilisation']['offered']} offered\n"
-            f"- Waiting list: {waiting['joined']} joined, {waiting['booked']} booked, "
-            f"{waiting['waiting_now']} waiting now\n"
-            f"\nOpen the staff app for the full report: {settings.STAFF_APP_URL}\n")
+        raw = {"bookings": scheduling.report(org, since, until, zone),
+               "waiting_list": waitlist.report(org, since, until)}
+        protected, _ = measures.protect(raw)
+        shown, _ = measures.withhold_unapproved(protected)
+        local = get_zone(zone)
+        values = {
+            "name": name, "week": week,
+            "first": since.astimezone(local).date().isoformat(),
+            "last": (until - dt.timedelta(seconds=1)).astimezone(local).date().isoformat(),
+            "summary": summary_lines(shown), "app_url": str(settings.STAFF_APP_URL),
+        }
         with transaction.atomic():
             for address in recipients:
-                queue_email(kind=KIND, to_address=address, subject=subject, body=body)
+                queue_email(kind=KIND, to_address=address, values=values)
                 queued += 1
     return queued
 

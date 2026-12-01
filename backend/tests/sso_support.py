@@ -61,7 +61,7 @@ class Idp:
         return {"keys": [jwk(self.key, self.kid), *self.extra_keys]}
 
     def claims(self, nonce: str, /, now: dt.datetime | None = None, **over: Any) -> dict[str, Any]:
-        moment = int((now or dt.datetime.now(dt.UTC)).timestamp()) if now else int(time.time())
+        moment = int(now.timestamp()) if now else int(time.time())
         claims = {"iss": ISSUER, "aud": CLIENT_ID, "sub": "subject-123", "iat": moment,
                   "exp": moment + 600, "nonce": nonce, "email": "asha@example.org",
                   "email_verified": True}

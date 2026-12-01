@@ -1,5 +1,5 @@
-import { getBilling } from "../api";
-import type { BillingData, BillingPatient, CoverState } from "../consoleTypes";
+import { getInsuranceStatus } from "../api";
+import type { CoverState, InsuranceStatusData, InsurancePatient } from "../consoleTypes";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Patient, Pill, StatCard, Table, type PillKind } from "../ui";
 
@@ -12,14 +12,16 @@ const STATE: Record<CoverState, { text: string; kind: PillKind }> = {
 
 const day = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString() : "no end date");
 
+/** What this clinic can say about its patients' insurance, and who to ask before a visit (DEV-368,
+ * ported from the maruthi branch's Billing & Claims overview). */
 export function InsuranceStatus() {
-  const result = useLoad(getBilling, 30_000);
+  const result = useLoad(getInsuranceStatus, 30_000);
   return <Gate result={result}>{(d) => <View data={d} />}</Gate>;
 }
 
-function View({ data }: { data: BillingData }) {
+function View({ data }: { data: InsuranceStatusData }) {
   const c = data.counts;
-  const rows = (list: BillingPatient[]) => list.map((p) => [
+  const rows = (list: InsurancePatient[]) => list.map((p) => [
     <Patient key="p" name={p.patient_name} id={p.id} />,
     <Pill key="s" kind={STATE[p.state].kind}>{STATE[p.state].text}</Pill>,
     p.state === "not_shared" ? "Not shared with staff" : p.insurer ? `${p.insurer}${p.plan ? `, ${p.plan}` : ""}` : "None",
@@ -33,8 +35,7 @@ function View({ data }: { data: BillingData }) {
         <h1>Insurance status</h1>
         <p>What this clinic can say about its patients' insurance today. A patient's insurance is shown only when
           they chose to share it with staff; for everyone else this page says only that they have not shared, and
-          never whether they have insurance. This page does not ask any insurer: to do that, open the patient and use
-          "Check cover". Invoices are under Billing and claims under Claims. Member numbers are never shown.</p>
+          never whether they have insurance. Nothing is checked with an insurer, and member numbers are never shown.</p>
       </div></div>
       <div className="grid stats">
         <StatCard icon="patients" label="Patients" value={c.patients} note="at this clinic" />

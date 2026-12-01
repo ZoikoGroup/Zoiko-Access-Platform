@@ -45,8 +45,10 @@ def sent_row(clinic, request_id, who="doc"):
 
 
 def review(clinic, request_id, version=None, who="doc"):
-    return clinic.post(f"exchange/requests/{request_id}/review",
-                       {"version": version} if version else {}, subject=who)
+    """A review names the version the doctor read (main's DEV-373): the newest one, unless given."""
+    if version is None:
+        version = sent_row(clinic, request_id).get("result_version") or 1
+    return clinic.post(f"exchange/requests/{request_id}/review", {"version": version}, subject=who)
 
 
 # ------------------------------------------------------------------ DEV-377
@@ -71,18 +73,6 @@ def test_a_matching_order_number_is_filed_at_once(exchange_world):
     request_id = started(clinic, lab)
     r = step(lab, request_id, "deliver", result_ref="RES-0001", order_ref="ORD-0001")
     assert r.status_code == 200 and not body(r)["request"].get("held")
-
-
-def test_a_preliminary_report_cannot_be_reviewed_until_final(exchange_world):
-    _, clinic, lab = exchange_world
-    request_id = started(clinic, lab)
-    assert step(lab, request_id, "deliver", result_ref="RES-0001",
-                report_status="preliminary").status_code == 200
-    refused = review(clinic, request_id)
-    assert refused.status_code == 409 and "report_status" in body(refused).get("fields", [])
-    assert step(lab, request_id, "correct", result_ref="RES-0001", summary="Final now",
-                flag="normal", report_status="final").status_code == 200
-    assert review(clinic, request_id, version=2).status_code == 200
 
 
 def test_a_review_of_an_older_version_is_refused(exchange_world):
@@ -111,7 +101,7 @@ def test_a_withdrawn_report_needs_a_reason_and_is_flagged(exchange_world):
     assert step(lab, request_id, "withdraw", note="").status_code == 422
     assert step(lab, request_id, "withdraw", note="Sample mislabelled").status_code == 200
     row = sent_row(clinic, request_id)
-    assert row["report_status"] == "withdrawn" and row["withdrawn_reason"] == "Sample mislabelled"
+    assert row["withdrawn"] is True and row["withdrawn_reason"] == "Sample mislabelled"
     assert review(clinic, request_id).status_code == 409
 
 
@@ -157,6 +147,7 @@ def test_emergency_access_needs_an_exact_match_a_reason_and_the_password(exchang
     assert opened.status_code == 201, opened.content
     with tenant_transaction(clinic.clinic.ctx):
         link = CareRelationship.objects.get(actor__public_id=clinic.doc2, basis="emergency")
+        assert link.valid_until is not None
         assert link.valid_until <= utc_now() + dt.timedelta(minutes=61)
     (use,) = body(clinic.get("staff/emergency-access", subject="boss"))["uses"]
     assert clinic.post(f"staff/emergency-access/{use['id']}/review",
@@ -167,7 +158,7 @@ def test_emergency_access_needs_an_exact_match_a_reason_and_the_password(exchang
 
 def test_emergency_access_is_off_where_the_country_does_not_allow_it(exchange_world, settings):
     _, clinic, _ = exchange_world
-    settings.PACKS_ENFORCED = True
+    settings.ZOIKO_PACK_GATING = "enforce"
     r = clinic.post("clinician/emergency-access/search",
                     {"name": "Asha Rao", "birth_date": "1990-04-12"}, subject="doc2")
     assert r.status_code == 403 and body(r)["code"] == "JURISDICTION_INACTIVE"

@@ -31,7 +31,7 @@ class CommsConfig(AppConfig):
 
         periodic.register("comms.escalations", ESCALATION_EVERY_SECONDS, send_escalation_alerts)
 
-        # Hourly: a clinic that asked for it gets its weekly summary once each week.
+        # Hourly: a clinic that asked for it gets its weekly summary once each week (DEV-392).
         from .report_email import REPORT_EVERY_SECONDS, send_weekly_reports
 
         periodic.register("comms.weekly_report", REPORT_EVERY_SECONDS, send_weekly_reports)
@@ -40,3 +40,10 @@ class CommsConfig(AppConfig):
         from foundation.texts import send_due_texts
 
         periodic.register("comms.texts", 30.0, lambda: send_due_texts())
+
+        # A patient-record merge (DEV-365): these rows move to the surviving record.
+        from foundation import person_refs
+
+        from .models import Notification
+
+        person_refs.register("comms.Notification", Notification)

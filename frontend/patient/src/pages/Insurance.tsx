@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, addCoverage, checkCover, endCoverage, getCoverChecks, getSharing, setSharing, type CoverCheck, type CoverageRow, type SharingChoice } from "../api";
+import { t } from "@shared/i18n";
+import { ApiError, addCoverage, endCoverage, getSharing, setSharing, type CoverageRow, type SharingChoice, checkCover, getCoverChecks, type CoverCheck } from "../api";
 import { Card, Pill } from "../ui";
 
 const RESULT: Record<CoverCheck["result"], { text: string; kind: "ok" | "bad" | "warn" }> = {
@@ -51,19 +52,19 @@ function Row({ c, onChanged }: { c: CoverageRow; onChanged: () => Promise<void> 
     <div className="appt">
       <div className="info">
         <b>{c.insurer}</b>
-        <small>{c.plan || "No plan name"} - member number ending {c.member_last4}</small>
+        <small>{t("insurance.planLine", { plan: c.plan || t("insurance.noPlan"), last4: c.member_last4 })}</small>
         <small>
-          {c.valid_from ? `From ${c.valid_from}` : "No start date"}
-          {c.valid_until ? `, until ${c.valid_until}` : ", no end date"}
+          {c.valid_from ? t("insurance.from", { date: c.valid_from }) : t("insurance.noStart")}
+          {c.valid_until ? `, ${t("insurance.until", { date: c.valid_until })}` : `, ${t("insurance.noEnd")}`}
         </small>
       </div>
-      <Pill kind={c.in_force ? "info" : "warn"}>{c.in_force ? "Dates current" : "Expired"}</Pill>
+      <Pill kind={c.in_force ? "info" : "warn"}>{c.in_force ? t("insurance.current") : t("insurance.expired")}</Pill>
       {c.in_force && <CoverCheckPanel c={c} />}
-      {!asking && <button className="btn ghost" onClick={() => setAsking(true)}>Remove</button>}
+      {!asking && <button className="btn ghost" onClick={() => setAsking(true)}>{t("insurance.remove")}</button>}
       {asking && (
         <span>
-          <button className="btn" disabled={busy} onClick={() => void end()}>Yes, remove it</button>{" "}
-          <button className="btn ghost" onClick={() => setAsking(false)}>Keep it</button>
+          <button className="btn" disabled={busy} onClick={() => void end()}>{t("insurance.yesRemove")}</button>{" "}
+          <button className="btn ghost" onClick={() => setAsking(false)}>{t("family.keepIt")}</button>
         </span>
       )}
     </div>
@@ -88,33 +89,33 @@ function AddForm({ onAdded }: { onAdded: () => Promise<void> }) {
       await onAdded();
     } catch (err) {
       setError(err instanceof ApiError && err.status === 409
-        ? "You already have the most policies we can keep. Remove an old one first."
+        ? t("insurance.tooMany")
         : err instanceof ApiError && err.status === 422
-          ? "Check the details: the insurer name and member number are required, and the end date cannot be before the start date."
-          : err instanceof Error ? err.message : "Could not save");
+          ? t("insurance.checkDetails")
+          : err instanceof Error ? err.message : t("insurance.couldNotSave"));
     } finally { setBusy(false); }
   }
 
   return (
     <form className="profile-form" onSubmit={(e) => void submit(e)}>
-      <label>Insurer
+      <label>{t("insurance.insurer")}
         <input value={insurer} maxLength={80} onChange={(e) => setInsurer(e.target.value)} required />
       </label>
-      <label>Plan (optional)
+      <label>{t("insurance.planLabel")}
         <input value={plan} maxLength={80} onChange={(e) => setPlan(e.target.value)} />
       </label>
-      <label>Member or policy number
+      <label>{t("insurance.memberLabel")}
         <input value={member} maxLength={40} onChange={(e) => setMember(e.target.value)} required autoComplete="off" />
       </label>
-      <label>Valid from (optional)
+      <label>{t("insurance.validFrom")}
         <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
       </label>
-      <label>Valid until (optional)
+      <label>{t("insurance.validUntil")}
         <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
       </label>
       {error && <div className="error" role="alert">{error}</div>}
       <div><button className="btn" type="submit" disabled={busy || !insurer.trim() || !member.trim()}>
-        {busy ? "Saving…" : "Add insurance"}
+        {busy ? t("insurance.saving") : t("insurance.add")}
       </button></div>
     </form>
   );
@@ -126,27 +127,27 @@ function SharingCard() {
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     try { setChoices(await getSharing()); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load this choice"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("insurance.couldNotLoadChoice")); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   async function choose(person: string, share: boolean) {
     setBusy(person); setError("");
     try { await setSharing(person, share); await load(); }
-    catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(""); }
   }
   if (choices === null || choices.length === 0) return error ? <div className="error" role="alert">{error}</div> : null;
   return (
-    <Card title="Who can see my insurance" sub="You decide. By default the clinic's staff cannot see it.">
+    <Card title={t("insurance.whoCanSee")} sub={t("insurance.whoCanSeeSub")}>
       {error && <div className="error" role="alert">{error}</div>}
       {choices.map((c, i) => (
         <label key={c.person} style={{ display: "block", margin: "8px 0" }}>
           <input type="checkbox" checked={c.share_with_staff} disabled={busy === c.person}
             onChange={(e) => void choose(c.person, e.target.checked)} />{" "}
-          Let the clinic's staff see {choices.length > 1 ? `the insurance of person ${i + 1}` : "my insurance details"}
+          {choices.length > 1 ? t("insurance.letSeePerson", { n: i + 1 }) : t("insurance.letSeeMine")}
         </label>
       ))}
-      <small>Staff only ever see the insurer, the plan, the dates and the last four characters of the number. You can change this at any time. Anything already on file stays yours.</small>
+      <small>{t("insurance.staffSee")}</small>
     </Card>
   );
 }
@@ -157,18 +158,18 @@ export function Insurance({ coverage, hasPatient, onChanged }: {
   return (
     <>
       <div className="hero"><div>
-        <h1>Insurance &amp; Claims</h1>
-        <p>Keep your insurance on file, and choose whether the clinic's staff may see it. Your member number is stored encrypted and shown only as its last four characters. "Dates current" only means the end date you typed has not passed. "Check my cover" asks your insurer, where a connection to that insurer exists.</p>
+        <h1>{t("insurance.title")}</h1>
+        <p>{t("insurance.lead")}</p>
       </div></div>
-      {!hasPatient && <div className="notice">Your login is not linked to a patient record yet, so you cannot add insurance.</div>}
+      {!hasPatient && <div className="notice">{t("insurance.notLinked")}</div>}
       <div className="grid">
-        <Card title={`My insurance (${coverage.length})`}>
+        <Card title={t("insurance.mine", { count: coverage.length })}>
           {coverage.length === 0
-            ? <div className="empty">No insurance on file yet.</div>
+            ? <div className="empty">{t("insurance.none")}</div>
             : coverage.map((c) => <Row key={c.id} c={c} onChanged={onChanged} />)}
         </Card>
         {hasPatient && <SharingCard />}
-        {hasPatient && <Card title="Add insurance"><AddForm onAdded={onChanged} /></Card>}
+        {hasPatient && <Card title={t("insurance.addTitle")}><AddForm onAdded={onChanged} /></Card>}
       </div>
     </>
   );

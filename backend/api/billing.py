@@ -73,8 +73,8 @@ def staff_billing(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
         rows = coverage.list_coverage([r for r in refs if shared[r]], include_ended=True)
         upcoming = _upcoming_patients(org or "", now)
     by_person: dict[str, list[dict[str, Any]]] = {}
-    for row in rows:
-        by_person.setdefault(row["person_ref"], []).append(row)
+    for found in rows:
+        by_person.setdefault(found["person_ref"], []).append(found)
 
     people: list[dict[str, Any]] = []
     for ref in refs:

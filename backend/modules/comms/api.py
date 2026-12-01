@@ -44,7 +44,7 @@ __all__ = [
     "register_subscribers",
     "send_code",
     "send_escalation_alerts",
-    "send_weekly_reports",
+    "send_weekly_reports", "set_weekly_report", "weekly_report_enabled",   # DEV-392
     "set_email_notices",
     "set_quiet_hours",
     "set_texts",

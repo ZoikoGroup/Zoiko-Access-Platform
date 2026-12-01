@@ -8,7 +8,7 @@ import pytest
 from modules.trust import sso
 from tests import sso_support as s
 
-NOW = dt.datetime(2026, 11, 17, 12, 0, tzinfo=dt.UTC)
+NOW = dt.datetime(2026, 11, 17, 12, 0, tzinfo=dt.timezone.utc)
 NONCE = "a-nonce-value"
 NONCE_HASH = hashlib.sha256(NONCE.encode()).hexdigest()
 

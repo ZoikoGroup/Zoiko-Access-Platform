@@ -18,7 +18,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from foundation import fhir, metrics, pagination, synthetic
-from foundation.cell_context import tenant_transaction
+from foundation.cell_context import bind_context, tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.idempotency import IdempotentOutcome
 from foundation.idempotency import run as run_once
@@ -40,6 +40,7 @@ from modules.exchange import api as exchange
 from modules.integration import api as integration
 from modules.jurisdiction import api as jurisdiction
 from modules.messaging import api as messaging
+from modules.orchestration import api as orchestration
 from modules.policy import api as policy
 from modules.programme import api as programme
 from modules.readiness import api as readiness
@@ -52,8 +53,8 @@ from modules.traceability import api as traceability
 from modules.trust import api as trust
 from modules.waitlist import api as waitlist
 from modules.workflow import api as workflow
-from modules.workflow.api import pathways
 
+from .result_holds import IDENTITY_CHECK, identity_held, refuse_if_identity_held
 from .support import (
     endpoint,
     held_organizations,
@@ -62,6 +63,7 @@ from .support import (
     json_body,
     purpose_for,
     require_feature,
+    require_recent_second_step,
     text,
 )
 
@@ -172,12 +174,17 @@ def _waiting_too_long(booking: dict[str, Any]) -> bool:
     """A booking still waiting for confirmation after the clinic's response target."""
     if booking["status"] != "requested":
         return False
-    waited = utc_now() - dt.datetime.fromisoformat(booking["created_at"])
-    target = trust.response_target_hours(booking["slot"]["organization_ref"])
-    return waited > dt.timedelta(hours=target)
+    return catalog.is_late(          # counting only the clinic's opening hours when set (DEV-367)
+        booking["slot"]["organization_ref"], dt.datetime.fromisoformat(booking["created_at"]))
 
 
-@endpoint("GET")
+def _switched_off(auth: trust.Authenticated) -> list[str]:
+    from .capability_gate import switched_off  # noqa: PLC0415 - capability_gate imports support
+
+    return switched_off(auth)
+
+
+@endpoint("GET", during_set_up=True)
 def me(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     with tenant_transaction():
         orgs = trust.organization_names()
@@ -206,6 +213,8 @@ def me(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
             "roles": [
                 {"role": r, "organization": {"id": o, "name": orgs.get(o, "")}} for r, o in roles
             ],
+            # Features this customer's market has not switched on (DEV-383): the apps hide them.
+            "switched_off": _switched_off(auth),
         }
     )
 
@@ -569,7 +578,6 @@ def _list_bookings(auth: trust.Authenticated) -> HttpResponse:
 
 
 def _create_booking(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    require_feature("booking")
     body = json_body(request)
     slot_ref = text(body, "slot")
     key = request.headers.get("Idempotency-Key", "")
@@ -627,6 +635,10 @@ def _act_on_booking(
             done = scheduling.confirm(
                 booking_ref=booking_id, actor_public_id=auth.actor_public_id, decision=decision
             )
+        elif verb == "keep":     # the patient takes back a cancel request (DEV-390)
+            done = scheduling.keep(
+                booking_ref=booking_id, actor_public_id=auth.actor_public_id, decision=decision
+            )
         else:
             reason = text(json_body(request), "reason", required=False)
             done = scheduling.cancel(
@@ -651,6 +663,14 @@ def booking_cancel(
     request: HttpRequest, auth: trust.Authenticated, booking_id: str
 ) -> HttpResponse:
     return _act_on_booking(request, auth, booking_id, "cancel")
+
+
+@endpoint("POST")
+def booking_keep(
+    request: HttpRequest, auth: trust.Authenticated, booking_id: str
+) -> HttpResponse:
+    """The patient takes back their request to cancel, before the clinic answers (DEV-390)."""
+    return _act_on_booking(request, auth, booking_id, "keep")
 
 
 def _ics_text(value: str) -> str:
@@ -878,17 +898,22 @@ def login(request: HttpRequest) -> HttpResponse:
         password=password,
         remember=body.get("remember") is True,
     )
-    response = JsonResponse(_login_json(result))
+    if result.second_step_ticket:
+        # Two-step sign-in (DEV-380): the password was right, the code is still to come. No
+        # session, no roles: only a 5-minute ticket for POST auth/login/second-step.
+        response = JsonResponse({
+            "second_step": True, "ticket": result.second_step_ticket,
+            "expires_at": result.expires_at.isoformat()})
+    else:
+        response = JsonResponse(_login_json(result))
     response["Cache-Control"] = "no-store"
     return response
 
 
 def _login_json(result: trust.LoginResult) -> dict[str, Any]:
-    if result.challenge:        # two-step sign-in: a code is owed, and there is no session yet
-        return {"second_factor_required": True, "challenge": result.challenge,
-                "expires_at": result.expires_at.isoformat()}
     return {
         "token": result.token,
+        "must_set_up_two_step": result.must_set_up_two_step,
         "expires_at": result.expires_at.isoformat(),
         "remembered": result.remembered,
         "home": home_for(result.actor_type, [r for r, _, _ in result.roles], result.tenant_type),
@@ -896,18 +921,6 @@ def _login_json(result: trust.LoginResult) -> dict[str, Any]:
         "tenant": {"id": result.tenant_public_id, "name": result.tenant_name},
         "roles": [{"role": r, "organization": {"id": o, "name": n}} for r, o, n in result.roles],
     }
-
-
-@csrf_exempt
-@require_POST
-def second_factor_verify(request: HttpRequest) -> HttpResponse:
-    """The second step of signing in: {challenge, code}. The code is the six digits from the
-    person's authenticator, or one of their recovery codes. Every failure is the same 401."""
-    body = json_body(request)
-    result = trust.second_factor_verify(challenge=body.get("challenge"), code=body.get("code"))
-    response = JsonResponse(_login_json(result))
-    response["Cache-Control"] = "no-store"
-    return response
 
 
 @csrf_exempt
@@ -957,12 +970,20 @@ def providers(request: HttpRequest) -> HttpResponse:
     })
 
 
-@endpoint("POST")
+@endpoint("POST", during_set_up=True)
 def logout(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """Sign out everywhere: every token this person was ever issued stops working."""
     with tenant_transaction():
         trust.revoke_sessions(auth.actor_public_id, by=auth.actor_public_id)
     return JsonResponse({"signed_out": True})
+
+
+
+def _pack_gating_enforced() -> bool:
+    """Whether features a customer's country pack has not switched on are refused (DEV-383)."""
+    from . import capability_gate  # noqa: PLC0415 - capability_gate imports support
+
+    return capability_gate.mode() == capability_gate.ENFORCE
 
 
 # ------------------------------------------------------------------ staff screens
@@ -1047,7 +1068,7 @@ def staff_dashboard(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
                 if r["state"] == "issued"
             ),
             "data_requests": 0 if org is None else rights.open_count(org),
-            "workflows_without_owner": 0 if org is None else pathways.ownerless_count(org),
+            "workflows_without_owner": 0 if org is None else orchestration.ownerless_count(org),
             "partner_results": partner_results,
             "partner_on_hold": partner_on_hold,
             "partner_held_mine": partner_held_mine,
@@ -1061,11 +1082,16 @@ def staff_dashboard(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
             else {"confirmed": 0, "waiting": 0, "still_to_come": 0}
         )
         target = trust.response_target_hours(org) if org else settings.RESPONSE_TARGET_HOURS
+        # The clinic's own "late" line, counting only its opening hours when set (DEV-367).
+        cutoff = catalog.late_cutoff(org) if org else None
         late = {
             "hours": target,
-            "bookings": scheduling.overdue_requests(target),
-            "messages": 0 if org is None else messaging.overdue_threads_for_staff(org, target),
-            "data_requests": 0 if org is None else rights.overdue_count(org, target),
+            "bookings": scheduling.overdue_requests(target, organization_ref=org or "",
+                                                    cutoff=cutoff),
+            "messages": 0 if org is None else messaging.overdue_threads_for_staff(
+                org, target, cutoff=cutoff),
+            "data_requests": 0 if org is None else rights.overdue_count(
+                org, target, cutoff=cutoff),
         }
         # Counts only, for the administrator (DEV-368): never a name or a list of patients.
         regions = trust.patients_by_region() if "R13" in auth.roles else None
@@ -1164,7 +1190,7 @@ def platform_completeness(request: HttpRequest, auth: trust.Authenticated) -> Ht
     of customers and counts only."""
     org = _platform_only(auth)
     _authorize(auth, "read:platform", organization_public_id=org)
-    rows = []
+    rows: list[dict[str, Any]] = []
     customers = [t for t in trust.list_tenants() if t["type"] != "platform"
                  and t["status"] == "active"]
     with tenant_transaction():
@@ -1175,7 +1201,7 @@ def platform_completeness(request: HttpRequest, auth: trust.Authenticated) -> Ht
             sites = trust.site_setup()
             fits = trust.ROLES_BY_CUSTOMER_TYPE.get(t["type"])
             outside = trust.role_counts_outside(fits) if fits else 0
-        missing = []
+        missing: list[str] = []
         if not t.get("country"):
             missing.append("country")
         elif not packed[t["public_id"]]:
@@ -1616,9 +1642,11 @@ def staff_settings(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
         _authorize(auth, "write:staff", organization_public_id=org)
         sent = json_body(request)
         with tenant_transaction():
+            # The clinic's own waiting-list offer window (DEV-366), and/or its response target.
             if "waitlist_offer_hours" in sent:
                 waitlist.set_offer_hours(
                     org, sent["waitlist_offer_hours"], by=auth.actor_public_id)
+            # The clinic's weekly summary email to its administrators (DEV-392).
             if "weekly_report" in sent:
                 comms.set_weekly_report(org, sent["weekly_report"], by=auth.actor_public_id)
             if "region" in sent:
@@ -1638,10 +1666,11 @@ def staff_settings(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
         target = trust.response_target_hours(org)
         offer_hours = waitlist.offer_hours_for(org)
         weekly = comms.weekly_report_enabled(org)
+        admins = len(trust.verified_emails_for_role(org, "R13"))
         region = trust.region_of(org)
         urgent_contact = trust.urgent_contact_of(org)
         enforced_privileges = trust.privileges_enforced(org)
-    market = {"enforced": settings.PACKS_ENFORCED,
+    market = {"enforced": _pack_gating_enforced(),
               "country": trust.tenant_country(auth.context.tenant_id),
               "on": sorted(_enabled_capabilities(auth)),
               "all": list(jurisdiction.CAPABILITIES)}
@@ -1657,17 +1686,19 @@ def staff_settings(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
             "reminder_lead_hours": settings.REMINDER_LEAD_HOURS,
             "waitlist_offer_hours": offer_hours,
             "waitlist_offer_default": settings.WAITLIST_OFFER_HOURS,
-            "weekly_report": weekly,
             "late_email_recipients": recipients,
+            "weekly_report": weekly,
+            "weekly_report_recipients": admins,
         }
     )
 
 
 @endpoint("GET", "POST")
 def staff_business_hours(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    """GET: the clinic's working days and opening times (or null when not set). POST
-    {"business_hours": {...} | null}: set or clear them (the clinic administrator only). Deadlines
-    of journeys that start afterwards then count only open hours."""
+    """GET: the clinic's working days and opening times (or null when not set), and the clock they
+    are read on. POST {"business_hours": {...} | null}: set or clear them (the clinic administrator
+    only). Every late flag, work-queue deadline and late count then counts only open hours
+    (DEV-367, from the maruthi branch)."""
     org = _staff_only(auth)
     if org is None:
         raise ZoikoError(ErrorCode.POLICY_DENIED)
@@ -1749,7 +1780,7 @@ def staff_reports(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
     midnight = dt.time.min
     since = dt.datetime.combine(today - dt.timedelta(days=days - 1), midnight, tzinfo=zone)
     until = dt.datetime.combine(today + dt.timedelta(days=1), midnight, tzinfo=zone)
-    since, until = since.astimezone(dt.UTC), until.astimezone(dt.UTC)
+    since, until = since.astimezone(dt.timezone.utc), until.astimezone(dt.timezone.utc)
     with tenant_transaction():
         bookings = scheduling.report(org, since, until, clock["zone"])
         people = trust.actor_labels()
@@ -1781,7 +1812,10 @@ def staff_reports(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
             "waiting_list": waitlist.report(org, since, until),
             "messages": messaging.report(org, since, until),
         }
-    return JsonResponse(out)
+    # Approved measures only, small numbers suppressed, the run recorded (DEV-389).
+    from .report_measures import measured
+
+    return JsonResponse(measured(auth, org, out))
 
 
 # ------------------------------------------------------------------ platform console (Zoiko staff)
@@ -1830,6 +1864,9 @@ def platform_delivery_attempts(request: HttpRequest, auth: trust.Authenticated) 
 def platform_overview(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """One row per customer tenant with AGGREGATE numbers only: no patient rows, names or emails.
     Each view is recorded in the platform tenant's own audit chain."""
+    from .capability_gate import all_capabilities
+    from .capability_gate import mode as gating_mode
+
     org = _platform_only(auth)
     _authorize(auth, "read:platform", organization_public_id=org)
     tenants = trust.list_tenants()
@@ -1842,15 +1879,23 @@ def platform_overview(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
             outcome=evidence.AuditOutcome.ALLOWED,
             details={"tenants": len(tenants)},
         )
+    all_caps = all_capabilities()
     with tenant_transaction():
         incidents = [i for i in trust.list_incidents() if i["status"] == "open"]
         waiting = [s for s in trust.list_changes() if s["status"] == "pending"]
         latest = trust.list_releases(limit=1)
+        hazard_gaps = safety.trace()["gaps"]
+        caps_by_country = {
+            c: jurisdiction.enabled_capabilities(c)
+            for c in {t["country"] for t in tenants if t.get("country")}
+        }
     platform_work = {
         "open_incidents": len(incidents),
         # Open incidents that are SEV-0 or SEV-1 (the key keeps its older name "high").
         "high_incidents": sum(1 for i in incidents if i["severity"] in ("sev0", "sev1")),
         "suspensions_waiting": len(waiting),
+        "missing_control_tests": hazard_gaps["tests_missing"],
+        "unverified_controls": hazard_gaps["controls_waiting"],
         "latest_release": (
             {"version": latest[0]["version"], "released_on": latest[0]["released_on"]}
             if latest
@@ -1859,8 +1904,18 @@ def platform_overview(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
     }
     now = utc_now()
     since = now - dt.timedelta(hours=24)
-    rows = []
+    rows: list[dict[str, Any]] = []
     for t in tenants:
+        on = (
+            caps_by_country.get(t["country"], frozenset()) & all_caps
+            if t["type"] != "platform" and t.get("country")
+            else frozenset()
+        )
+        caps = (
+            {"on": sorted(on), "off": sorted(all_caps - on)}
+            if t["type"] != "platform"
+            else {"on": [], "off": []}
+        )
         with tenant_transaction(trust.context_for(t["public_id"])):
             rows.append(
                 {
@@ -1870,6 +1925,7 @@ def platform_overview(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                     "status": t["status"],
                     "self_registration": t["self_registration"] == "true",
                     "country": t["country"],
+                    "capabilities": caps,
                     "created_at": t["created_at"],
                     "counts": trust.counts(),
                     "services": catalog.service_counts(),
@@ -1878,10 +1934,30 @@ def platform_overview(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                     "decisions": policy.decision_counts(since),
                 }
             )
+    broken = [
+        (r["id"], r["audit"]["chain_bad_seq"]) for r in rows if not r["audit"]["chain_ok"]
+    ]
+    if broken:
+        with tenant_transaction():
+            open_titles = {i["title"] for i in incidents}
+            for tid, bad_seq in broken:
+                title = f"Audit chain integrity failure ({tid})"
+                if title not in open_titles:
+                    trust.record_system_incident(
+                        title=title,
+                        details=(
+                            f"Tenant {tid} audit chain failed verification at entry #{bad_seq}."
+                        ),
+                        safety_impact=True,
+                    )
+                    open_titles.add(title)
+                    platform_work["open_incidents"] = int(platform_work["open_incidents"]) + 1
+                    platform_work["high_incidents"] = int(platform_work["high_incidents"]) + 1
     return JsonResponse(
         {
             "cell": auth.context.cell_id,
             "generated_at": now.isoformat(),
+            "pack_gating": gating_mode(),
             "outbox": backlog_stats(),
             "mail": mail_stats(),
             "work": platform_work,
@@ -2015,10 +2091,11 @@ def staff_billing_invoices(request: HttpRequest, auth: trust.Authenticated) -> H
             )
         return JsonResponse({"invoice": made}, status=201)
     _authorize(auth, "read:billing", organization_public_id=org)
+    pg = _page_req(request, auth, f"invoices:{request.GET.get('status') or ''}")
     with tenant_transaction():
-        rows = billing.list_invoices(org, request.GET.get("status") or None)
+        rows = billing.list_invoices(org, request.GET.get("status") or None, page=pg)
     _add_names(auth, rows, "person_ref")
-    return JsonResponse({"invoices": rows, "can_admin": "R13" in auth.roles})
+    return JsonResponse(_with_cursor({"invoices": rows, "can_admin": "R13" in auth.roles}, pg))
 
 
 @endpoint("GET")
@@ -2232,6 +2309,59 @@ def platform_readiness_step(
     return JsonResponse({"release": _release_json(done, labels)})
 
 
+# ------------------------------------------------------------------ named people (DEV-396, DEV-397)
+def _named_json(n: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
+    return {**n, "holder_name": labels.get(n["holder"], "Zoiko staff"),
+            "appointed_by_name": labels.get(n["appointed_by"], "Zoiko staff")}
+
+
+@endpoint("GET", "POST")
+def platform_named_roles(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: who holds the master key's recovery copies and who signs releases. POST {title,
+    holder, envelope_code}: name someone (support officer, never yourself)."""
+    org = _platform_only(auth)
+    if request.method == "POST":
+        body = json_body(request)
+        decision = _authorize(auth, "write:platform", organization_public_id=org)
+        with tenant_transaction():
+            made = readiness.appoint(
+                title=body.get("title"), holder_ref=body.get("holder"),
+                envelope_code=body.get("envelope_code", ""),
+                actor_public_id=auth.actor_public_id, decision=decision, organization_ref=org)
+            labels = trust.actor_labels()
+        return JsonResponse({"named": _named_json(made, labels)}, status=201)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    with tenant_transaction():
+        rows = readiness.list_named()
+        holders = readiness.key_holders()
+        labels = trust.actor_labels()
+    return JsonResponse({"named": [_named_json(r, labels) for r in rows],
+                         "key_holders_confirmed": len(holders), "key_holders_needed": 2,
+                         "can_name": "R11" in auth.roles, "me": auth.actor_public_id})
+
+
+@endpoint("POST")
+def platform_named_role_step(
+    request: HttpRequest, auth: trust.Authenticated, named_id: str, step: str
+) -> HttpResponse:
+    """confirm (only the person named) | withdraw (a support officer, or the person)."""
+    org = _platform_only(auth)
+    if step not in ("confirm", "withdraw"):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    json_body(request)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    decision = (_authorize(auth, "write:platform", organization_public_id=org)
+                if step == "withdraw" and "R11" in auth.roles else None)
+    with tenant_transaction():
+        if step == "confirm":
+            done = readiness.confirm(named_ref=named_id, actor_public_id=auth.actor_public_id)
+        else:
+            done = readiness.withdraw(named_ref=named_id, actor_public_id=auth.actor_public_id,
+                                      decision=decision, organization_ref=org)
+        labels = trust.actor_labels()
+    return JsonResponse({"named": _named_json(done, labels)})
+
+
 # ------------------------------------------------------------------ country packs (DEV-128)
 def _pack_json(p: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
     return {
@@ -2298,7 +2428,7 @@ def platform_packs(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
             "packs": [_pack_json(r, labels) for r in rows],
             "can_write": "R11" in auth.roles,
             "can_attest": "R12" in auth.roles,
-            "enforced": settings.PACKS_ENFORCED,
+            "enforced": _pack_gating_enforced(),
             "countries": countries,
         }
     )
@@ -3251,6 +3381,22 @@ def portal_entitlement(request: HttpRequest, auth: trust.Authenticated) -> HttpR
 
 
 # ------------------------------------------------------------------ the exchange with partners
+def _page_req(request: HttpRequest, auth: trust.Authenticated, lst: str) -> Any:
+    """The page asked for (`?limit=` and/or `?cursor=`), or None for the whole list as before
+    (DEV-337). The cursor is tied to this login and this list."""
+    if "limit" not in request.GET and "cursor" not in request.GET:
+        return None
+    return pagination.PageRequest(
+        limit=pagination.limit_from(request.GET.get("limit")),
+        cursor=request.GET.get("cursor") or None, actor=auth.actor_public_id, lst=lst)
+
+
+def _with_cursor(body: dict[str, Any], pg: Any) -> dict[str, Any]:
+    if pg is not None:
+        body["next_cursor"] = pg.next_cursor
+    return body
+
+
 def _platform_context() -> Any:
     """The exchange lives in Zoiko's own platform space; this is the context to reach it, always
     used OUTSIDE the caller's own transaction (switching tenants inside one would lose it)."""
@@ -3372,7 +3518,9 @@ def exchange_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
     _add_names(auth, rows, "patient")
     with tenant_transaction():
         labels = trust.actor_labels()
+    checking = identity_held([r["patient"] for r in rows])     # DEV-385
     for row in rows:
+        row["identity_check_open"] = row["patient"] in checking
         row["hold_owner_name"] = labels.get(row["hold_owner"], "") if row["hold_owner"] else ""
         row["hold_mine"] = bool(row["hold_owner"]) and row["hold_owner"] == auth.actor_public_id
     return JsonResponse({"requests": rows, **({"next_cursor": next_cursor} if paged else {})})
@@ -3403,10 +3551,19 @@ def exchange_request_step(
         organization_public_id=org,
         subject_ref=person,
     )
+    version: int | None = None
+    if step == "review":
+        # Never reviewed while it may belong to the other record of a duplicate pair (DEV-385).
+        refuse_if_identity_held(person)
+        # The version of the result the doctor read (DEV-373): a review of anything else is refused.
+        sent = json_body(request).get("version")
+        if isinstance(sent, bool) or not isinstance(sent, int) or sent < 1:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["version"])
+        version = sent
     with tenant_transaction(_platform_context()):
         done = exchange.clinic_step(
             request_ref=request_id, tenant_ref=mine, step=step, actor_ref=auth.actor_public_id,
-            expected_version=json_body(request).get("version") if step == "review" else None,
+            version=version,
         )
     changed = done.pop("changed", False)
     with tenant_transaction():
@@ -3454,8 +3611,15 @@ def exchange_mine(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
         reachable = trust.reachable_persons(auth.actor_public_id)
     mine = _my_customer(auth)
     allowed: dict[tuple[str, str], bool] = {}
+    pg = _page_req(request, auth, "exchange_mine")
     with tenant_transaction(_platform_context()):
-        rows = exchange.list_for_patients(tenant_ref=mine, person_refs=reachable)
+        rows = exchange.list_for_patients(tenant_ref=mine, person_refs=reachable, page=pg)
+    # Held while the patient is in an open duplicate-record case (DEV-385): no values shown.
+    checking = identity_held([r["person"] for r in rows])
+    for r in rows:
+        if r["person"] in checking:
+            r["values_ready"] = False
+            r["held"] = r.get("held") or IDENTITY_CHECK
     out = []
     for r in rows:
         key = (r["kind"], r["person"])
@@ -3463,7 +3627,7 @@ def exchange_mine(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
             allowed[key] = is_allowed(auth, _EXCHANGE_READ[r["kind"]], subject_ref=r["person"])
         if allowed[key]:
             out.append({k: v for k, v in r.items() if k != "person"})
-    return JsonResponse({"requests": out})
+    return JsonResponse(_with_cursor({"requests": out}, pg))
 
 
 @endpoint("GET")
@@ -3482,12 +3646,50 @@ def exchange_mine_values(
         raise ZoikoError(ErrorCode.NOT_FOUND)
     if not is_allowed(auth, _EXCHANGE_READ[found["kind"]], subject_ref=found["person"]):
         raise ZoikoError(ErrorCode.NOT_FOUND)
+    if identity_held([found["person"]]):        # held during a duplicate-record check (DEV-385)
+        raise ZoikoError(ErrorCode.NOT_FOUND)
     with tenant_transaction(_platform_context()):
         got = exchange.patient_values(
             request_ref=request_id, tenant_ref=mine, person_refs=[found["person"]],
             actor_ref=auth.actor_public_id,
         )
     return JsonResponse({"result": got})
+
+
+@endpoint("GET")
+def exchange_mine_trend(
+    request: HttpRequest, auth: trust.Authenticated, request_id: str
+) -> HttpResponse:
+    """The historical trend of one measured value across this patient's reviewed results, a day
+    after a doctor reviewed them (DEV-372). Only the patient themselves (or an authorized guardian
+    with records access)."""
+    mine = _my_customer(auth)
+    with tenant_transaction():
+        reachable = trust.reachable_persons(auth.actor_public_id)
+    with tenant_transaction(_platform_context()):
+        rows = exchange.list_for_patients(tenant_ref=mine, person_refs=reachable)
+    found = next((r for r in rows if r["id"] == request_id), None)
+    if found is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    if not is_allowed(auth, _EXCHANGE_READ[found["kind"]], subject_ref=found["person"]):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    if not found["values_ready"] or identity_held([found["person"]]):
+        # Asked from a result the patient may not see yet (as for its own values), or one held
+        # during a duplicate-record check (DEV-385): not found.
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    key = request.GET.get("key")
+    with tenant_transaction(_platform_context()):
+        points = exchange.patient_value_trend(
+            person_ref=found["person"], tenant_ref=mine, key=key,
+            actor_ref=auth.actor_public_id,
+        )
+    with tenant_transaction():
+        evidence.record(
+            actor_ref=auth.actor_public_id, action="exchange.patient_trend_read",
+            object_type="exchange_request", object_ref=request_id,
+            outcome=evidence.AuditOutcome.ALLOWED,
+        )
+    return JsonResponse({"points": points})
 
 
 @endpoint("POST")
@@ -3562,21 +3764,23 @@ def _send_order(
             order = exchange.order_to_send(request_ref=request_id, tenant_ref=clinic_ref)
         if order is None:
             return
+        # The lab's choice across ALL its organisations (DEV-341): the database gives them in no
+        # fixed order, so "the first one" sent an order only some of the time. Exactly one
+        # chosen system sends; two different choices are not guessed between.
         with tenant_transaction(trust.context_for(order["partner"])):
-            # A partner may have several sites, which the database lists in no fixed order: take
-            # the first (by id, so always the same one) that has chosen a system.
-            system = next(
-                (chosen for ref in sorted(trust.organization_names())
-                 if (chosen := trust.booking_system_of(ref))), "")
-        if not system or not connector.is_live(system):
+            chosen = {trust.booking_system_of(o) for o in trust.organization_names()} - {""}
+        if len(chosen) != 1:
+            if len(chosen) > 1:
+                logging.getLogger("zoiko.orders").warning("lab has several order systems")
+            return
+        system = chosen.pop()
+        if not connector.is_live(system):
             return
         with tenant_transaction():
-            # The operation belongs to the clinic site of whoever sent the request.
-            sites = sorted({org for _, org in trust.active_roles(order["sender"])}) or sorted(
-                trust.organization_names())
+            clinic_orgs = sorted(trust.organization_names())
             connector.request_operation(
                 connector_key=system, operation_type="exchange.order", subject_ref=request_id,
-                organization_ref=sites[0] if sites else "",
+                organization_ref=clinic_orgs[0] if clinic_orgs else "",
                 idempotency_key=order["key"], request=order["payload"],
                 requested_by_ref=auth.actor_public_id, decision=decision,
                 authorized_as=operation, receipt_subject_ref=person,
@@ -3584,6 +3788,100 @@ def _send_order(
             )
     except Exception as exc:  # noqa: BLE001 - the agreement stands; the lab still has the app
         logging.getLogger("zoiko.orders").warning("order send failed: %s", type(exc).__name__)
+
+
+# ------------------------------------------------------------------ the lab's PDF (DEV-345)
+@endpoint("POST")
+def exchange_incoming_attachment(
+    request: HttpRequest, auth: trust.Authenticated, request_id: str
+) -> HttpResponse:
+    """The lab attaches its PDF report to a delivered result: the raw file as the request body,
+    `?filename=`. At most 5 MB; read here with that cap, not Django's general one."""
+    org = _portal_org(auth, "partner")
+    mine = _my_customer(auth)
+    with tenant_transaction(_platform_context()):
+        kind = exchange.kind_of(request_id, mine)
+    if exchange.role_for(kind) not in auth.roles:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "write:partner", organization_public_id=org)
+    data = request.read(5 * 1024 * 1024 + 1)
+    with tenant_transaction(_platform_context()):
+        done = exchange.attach_pdf(request_ref=request_id, tenant_ref=mine,
+                                   actor_ref=auth.actor_public_id,
+                                   filename=request.GET.get("filename"), data=data)
+    return JsonResponse({"attachment": done}, status=201)
+
+
+@endpoint("GET")
+def exchange_request_attachments(
+    request: HttpRequest, auth: trust.Authenticated, request_id: str
+) -> HttpResponse:
+    """The files on a result (names, sizes, scan state), for the ordering clinic's treating
+    doctor or the lab that sent them."""
+    mine = _my_customer(auth)
+    if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) == "partner":
+        org = _portal_org(auth, "partner")
+        _authorize(auth, "read:partner", organization_public_id=org)
+    else:
+        org = _clinic_org(auth)
+        _clinician_only(auth)
+        with tenant_transaction(_platform_context()):
+            person = exchange.person_of(request_id, mine)
+        _authorize(auth, "read:diagnostic", organization_public_id=org, subject_ref=person)
+    with tenant_transaction(_platform_context()):
+        rows = exchange.list_attachments(request_ref=request_id, tenant_ref=mine)
+    return JsonResponse({"attachments": rows})
+
+
+@endpoint("GET")
+def exchange_request_attachment_file(
+    request: HttpRequest, auth: trust.Authenticated, request_id: str, attachment_id: str
+) -> HttpResponse:
+    """The PDF itself, for the ordering clinic's treating doctor only, and only once scanned
+    clean. Recorded. Sent as a download, never shown inside the app."""
+    org = _clinic_org(auth)
+    _clinician_only(auth)
+    mine = _my_customer(auth)
+    with tenant_transaction(_platform_context()):
+        person = exchange.person_of(request_id, mine)
+    _authorize(auth, "read:diagnostic", organization_public_id=org, subject_ref=person)
+    with tenant_transaction(_platform_context()):
+        name, data = exchange.open_attachment(
+            request_ref=request_id, attachment_ref=attachment_id, tenant_ref=mine,
+            actor_ref=auth.actor_public_id)
+    with tenant_transaction():
+        evidence.record(actor_ref=auth.actor_public_id, action="exchange.attachment_opened",
+                        object_type="exchange_request", object_ref=request_id,
+                        outcome=evidence.AuditOutcome.ALLOWED)
+    response = HttpResponse(data, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    response["Cache-Control"] = "no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@endpoint("GET")
+def exchange_request_trend(
+    request: HttpRequest, auth: trust.Authenticated, request_id: str
+) -> HttpResponse:
+    """?key=<SNOMED code or value name>: that value across this patient's results at the clinic,
+    oldest first (DEV-339). The same rule as reading a result: a treating doctor only."""
+    org = _clinic_org(auth)
+    _clinician_only(auth)
+    mine = _my_customer(auth)
+    with tenant_transaction(_platform_context()):
+        person = exchange.person_of(request_id, mine)
+    _authorize(auth, "read:diagnostic", organization_public_id=org, subject_ref=person)
+    with tenant_transaction(_platform_context()):
+        points = exchange.value_trend(
+            person_ref=person, tenant_ref=mine, key=request.GET.get("key"),
+            actor_ref=auth.actor_public_id)
+    with tenant_transaction():
+        evidence.record(
+            actor_ref=auth.actor_public_id, action="exchange.trend_read",
+            object_type="exchange_request", object_ref=request_id,
+            outcome=evidence.AuditOutcome.ALLOWED)
+    return JsonResponse({"points": points})
 
 
 @endpoint("GET")
@@ -4096,45 +4394,6 @@ def _file_response(meta: dict[str, Any], data: bytes) -> HttpResponse:
     return response
 
 
-@endpoint("GET")
-def exchange_request_file(
-    request: HttpRequest, auth: trust.Authenticated, request_id: str, file_id: str
-) -> HttpResponse:
-    """A file the partner attached to a result (DEV-372). A treating doctor of that patient only,
-    like the result itself. Every download is recorded."""
-    org = _clinic_org(auth)
-    _clinician_only(auth)
-    mine = _my_customer(auth)
-    with tenant_transaction(_platform_context()):
-        person = exchange.person_of(request_id, mine)
-    _authorize(auth, "read:diagnostic", organization_public_id=org, subject_ref=person)
-    with tenant_transaction(_platform_context()):
-        meta, data = exchange.result_file(request_ref=request_id, tenant_ref=mine,
-                                          file_ref=file_id, actor_ref=auth.actor_public_id)
-    return _file_response(meta, data)
-
-
-@endpoint("GET")
-def exchange_mine_file(
-    request: HttpRequest, auth: trust.Authenticated, request_id: str, file_id: str
-) -> HttpResponse:
-    """A file of one of the patient's own results, once they may see its values (DEV-332)."""
-    mine = _my_customer(auth)
-    with tenant_transaction():
-        reachable = trust.reachable_persons(auth.actor_public_id)
-    with tenant_transaction(_platform_context()):
-        rows = exchange.list_for_patients(tenant_ref=mine, person_refs=reachable)
-    found = next((r for r in rows if r["id"] == request_id), None)
-    if found is None or not is_allowed(auth, _EXCHANGE_READ[found["kind"]],
-                                       subject_ref=found["person"]):
-        raise ZoikoError(ErrorCode.NOT_FOUND)
-    with tenant_transaction(_platform_context()):
-        meta, data = exchange.result_file(
-            request_ref=request_id, tenant_ref=mine, file_ref=file_id,
-            actor_ref=auth.actor_public_id, person_refs=[found["person"]])
-    return _file_response(meta, data)
-
-
 # -------------------------------------------------------- employer programme links (DEV-312)
 @endpoint("GET", "POST")
 def programme_codes(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
@@ -4408,6 +4667,63 @@ def claim_withdraw(
     return JsonResponse({"claim": done})
 
 
+@endpoint("POST")
+def claim_attachments_sent(
+    request: HttpRequest, auth: trust.Authenticated, claim_id: str
+) -> HttpResponse:
+    """The clinic attaches a supporting document (PDF, PNG, JPEG, up to 10 MB) to an
+    undecided claim."""
+    org = _clinic_org(auth)
+    mine = _my_customer(auth)
+    with tenant_transaction(_platform_context()):
+        person = claim.person_of(claim_id, mine)
+    _authorize(auth, "write:coverage", organization_public_id=org, subject_ref=person)
+    filename = request.GET.get("filename") or ""
+    data = request.read(10 * 1024 * 1024 + 1)
+    with tenant_transaction(_platform_context()):
+        att = claim.add_attachment(
+            claim_ref=claim_id,
+            tenant_ref=mine,
+            filename=filename,
+            data=data,
+            actor_ref=auth.actor_public_id,
+            side="clinic",
+        )
+    return JsonResponse({"attachment": att}, status=201)
+
+
+@endpoint("GET", "DELETE")
+def claim_attachment_sent_item(
+    request: HttpRequest, auth: trust.Authenticated, claim_id: str, attachment_id: str
+) -> HttpResponse:
+    """The clinic downloads or deletes an attachment on a claim it sent."""
+    org = _clinic_org(auth)
+    mine = _my_customer(auth)
+    with tenant_transaction(_platform_context()):
+        person = claim.person_of(claim_id, mine)
+    if request.method == "DELETE":
+        _authorize(auth, "write:coverage", organization_public_id=org, subject_ref=person)
+        with tenant_transaction(_platform_context()):
+            claim.remove_attachment(
+                claim_ref=claim_id,
+                attachment_ref=attachment_id,
+                tenant_ref=mine,
+                actor_ref=auth.actor_public_id,
+            )
+        return JsonResponse({"deleted": True})
+    _authorize(auth, "read:coverage", organization_public_id=org, subject_ref=person)
+    with tenant_transaction(_platform_context()):
+        name, ctype, data = claim.open_attachment(
+            claim_ref=claim_id,
+            attachment_ref=attachment_id,
+            tenant_ref=mine,
+            actor_ref=auth.actor_public_id,
+        )
+    response = HttpResponse(data, content_type=ctype)
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    return response
+
+
 @endpoint("GET")
 def claim_history(request: HttpRequest, auth: trust.Authenticated, claim_id: str) -> HttpResponse:
     """The steps of a claim, for the clinic that sent it or the payer it went to."""
@@ -4429,8 +4745,9 @@ def claims_mine(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
     with tenant_transaction():
         reachable = trust.reachable_persons(auth.actor_public_id)
     mine = _my_customer(auth)
+    pg = _page_req(request, auth, "claims_mine")
     with tenant_transaction(_platform_context()):
-        rows = claim.list_for_patients(tenant_ref=mine, person_refs=reachable)
+        rows = claim.list_for_patients(tenant_ref=mine, person_refs=reachable, page=pg)
     allowed: dict[str, bool] = {}
     out = []
     for r in rows:
@@ -4438,7 +4755,7 @@ def claims_mine(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
             allowed[r["person"]] = is_allowed(auth, "read:coverage", subject_ref=r["person"])
         if allowed[r["person"]]:
             out.append({k: v for k, v in r.items() if k != "person"})
-    return JsonResponse({"claims": out})
+    return JsonResponse(_with_cursor({"claims": out}, pg))
 
 
 @endpoint("POST")
@@ -4525,6 +4842,26 @@ def claim_cover_check(
     return JsonResponse({"check": answer})
 
 
+@endpoint("GET")
+def claim_attachment_incoming_item(
+    request: HttpRequest, auth: trust.Authenticated, claim_id: str, attachment_id: str
+) -> HttpResponse:
+    """The payer downloads a clean supporting attachment on a claim sent to them."""
+    org = _portal_org(auth, "payer")
+    _authorize(auth, "read:coverage", organization_public_id=org)
+    mine = _my_customer(auth)
+    with tenant_transaction(_platform_context()):
+        name, ctype, data = claim.open_attachment(
+            claim_ref=claim_id,
+            attachment_ref=attachment_id,
+            tenant_ref=mine,
+            actor_ref=auth.actor_public_id,
+        )
+    response = HttpResponse(data, content_type=ctype)
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    return response
+
+
 @endpoint("POST")
 def claim_payer_step(
     request: HttpRequest, auth: trust.Authenticated, claim_id: str, step: str
@@ -4542,6 +4879,9 @@ def claim_payer_step(
             actor_ref=auth.actor_public_id,
             reason=body.get("reason"),
             payment_ref=body.get("payment_ref"),
+            amount_paid_minor=body.get("amount_paid_minor"),
+            paid_on=body.get("paid_on"),
+            remittance_advice=body.get("remittance_advice"),
             approved_amount=body.get("approved_amount"),
         )
     with tenant_transaction():
@@ -4583,11 +4923,12 @@ def portal_sandbox_check(request: HttpRequest, auth: trust.Authenticated) -> Htt
     _developer(auth)
     if len(request.body) > SANDBOX_MAX_BYTES:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["body"])
-    try:
-        resource = json.loads(request.body or b"null")
-    except ValueError:
+    try:  # FHIR JSON, or an HL7 v2 ORU^R01 message read the same way as the intake (DEV-340)
+        resource = integration.parse_payload((request.body or b"null").decode("utf-8"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        text = str(exc)[:200] if (request.body or b"").startswith(b"MSH") else "not valid JSON"
         return JsonResponse({"result": "held", "issues": [
-            {"path": "", "code": "invalid", "text": "not valid JSON"}]})
+            {"path": "", "code": "invalid", "text": text}]})
     return JsonResponse(synthetic.check(resource))
 
 
@@ -4703,8 +5044,6 @@ def exchange_incoming_step(
                 flag=body.get("flag"),
                 correction=body.get("correction") or "corrected",
                 values=body.get("values"),
-                files=body.get("files"),
-                report_status=body.get("report_status"),
             )
         else:
             done = exchange.partner_step(
@@ -4717,8 +5056,7 @@ def exchange_incoming_step(
                 summary=body.get("summary"),
                 flag=body.get("flag"),
                 values=body.get("values"),
-                files=body.get("files"),
-                report_status=body.get("report_status"),
+                preliminary=bool(body.get("preliminary")),
                 order_ref=body.get("order_ref"),
                 patient_birth_date=body.get("patient_birth_date"),
                 fulfilment=body.get("fulfilment"),
@@ -4824,46 +5162,14 @@ def auth_change_password(request: HttpRequest, auth: trust.Authenticated) -> Htt
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["current_password", "new_password"])
     with tenant_transaction():
         result = trust.change_password(
-            auth.actor_public_id, current_password=current, new_password=new
+            auth.actor_public_id, current_password=current, new_password=new,
+            second_step_at=auth.second_step_at,
         )
     if not result.ok or result.expires_at is None:  # raised AFTER the transaction, so the
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["current_password"])  # counter stays
     return _no_store(
         JsonResponse({"token": result.token, "expires_at": result.expires_at.isoformat()})
     )
-
-
-@endpoint("GET")
-def auth_second_factor(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    """Whether two-step sign-in is on for me, and how many recovery codes I have left."""
-    with tenant_transaction():
-        return _no_store(JsonResponse(trust.second_factor_status(auth.actor_public_id)))
-
-
-@endpoint("POST")
-def auth_second_factor_step(
-    request: HttpRequest, auth: trust.Authenticated, step: str
-) -> HttpResponse:
-    """start {password}: a new secret for my authenticator. confirm {code}: turn it on and get my
-    recovery codes. disable {password, code}: turn it off. Only ever for my own login."""
-    body = json_body(request)
-    me = auth.actor_public_id
-    if step == "start":
-        with tenant_transaction():
-            made = trust.second_factor_start(me, password=body.get("password"))
-        return _no_store(JsonResponse(made))
-    if step == "confirm":
-        with tenant_transaction():
-            codes = trust.second_factor_confirm(me, code=body.get("code"))
-        return _no_store(JsonResponse({"recovery_codes": codes}))
-    if step == "disable":
-        with tenant_transaction():
-            done = trust.second_factor_disable(
-                me, password=body.get("password"), code=body.get("code"))
-        if not done:                     # raised AFTER the commit, so the wrong try is counted
-            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["code"])
-        return _no_store(JsonResponse({"enabled": False}))
-    raise ZoikoError(ErrorCode.NOT_FOUND)
 
 
 @endpoint("GET")
@@ -4930,6 +5236,7 @@ def staff_invite(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
     body = json_body(request)
     org = _staff_only(auth)
     decision = _authorize(auth, "write:staff", organization_public_id=org)
+    require_recent_second_step(auth)          # a risky act: the code again if stale (DEV-380)
     with tenant_transaction():
         member = trust.invite_staff(
             email=text(body, "email"),
@@ -4948,6 +5255,7 @@ def staff_member_status(
     body = json_body(request)
     org = _staff_only(auth)
     decision = _authorize(auth, "write:staff", organization_public_id=org)
+    require_recent_second_step(auth)
     with tenant_transaction():
         done = trust.set_member_status(
             member_id,
@@ -4957,21 +5265,6 @@ def staff_member_status(
             decision=decision,
         )
     return JsonResponse({"member": done})
-
-
-@endpoint("POST")
-def staff_member_second_factor_reset(
-    request: HttpRequest, auth: trust.Authenticated, member_id: str
-) -> HttpResponse:
-    """A clinic administrator turns two-step sign-in off for a team member who lost their phone
-    and recovery codes. It also signs that member out everywhere."""
-    org = _staff_only(auth)
-    decision = _authorize(auth, "write:staff", organization_public_id=org)
-    with tenant_transaction():
-        trust.reset_second_factor(
-            member_id, organization_public_id=str(org), actor_public_id=auth.actor_public_id,
-            decision=decision)
-    return JsonResponse({"enabled": False})
 
 
 @endpoint("POST")
@@ -5409,7 +5702,6 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     org = _catalog_org(auth)
     staff = _is_staff(auth)
     if request.method == "POST":
-        require_feature("messaging")
         body = json_body(request)
         if staff or org is None or not set(auth.roles) & {"R01", "R02"}:
             raise ZoikoError(ErrorCode.POLICY_DENIED)  # only patients and guardians start threads
@@ -5447,13 +5739,14 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
         return JsonResponse(
             {"thread": _thread_json(made, False)}, status=200 if outcome.replayed else 201
         )
+    pg = _page_req(request, auth, "messages.threads")
     if staff:
         _staff_only(auth)
         if org is None or not is_allowed(auth, "read:comms", organization_public_id=org):
-            return JsonResponse({"threads": []})
+            return JsonResponse(_with_cursor({"threads": []}, pg))
         with tenant_transaction():
             rows = messaging.list_threads(
-                organization_ref=org, viewer_ref=auth.actor_public_id, viewer_side="staff"
+                organization_ref=org, viewer_ref=auth.actor_public_id, viewer_side="staff", page=pg
             )
     else:
         with tenant_transaction():
@@ -5462,7 +5755,8 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
         with tenant_transaction():
             rows = (
                 messaging.list_threads(
-                    person_refs=persons, viewer_ref=auth.actor_public_id, viewer_side="patient"
+                    person_refs=persons, viewer_ref=auth.actor_public_id,
+                    viewer_side="patient", page=pg,
                 )
                 if persons
                 else []
@@ -5470,7 +5764,7 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     out = [_thread_json(t, staff) for t in rows]
     if staff:
         _add_names(auth, out, "patient")  # staff see the name where allowed
-    return JsonResponse({"threads": out})
+    return JsonResponse(_with_cursor({"threads": out}, pg))
 
 
 DOCTOR_MESSAGES = "doctor_messages"     # the patient's choice in the consent register (DEV-358)
@@ -5549,7 +5843,6 @@ def message_attachment(
 
 @endpoint("POST")
 def message_reply(request: HttpRequest, auth: trust.Authenticated, thread_id: str) -> HttpResponse:
-    require_feature("messaging")
     body = json_body(request)
     _, org, decision = _thread_access(auth, thread_id, "write:comms")
     with tenant_transaction():
@@ -5598,20 +5891,22 @@ def clinician_messages(request: HttpRequest, auth: trust.Authenticated) -> HttpR
     persons = [
         p for p in mine if is_allowed(auth, "read:comms", organization_public_id=org, subject_ref=p)
     ]
+    pg = _page_req(request, auth, "clinician.messages")
     with tenant_transaction():           # a patient may keep their messages to the desk (DEV-358)
         persons = sorted(consent.allowed_for(persons, DOCTOR_MESSAGES))
     if org is None or not persons:
-        return JsonResponse({"threads": []})
+        return JsonResponse(_with_cursor({"threads": []}, pg))
     with tenant_transaction():
         rows = messaging.list_threads(
             person_refs=persons,
             organization_ref=org,
             viewer_ref=auth.actor_public_id,
             viewer_side="staff",
+            page=pg,
         )
     out = [_thread_json(t, True) for t in rows]
     _add_names(auth, out, "patient")
-    return JsonResponse({"threads": out})
+    return JsonResponse(_with_cursor({"threads": out}, pg))
 
 
 # ------------------------------------------------------------------ family members
@@ -5769,6 +6064,14 @@ def _family_step(
                 decision=decision,
                 organization_public_id=org,
             )
+        elif step == "review":  # DEV-352: the yearly review of an adult's attorney or deputy
+            done = trust.review_adult_grant(
+                grant_ref=grant_id,
+                approver_public_id=me,
+                decision=decision,
+                organization_public_id=org,
+                still_in_force=body.get("still_in_force"),
+            )
         elif step == "suspend":
             done = trust.suspend_family_member(
                 grant_ref=grant_id,
@@ -5799,6 +6102,13 @@ def staff_family_proof_received(
     request: HttpRequest, auth: trust.Authenticated, grant_id: str
 ) -> HttpResponse:
     return _family_step(request, auth, grant_id, "proof-received")
+
+
+@endpoint("POST")
+def staff_family_review(
+    request: HttpRequest, auth: trust.Authenticated, grant_id: str
+) -> HttpResponse:
+    return _family_step(request, auth, grant_id, "review")
 
 
 @endpoint("POST")
@@ -6044,9 +6354,10 @@ def coverage_entries(request: HttpRequest, auth: trust.Authenticated) -> HttpRes
     with tenant_transaction():
         reachable = trust.reachable_persons(auth.actor_public_id)
     persons = [p for p in reachable if is_allowed(auth, "read:coverage", subject_ref=p)]
+    pg = _page_req(request, auth, "coverage_mine")
     with tenant_transaction():
-        rows = coverage.list_coverage(persons)
-    return JsonResponse({"coverage": [_coverage_json(c) for c in rows]})
+        rows = coverage.list_coverage(persons, page=pg)
+    return JsonResponse(_with_cursor({"coverage": [_coverage_json(c) for c in rows]}, pg))
 
 
 @endpoint("GET")
@@ -6250,14 +6561,15 @@ def waitlist_entries(request: HttpRequest, auth: trust.Authenticated) -> HttpRes
                 decision=decision,
             )
         return JsonResponse({"entry": _waitlist_json([made], auth)[0]}, status=201)
+    pg = _page_req(request, auth, "waitlist.entries")
     with tenant_transaction():
         reachable = trust.reachable_persons(auth.actor_public_id)
     persons = [p for p in reachable if is_allowed(auth, "read:booking", subject_ref=p)]
     rows: list[dict[str, Any]] = []
     if persons:
         with tenant_transaction():
-            rows = waitlist.list_entries(person_refs=persons)
-    return JsonResponse({"entries": _waitlist_json(rows, auth)})
+            rows = waitlist.list_entries(person_refs=persons, page=pg)
+    return JsonResponse(_with_cursor({"entries": _waitlist_json(rows, auth)}, pg))
 
 
 @endpoint("GET")
@@ -6269,17 +6581,13 @@ def staff_waitlist(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
         if is_allowed(auth, "read:booking", organization_public_id=org):
             with tenant_transaction():
                 rows += waitlist.list_entries(organization_ref=org)
-    # Most urgent first, then longest waiting: the order times are offered in.
+    # The order times are offered in (DEV-366): most urgent first, then longest waiting.
     rows.sort(key=lambda e: (-e["priority"], e["created_at"]))
     place: dict[str, int] = {}
     entries = _waitlist_json(rows, auth, staff=True)
-    with tenant_transaction():
-        journeys = workflow.instances_for([e["id"] for e in entries], "J3.waitlist")
     for item in entries:
         place[item["service"]["id"]] = place.get(item["service"]["id"], 0) + 1
         item["place"] = place[item["service"]["id"]]
-        # Where it stands in its journey (none for a request that joined before journeys).
-        item["journey"] = journeys[item["id"]]["state"] if item["id"] in journeys else None
     return JsonResponse({"entries": entries})
 
 
@@ -6319,8 +6627,9 @@ def staff_waitlist_rules(request: HttpRequest, auth: trust.Authenticated) -> Htt
 def staff_waitlist_priority(
     request: HttpRequest, auth: trust.Authenticated, entry_id: str
 ) -> HttpResponse:
-    """Clinic staff set how soon someone should be offered a time: {"priority": 0|1|2, "reason"}.
-    Staff only: a patient or guardian cannot rank themselves."""
+    """Clinic staff set how soon someone is offered a time (DEV-366):
+    {"priority": 0|1|2, "reason": a PriorityReason code, needed above 0}. Staff only: a patient or
+    guardian cannot rank themselves."""
     _staff_only(auth)
     body = json_body(request)
     with tenant_transaction():
@@ -6330,9 +6639,8 @@ def staff_waitlist_priority(
         subject_ref=entry["person_ref"])
     with tenant_transaction():
         done = waitlist.set_priority(
-            entry_ref=entry_id, priority=body.get("priority"),
-            reason=text(body, "reason", required=False), actor_public_id=auth.actor_public_id,
-            decision=decision)
+            entry_ref=entry_id, priority=body.get("priority"), reason=body.get("reason", ""),
+            actor_public_id=auth.actor_public_id, decision=decision)
     return JsonResponse({"entry": _waitlist_json([done], auth, staff=True)[0]})
 
 
@@ -6409,13 +6717,17 @@ def clinician_referrals(request: HttpRequest, auth: trust.Authenticated) -> Http
     """A doctor sends a patient to another service, and sees what became of their referrals."""
     _clinician_only(auth)
     if request.method == "GET":
+        pg = _page_req(request, auth, "referrals_sent")
         with tenant_transaction():
-            rows = referral.list_referrals(referrer_ref=auth.actor_public_id)
-        allowed = {p for p in sorted({r["person_ref"] for r in rows})
-                   if is_allowed(auth, "read:referral", subject_ref=p)}
-        return JsonResponse({"referrals": _referrals_out(
-            [r for r in rows if r["person_ref"] in allowed], auth)})
-    require_feature("referrals")
+            rows = referral.list_referrals(referrer_ref=auth.actor_public_id, page=pg)
+        allowed = {
+            p
+            for p in sorted({r["person_ref"] for r in rows})
+            if is_allowed(auth, "read:referral", subject_ref=p)
+        }
+        return JsonResponse(_with_cursor(
+            {"referrals": _referrals_out([r for r in rows if r["person_ref"] in allowed], auth)},
+            pg))
     body = json_body(request)
     person, service = text(body, "patient"), text(body, "service")
     org = _catalog_org(auth)
@@ -6452,10 +6764,6 @@ def referrals_incoming(request: HttpRequest, auth: trust.Authenticated) -> HttpR
                 for r in referral.list_referrals(destination_organization_ref=org):
                     seen[r["public_id"]] = r
     rows = _referrals_out(list(seen.values()), auth)
-    with tenant_transaction():
-        journeys = workflow.instances_for([r["id"] for r in rows], "J2.referral")
-    for row in rows:                  # where each one stands in its journey (none before journeys)
-        row["journey"] = journeys[row["id"]]["state"] if row["id"] in journeys else None
     return JsonResponse({"referrals": rows})
 
 
@@ -6466,7 +6774,6 @@ def referral_decide(
     """Accept, ask for more, or decline. Only the named owner of the receiving inbox, or the
     fallback, who is a doctor (the domain re-checks all of this)."""
     _clinician_only(auth)
-    require_feature("referrals")
     body = json_body(request)
     with tenant_transaction():
         current = referral.get_referral(referral_id)
@@ -6534,16 +6841,16 @@ def referral_acknowledge(
 def clinician_referral_inbox(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """Referrals this doctor is named to answer, as owner or as the fallback."""
     _clinician_only(auth)
+    pg = _page_req(request, auth, "referrals_to_answer")
     with tenant_transaction():
-        rows = referral.list_for_answerer(auth.actor_public_id)
+        rows = referral.list_for_answerer(auth.actor_public_id, page=pg)
     allowed = {
         p
         for p in sorted({r["person_ref"] for r in rows})
         if is_allowed(auth, "read:referral", subject_ref=p)
     }
-    return JsonResponse(
-        {"referrals": _referrals_out([r for r in rows if r["person_ref"] in allowed], auth)}
-    )
+    return JsonResponse(_with_cursor(
+        {"referrals": _referrals_out([r for r in rows if r["person_ref"] in allowed], auth)}, pg))
 
 
 # ------------------------------------------------------------------ data-rights requests (DEV-126)
@@ -6729,13 +7036,19 @@ def _owners(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 @endpoint("GET", "POST")
 def staff_workflow_definitions(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    """GET: the workflow definitions. POST {key, journey, path, timer_policies}: a draft (admin)."""
+    """GET: definitions and standard journeys. POST: a draft (admin), own or {template}."""
     org = _staff_only(auth)
     if request.method == "POST":
         body = json_body(request)
         decision = _authorize(auth, "write:workflow", organization_public_id=org)
+        if "template" in body:            # one of the standard journeys (DEV-394)
+            with tenant_transaction():
+                made = orchestration.create_from_template(
+                    template=body.get("template"), actor_public_id=auth.actor_public_id,
+                    decision=decision, organization_ref=org)
+            return JsonResponse({"definition": made}, status=201)
         with tenant_transaction():
-            made = pathways.create_definition(
+            made = orchestration.create_definition(
                 key=text(body, "key"),
                 journey=text(body, "journey"),
                 path=body.get("path"),
@@ -6748,8 +7061,9 @@ def staff_workflow_definitions(request: HttpRequest, auth: trust.Authenticated) 
         return JsonResponse({"definition": made}, status=201)
     _authorize(auth, "read:workflow", organization_public_id=org)
     with tenant_transaction():
-        rows = pathways.list_definitions()
-    return JsonResponse({"definitions": rows, "can_write": "R13" in auth.roles})
+        rows = orchestration.list_definitions()
+    return JsonResponse({"definitions": rows, "templates": orchestration.templates(),
+                         "can_write": "R13" in auth.roles})
 
 
 @endpoint("POST")
@@ -6765,7 +7079,7 @@ def staff_workflow_definition_step(
     me = auth.actor_public_id
     with tenant_transaction():
         if step == "edit":
-            done = pathways.edit_definition(
+            done = orchestration.edit_definition(
                 definition_ref=definition_id,
                 path=body.get("path"),
                 timer_policies=body.get("timer_policies"),
@@ -6776,9 +7090,9 @@ def staff_workflow_definition_step(
             )
         else:
             action = {
-                "publish": pathways.publish_definition,
-                "version": pathways.new_version,
-                "retire": pathways.retire_definition,
+                "publish": orchestration.publish_definition,
+                "version": orchestration.new_version,
+                "retire": orchestration.retire_definition,
             }[step]
             done = action(
                 definition_ref=definition_id,
@@ -6800,7 +7114,7 @@ def staff_workflows(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
         decision = _authorize(auth, "write:workflow", organization_public_id=org)
         enabled = _enabled_capabilities(auth)
         with tenant_transaction():
-            made = pathways.start(
+            made = orchestration.start(
                 definition_key=text(body, "definition"),
                 subject_ref=text(body, "subject"),
                 organization_ref=org,
@@ -6817,7 +7131,7 @@ def staff_workflows(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     _authorize(auth, "read:workflow", organization_public_id=org)
     with tenant_transaction():
         rows = _owners(
-            pathways.list_instances(
+            orchestration.list_instances(
                 org,
                 workbench=request.GET.get("view") == "workbench",
                 state=request.GET.get("state") or None,
@@ -6835,7 +7149,7 @@ def staff_workflow_history(
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     _authorize(auth, "read:workflow", organization_public_id=org)
     with tenant_transaction():
-        out = pathways.history(instance_id, org)
+        out = orchestration.history(instance_id, org)
         labels = trust.actor_labels()
     out["instance"]["owner_name"] = labels.get(out["instance"]["owner"], "")
     for s in out["steps"]:
@@ -6861,7 +7175,7 @@ def staff_workflow_step(
     enabled = _enabled_capabilities(auth) if step == "advance" else frozenset()
     with tenant_transaction():
         if step == "advance":
-            done = pathways.advance(
+            done = orchestration.advance(
                 instance_ref=instance_id,
                 organization_ref=org,
                 expected_version=version,
@@ -6876,7 +7190,7 @@ def staff_workflow_step(
                 enabled_capabilities=enabled,
             )
         elif step == "resume":
-            done = pathways.resume(
+            done = orchestration.resume(
                 instance_ref=instance_id,
                 organization_ref=org,
                 expected_version=version,
@@ -6886,7 +7200,7 @@ def staff_workflow_step(
                 decision=decision,
             )
         elif step == "overlay":
-            done = pathways.set_overlay(
+            done = orchestration.set_overlay(
                 instance_ref=instance_id,
                 organization_ref=org,
                 expected_version=version,
@@ -6897,7 +7211,7 @@ def staff_workflow_step(
                 evidence=body.get("evidence"),
             )
         else:
-            done = pathways.reassign(
+            done = orchestration.reassign(
                 instance_ref=instance_id,
                 organization_ref=org,
                 expected_version=version,
@@ -6916,7 +7230,7 @@ def staff_workflow_escalations(request: HttpRequest, auth: trust.Authenticated) 
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     _authorize(auth, "read:workflow", organization_public_id=org)
     with tenant_transaction():
-        rows = pathways.list_escalations(org, open_only=request.GET.get("all") != "1")
+        rows = orchestration.list_escalations(org, open_only=request.GET.get("all") != "1")
     return JsonResponse({"escalations": rows})
 
 
@@ -6933,7 +7247,7 @@ def staff_workflow_escalation_record(
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["reached"])
     decision = _authorize(auth, "write:workflow", organization_public_id=org)
     with tenant_transaction():
-        done = pathways.record_escalation(
+        done = orchestration.record_escalation(
             escalation_ref=escalation_id,
             organization_ref=org,
             reached=body["reached"],
@@ -7022,12 +7336,13 @@ def staff_webhook_step(
 def staff_webhook_deliveries(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     org = _manager(auth)
     _authorize(auth, "read:integration", organization_public_id=org)
+    pg = _page_req(request, auth, f"deliveries:{request.GET.get('state') or ''}")
     with tenant_transaction():
-        rows = integration.list_deliveries(request.GET.get("state") or None)
+        rows = integration.list_deliveries(request.GET.get("state") or None, page=pg)
         labels = trust.actor_labels()
     for r in rows:
         r["owner_name"] = labels.get(r["owner"], "")
-    return JsonResponse({"deliveries": rows})
+    return JsonResponse(_with_cursor({"deliveries": rows}, pg))
 
 
 @endpoint("GET", "POST")
@@ -7041,6 +7356,8 @@ def staff_partners(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
             made = integration.create_client(
                 label=text(body, "label"),
                 allowed_types=body.get("allowed_types"),
+                scopes=body.get("scopes"),                      # DEV-393
+                environment=body.get("environment", "live"),
                 organization_ref=org,
                 actor_public_id=auth.actor_public_id,
                 decision=decision,
@@ -7114,9 +7431,99 @@ def platform_partner_check(
 def staff_inbound_events(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     org = _manager(auth)
     _authorize(auth, "read:integration", organization_public_id=org)
+    pg = _page_req(request, auth, f"inbound:{request.GET.get('state') or ''}")
     with tenant_transaction():
-        rows = integration.list_events(request.GET.get("state") or None)
-    return JsonResponse({"events": rows})
+        rows = integration.list_events(request.GET.get("state") or None, page=pg)
+    return JsonResponse(_with_cursor({"events": rows}, pg))
+
+
+@csrf_exempt
+@require_POST
+def sendgrid_events(request: HttpRequest) -> HttpResponse:
+    """SendGrid's delivery receipts (DEV-354). No sign-in: SendGrid's ECDSA signature IS the
+    credential and is checked before the body is read. Only our own email id and the outcome
+    are used; addresses and anything else in the post are ignored and never stored."""
+    import datetime as _dt
+    import time as _time
+
+    from foundation import sendgrid_backend
+    from foundation.mail import record_delivery
+
+    body = request.read(1_000_001)
+    if len(body) > 1_000_000:
+        return HttpResponse(status=413)
+    ok = sendgrid_backend.verify_event_signature(
+        body, request.headers.get(sendgrid_backend.SIGNATURE_HEADER, ""),
+        request.headers.get(sendgrid_backend.TIMESTAMP_HEADER, ""), _time.time())
+    if not ok:
+        return HttpResponse(status=401)
+    try:
+        events = json.loads(body)
+    except ValueError:
+        return HttpResponse(status=400)
+    changed = 0
+    for ref, status, when in sendgrid_backend.receipts_from(events):
+        changed += record_delivery(
+            ref, status, _dt.datetime.fromtimestamp(when, tz=_dt.timezone.utc))
+    return JsonResponse({"recorded": changed})
+
+
+@csrf_exempt
+@require_POST
+def ses_events(request: HttpRequest) -> HttpResponse:
+    """AWS SES delivery events through SNS (DEV-403). No sign-in: SNS's signature over the message,
+    from our one topic, IS the credential, checked before anything is used. Only our email id and
+    the outcome are kept."""
+    import datetime as _dt
+
+    from foundation import sns_events
+    from foundation.mail import record_delivery
+
+    body = request.read(300_001)
+    if len(body) > 300_000:
+        return HttpResponse(status=413)
+    try:
+        message = json.loads(body)
+    except ValueError:
+        return HttpResponse(status=400)
+    if not isinstance(message, dict) or not sns_events.verify(message):
+        return HttpResponse(status=401)
+    if message.get("Type") == "SubscriptionConfirmation":
+        return HttpResponse(status=200 if sns_events.confirm_subscription(message) else 502)
+    found = sns_events.receipt(message) if message.get("Type") == "Notification" else None
+    changed = record_delivery(found[0], found[1], _dt.datetime.now(_dt.timezone.utc)) \
+        if found else False
+    return JsonResponse({"recorded": int(changed)})
+
+
+@csrf_exempt
+@require_POST
+def stripe_events(request: HttpRequest) -> HttpResponse:
+    """Stripe's payment events (DEV-403). No sign-in: Stripe's signature is the credential, checked
+    first. The event only says WHICH payment changed; its outcome is asked of Stripe again."""
+    import time as _time
+
+    from modules.billing import stripe_provider
+
+    body = request.read(500_001)
+    if len(body) > 500_000:
+        return HttpResponse(status=413)
+    if not stripe_provider.verify_webhook(body, request.headers.get("Stripe-Signature", ""),
+                                          _time.time()):
+        return HttpResponse(status=401)
+    try:
+        session = stripe_provider.session_of(json.loads(body))
+    except ValueError:
+        return HttpResponse(status=400)
+    if session is None:
+        return JsonResponse({"used": False})
+    for tenant in trust.list_tenants():
+        if tenant["type"] == "platform" or tenant["status"] != "active":
+            continue
+        with bind_context(trust.context_for(tenant["public_id"])):
+            if billing.refresh_by_provider_ref(session):
+                return JsonResponse({"used": True})
+    return JsonResponse({"used": False})
 
 
 @csrf_exempt
@@ -7131,18 +7538,6 @@ def twilio_status(request: HttpRequest) -> HttpResponse:
     status = record_receipt(
         url=url, params=request.POST.dict(), signature=request.headers.get("X-Twilio-Signature", "")
     )
-    return HttpResponse(status=status)
-
-
-@csrf_exempt
-@require_POST
-def mail_status(request: HttpRequest) -> HttpResponse:
-    """A mail provider's delivery receipt for an email. No sign-in: the HMAC signature over the
-    exact body IS the credential, checked before anything in the body is read."""
-    from foundation.mail_providers import record_receipt
-
-    status = record_receipt(
-        raw_body=request.body, signature=request.headers.get("X-Mail-Signature", ""))
     return HttpResponse(status=status)
 
 
@@ -7171,7 +7566,11 @@ def _note_codes(raw: bytes, status: int) -> None:
     if status not in (200, 201, 202):
         return
     try:
-        codings = fhir.codings_in(json.loads(raw))
+        codings = [
+            c for c in fhir.codings_in(integration.parse_payload(raw.decode("utf-8")))
+            # the standard rating codes (N, A, CRIT ...) are not a lab's own codes
+            if c["system"] != "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"
+        ]
         if codings:
             with tenant_transaction(_platform_context()):
                 codemap.note_seen(codings)
@@ -7229,6 +7628,36 @@ def platform_codemap_step(
     return JsonResponse({"mapping": done})
 
 
+def _capped_body(request: HttpRequest) -> bytes:
+    """A lab message's body, read with the intake's own cap (7.5 MB, so a 5 MB PDF fits) instead
+    of Django's general 2.5 MB; anything longer is cut, and the intake then refuses it as too
+    large (DEV-349)."""
+    return request.read(7_500_001)
+
+
+@csrf_exempt
+@require_POST
+def hl7_inbound(request: HttpRequest) -> HttpResponse:
+    """A partner's signed HL7 v2 lab result (ORU^R01), DEV-340: read into the same FHIR shape and
+    then treated exactly like a FHIR message (same signature, checks, holding and delivery)."""
+    raw = _capped_body(request)
+    status, body, headers = integration.receive_fhir(
+        raw_body=raw,
+        signature=request.headers.get("Zoiko-Signature", ""),
+        delivery_id=request.headers.get("Zoiko-Delivery-Id", ""),
+        fmt="hl7v2",
+    )
+    _note_codes(raw, status)  # local codes go to the two-person review list (DEV-322)
+    response = JsonResponse(body, status=status)
+    response["Cache-Control"] = "no-store"
+    for name, value in headers.items():
+        response[name] = value
+    return response
+
+
+# ------------------------------------------------------------------ code mapping review (DEV-322)
+
+
 @csrf_exempt
 @require_POST
 def fhir_inbound(request: HttpRequest) -> HttpResponse:
@@ -7238,11 +7667,13 @@ def fhir_inbound(request: HttpRequest) -> HttpResponse:
     exchange delivery); invalid or unmappable resources are stored in quarantine with no clinical
     state.
     """
+    raw = _capped_body(request)
     status, body, headers = integration.receive_fhir(
-        raw_body=request.body,
+        raw_body=raw,
         signature=request.headers.get("Zoiko-Signature", ""),
         delivery_id=request.headers.get("Zoiko-Delivery-Id", ""),
     )
+    _note_codes(raw, status)  # local codes go to the two-person review list (DEV-322)
     response = JsonResponse(body, status=status)
     response["Cache-Control"] = "no-store"
     for name, value in headers.items():
@@ -7256,6 +7687,7 @@ def staff_fhir_quarantine(request: HttpRequest, auth: trust.Authenticated) -> Ht
     org = _manager(auth)
     _authorize(auth, "read:integration", organization_public_id=org)
     state = request.GET.get("state")
+    pg = _page_req(request, auth, f"fhir_held:{state or ''}")
     with tenant_transaction():
         evidence.record(
             actor_ref=auth.actor_public_id,
@@ -7264,18 +7696,24 @@ def staff_fhir_quarantine(request: HttpRequest, auth: trust.Authenticated) -> Ht
             object_ref="quarantine",
             outcome=evidence.AuditOutcome.ALLOWED,
         )
-        items = integration.list_quarantined(state=state)
-    return JsonResponse({"items": items})
+        items = integration.list_quarantined(state=state, page=pg)
+    return JsonResponse(_with_cursor({"items": items}, pg))
 
 
 @endpoint("POST")
 def staff_fhir_quarantine_step(
     request: HttpRequest, auth: trust.Authenticated, quarantine_id: str, step: str
 ) -> HttpResponse:
-    """Clinic staff discards or requests resend for a quarantined FHIR message."""
+    """Clinic staff discards, requests a resend for, or retries (DEV-338) a held FHIR message."""
     org = _manager(auth)
     decision = _authorize(auth, "write:integration", organization_public_id=org)
     body = json_body(request)
+    if step == "retry":
+        with tenant_transaction():
+            done = integration.retry_quarantined(
+                quarantine_ref=quarantine_id, actor_public_id=auth.actor_public_id,
+                decision=decision, organization_ref=org)
+        return JsonResponse({"item": done})
     with tenant_transaction():
         done = integration.quarantine_step(
             quarantine_ref=quarantine_id,
@@ -7349,11 +7787,12 @@ def my_referrals(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
     with tenant_transaction():
         reachable = trust.reachable_persons(auth.actor_public_id)
     persons = [p for p in reachable if is_allowed(auth, "read:referral", subject_ref=p)]
+    pg = _page_req(request, auth, "referrals_mine")
     rows: list[dict[str, Any]] = []
     if persons:
         with tenant_transaction():
-            rows = referral.list_referrals(person_refs=persons)
-    return JsonResponse({"referrals": _referrals_out(rows, auth)})
+            rows = referral.list_referrals(person_refs=persons, page=pg)
+    return JsonResponse(_with_cursor({"referrals": _referrals_out(rows, auth)}, pg))
 
 
 # ---------------------------------------------------------------- AI permits (off by default)
@@ -7374,16 +7813,21 @@ def staff_ai_permits(request: HttpRequest, auth: trust.Authenticated) -> HttpRes
     _ai_admin(auth)
     if request.method == "POST":
         body = json_body(request)
-        model, prompt = text(body, "model"), text(body, "prompt")
+        feature = text(body, "feature_id")
+        # DEV-399: a feature whose provider is registered (the reply draft, Claude when switched
+        # on) is pinned to exactly what that provider runs; otherwise the stated model and prompt.
+        pinned_model, pinned_prompt = ai.feature_digests(feature)
+        model_digest = pinned_model or ai.digest(text(body, "model"))
+        prompt_digest = pinned_prompt or ai.digest(text(body, "prompt"))
         tools = [t for t in text(body, "tools", False).replace(",", " ").split() if t]
         with tenant_transaction():
             made = ai.create_permit(
-                feature_id=text(body, "feature_id"),
+                feature_id=feature,
                 purpose=text(body, "purpose"),
                 lane=text(body, "lane"),
                 level=text(body, "level"),
-                model_digest=ai.digest(model),
-                prompt_digest=ai.digest(prompt),
+                model_digest=model_digest,
+                prompt_digest=prompt_digest,
                 allowed_tools=tools,
                 created_by_ref=auth.actor_public_id,
                 clinical_owner_ref=text(body, "clinical_owner", False),
@@ -7431,6 +7875,63 @@ def staff_ai_permit_advance(
     return JsonResponse({"permit": done})
 
 
+@endpoint("GET")
+def platform_ai_permits(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET ?customer=<id>: that customer's AI permits, for a Zoiko officer to sign (DEV-399)."""
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    customer = request.GET.get("customer", "")
+    try:
+        ctx = trust.context_for(customer)
+    except ZoikoError:
+        raise ZoikoError(ErrorCode.NOT_FOUND) from None
+    with tenant_transaction(ctx):
+        rows = ai.list_permits()
+    return JsonResponse({"permits": [{k: v for k, v in r.items() if k != "steps"} for r in rows],
+                         "me": auth.actor_public_id})
+
+
+@endpoint("POST")
+def platform_ai_permit_sign(
+    request: HttpRequest, auth: trust.Authenticated, customer_id: str, permit_id: str
+) -> HttpResponse:
+    """A Zoiko officer signs a customer's AI permit: one of the two signatures (DEV-399)."""
+    org = _platform_only(auth)
+    _authorize(auth, "attest:platform" if "R12" in auth.roles and "R11" not in auth.roles
+               else "write:platform", organization_public_id=org)
+    try:
+        ctx = trust.context_for(customer_id)
+    except ZoikoError:
+        raise ZoikoError(ErrorCode.NOT_FOUND) from None
+    with tenant_transaction(ctx):
+        done = ai.zoiko_sign(permit_id, officer_ref=auth.actor_public_id)
+    return JsonResponse({"permit": done})
+
+
+@endpoint("POST")
+def message_draft_reply(
+    request: HttpRequest, auth: trust.Authenticated, thread_id: str
+) -> HttpResponse:
+    """A draft reply to the patient's last message, for staff to read, change and send themselves
+    (DEV-399). Personal details are removed before any text leaves; nothing is sent or stored."""
+    if not _clinic_side(auth):
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    json_body(request)
+    thread, _org, _decision = _thread_access(auth, thread_id, "write:comms")
+    with tenant_transaction():
+        rows = messaging.read_messages(thread_id)
+        labels = trust.actor_labels()
+    last = next((m for m in reversed(rows) if m["side"] == "patient"), None)
+    if last is None or not last["body"]:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["nothing_to_answer"])
+    names = [*_names(auth, {thread["person_ref"]}).values(), *labels.values()]
+    with tenant_transaction():
+        done = ai.run(ai.REPLY_DRAFT, actor_ref=auth.actor_public_id, purpose_code="OPERATIONS",
+                      input_text=ai.redact(last["body"], names)[:8000])
+    return JsonResponse({"draft": done["output"], "decision": done["decision"],
+                         "note": "A draft only: read it, change it and send it yourself."})
+
+
 # --------------------------------------------------------------------------- retention (DEV-213)
 def _retention_org(auth: trust.Authenticated, write: bool) -> str:
     org = _staff_only(auth)
@@ -7470,27 +7971,6 @@ def staff_retention(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     return JsonResponse(found, status=status)
 
 
-@endpoint("GET", "POST")
-def staff_retention_erasure(
-    request: HttpRequest, auth: trust.Authenticated, data_class: str
-) -> HttpResponse:
-    """GET: how many records of this kind erasing would remove now, and whether erasing is
-    switched on. POST {"confirm": n}: erase them, only if switched on and `n` is exactly that
-    number. It cannot be undone. The clinic administrator only."""
-    from modules.retention import api as retention
-
-    org = _retention_org(auth, write=True)
-    if request.method == "POST":
-        body = json_body(request)
-        with tenant_transaction():
-            done = retention.erase(
-                organization_ref=org, data_class=data_class, confirm=body.get("confirm"),
-                by=auth.actor_public_id)
-        return JsonResponse(done)
-    with tenant_transaction():
-        return JsonResponse(retention.erasure_preview(org, data_class))
-
-
 @endpoint("POST")
 def staff_retention_step(
     request: HttpRequest, auth: trust.Authenticated, rule_id: str, step: str
@@ -7505,6 +7985,36 @@ def staff_retention_step(
     with tenant_transaction():
         rule = actions[step](organization_ref=org, rule_ref=rule_id, by=auth.actor_public_id)
     return JsonResponse({"rule": rule})
+
+
+@endpoint("POST")
+def staff_retention_batches(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """POST {data_class}: prepare a batch anonymising what is past the period in force (DEV-398).
+    Nothing changes until a different administrator approves it."""
+    from modules.retention import api as retention
+
+    org = _retention_org(auth, write=True)
+    body = json_body(request)
+    with tenant_transaction():
+        made = retention.prepare_batch(organization_ref=org, data_class=text(body, "data_class"),
+                                       by=auth.actor_public_id)
+    return JsonResponse({"batch": made}, status=201)
+
+
+@endpoint("POST")
+def staff_retention_batch_step(
+    request: HttpRequest, auth: trust.Authenticated, batch_id: str, step: str
+) -> HttpResponse:
+    """approve (a different administrator; it runs at once) | withdraw."""
+    from modules.retention import api as retention
+
+    actions = {"approve": retention.approve_batch, "withdraw": retention.withdraw_batch}
+    if step not in actions:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    org = _retention_org(auth, write=True)
+    with tenant_transaction():
+        done = actions[step](organization_ref=org, batch_ref=batch_id, by=auth.actor_public_id)
+    return JsonResponse({"batch": done})
 
 
 # ------------------------------------------------------------------ disclosure log (DEV-352)
@@ -7840,6 +8350,8 @@ def clinician_notes(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
                 note_date=body.get("note_date"),
                 by=auth.actor_public_id,
                 decision=decision,
+                diagnoses=body.get("diagnoses"),
+                medications=body.get("medications"),
             )
             names = trust.actor_labels()
         out = _note_json(made, names)
@@ -7869,10 +8381,12 @@ def clinician_notes(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
                 organization_ref=org,
             )
         names = trust.actor_labels()
+    checking = identity_held([person])  # DEV-385
     shown = []
     for row in rows:
         item = _note_json(row, names)
         item["mine"] = row["author"] == auth.actor_public_id
+        item["identity_check_open"] = person in checking
         shown.append(item)
     return JsonResponse({"notes": shown, **({"next_cursor": next_cursor} if paged else {})})
 
@@ -7902,6 +8416,7 @@ def clinician_note(request: HttpRequest, auth: trust.Authenticated, note_id: str
         names = trust.actor_labels()
     out = _note_json(got, names)
     out["mine"] = got["author"] == auth.actor_public_id
+    out["identity_check_open"] = bool(identity_held([got["person"]]))
     return JsonResponse({"note": out})
 
 
@@ -7922,11 +8437,14 @@ def clinician_note_step(
     decision = _authorize(
         auth, op, organization_public_id=found["organization"], subject_ref=found["person"]
     )
+    if step == "sign":
+        refuse_if_identity_held(found["person"])  # DEV-385: held during duplicate check
     with tenant_transaction():
         if step == "edit":
             done = notes.edit_draft(
                 note_ref=note_id, body=body.get("body"), by=auth.actor_public_id,
-                decision=decision,
+                decision=decision, diagnoses=body.get("diagnoses"),
+                medications=body.get("medications"),
             )
         elif step == "addendum":
             done = notes.add_addendum(
@@ -7951,18 +8469,80 @@ def clinician_note_step(
     return JsonResponse({"note": out}, status=201 if step == "amend" else 200)
 
 
+@endpoint("POST")
+def clinician_note_attachments(
+    request: HttpRequest, auth: trust.Authenticated, note_id: str
+) -> HttpResponse:
+    """Attach a document or image (PDF, PNG, JPEG) to a draft note (DEV-376). At most 10 MB."""
+    notes = _notes_on()
+    _clinician_only(auth)
+    found = _note_found(notes, auth, note_id)
+    decision = _authorize(
+        auth, notes.WRITE, organization_public_id=found["organization"], subject_ref=found["person"]
+    )
+    data = request.read(10 * 1024 * 1024 + 1)
+    with tenant_transaction():
+        done = notes.add_attachment(
+            note_ref=note_id,
+            filename=request.GET.get("filename") or "",
+            data=data,
+            by=auth.actor_public_id,
+            decision=decision,
+        )
+    return JsonResponse({"attachment": done}, status=201)
+
+
+@endpoint("GET", "DELETE")
+def clinician_note_attachment_item(
+    request: HttpRequest, auth: trust.Authenticated, note_id: str, attachment_id: str
+) -> HttpResponse:
+    """Download an attachment (clean scan only) or delete it from a draft note."""
+    notes = _notes_on()
+    _clinician_only(auth)
+    found = _note_found(notes, auth, note_id)
+    if request.method == "DELETE":
+        decision = _authorize(
+            auth, notes.WRITE, organization_public_id=found["organization"],
+            subject_ref=found["person"],
+        )
+        with tenant_transaction():
+            notes.remove_attachment(
+                note_ref=note_id, attachment_ref=attachment_id, by=auth.actor_public_id,
+                decision=decision,
+            )
+        return JsonResponse({"deleted": True})
+    decision = _authorize(
+        auth, notes.READ, organization_public_id=found["organization"], subject_ref=found["person"]
+    )
+    with tenant_transaction():
+        name, ctype, data = notes.open_attachment(
+            note_ref=note_id, attachment_ref=attachment_id, by=auth.actor_public_id,
+            decision=decision,
+        )
+    response = HttpResponse(data, content_type=ctype)
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    return response
+
+
 def _note_people(auth: trust.Authenticated, notes: Any) -> dict[str, bool]:
-    """Whose notes this login may read in the patient app: {person: as_guardian}. Their own, and
-    a child's only while the child is under 16 (DEV-324). The policy engine has already required
-    the "notes" part of the guardian's grant."""
+    """Whose notes this login may read in the patient app: {person: as_guardian}. Their own; a
+    child's only while the child is under 16 (DEV-324); an adult's they act for as attorney or
+    court deputy (DEV-353, LEAD DECISION). The policy engine has already required the "notes"
+    part of the grant, so without it there is nothing. A note its author kept from guardians is
+    kept from attorneys and deputies too. Access by guardians and adult proxies ends when the
+    patient dies (AHRA 1990, DEV-377)."""
     people = _my_people(auth, notes.READ)
     with tenant_transaction():
         own = trust.own_person_of(auth.actor_public_id)
         others = [p for p in people if p != own]
         births = trust.get_person_profiles(others) if others else {}
-    out = {p: False for p in people if p == own}
+        adults = trust.adult_proxy_persons(auth.actor_public_id) if others else set()
+        deceased = set(trust.death_dates(people).keys()) if people else set()
+    out = {p: False for p in people if p == own and p not in deceased}
     for person in others:
-        if notes.guardian_may_read(births.get(person, {}).get("birth_date")):
+        if person in deceased:
+            continue
+        if person in adults or notes.guardian_may_read(births.get(person, {}).get("birth_date")):
             out[person] = True
     return out
 
@@ -7980,6 +8560,7 @@ def my_notes(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
         return JsonResponse({"notes": [], "enabled": False})
     notes = _notes_on()
     people = _note_people(auth, notes)
+    checking = identity_held(list(people.keys()))  # DEV-385
     rows: list[dict[str, Any]] = []
     for person, as_guardian in people.items():
         decision = _authorize(auth, notes.READ, subject_ref=person)
@@ -7991,6 +8572,8 @@ def my_notes(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
             who = trust.profile_summary_for([person]).get(person, "") if as_guardian else ""
         for row in found:
             row["for_name"] = who or None
+            if person in checking:
+                row["held"] = IDENTITY_CHECK
         rows += found
     with tenant_transaction():
         names = trust.actor_labels()
@@ -8011,6 +8594,8 @@ def my_note(request: HttpRequest, auth: trust.Authenticated, note_id: str) -> Ht
     if found["person"] not in people:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     decision = _authorize(auth, notes.READ, subject_ref=found["person"])
+    if identity_held([found["person"]]):  # held during a duplicate-record check (DEV-385)
+        raise ZoikoError(ErrorCode.NOT_FOUND)
     with tenant_transaction():
         got = notes.patient_read(
             note_ref=note_id, person_ref=found["person"], by=auth.actor_public_id,
@@ -8020,6 +8605,35 @@ def my_note(request: HttpRequest, auth: trust.Authenticated, note_id: str) -> Ht
     got["author_name"] = names.get(str(got["author"]), "")
     got.pop("author", None)
     return JsonResponse({"note": got})
+
+
+@endpoint("GET")
+def my_note_attachment(
+    request: HttpRequest, auth: trust.Authenticated, note_id: str, attachment_id: str
+) -> HttpResponse:
+    """Download an attachment on a note for the patient (or guardian) after the 24h delay
+    (DEV-376)."""
+    notes = _notes_on()
+    people = _note_people(auth, notes)
+    with tenant_transaction():
+        found = notes.get(note_id)
+    if found["person"] not in people:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    decision = _authorize(auth, notes.READ, subject_ref=found["person"])
+    if identity_held([found["person"]]):  # held during a duplicate-record check (DEV-385)
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    with tenant_transaction():
+        name, ctype, data = notes.patient_open_attachment(
+            note_ref=note_id,
+            attachment_ref=attachment_id,
+            person_ref=found["person"],
+            by=auth.actor_public_id,
+            decision=decision,
+            as_guardian=people[found["person"]],
+        )
+    response = HttpResponse(data, content_type=ctype)
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    return response
 
 
 @endpoint("GET")
@@ -8100,9 +8714,10 @@ def staff_billing_payments(request: HttpRequest, auth: trust.Authenticated) -> H
     if org is None:
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     _authorize(auth, "read:billing", organization_public_id=org)
+    pg = _page_req(request, auth, f"payments:{request.GET.get('invoice') or ''}")
     with tenant_transaction():
-        rows = billing.list_payments(org, request.GET.get("invoice") or None)
-    return JsonResponse({"payments": rows})
+        rows = billing.list_payments(org, request.GET.get("invoice") or None, page=pg)
+    return JsonResponse(_with_cursor({"payments": rows}, pg))
 
 
 # --------------------------------------------------------------------------- circuits (DEV-221)

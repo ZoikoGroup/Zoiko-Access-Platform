@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { HeldResults } from "./SafetyCards";
 import {
-  getConnectorHistory, getExceptions, redriveOperation, resolveJourneyException, resolveOperation,
+  getConnectorHistory, getExceptions, redriveOperation, resolveOperation,
 } from "../api";
-import type { ConnectorOp, ExceptionsData, JourneyException, OperationHistory, OperationState } from "../consoleTypes";
+import type { ConnectorOp, ExceptionsData, OperationHistory, OperationState } from "../consoleTypes";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, type PillKind } from "../ui";
 
@@ -15,16 +15,6 @@ const STATE: Record<OperationState, { word: string; kind: PillKind }> = {
   rejected: { word: "Refused", kind: "bad" },
   unknown: { word: "Outcome unknown", kind: "warn" },
   dead: { word: "Needs a person", kind: "bad" },
-};
-
-const DEADLINE: Record<string, string> = {
-  confirm_by: "Not confirmed in time",
-  attendance_by: "No attendance recorded in time",
-  acknowledge_by: "Referral not seen by the clinic in time",
-  decide_by: "Referral not decided in time",
-  info_by: "More information for a referral not received in time",
-  wait_by: "Waiting a very long time with no free time to offer",
-  offer_by: "Offered a time but neither booked nor returned in time",
 };
 
 const EVENT: Record<string, string> = {
@@ -64,7 +54,7 @@ function View({ data, onChanged }: { data: ExceptionsData; onChanged: () => void
   }
 
   const { attention, waiting, recent } = data.connector;
-  const nothing = attention.length === 0 && data.journeys.length === 0;
+  const nothing = attention.length === 0;
   return (
     <>
       <div className="hero"><div>
@@ -78,18 +68,14 @@ function View({ data, onChanged }: { data: ExceptionsData; onChanged: () => void
       {!data.can_act && <div className="notice" role="status">Your role can look at this page but not act on it.</div>}
       <div className="grid"><HeldResults /></div>
       <div className="grid">
-        <Card title={`Needs a person (${attention.length + data.journeys.length})`}
-          sub="Partner operations whose outcome is unknown or that gave up, and journey deadlines that ran out.">
+        <Card title={`Needs a person (${attention.length})`}
+          sub="Partner operations whose outcome is unknown or that gave up. Workflow deadlines are on the Workflow engine page.">
           {nothing && <div className="empty">Nothing needs a person right now.</div>}
           {attention.map((op) => (
             <AttentionRow key={op.public_id} op={op} canAct={data.can_act} busy={busy === op.public_id}
               onRedrive={() => void run(op.public_id, () => redriveOperation(op.public_id), "Put back in the queue.")}
               onSettle={(o) => void run(op.public_id, () => resolveOperation(op.public_id, o),
                 o === "confirmed" ? "Recorded as confirmed by you." : "Recorded as refused by you.")} />
-          ))}
-          {data.journeys.map((j) => (
-            <JourneyRow key={j.public_id} item={j} canAct={data.can_act} busy={busy === j.public_id}
-              onResolve={() => void run(j.public_id, () => resolveJourneyException(j.public_id), "Marked as dealt with.")} />
           ))}
         </Card>
         <Card title={`In flight (${waiting.length})`} sub="Sent or waiting for the partner. Nothing to do yet.">
@@ -181,18 +167,3 @@ function History({ id }: { id: string }) {
   );
 }
 
-function JourneyRow({ item, canAct, busy, onResolve }: {
-  item: JourneyException; canAct: boolean; busy: boolean; onResolve: () => void;
-}) {
-  const what = DEADLINE[item.detail] ?? item.detail;
-  return (
-    <div className="appt">
-      <div className="info">
-        <b>{what} <small>for {item.subject_ref}</small></b>
-        <small>{item.journey}, still at "{item.journey_state}". The deadline passed {when(item.raised_at)}. Nothing was changed for you: a person decides what happens next.</small>
-      </div>
-      <Pill kind="warn">Deadline passed</Pill>
-      {item.pathway ? <small>A clinic pathway: record who was reached on the Workflow engine page.</small> : canAct && <button className="btn ghost" disabled={busy} onClick={onResolve}>Mark as dealt with<span className="sr-only"> {what} for {item.subject_ref}</span></button>}
-    </div>
-  );
-}

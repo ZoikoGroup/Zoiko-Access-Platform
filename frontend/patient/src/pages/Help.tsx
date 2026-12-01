@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "@shared/i18n";
 import { getEmergencyNumber, type Booking } from "../api";
 import { Card } from "../ui";
 import type { PageId } from "../App";
@@ -33,25 +34,25 @@ export function Help({ bookings, goTo }: { bookings: Booking[]; goTo: (page: Pag
   return (
     <>
       <div className="hero"><div>
-        <h1>Help &amp; Support</h1>
-        <p>How to reach the clinics you have booked with, and what to do when you need help now.</p>
+        <h1>{t("help.title")}</h1>
+        <p>{t("help.lead")}</p>
       </div></div>
       <div className="grid">
-        <Card title="In an emergency">
-          <p><b>Zoiko Access is not an emergency service.</b> If you or someone else is in danger or needs urgent medical help, call your local emergency number straight away. Do not wait for a reply in this app.</p>
-          {emergency && <p>The emergency number for your country is <a href={`tel:${emergency.replace(/[^+0-9]/g, "")}`}><b>{emergency}</b></a>.</p>}
+        <Card title={t("help.emergencyTitle")}>
+          <p><b>{t("help.notEmergency")}</b> {t("help.callNow")}</p>
+          {emergency && <p>{t("help.yourNumber")} <a href={`tel:${emergency.replace(/[^+0-9]/g, "")}`}><b>{emergency}</b></a>.</p>}
         </Card>
-        <Card title="Your clinics" sub="From your appointments. The clinic can change these details.">
+        <Card title={t("help.clinicsTitle")} sub={t("help.clinicsSub")}>
           {sites.length === 0 ? (
-            <div className="empty">You have no appointments yet, so there are no clinics to show. <button className="link" onClick={() => goTo("find")}>Find healthcare</button></div>
+            <div className="empty">{t("help.noClinics")} <button className="link" onClick={() => goTo("find")}>{t("help.findHealthcare")}</button></div>
           ) : sites.map((s) => (
             <div className="appt" key={`${s.organization}-${s.name}`}>
               <div className="info">
                 <b>{s.organization}</b>
                 <small>{s.name}{s.address ? `, ${s.address}` : ""}</small>
-                <small>{s.phone ? <>Phone: <a href={`tel:${s.phone.replace(/[^+0-9]/g, "")}`}>{s.phone}</a></> : "This clinic has not added a phone number yet."}</small>
+                <small>{s.phone ? <>{t("help.phone")} <a href={`tel:${s.phone.replace(/[^+0-9]/g, "")}`}>{s.phone}</a></> : t("help.noPhone")}</small>
               </div>
-              <button className="btn ghost" onClick={() => goTo("messages")}>Send a message</button>
+              <button className="btn ghost" onClick={() => goTo("messages")}>{t("help.sendMessage")}</button>
             </div>
           ))}
         </Card>

@@ -103,12 +103,8 @@ def _email_the_patient(person_ref: str, kind: str) -> None:
     actor_ref, address = target
     if not email_notices_enabled(actor_ref):
         return
-    mail = queue_email(
-        kind="patient_update", to_address=address, subject="An update on Zoiko Access",
-        body=(f"Hello,\n\n{headline}\n\nSign in to see the details: "
-              f"{settings.PATIENT_APP_URL}/?page=notifications\n\n"
-              "You are getting this because you turned on email updates. You can turn them off "
-              "on the Notifications page.\n\nZoiko Access\n"))
+    mail = queue_email(kind="patient_update", to_address=address, values={
+        "headline": headline, "app_url": str(settings.PATIENT_APP_URL)})
     if kind in _ROUTINE:                      # TC30: a routine reminder waits out quiet hours
         mail.next_attempt_at = next_allowed_send(actor_ref, utc_now())
         mail.save(update_fields=["next_attempt_at"])
@@ -135,12 +131,8 @@ def _email_the_guardians(person_ref: str, kind: str) -> int:
     for actor_ref, address in trust.guardian_email_targets(person_ref):
         if not email_notices_enabled(actor_ref):
             continue                              # the guardian has not asked for emails either
-        mail = queue_email(
-            kind="guardian_update", to_address=address, subject="An update on Zoiko Access",
-            body=("Hello,\n\nThere is an update about an appointment for someone you act for.\n\n"
-                  f"Sign in to see the details: {settings.PATIENT_APP_URL}/?page=notifications\n\n"
-                  "You are getting this because they agreed to it and you turned on email "
-                  "updates. You can turn them off on the Notifications page.\n\nZoiko Access\n"))
+        mail = queue_email(kind="guardian_update", to_address=address,
+                           values={"app_url": str(settings.PATIENT_APP_URL)})
         if kind in _ROUTINE:
             mail.next_attempt_at = next_allowed_send(actor_ref, utc_now())
             mail.save(update_fields=["next_attempt_at"])

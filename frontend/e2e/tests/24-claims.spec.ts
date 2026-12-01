@@ -10,6 +10,14 @@ test("a clinic claims from a payer and the payer approves and pays", async ({ pa
 
   await signIn(page, "staff", LOGINS.admin);
   await page.locator(".nav-item", { hasText: "Claims" }).click();
+  // Choose OUR payer and OUR patient by name: the form starts on the first of each, and other
+  // robots add patients, so the first one is not always ours (CI sent a claim to someone else).
+  // Robot 21 names our patient "Robot Patient"; run alone, our patient is the only one.
+  await expect(page.getByLabel("Member id", { exact: false })).toBeVisible();
+  await page.locator("label", { hasText: /^Payer/ }).locator("select").selectOption({ label: payer.org });
+  const patients = page.locator("label", { hasText: /^Patient/ }).locator("select");
+  const names = await patients.locator("option").allTextContents();
+  if (names.includes("Robot Patient")) await patients.selectOption({ label: "Robot Patient" });
   await page.getByLabel("Member id", { exact: false }).fill(member);
   await page.getByLabel(/What was done/).fill(label);
   await page.getByLabel(/Kind of service/).fill(`rb_${Date.now()}`);   // a fresh kind each run: no duplicate

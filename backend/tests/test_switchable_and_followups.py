@@ -1,6 +1,7 @@
-"""Diagnostics, clinical AI and record exchange switched by the country pack (DEV-365); privileges
-that a clinic can enforce (DEV-366); a clinic resetting a patient's two-step sign-in (DEV-367);
-patients by region (DEV-368); and a notice when a clinic erases record pointers (DEV-369)."""
+"""Diagnostics, clinical AI and record exchange switched by the country pack (DEV-365, under
+main's ZOIKO_PACK_GATING, DEV-383); privileges that a clinic can enforce (DEV-366); patients by
+region (DEV-368); and a notice when a clinic erases record pointers (DEV-369)."""
+import datetime as dt
 import json
 
 import pytest
@@ -13,13 +14,12 @@ from foundation.timeutil import utc_now
 from modules.ai import permits as ai_permits
 from modules.comms import api as comms
 from modules.comms.models import Notification
-from modules.evidence.models import AuditEvent
 from modules.trust import api as trust
-from modules.trust.models import Actor, Credential, SecondFactor
-from tests.test_api import book
+from tests.test_api import API, Web, book
 from tests.test_clinician import Practice
-from tests.test_identity import Reg
-from tests.test_packs_in_use import Market
+from tests.test_country_deadline import set_country
+from tests.test_packs import full, signed
+from tests.test_platform import Platform
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
 PASSWORD = "Long-Enough-Pass-2026!"
@@ -33,6 +33,50 @@ def dev_login(settings):
 
 def body(r):
     return json.loads(r.content)
+
+
+class Market:
+    """Zoiko's platform with its pack reviewers, and one clinic with a patient and a doctor.
+    `enforced` sets main's ZOIKO_PACK_GATING (DEV-383): enforce, or report (allow and log)."""
+
+    def __init__(self, settings, *, enforced=True, country="GB"):
+        settings.ZOIKO_PACK_GATING = "enforce" if enforced else "report"
+        self.world = Platform()
+        for subject, role in (("sam", "R11"), ("tess", "R11"), ("iyer", "R12")):
+            self.world.staff(subject, role)
+        self.web = Web()
+        self.web.patient("pat")
+        self.web.login("doc", trust.ActorType.CLINICIAN, "R03")
+        if country:
+            assert set_country(self.world, self.web, country).status_code == 200
+
+    def sign(self, *capabilities, country="GB", ref="gb-care-navigation"):
+        manifest = full()
+        manifest["capabilities"] = {name: True for name in capabilities}
+        return signed(self.world, ref=ref, country=country, manifest=manifest)
+
+    def book(self):
+        return book(self.web, self.web.slots[0]["public_id"])
+
+    def code(self, response):
+        return json.loads(response.content).get("code")
+
+    def page(self):
+        r = self.world.client.get(API + "platform/packs",
+                                  **self.world.header(self.world.tenant_public_id, "sam"))
+        assert r.status_code == 200, r.content
+        return json.loads(r.content)
+
+
+def pointer(p, days_ago=900, person=None, org=None):
+    from modules.clinicalref.models import ClinicalReference
+
+    with tenant_transaction(p.clinic.ctx):
+        return ClinicalReference.objects.create(
+            person_ref=person or p.person, organization_ref=org or p.clinic.org,
+            author_ref=p.doc, system="emis", external_id=f"REC-{days_ago}-{utc_now().microsecond}",
+            kind="result", refers_to=(utc_now() - dt.timedelta(days=days_ago)).date(),
+            cell_id=p.clinic.ctx.cell_id, tenant_id=p.clinic.ctx.tenant_id).public_id
 
 
 # ------------------------------------------------------------------ DEV-365: the three capabilities
@@ -143,45 +187,6 @@ def test_a_withdrawn_privilege_stops_bookings_again(p):
 
 
 # ------------------------------------------------------------------ DEV-367: patient two-step reset
-def with_two_step(reg, subject):
-    actor, person = reg.people[subject]
-    with tenant_transaction(reg.ctx):
-        trust.set_password(actor, login=f"{subject}@example.org", password=PASSWORD, by="system")
-        SecondFactor.objects.create(
-            actor=Actor.objects.get(public_id=actor), secret_enc="x", confirmed_at=utc_now(),
-            cell_id=reg.ctx.cell_id, tenant_id=reg.ctx.tenant_id)
-    return person
-
-
-def test_staff_reset_a_patients_two_step_only_once_their_identity_is_verified():
-    reg = Reg()
-    reg.patient("pat", "Asha Rao", "1990-03-12")
-    person = with_two_step(reg, "pat")
-    seen = body(reg.web.get(f"people/{person}/identity", subject="desk"))["second_factor"]
-    assert seen == {"has_login": True, "on": True}
-    path = f"people/{person}/second-factor/reset"
-    assert reg.web.post(path, subject="desk").status_code == 403       # identity not verified
-    assert reg.check("pat").status_code == 201
-    assert reg.web.post(path, subject="pat").status_code == 403        # not the patient's own
-    with tenant_transaction(reg.ctx):
-        epoch = Credential.objects.get(actor__public_id=reg.people["pat"][0]).session_epoch
-    done = reg.web.post(path, subject="desk")
-    assert done.status_code == 200, done.content
-    assert body(done)["second_factor"] == {"has_login": True, "on": False}
-    with tenant_transaction(reg.ctx):
-        assert SecondFactor.objects.count() == 0
-        assert Credential.objects.get(
-            actor__public_id=reg.people["pat"][0]).session_epoch == epoch + 1   # signed out
-        assert AuditEvent.objects.filter(action="auth.second_factor_reset_patient").count() == 1
-    assert reg.web.post(path, subject="desk").status_code == 409      # nothing left to reset
-
-
-def test_a_patient_of_another_site_cannot_be_reset_from_here():
-    reg = Reg()
-    reg.patient("far", "Ravi Kumar", "1985-01-02", at_site=False)
-    person = with_two_step(reg, "far")
-    assert reg.web.post(f"people/{person}/second-factor/reset", subject="desk").status_code in (
-        403, 404)
 
 
 # ------------------------------------------------------------------ DEV-368: patients by region
@@ -205,13 +210,12 @@ def test_the_administrator_sees_patients_by_region_and_nobody_else_does(p):
 # ------------------------------------------------------------------ DEV-369: erase notification
 def test_each_patient_is_told_once_when_a_clinic_erases_their_record_pointers(p, settings):
     from modules.clinicalref import retention as ref_retention
-    from tests.test_retention_erase import pointer
 
     comms.register_subscribers()
     pointer(p)
     pointer(p, days_ago=950)
     with tenant_transaction(p.clinic.ctx):
-        assert ref_retention.erase_older(utc_now(), frozenset(), p.clinic.org) == 2
+        assert ref_retention.erase_older(utc_now(), frozenset()) == 2
     for _ in range(3):
         relay_once(dispatch.dispatch)
     with tenant_transaction(p.clinic.ctx):

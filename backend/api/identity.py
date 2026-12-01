@@ -7,6 +7,7 @@ unresolved). Every action is policy-checked in the person's own organization.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
@@ -15,7 +16,7 @@ from foundation.cell_context import tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from modules.trust import api as trust
 
-from .support import endpoint, is_allowed, json_body, text
+from .support import endpoint, is_allowed, json_body, require_recent_second_step, text
 from .views import _authorize, _catalog_org, _is_staff, _staff_only
 
 
@@ -45,6 +46,7 @@ def staff_matches(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
         labels = trust.actor_labels()
         merged = trust.merge_of([c["public_id"] for c in cases])
     for case in cases:
+        case["merge"] = merged.get(case["public_id"])
         for step in case["history"]:
             step["by"] = _who(step.pop("actor_ref"), labels)
         first = case.pop("first_reviewer_ref")
@@ -72,10 +74,11 @@ def staff_match_decide(
 def staff_match_merge(
     request: HttpRequest, auth: trust.Authenticated, case_id: str
 ) -> HttpResponse:
-    """Merge the two records of a confirmed link into one. A separate step from confirming. The
-    reviewer may name which record survives (`primary`); otherwise the older one does."""
+    """Merge the two records of a confirmed link into one (DEV-365). A separate step from
+    confirming. The reviewer may name which record survives (`primary`); otherwise the older one."""
     org = _org(auth)
     _authorize(auth, "write:person", organization_public_id=org)
+    require_recent_second_step(auth)          # a risky act: the code again if stale (DEV-380)
     body = json_body(request)
     with tenant_transaction():
         done = trust.merge_people(
@@ -92,6 +95,7 @@ def staff_match_unmerge(
     """Undo a merge: what it moved goes back, and the case returns to review."""
     org = _org(auth)
     _authorize(auth, "write:person", organization_public_id=org)
+    require_recent_second_step(auth)
     with tenant_transaction():
         done = trust.unmerge_people(
             case_ref=case_id, actor_public_id=auth.actor_public_id, organization_ref=org)
@@ -129,10 +133,8 @@ def person_identity(
         orgs = trust.organization_names()
         labels = trust.actor_labels()
         past = trust.identity_history(person_id) if staff else []
-        two_step = trust.patient_second_factor(person_id) if staff else None
     body: dict[str, Any] = {"identity": _identity_json(info, orgs, staff)}
     if staff:
-        body["second_factor"] = two_step
         body["history"] = [
             {"id": r["id"], "evidence_type": r["evidence_type"], "outcome": r["outcome"],
              "clinic": orgs.get(r["organization_ref"], ""),
@@ -140,26 +142,6 @@ def person_identity(
              "valid_until": r["valid_until"], "withdrawn": r["withdrawn"],
              "withdraw_reason": r["withdraw_reason"]} for r in past]
     return JsonResponse(body)
-
-
-@endpoint("POST")
-def person_second_factor_reset(
-    request: HttpRequest, auth: trust.Authenticated, person_id: str
-) -> HttpResponse:
-    """Turn two-step sign-in off for a patient who lost their phone and recovery codes (DEV-367).
-    Clinic staff who may change the patient's record, only while the patient's identity is
-    verified; the patient is signed out everywhere and can set it up again."""
-    org = _staff_only(auth)
-    if org is None:
-        raise ZoikoError(ErrorCode.POLICY_DENIED)
-    _authorize(auth, "write:person", organization_public_id=org, subject_ref=person_id)
-    with tenant_transaction():
-        if not trust.person_at_site(person_id, org):
-            raise ZoikoError(ErrorCode.NOT_FOUND)
-        trust.reset_patient_second_factor(person_id, organization_ref=org,
-                                          actor_public_id=auth.actor_public_id)
-        now = trust.patient_second_factor(person_id)
-    return JsonResponse({"second_factor": now})
 
 
 @endpoint("POST")
@@ -239,9 +221,26 @@ def person_death(request: HttpRequest, auth: trust.Authenticated, person_id: str
                     cancelled += 1
                 except ZoikoError:
                     continue  # e.g. attendance already recorded: that history stays
+        # DEV-343: no time is offered to them, and requests not yet done are stopped.
+        from modules.exchange import api as exchange
+        from modules.waitlist import api as waitlist
+
+        from .views import _my_customer, _platform_context
+
+        with tenant_transaction():
+            waitlist_closed = waitlist.close_for_death(person_id)
+        requests_cancelled = 0
+        try:  # the death record stands even if this part cannot run now
+            with tenant_transaction(_platform_context()):
+                requests_cancelled = exchange.cancel_open_for_patient(
+                    person_ref=person_id, tenant_ref=_my_customer(auth),
+                    actor_ref=auth.actor_public_id)
+        except ZoikoError as exc:
+            logging.getLogger("zoiko.death").warning(
+                "open requests not cancelled: %s", exc.code)
     else:
         _authorize(auth, "read:person", organization_public_id=org, subject_ref=person_id)
-        cancelled = 0
+        cancelled = waitlist_closed = requests_cancelled = 0
         with tenant_transaction():
             if not trust.person_at_site(person_id, org):
                 raise ZoikoError(ErrorCode.NOT_FOUND)
@@ -251,7 +250,9 @@ def person_death(request: HttpRequest, auth: trust.Authenticated, person_id: str
     out = _death_json(info, labels)
     out["recorded_by_me"] = out["recorded_by"] == auth.actor_public_id
     out["can_record"] = "R13" in auth.roles
-    return JsonResponse({"death": out, "bookings_cancelled": cancelled},
+    return JsonResponse({"death": out, "bookings_cancelled": cancelled,
+                         "waitlist_closed": waitlist_closed,
+                         "requests_cancelled": requests_cancelled},
                         status=201 if request.method == "POST" else 200)
 
 

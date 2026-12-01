@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ApiError, inviteStaff, resendInvite, setMemberStatus, resetSecondFactor } from "../api";
+import { inviteStaff, resendInvite, resetMemberTwoStep, setMemberStatus, ApiError } from "../api";
 import { getDirectory } from "../api";
 import type { Directory } from "../types";
 import { Gate, useLoad } from "../useLoad";
@@ -83,18 +83,19 @@ function View({ dir, onChanged }: { dir: Directory; onChanged: () => void }) {
                         {m.status === "active" ? "Switch off" : "Switch on"}
                       </button>
                     )}{" "}
-                    {!me && m.second_factor && (
-                      <button className="btn ghost" disabled={busy !== ""}
-                        title="For someone who lost their phone and recovery codes. It signs them out everywhere."
-                        onClick={() => void run(`f${m.id}`, () => resetSecondFactor(m.id), "Two-step sign-in is off for them, and they are signed out")}>
-                        Reset two-step sign-in
-                      </button>
-                    )}{" "}
                     {m.pending_invite && (
                       <button className="btn ghost" disabled={busy !== ""}
                         onClick={() => void run(`r${m.id}`, () => resendInvite(m.id), "Invitation sent again")}>
                         Resend invitation
                       </button>
+                    )}
+                    {!me && m.two_step_on && (
+                      <>{" "}
+                        <button className="btn ghost" disabled={busy !== ""}
+                          onClick={() => void run(`t${m.id}`, () => resetMemberTwoStep(m.id), "Two-step sign-in reset")}>
+                          Reset two-step
+                        </button>
+                      </>
                     )}
                   </span>,
                 ] : []),

@@ -1,10 +1,12 @@
 """Business hours: a clinic's working days and opening times, so a deadline counts only the minutes
-the clinic is open.
+the clinic is open (DEV-367, from the maruthi branch; `subtract_business_minutes` added here).
 
 A deadline of "24 hours" for a clinic that is shut at weekends should not run out while nobody is
 there. `add_business_minutes` moves a start time forward by a number of OPEN minutes: it skips
-nights, non-working days and listed holidays. Everything is read on the clinic's own clock
-(an IANA zone), and the result is an exact instant in UTC.
+nights, non-working days and listed holidays. `subtract_business_minutes` does the same backwards,
+which answers "what was created too long ago to still be on time?" for a count of late work.
+Everything is read on the clinic's own clock (an IANA zone), and the result is an exact instant
+in UTC.
 
 A calendar is plain data (`BusinessHours.from_spec` / `.spec`) so it can be stored on a row and
 copied onto a journey at the moment it starts: changing the clinic's hours later never moves the
@@ -120,4 +122,37 @@ def add_business_minutes(
                     return begin + remaining
                 remaining -= available
         day += dt.timedelta(days=1)
+    raise BusinessHoursError("no open time found")
+
+
+def subtract_business_minutes(
+    end: dt.datetime, minutes: int, hours: BusinessHours, zone: str = "UTC"
+) -> dt.datetime:
+    """The instant `minutes` OPEN minutes before `end`: the mirror of `add_business_minutes`.
+    Anything started before the answer has used up `minutes` open minutes by `end`. Zero minutes
+    returns `end` itself. The result is in UTC."""
+    if end.tzinfo is None:
+        raise BusinessHoursError("end must carry a time zone")
+    if isinstance(minutes, bool) or not isinstance(minutes, int) or not 0 <= minutes <= MAX_MINUTES:
+        raise BusinessHoursError("minutes")
+    try:
+        local_zone = get_zone(zone)
+    except TimeError:
+        raise BusinessHoursError("zone") from None
+    if minutes == 0:
+        return end.astimezone(UTC)
+    remaining = dt.timedelta(minutes=minutes)
+    cursor = end.astimezone(UTC)
+    day = cursor.astimezone(local_zone).date()
+    for _ in range(_SEARCH_DAYS):
+        if hours.is_working_day(day):
+            opens = dt.datetime.combine(day, hours.opens, tzinfo=local_zone).astimezone(UTC)
+            closes = dt.datetime.combine(day, hours.closes, tzinfo=local_zone).astimezone(UTC)
+            finish = min(cursor, closes)
+            if finish > opens:
+                available = finish - opens
+                if remaining <= available:
+                    return finish - remaining
+                remaining -= available
+        day -= dt.timedelta(days=1)
     raise BusinessHoursError("no open time found")

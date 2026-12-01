@@ -710,6 +710,58 @@
     "summary": "Organization + login + password -> a signed token and where this person belongs.     Every failure is the same 401, whatever the reason."
    }
   },
+  "/auth/login/second-step": {
+   "post": {
+    "operationId": "post_login_second_step",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [],
+    "summary": "The ticket from the right password, and a code from the app (or a recovery code). Every     failure is the same 401, like the password step."
+   }
+  },
   "/auth/logout": {
    "post": {
     "operationId": "post_logout",
@@ -956,156 +1008,6 @@
     "summary": "auth reset password"
    }
   },
-  "/auth/second-factor": {
-   "get": {
-    "operationId": "get_auth_second_factor",
-    "parameters": [],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [
-     {
-      "bearerAuth": []
-     }
-    ],
-    "summary": "Whether two-step sign-in is on for me, and how many recovery codes I have left."
-   }
-  },
-  "/auth/second-factor/verify": {
-   "post": {
-    "operationId": "post_second_factor_verify",
-    "parameters": [
-     {
-      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
-      "in": "header",
-      "name": "Idempotency-Key",
-      "required": false,
-      "schema": {
-       "maxLength": 128,
-       "minLength": 16,
-       "type": "string"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object"
-       }
-      }
-     },
-     "required": false
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [],
-    "summary": "The second step of signing in: {challenge, code}. The code is the six digits from the     person's authenticator, or one of their recovery codes. Every failure is the same 401."
-   }
-  },
-  "/auth/second-factor/{step}": {
-   "post": {
-    "operationId": "post_auth_second_factor_step",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "step",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
-      "in": "header",
-      "name": "Idempotency-Key",
-      "required": false,
-      "schema": {
-       "maxLength": 128,
-       "minLength": 16,
-       "type": "string"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object"
-       }
-      }
-     },
-     "required": false
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [
-     {
-      "bearerAuth": []
-     }
-    ],
-    "summary": "start {password}: a new secret for my authenticator. confirm {code}: turn it on and get my     recovery codes. disable {password, code}: turn it off. Only ever for my own login."
-   }
-  },
   "/auth/sso/finish": {
    "post": {
     "operationId": "post_sso_finish",
@@ -1208,6 +1110,320 @@
     },
     "security": [],
     "summary": "sso start"
+   }
+  },
+  "/auth/two-step": {
+   "get": {
+    "operationId": "get_two_step",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "two step"
+   }
+  },
+  "/auth/two-step/confirm": {
+   "post": {
+    "operationId": "post_two_step_confirm",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "two step confirm"
+   }
+  },
+  "/auth/two-step/off": {
+   "post": {
+    "operationId": "post_two_step_off",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "two step off"
+   }
+  },
+  "/auth/two-step/recheck": {
+   "post": {
+    "operationId": "post_two_step_recheck",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "two step recheck"
+   }
+  },
+  "/auth/two-step/recovery-codes": {
+   "post": {
+    "operationId": "post_two_step_recovery_codes",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "two step recovery codes"
+   }
+  },
+  "/auth/two-step/set-up": {
+   "post": {
+    "operationId": "post_two_step_set_up",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "two step set up"
    }
   },
   "/auth/verify-email": {
@@ -1938,6 +2154,70 @@
     "summary": "The booking intent (GHE-14 section 06): where a booking request stands in the standard     lifecycle and, once the clinic (or its booking system) has answered, who confirmed it. Gated     like the boo"
    }
   },
+  "/bookings/{booking_id}/keep": {
+   "post": {
+    "operationId": "post_booking_keep",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "booking_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The patient takes back their request to cancel, before the clinic answers (DEV-390)."
+   }
+  },
   "/bookings/{booking_id}/provider-stage": {
    "get": {
     "operationId": "get_booking_provider_stage",
@@ -2452,6 +2732,57 @@
     "summary": "The claims sent to this payer: member id, service, amount, date. Never the patient."
    }
   },
+  "/claims/incoming/{claim_id}/attachments/{attachment_id}": {
+   "get": {
+    "operationId": "get_claim_attachment_incoming_item",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "claim_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "attachment_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The payer downloads a clean supporting attachment on a claim sent to them."
+   }
+  },
   "/claims/incoming/{claim_id}/check": {
    "get": {
     "operationId": "get_claim_cover_check",
@@ -2899,6 +3230,170 @@
      }
     ],
     "summary": "GET: the claims this clinic sent. POST {payer, patient, member_id, category, label, amount,     currency, service_date}: send one. The payer sees the member id, the service, the amount and     the dat"
+   }
+  },
+  "/claims/sent/{claim_id}/attachments": {
+   "post": {
+    "operationId": "post_claim_attachments_sent",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "claim_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The clinic attaches a supporting document (PDF, PNG, JPEG, up to 10 MB) to an     undecided claim."
+   }
+  },
+  "/claims/sent/{claim_id}/attachments/{attachment_id}": {
+   "delete": {
+    "operationId": "delete_claim_attachment_sent_item",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "claim_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "attachment_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The clinic downloads or deletes an attachment on a claim it sent."
+   },
+   "get": {
+    "operationId": "get_claim_attachment_sent_item",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "claim_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "attachment_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The clinic downloads or deletes an attachment on a claim it sent."
    }
   },
   "/claims/sent/{claim_id}/withdraw": {
@@ -3443,6 +3938,170 @@
      }
     ],
     "summary": "One note with its text. Every read is recorded."
+   }
+  },
+  "/clinician/notes/{note_id}/attachments": {
+   "post": {
+    "operationId": "post_clinician_note_attachments",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Attach a document or image (PDF, PNG, JPEG) to a draft note (DEV-376). At most 10 MB."
+   }
+  },
+  "/clinician/notes/{note_id}/attachments/{attachment_id}": {
+   "delete": {
+    "operationId": "delete_clinician_note_attachment_item",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "attachment_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Download an attachment (clean scan only) or delete it from a draft note."
+   },
+   "get": {
+    "operationId": "get_clinician_note_attachment_item",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "attachment_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Download an attachment (clean scan only) or delete it from a draft note."
    }
   },
   "/clinician/notes/{note_id}/{step}": {
@@ -4801,6 +5460,70 @@
     "summary": "The requests sent to this partner. Never shows the clinic's patient reference."
    }
   },
+  "/exchange/incoming/{request_id}/attachment": {
+   "post": {
+    "operationId": "post_exchange_incoming_attachment",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The lab attaches its PDF report to a delivered result: the raw file as the request body,     `?filename=`. At most 5 MB; read here with that cap, not Django's general one."
+   }
+  },
   "/exchange/incoming/{request_id}/{step}": {
    "post": {
     "operationId": "post_exchange_incoming_step",
@@ -4907,9 +5630,9 @@
     "summary": "The patient's (or guardian's) own requests: what was asked of whom and how far it has got.     Shown only for people they may read; never an order number, a reference or a reason."
    }
   },
-  "/exchange/mine/{request_id}/files/{file_id}": {
-   "get": {
-    "operationId": "get_exchange_mine_file",
+  "/exchange/mine/{request_id}/dispute": {
+   "post": {
+    "operationId": "post_exchange_mine_dispute",
     "parameters": [
      {
       "in": "path",
@@ -4920,8 +5643,64 @@
       }
      },
      {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "exchange mine dispute"
+   }
+  },
+  "/exchange/mine/{request_id}/trend": {
+   "get": {
+    "operationId": "get_exchange_mine_trend",
+    "parameters": [
+     {
       "in": "path",
-      "name": "file_id",
+      "name": "request_id",
       "required": true,
       "schema": {
        "type": "string"
@@ -4955,7 +5734,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A file of one of the patient's own results, once they may see its values (DEV-332)."
+    "summary": "The historical trend of one measured value across this patient's reviewed results, a day     after a doctor reviewed them (DEV-372). Only the patient themselves (or an authorized guardian     with rec"
    }
   },
   "/exchange/mine/{request_id}/values": {
@@ -5195,21 +5974,13 @@
     "summary": "GET: requests this clinic sent (a doctor: only for their own patients).     POST {partner, kind, label, token, urgency, patient}: send one. References and status only."
    }
   },
-  "/exchange/requests/{request_id}/files/{file_id}": {
+  "/exchange/requests/{request_id}/attachments": {
    "get": {
-    "operationId": "get_exchange_request_file",
+    "operationId": "get_exchange_request_attachments",
     "parameters": [
      {
       "in": "path",
       "name": "request_id",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "in": "path",
-      "name": "file_id",
       "required": true,
       "schema": {
        "type": "string"
@@ -5243,7 +6014,122 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A file the partner attached to a result (DEV-372). A treating doctor of that patient only,     like the result itself. Every download is recorded."
+    "summary": "The files on a result (names, sizes, scan state), for the ordering clinic's treating     doctor or the lab that sent them."
+   }
+  },
+  "/exchange/requests/{request_id}/attachments/{attachment_id}": {
+   "get": {
+    "operationId": "get_exchange_request_attachment_file",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "attachment_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The PDF itself, for the ordering clinic's treating doctor only, and only once scanned     clean. Recorded. Sent as a download, never shown inside the app."
+   }
+  },
+  "/exchange/requests/{request_id}/dispute": {
+   "post": {
+    "operationId": "post_exchange_request_dispute",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A treating doctor decides a patient's dispute (the same right as reviewing the result)."
    }
   },
   "/exchange/requests/{request_id}/history": {
@@ -5330,6 +6216,49 @@
      }
     ],
     "summary": "The lab's summary of a delivered result and its rating (normal, abnormal, critical). A     treating doctor of that patient only: not clinic staff, not the patient. Every read is     recorded."
+   }
+  },
+  "/exchange/requests/{request_id}/trend": {
+   "get": {
+    "operationId": "get_exchange_request_trend",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "request_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "?key=<SNOMED code or value name>: that value across this patient's results at the clinic,     oldest first (DEV-339). The same rule as reading a result: a treating doctor only."
    }
   },
   "/exchange/requests/{request_id}/{step}": {
@@ -5606,6 +6535,58 @@
     },
     "security": [],
     "summary": "A partner's signed FHIR message (GHE-13 T-25, T-60; DEV-315, docs/FHIR-DESIGN.md)."
+   }
+  },
+  "/hl7": {
+   "post": {
+    "operationId": "post_hl7_inbound",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [],
+    "summary": "A partner's signed HL7 v2 lab result (ORU^R01), DEV-340: read into the same FHIR shape and     then treated exactly like a FHIR message (same signature, checks, holding and delivery)."
    }
   },
   "/locations": {
@@ -6030,6 +7011,70 @@
      }
     ],
     "summary": "message close"
+   }
+  },
+  "/messages/threads/{thread_id}/draft-reply": {
+   "post": {
+    "operationId": "post_message_draft_reply",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "thread_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A draft reply to the patient's last message, for staff to read, change and send themselves     (DEV-399). Personal details are removed before any text leaves; nothing is sent or stored."
    }
   },
   "/messages/threads/{thread_id}/reply": {
@@ -6463,6 +7508,57 @@
      }
     ],
     "summary": "One of the patient's own notes, with its text. Recorded."
+   }
+  },
+  "/my/notes/{note_id}/attachments/{attachment_id}": {
+   "get": {
+    "operationId": "get_my_note_attachment",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "attachment_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Download an attachment on a note for the patient (or guardian) after the 24h delay     (DEV-376)."
    }
   },
   "/my/phone-check": {
@@ -7313,13 +8409,55 @@
     "summary": "GET: one patient's details, if this login may read that patient. POST: save them (the     patient themselves, or clinic staff for their patient)."
    }
   },
-  "/people/{person_id}/second-factor/reset": {
+  "/platform/ai-permits": {
+   "get": {
+    "operationId": "get_platform_ai_permits",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET ?customer=<id>: that customer's AI permits, for a Zoiko officer to sign (DEV-399)."
+   }
+  },
+  "/platform/ai-permits/{customer_id}/{permit_id}/sign": {
    "post": {
-    "operationId": "post_person_second_factor_reset",
+    "operationId": "post_platform_ai_permit_sign",
     "parameters": [
      {
       "in": "path",
-      "name": "person_id",
+      "name": "customer_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "permit_id",
       "required": true,
       "schema": {
        "type": "string"
@@ -7374,7 +8512,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Turn two-step sign-in off for a patient who lost their phone and recovery codes (DEV-367).     Clinic staff who may change the patient's record, only while the patient's identity is     verified; the "
+    "summary": "A Zoiko officer signs a customer's AI permit: one of the two signatures (DEV-399)."
    }
   },
   "/platform/certification-applications/{application_id}/{step}": {
@@ -7977,6 +9115,200 @@
     "summary": "Regional support's view of delivery attempts across every customer in this region (GHE-13     T-54, DEV-328): per customer, counts by state and the attempts not yet delivered, STATUS ONLY:     never a"
    }
   },
+  "/platform/egress": {
+   "get": {
+    "operationId": "get_platform_egress",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform egress"
+   },
+   "post": {
+    "operationId": "post_platform_egress",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform egress"
+   }
+  },
+  "/platform/egress/{permit_id}/{step}": {
+   "post": {
+    "operationId": "post_platform_egress_step",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "permit_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "step",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform egress step"
+   }
+  },
+  "/platform/error-budget": {
+   "get": {
+    "operationId": "get_platform_error_budget",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform error budget"
+   }
+  },
   "/platform/forecast": {
    "get": {
     "operationId": "get_platform_forecast",
@@ -8009,6 +9341,112 @@
      }
     ],
     "summary": "The same, added up over every active clinic customer (DEV-375). Counts only."
+   }
+  },
+  "/platform/hazard-controls/{control_id}/{step}": {
+   "post": {
+    "operationId": "post_platform_hazard_control_step",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "control_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "step",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform hazard control step"
+   }
+  },
+  "/platform/hazard-trace": {
+   "get": {
+    "operationId": "get_platform_hazard_trace",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform hazard trace"
    }
   },
   "/platform/hazards": {
@@ -8171,6 +9609,111 @@
      }
     ],
     "summary": "platform hazard assess"
+   }
+  },
+  "/platform/hazards/{hazard_id}/controls": {
+   "get": {
+    "operationId": "get_platform_hazard_controls",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hazard_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform hazard controls"
+   },
+   "post": {
+    "operationId": "post_platform_hazard_controls",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hazard_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform hazard controls"
    }
   },
   "/platform/hazards/{hazard_id}/history": {
@@ -8829,9 +10372,9 @@
     "summary": "The unchangeable timeline of one incident (DEV-202)."
    }
   },
-  "/platform/keys": {
+  "/platform/named-roles": {
    "get": {
-    "operationId": "get_platform_keys",
+    "operationId": "get_platform_named_roles",
     "parameters": [],
     "responses": {
      "200": {
@@ -8860,7 +10403,133 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Where this cell's encryption keys come from and which key encrypts now: a fingerprint of each     key, never a key. Read only: keys are changed by a command (`manage.py field_keys`). Looking is     re"
+    "summary": "GET: who holds the master key's recovery copies and who signs releases. POST {title,     holder, envelope_code}: name someone (support officer, never yourself)."
+   },
+   "post": {
+    "operationId": "post_platform_named_roles",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: who holds the master key's recovery copies and who signs releases. POST {title,     holder, envelope_code}: name someone (support officer, never yourself)."
+   }
+  },
+  "/platform/named-roles/{named_id}/{step}": {
+   "post": {
+    "operationId": "post_platform_named_role_step",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "named_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "step",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "confirm (only the person named) | withdraw (a support officer, or the person)."
    }
   },
   "/platform/overview": {
@@ -9505,6 +11174,70 @@
     "summary": "platform readiness one"
    }
   },
+  "/platform/readiness/{release_id}/budget-override": {
+   "post": {
+    "operationId": "post_platform_budget_override",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "release_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform budget override"
+   }
+  },
   "/platform/readiness/{release_id}/{step}": {
    "post": {
     "operationId": "post_platform_readiness_step",
@@ -9665,6 +11398,40 @@
     "summary": "The platform's release log. Zoiko support and safety staff may read it; only those who may     write the platform (support) may add an entry."
    }
   },
+  "/platform/responsibilities": {
+   "get": {
+    "operationId": "get_platform_responsibilities",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform responsibilities"
+   }
+  },
   "/platform/slo": {
    "get": {
     "operationId": "get_platform_slo",
@@ -9697,6 +11464,225 @@
      }
     ],
     "summary": "How the service is doing against its two proposed targets, as seen by THIS web process.     Route patterns and counts only: no tenant, person or address ever appears."
+   }
+  },
+  "/platform/support-access": {
+   "get": {
+    "operationId": "get_platform_support_access",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform support access"
+   },
+   "post": {
+    "operationId": "post_platform_support_access",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform support access"
+   }
+  },
+  "/platform/support-access/{customer_id}/{access_id}/end": {
+   "post": {
+    "operationId": "post_platform_support_access_end",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "customer_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "access_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform support access end"
+   }
+  },
+  "/platform/support-access/{customer_id}/{access_id}/{scope}": {
+   "get": {
+    "operationId": "get_platform_support_access_view",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "customer_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "access_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "scope",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "One look through an ACTIVE grant. A refused look is recorded before it is refused."
    }
   },
   "/platform/suspensions": {
@@ -9923,6 +11909,112 @@
      }
     ],
     "summary": "platform suspension reject"
+   }
+  },
+  "/platform/templates": {
+   "get": {
+    "operationId": "get_platform_templates",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform templates"
+   }
+  },
+  "/platform/templates/{channel}/{key}/approve": {
+   "post": {
+    "operationId": "post_platform_template_approve",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "channel",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform template approve"
    }
   },
   "/platform/traceability": {
@@ -13083,7 +15175,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the clinic's working days and opening times (or null when not set). POST     {\"business_hours\": {...} | null}: set or clear them (the clinic administrator only). Deadlines     of journeys that st"
+    "summary": "GET: the clinic's working days and opening times (or null when not set), and the clock they     are read on. POST {\"business_hours\": {...} | null}: set or clear them (the clinic administrator     only"
    },
    "post": {
     "operationId": "post_staff_business_hours",
@@ -13137,7 +15229,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the clinic's working days and opening times (or null when not set). POST     {\"business_hours\": {...} | null}: set or clear them (the clinic administrator only). Deadlines     of journeys that st"
+    "summary": "GET: the clinic's working days and opening times (or null when not set), and the clock they     are read on. POST {\"business_hours\": {...} | null}: set or clear them (the clinic administrator     only"
    }
   },
   "/staff/compliance": {
@@ -13671,432 +15763,6 @@
     "summary": "staff dashboard"
    }
   },
-  "/staff/developer": {
-   "get": {
-    "operationId": "get_staff_developer",
-    "parameters": [],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [
-     {
-      "bearerAuth": []
-     }
-    ],
-    "summary": "API clients of this clinic with their webhooks and the latest deliveries of each."
-   }
-  },
-  "/staff/developer/clients": {
-   "post": {
-    "operationId": "post_staff_developer_client_create",
-    "parameters": [
-     {
-      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
-      "in": "header",
-      "name": "Idempotency-Key",
-      "required": false,
-      "schema": {
-       "maxLength": 128,
-       "minLength": 16,
-       "type": "string"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object"
-       }
-      }
-     },
-     "required": false
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [
-     {
-      "bearerAuth": []
-     }
-    ],
-    "summary": "Make an API client. Its key is in this answer and nowhere else, ever: only a hash is kept."
-   }
-  },
-  "/staff/developer/clients/{client_id}/deliveries/{delivery_id}/redrive": {
-   "post": {
-    "operationId": "post_staff_developer_delivery_redrive",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "client_id",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "in": "path",
-      "name": "delivery_id",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
-      "in": "header",
-      "name": "Idempotency-Key",
-      "required": false,
-      "schema": {
-       "maxLength": 128,
-       "minLength": 16,
-       "type": "string"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object"
-       }
-      }
-     },
-     "required": false
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [
-     {
-      "bearerAuth": []
-     }
-    ],
-    "summary": "staff developer delivery redrive"
-   }
-  },
-  "/staff/developer/clients/{client_id}/expiry": {
-   "post": {
-    "operationId": "post_staff_developer_client_expiry",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "client_id",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
-      "in": "header",
-      "name": "Idempotency-Key",
-      "required": false,
-      "schema": {
-       "maxLength": 128,
-       "minLength": 16,
-       "type": "string"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object"
-       }
-      }
-     },
-     "required": false
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [
-     {
-      "bearerAuth": []
-     }
-    ],
-    "summary": "Make a client's key run out in `days` days (1 to 730), or never (`days` null)."
-   }
-  },
-  "/staff/developer/clients/{client_id}/revoke": {
-   "post": {
-    "operationId": "post_staff_developer_client_revoke",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "client_id",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
-      "in": "header",
-      "name": "Idempotency-Key",
-      "required": false,
-      "schema": {
-       "maxLength": 128,
-       "minLength": 16,
-       "type": "string"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object"
-       }
-      }
-     },
-     "required": false
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [
-     {
-      "bearerAuth": []
-     }
-    ],
-    "summary": "staff developer client revoke"
-   }
-  },
-  "/staff/developer/clients/{client_id}/rotate": {
-   "post": {
-    "operationId": "post_staff_developer_client_rotate",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "client_id",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
-      "in": "header",
-      "name": "Idempotency-Key",
-      "required": false,
-      "schema": {
-       "maxLength": 128,
-       "minLength": 16,
-       "type": "string"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object"
-       }
-      }
-     },
-     "required": false
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [
-     {
-      "bearerAuth": []
-     }
-    ],
-    "summary": "Replace an API client's key. The new key is in this answer and nowhere else, ever. The old     key keeps working for `grace_hours` (default 24, up to 168; 0 stops it at once)."
-   }
-  },
-  "/staff/developer/clients/{client_id}/webhooks/{webhook_id}/test": {
-   "post": {
-    "operationId": "post_staff_developer_webhook_test",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "client_id",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "in": "path",
-      "name": "webhook_id",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
-      "in": "header",
-      "name": "Idempotency-Key",
-      "required": false,
-      "schema": {
-       "maxLength": 128,
-       "minLength": 16,
-       "type": "string"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object"
-       }
-      }
-     },
-     "required": false
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [
-     {
-      "bearerAuth": []
-     }
-    ],
-    "summary": "staff developer webhook test"
-   }
-  },
   "/staff/directory": {
    "get": {
     "operationId": "get_staff_directory",
@@ -14294,7 +15960,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "What needs a person: partner operations whose outcome is unknown or that gave up, and     journey deadlines that ran out. Plus what is in flight and what just finished."
+    "summary": "What needs a person: partner operations whose outcome is unknown or that gave up. Plus     what is in flight and what just finished."
    }
   },
   "/staff/family-requests": {
@@ -14651,6 +16317,70 @@
     "summary": "staff family resume"
    }
   },
+  "/staff/family-requests/{grant_id}/review": {
+   "post": {
+    "operationId": "post_staff_family_review",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "grant_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "staff family review"
+   }
+  },
   "/staff/family-requests/{grant_id}/suspend": {
    "post": {
     "operationId": "post_staff_family_suspend",
@@ -14818,7 +16548,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Clinic staff discards or requests resend for a quarantined FHIR message."
+    "summary": "Clinic staff discards, requests a resend for, or retries (DEV-338) a held FHIR message."
    }
   },
   "/staff/forecast": {
@@ -14853,6 +16583,40 @@
      }
     ],
     "summary": "The next four weeks of appointments, the missed-visit rate of the last eight, and the     waiting list's flow (DEV-375). Counts only."
+   }
+  },
+  "/staff/insurance-status": {
+   "get": {
+    "operationId": "get_staff_insurance_status",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "staff insurance status"
    }
   },
   "/staff/integrations/deliveries": {
@@ -15307,83 +17071,6 @@
     "summary": "verify | pause | resume | revoke | rotate-secret."
    }
   },
-  "/staff/journeys": {
-   "get": {
-    "operationId": "get_staff_journeys",
-    "parameters": [],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [
-     {
-      "bearerAuth": []
-     }
-    ],
-    "summary": "The journey definitions in force (read only) and this clinic's journeys."
-   }
-  },
-  "/staff/journeys/{instance_id}/history": {
-   "get": {
-    "operationId": "get_staff_journey_history",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "instance_id",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [
-     {
-      "bearerAuth": []
-     }
-    ],
-    "summary": "staff journey history"
-   }
-  },
   "/staff/matches": {
    "get": {
     "operationId": "get_staff_matches",
@@ -15543,7 +17230,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Merge the two records of a confirmed link into one. A separate step from confirming. The     reviewer may name which record survives (`primary`); otherwise the older one does."
+    "summary": "Merge the two records of a confirmed link into one (DEV-365). A separate step from     confirming. The reviewer may name which record survives (`primary`); otherwise the older one."
    }
   },
   "/staff/matches/{case_id}/unmerge": {
@@ -15730,9 +17417,9 @@
     "summary": "staff member resend"
    }
   },
-  "/staff/members/{member_id}/second-factor-reset": {
+  "/staff/members/{member_id}/reset-two-step": {
    "post": {
-    "operationId": "post_staff_member_second_factor_reset",
+    "operationId": "post_staff_member_reset_two_step",
     "parameters": [
      {
       "in": "path",
@@ -15791,7 +17478,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A clinic administrator turns two-step sign-in off for a team member who lost their phone     and recovery codes. It also signs that member out everywhere."
+    "summary": "A clinic administrator resets a staff member's lost two-step sign-in (DEV-380)."
    }
   },
   "/staff/members/{member_id}/status": {
@@ -16585,19 +18272,32 @@
     "summary": "How long this clinic keeps each kind of data, and how many records are past it. Counts only:     the product deletes nothing. POST proposes a rule (period_days null means no limit)."
    }
   },
-  "/staff/retention-erasure/{data_class}": {
-   "get": {
-    "operationId": "get_staff_retention_erasure",
+  "/staff/retention-batches": {
+   "post": {
+    "operationId": "post_staff_retention_batches",
     "parameters": [
      {
-      "in": "path",
-      "name": "data_class",
-      "required": true,
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
       "schema": {
+       "maxLength": 128,
+       "minLength": 16,
        "type": "string"
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
     "responses": {
      "200": {
       "content": {
@@ -16625,14 +18325,24 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: how many records of this kind erasing would remove now, and whether erasing is     switched on. POST {\"confirm\": n}: erase them, only if switched on and `n` is exactly that     number. It cannot "
-   },
+    "summary": "POST {data_class}: prepare a batch anonymising what is past the period in force (DEV-398).     Nothing changes until a different administrator approves it."
+   }
+  },
+  "/staff/retention-batches/{batch_id}/{step}": {
    "post": {
-    "operationId": "post_staff_retention_erasure",
+    "operationId": "post_staff_retention_batch_step",
     "parameters": [
      {
       "in": "path",
-      "name": "data_class",
+      "name": "batch_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "step",
       "required": true,
       "schema": {
        "type": "string"
@@ -16687,7 +18397,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: how many records of this kind erasing would remove now, and whether erasing is     switched on. POST {\"confirm\": n}: erase them, only if switched on and `n` is exactly that     number. It cannot "
+    "summary": "approve (a different administrator; it runs at once) | withdraw."
    }
   },
   "/staff/retention/{rule_id}/{step}": {
@@ -16956,6 +18666,200 @@
     "summary": "The rules this deployment runs by (read only), and how many people would get the daily     late-work email, so staff can see when nobody would. Numbers only: no addresses."
    }
   },
+  "/staff/support-access": {
+   "get": {
+    "operationId": "get_staff_support_access",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "staff support access"
+   }
+  },
+  "/staff/support-access/{access_id}/{step}": {
+   "post": {
+    "operationId": "post_staff_support_access_step",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "access_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "step",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The administrator approves, refuses or ends. Approving is a risky act (the code again)."
+   }
+  },
+  "/staff/two-step-rule": {
+   "get": {
+    "operationId": "get_staff_two_step_rule",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: whether this customer requires two-step sign-in for staff, and how many staff logins     have not set it up. POST {\"required\": bool}: the clinic administrator (R13) only. Turning it     ON needs "
+   },
+   "post": {
+    "operationId": "post_staff_two_step_rule",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: whether this customer requires two-step sign-in for staff, and how many staff logins     have not set it up. POST {\"required\": bool}: the clinic administrator (R13) only. Turning it     ON needs "
+   }
+  },
   "/staff/urgent-failures/{failure_id}/resolve": {
    "post": {
     "operationId": "post_staff_urgent_failure_resolve",
@@ -17203,7 +19107,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Clinic staff set how soon someone should be offered a time: {\"priority\": 0|1|2, \"reason\"}.     Staff only: a patient or guardian cannot rank themselves."
+    "summary": "Clinic staff set how soon someone is offered a time (DEV-366):     {\"priority\": 0|1|2, \"reason\": a PriorityReason code, needed above 0}. Staff only: a patient or     guardian cannot rank themselves."
    }
   },
   "/staff/work": {
@@ -17411,70 +19315,6 @@
     "summary": "staff work release"
    }
   },
-  "/staff/workflow-exceptions/{exception_id}/resolve": {
-   "post": {
-    "operationId": "post_staff_journey_exception_resolve",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "exception_id",
-      "required": true,
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
-      "in": "header",
-      "name": "Idempotency-Key",
-      "required": false,
-      "schema": {
-       "maxLength": 128,
-       "minLength": 16,
-       "type": "string"
-      }
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object"
-       }
-      }
-     },
-     "required": false
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      },
-      "description": "Success."
-     },
-     "default": {
-      "content": {
-       "application/problem+json": {
-        "schema": {
-         "$ref": "#/components/schemas/Problem"
-        }
-       }
-      },
-      "description": "An error, in the standard shape."
-     }
-    },
-    "security": [
-     {
-      "bearerAuth": []
-     }
-    ],
-    "summary": "staff journey exception resolve"
-   }
-  },
   "/staff/workflows": {
    "get": {
     "operationId": "get_staff_workflows",
@@ -17594,7 +19434,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the workflow definitions. POST {key, journey, path, timer_policies}: a draft (admin)."
+    "summary": "GET: definitions and standard journeys. POST: a draft (admin), own or {template}."
    },
    "post": {
     "operationId": "post_staff_workflow_definitions",
@@ -17648,7 +19488,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the workflow definitions. POST {key, journey, path, timer_policies}: a draft (admin)."
+    "summary": "GET: definitions and standard journeys. POST: a draft (admin), own or {template}."
    }
   },
   "/staff/workflows/definitions/{definition_id}/{step}": {
@@ -18168,9 +20008,9 @@
     "summary": "waitlist leave"
    }
   },
-  "/webhooks/mail/status": {
+  "/webhooks/sendgrid/events": {
    "post": {
-    "operationId": "post_mail_status",
+    "operationId": "post_sendgrid_events",
     "parameters": [
      {
       "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
@@ -18217,7 +20057,111 @@
      }
     },
     "security": [],
-    "summary": "A mail provider's delivery receipt for an email. No sign-in: the HMAC signature over the     exact body IS the credential, checked before anything in the body is read."
+    "summary": "SendGrid's delivery receipts (DEV-354). No sign-in: SendGrid's ECDSA signature IS the     credential and is checked before the body is read. Only our own email id and the outcome     are used; address"
+   }
+  },
+  "/webhooks/ses/events": {
+   "post": {
+    "operationId": "post_ses_events",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [],
+    "summary": "AWS SES delivery events through SNS (DEV-403). No sign-in: SNS's signature over the message,     from our one topic, IS the credential, checked before anything is used. Only our email id and     the o"
+   }
+  },
+  "/webhooks/stripe/events": {
+   "post": {
+    "operationId": "post_stripe_events",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [],
+    "summary": "Stripe's payment events (DEV-403). No sign-in: Stripe's signature is the credential, checked     first. The event only says WHICH payment changed; its outcome is asked of Stripe again."
    }
   },
   "/webhooks/twilio/status": {

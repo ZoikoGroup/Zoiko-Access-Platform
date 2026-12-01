@@ -1,9 +1,11 @@
 """Partner adapters plugged in by configuration (DEV-361)."""
+import email.message
 import hashlib
 import hmac
 import io
 import json
 import urllib.error
+from typing import Any
 
 import pytest
 
@@ -148,7 +150,7 @@ def test_a_broken_http_list_is_reported(fresh, raw):
 
 def test_each_request_is_signed_and_carries_the_idempotency_key(fresh, monkeypatch):
     adapter = http_partner(fresh)
-    seen = []
+    seen: list[Any] = []
     answering(monkeypatch, {"outcome": "accepted", "partner_ref": "P-1"}, seen=seen)
     got = adapter.submit(OP)
     assert (got.outcome, got.partner_ref) == (Outcome.ACCEPTED, "P-1")
@@ -161,7 +163,7 @@ def test_each_request_is_signed_and_carries_the_idempotency_key(fresh, monkeypat
 
 def test_asking_what_became_of_it_goes_to_the_operation(fresh, monkeypatch):
     adapter = http_partner(fresh)
-    seen = []
+    seen: list[Any] = []
     answering(monkeypatch, {"outcome": "confirmed", "code": "done"}, seen=seen)
     got = adapter.query(OP)
     assert (got.outcome, got.code) == (Outcome.CONFIRMED, "done")
@@ -181,7 +183,8 @@ def test_unsupported_halts_and_refused_is_safe_to_send_again(fresh, monkeypatch)
     answering(monkeypatch, {"outcome": "unsupported"})
     with pytest.raises(AdapterUnsupported):
         adapter.submit(OP)
-    answering(monkeypatch, error=urllib.error.HTTPError("u", 501, "no", {}, None))
+    answering(monkeypatch,
+              error=urllib.error.HTTPError("u", 501, "no", email.message.Message(), None))
     with pytest.raises(AdapterUnsupported):
         adapter.submit(OP)
     answering(monkeypatch, error=urllib.error.URLError(ConnectionRefusedError()))

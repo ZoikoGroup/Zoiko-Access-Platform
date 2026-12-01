@@ -15,7 +15,11 @@ function watch(page: Page) {
   const problems: string[] = [];
   page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error") problems.push(`console: ${m.text().slice(0, 160)}`); });
-  page.on("response", (r) => { if (r.status() >= 500) problems.push(`server ${r.status()}: ${r.url()}`); });
+  page.on("response", (r) => {
+    if (r.status() >= 500) problems.push(`server ${r.status()}: ${r.url()}`);
+    // A refused request already fails the page (its console error); this names WHICH one.
+    else if (r.status() >= 400) problems.push(`refused ${r.status()}: ${r.request().method()} ${new URL(r.url()).pathname}`);
+  });
   return problems;
 }
 

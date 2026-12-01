@@ -1,10 +1,11 @@
-import { finishSignIn } from "@shared/signInStep";
 import type { Step } from "@shared/StepHistory";
 // The only file that talks to the backend. Pages call these functions, never fetch().
+import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
+import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
 import { friendlyEmailError } from "@shared/EmailCard";
 import { friendlyNameError } from "@shared/NameCard";
 import { friendlyPasswordError } from "@shared/ChangePassword";
-import type { Claim, ClaimCheck, Dashboard, Delivery, Entitlement, Health, Hook, Incoming, PartnerKey, Overview, PartnerService, Plan, PlanMember, ProgramSummary, TeamMember } from "./types";
+import type { Claim, ClaimAttachment, ClaimCheck, Dashboard, Delivery, Entitlement, Health, Hook, Incoming, PartnerKey, Overview, PartnerService, Plan, PlanMember, ProgramSummary, TeamMember } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -44,6 +45,9 @@ export function setSession(session: Session | null): void {
 }
 
 export interface LoginReply {
+  second_step?: boolean;          // two-step sign-in: the code is still to come (DEV-380)
+  ticket?: string;
+  must_set_up_two_step?: boolean;
   token: string;
   home: string;
   tenant: { id: string; name: string };
@@ -62,7 +66,7 @@ export async function signIn(organization: string, login: string, password: stri
   const body = (await res.json()) as LoginReply & { title?: string; code?: string };
   if (res.status === 401) throw new ApiError("Wrong organization, login or password.", "UNAUTHENTICATED");
   if (!res.ok) throw new ApiError(body.title ?? `Sign-in failed (${res.status})`, body.code);
-  return finishSignIn<LoginReply>(body);   // asks for a code if one is owed
+  return body;
 }
 
 /** Sign out everywhere: the server revokes every token this person was issued. */
@@ -77,7 +81,7 @@ export async function signOutEverywhere(): Promise<void> {
   setSession(null);
 }
 
-async function v1<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function v1<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
   const res = await fetch(`/api/v1/${path}`, {
     ...init,
@@ -87,7 +91,17 @@ async function v1<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError("The server sent something that is not JSON (is the backend reachable?)");
   }
   const body = (await res.json()) as T & { title?: string; code?: string };
-  if (!res.ok) throw new ApiError(body.title ?? `Request failed (${res.status})`, body.code);
+  if (!res.ok) {
+    // Two-step sign-in (DEV-380): a risky action may ask for the code again; then retry once.
+    const sent = body as { code?: string; fields?: string[] };
+    const fresh = retried || !current ? null : await recheckIfAsked(res.status, sent, current.token);
+    if (fresh && current) {
+      setSession({ ...current, token: fresh });
+      return v1<T>(path, init, true);
+    }
+    if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
+    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code);
+  }
   return body;
 }
 
@@ -134,8 +148,8 @@ export const checkEntitlement = (member_id: string, category: string, on?: strin
 export const getDashboard = () => v1<Dashboard>("portal/dashboard");
 
 export const getKeys = async () => (await v1<{ clients: PartnerKey[] }>("staff/integrations/partners")).clients;
-export const addKey = async (label: string, allowed_types: string[]) =>
-  (await v1<{ client: PartnerKey }>("staff/integrations/partners", { method: "POST", body: JSON.stringify({ label, allowed_types }) })).client;
+export const addKey = async (label: string, allowed_types: string[], scopes: string[], environment: "live" | "sandbox") =>
+  (await v1<{ client: PartnerKey }>("staff/integrations/partners", { method: "POST", body: JSON.stringify({ label, allowed_types, scopes, environment }) })).client;
 export const keyStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret") =>
   (await v1<{ client: PartnerKey }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`, { method: "POST", body: "{}" })).client;
 export const getHooks = async () => (await v1<{ endpoints: Hook[] }>("staff/integrations/webhooks")).endpoints;
@@ -248,8 +262,23 @@ export const getRequestHistory = async (id: string) =>
   (await v1<{ history: Step[] }>(`exchange/requests/${encodeURIComponent(id)}/history`)).history;
 export const claimCheck = async (id: string) =>
   (await v1<{ check: ClaimCheck }>(`claims/incoming/${encodeURIComponent(id)}/check`)).check;
-export const claimStep = async (id: string, step: "approve" | "decline" | "pay", extra: { reason?: string; payment_ref?: string; approved_amount?: number } = {}) =>
+export const claimStep = async (id: string, step: "approve" | "decline" | "pay", extra: { reason?: string; payment_ref?: string; approved_amount?: number; amount_paid_minor?: number; paid_on?: string; remittance_advice?: string } = {}) =>
   (await v1<{ claim: Claim }>(`claims/incoming/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(extra) })).claim;
+
+export async function downloadClaimAttachmentIncoming(claimId: string, a: ClaimAttachment): Promise<void> {
+  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
+  const res = await fetch(`/api/v1/claims/incoming/${encodeURIComponent(claimId)}/attachments/${encodeURIComponent(a.id)}`, {
+    headers: { Authorization: `Bearer ${current.token}` },
+  });
+  if (!res.ok) throw new ApiError(`Download failed (${res.status})`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = a.filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
 
 // The system this partner receives orders in (DEV-323); "" = the partner app only.
 export interface OrderSystem { system: string; choices: { key: string; simulated: boolean }[] }
@@ -263,6 +292,36 @@ export interface SandboxPatient {
   order: Record<string, unknown>; report: Record<string, unknown>;
 }
 export interface SandboxCheck { result: "accepted" | "held"; issues: { path: string; code: string; text: string }[] }
+export const getSandbox = async () => (await v1<{ patients: SandboxPatient[] }>("portal/sandbox")).patients;
+export const checkSandboxMessage = (raw: string) => v1<SandboxCheck>("portal/sandbox/check", { method: "POST", body: raw });
+
+// One measured value of a result (DEV-330): a number or a short text, with unit, normal range, flag.
+export interface ResultValue { name: string; value: number | string; unit?: string; low?: number | null; high?: number | null; flag?: string; code?: string }
+
+// The lab's PDF report on a delivered result (DEV-345): virus-scanned before anyone can open it.
+export interface Attachment { id: string; filename: string; size: number; scan: "pending" | "clean" | "infected"; result_version: number; uploaded_at: string }
+export async function uploadReportPdf(requestId: string, file: File): Promise<Attachment> {
+  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
+  const res = await fetch(`/api/v1/exchange/incoming/${encodeURIComponent(requestId)}/attachment?filename=${encodeURIComponent(file.name)}`, {
+    method: "POST", body: file, headers: { "Content-Type": "application/pdf", Authorization: `Bearer ${current.token}` },
+  });
+  const body = (await res.json()) as { attachment?: Attachment; title?: string; code?: string };
+  if (!res.ok || !body.attachment) throw new ApiError(body.title ?? `Upload failed (${res.status})`, body.code);
+  return body.attachment;
+}
+export const getAttachments = async (requestId: string) =>
+  (await v1<{ attachments: Attachment[] }>(`exchange/requests/${encodeURIComponent(requestId)}/attachments`)).attachments;
+
+// ------------------------------------------------------------------ two-step sign-in (DEV-380)
+/** The session as it is now (the two-step set-up swaps in a fresh token). */
+export const getSession = (): Session | null => current;
+/** The code after the password: the same reply a one-step sign-in gives. */
+export const finishSecondStep = (ticket: string, code: string) => finishSignIn<LoginReply>(ticket, code);
+export const twoStepApi = makeTwoStepApi(
+  <T,>(path: string, body?: unknown) =>
+    body === undefined ? v1<T>(path) : v1<T>(path, { method: "POST", body: JSON.stringify(body) }),
+  (token) => { if (current) setSession({ ...current, token }); },
+);
 /** An application to have the partner's system certified, and how far it has got (DEV-373). */
 export interface CertApplication {
   id: string; connector_key: string; profile_version: string; note: string;
@@ -281,12 +340,6 @@ export const getPayerAuthorizations = () =>
   v1<{ authorizations: PayerAuthorization[]; decline_reasons: string[]; info_needed: string[] }>("claims/payer-authorizations");
 export const authorizationStep = (id: string, step: "approve" | "decline" | "ask", body: Record<string, string>) =>
   v1<{ authorization: PayerAuthorization }>(`claims/payer-authorizations/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
-export const getSandbox = async () => (await v1<{ patients: SandboxPatient[] }>("portal/sandbox")).patients;
-export const checkSandboxMessage = (raw: string) => v1<SandboxCheck>("portal/sandbox/check", { method: "POST", body: raw });
-
-// One measured value of a result (DEV-330): a number or a short text, with unit, normal range, flag.
-export interface ResultValue { name: string; value: number | string; unit?: string; low?: number | null; high?: number | null; flag?: string; code?: string }
-
 /** How the account page's security cards call the API as this person. */
 export const securityCall = <T,>(path: string, body?: unknown): Promise<T> =>
   v1<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });

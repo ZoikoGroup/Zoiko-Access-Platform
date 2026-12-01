@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AttachPicker, AttachmentLinks, toPayloads } from "@shared/Attachments";
-import { ApiError, downloadAttachment, getThread, getThreads, replyToThread } from "../api";
+import { ApiError, downloadMessageAttachment, getThread, getThreads, replyToThread } from "../api";
 import type { Thread, ThreadView } from "../types";
 import { Card, Pill } from "../ui";
 import { Gate, useLoad } from "../useLoad";
@@ -48,7 +48,7 @@ function Conversation({ id, onChanged }: { id: string; onChanged: () => void }) 
           <div className="info">
             <b>{m.mine ? "You" : m.side === "staff" ? (m.from || "The clinic") : view.patient_name || "The patient"}</b>
             <div style={{ whiteSpace: "pre-wrap" }}>{m.body || (view.erased ? "(erased after the retention period)" : "(this message cannot be shown)")}</div>
-            <AttachmentLinks items={m.attachments} onOpen={downloadAttachment} />
+            <AttachmentLinks items={m.attachments} onOpen={downloadMessageAttachment} />
             <small>{when(m.at)}</small>
           </div>
         </div>

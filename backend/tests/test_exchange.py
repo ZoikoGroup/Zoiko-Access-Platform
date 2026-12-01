@@ -1,9 +1,16 @@
 """The status exchange between a clinic and a partner: references and status only (DEV-163)."""
 
 import json
+import os
 from typing import Any
 
+import django
 import pytest
+
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.test")
+if not django.apps.apps.ready:
+    django.setup()
+
 from django.test import Client
 
 from foundation import fhir
@@ -41,7 +48,7 @@ class Partner(World):
             )
 
     def call(self, method, path, body=None, subject=None):
-        header = {
+        header: dict[str, Any] = {
             "HTTP_AUTHORIZATION": f"Bearer dev:{self.tenant_public_id}:idp:"
             f"{subject or self.subject}"
         }
@@ -105,6 +112,12 @@ def made(clinic, lab, consent=True, **over):
         give_profile(clinic)
         assert agree(clinic, request_id).status_code == 200
     return request_id
+
+
+def review_result(clinic, request_id, version=1, subject="doc"):
+    """A doctor marks the result reviewed, naming the version they read (DEV-373)."""
+    return clinic.post(f"exchange/requests/{request_id}/review", {"version": version},
+                       subject=subject)
 
 
 def step(lab, request_id, name, **extra):
@@ -304,16 +317,15 @@ def test_a_clinic_can_cancel_until_the_result_arrives_and_not_after(world):
 def test_only_a_doctor_with_a_relationship_marks_a_result_reviewed(world):
     _, clinic, lab = world
     request_id = made(clinic, lab)
-    review = f"exchange/requests/{request_id}/review"
-    assert clinic.post(review, subject="doc").status_code == 409  # nothing to review yet
+    assert review_result(clinic, request_id).status_code == 409  # nothing to review yet
     deliver_all_the_way(lab, request_id)
-    assert clinic.post(review, subject="ops").status_code == 403  # staff cannot review
+    assert review_result(clinic, request_id, subject="ops").status_code == 403  # staff cannot
     boss = clinic.login("boss", trust.ActorType.FACILITY_USER, "R13")
-    assert boss and clinic.post(review, subject="boss").status_code == 403
-    assert clinic.post(review, subject="doc2").status_code == 403  # no relationship
-    done = clinic.post(review, subject="doc")
+    assert boss and review_result(clinic, request_id, subject="boss").status_code == 403
+    assert review_result(clinic, request_id, subject="doc2").status_code == 403  # no relationship
+    done = review_result(clinic, request_id)
     assert body(done)["request"]["state"] == "reviewed"
-    assert clinic.post(review, subject="doc").status_code == 200  # repeating is harmless
+    assert review_result(clinic, request_id).status_code == 200  # repeating is harmless
 
 
 def test_delivery_is_never_review(world):
@@ -369,7 +381,7 @@ def test_a_patient_sees_what_was_requested_for_them_and_how_far_it_has_got(world
     for name, extra in (("accept", {}), ("start", {}), ("deliver", {"result_ref": "RES-0001"})):
         step(lab, request_id, name, **extra)
     assert mine(clinic)[0]["state"] == "result_available"  # ready, not yet read by a doctor
-    clinic.post(f"exchange/requests/{request_id}/review", subject="doc")
+    review_result(clinic, request_id, subject="doc")
     shown = mine(clinic)[0]
     assert shown["state"] == "reviewed" and shown["reviewed_at"]
 
@@ -413,7 +425,7 @@ def test_the_clinic_dashboard_counts_results_waiting_for_a_doctor(world):
     assert attention(clinic) == 0  # not delivered yet
     deliver_all_the_way(lab, request_id)
     assert attention(clinic) == 1  # ready, nobody has read it
-    clinic.post(f"exchange/requests/{request_id}/review", subject="doc")
+    review_result(clinic, request_id, subject="doc")
     assert attention(clinic) == 0
 
 
@@ -436,8 +448,8 @@ def test_the_patient_is_told_once_when_a_doctor_reviews_a_result(world):
     deliver()
     assert len(notices(clinic)) == before  # a result being ready tells the patient nothing yet
     review = f"exchange/requests/{request_id}/review"
-    assert clinic.post(review, subject="doc").status_code == 200
-    clinic.post(review, subject="doc")  # repeating it must not tell them twice
+    assert clinic.post(review, {"version": 1}, subject="doc").status_code == 200
+    clinic.post(review, {"version": 1}, subject="doc")  # repeating it must not tell them twice
     deliver()
     fresh = [n for n in notices(clinic) if n["kind"] == "exchange_reviewed"]
     assert len(fresh) == 1
@@ -451,7 +463,7 @@ def test_nothing_is_announced_when_review_is_refused(world):
     _, clinic, lab = world
     request_id = made(clinic, lab)
     deliver_all_the_way(lab, request_id)
-    assert clinic.post(f"exchange/requests/{request_id}/review", subject="ops").status_code == 403
+    assert review_result(clinic, request_id, subject="ops").status_code == 403
     deliver()
     assert [n for n in notices(clinic) if n["kind"] == "exchange_reviewed"] == []
 
@@ -644,6 +656,7 @@ def test_an_agreement_ends_after_thirty_days_and_can_be_given_again(world):
     request_id = made(clinic, lab)
     with tx(platform.ctx):
         row = ExchangeRequest.objects.get(public_id=request_id)
+        assert row.consent_expires_at is not None and row.consent_at is not None
         assert (row.consent_expires_at - row.consent_at) == timedelta(days=xm.CONSENT_DAYS)
         row.consent_expires_at = row.consent_at - timedelta(minutes=1)
         row.save(update_fields=["consent_expires_at"])
@@ -699,6 +712,7 @@ def test_the_worker_erases_the_stored_name_once_the_agreement_has_run_out(world)
     assert agree(clinic, old).status_code == 200 and agree(clinic, fresh).status_code == 200
     with tx(platform.ctx):
         row = ExchangeRequest.objects.get(public_id=old)
+        assert row.consent_at is not None
         row.consent_expires_at = row.consent_at - timedelta(minutes=1)
         row.save(update_fields=["consent_expires_at"])
     assert jobs.erase_expired_all() == 1
@@ -746,6 +760,7 @@ def test_a_request_held_for_three_days_is_escalated_to_the_administrator(world):
     assert HOLD_ESCALATE_DAYS == 3 and jobs.escalate_holds_all() == 0  # just held: too early
     with tx(platform.ctx):
         row = ExchangeRequest.objects.get(public_id=old)
+        assert row.on_hold_at is not None
         row.on_hold_at = row.on_hold_at - timedelta(days=3, minutes=1)
         row.save(update_fields=["on_hold_at"])
     assert jobs.escalate_holds_all() == 1 and jobs.escalate_holds_all() == 0  # once only
@@ -934,6 +949,7 @@ def test_the_administrator_is_emailed_once_a_day_about_requests_held_too_long(wo
     _suspend(platform, lab)
     with tx(platform.ctx):
         row = ExchangeRequest.objects.get(public_id=old)
+        assert row.on_hold_at is not None
         row.on_hold_at = row.on_hold_at - timedelta(days=3, minutes=1)
         row.save(update_fields=["on_hold_at"])
     assert comms_api.send_escalation_alerts() == 0  # not escalated yet
@@ -954,11 +970,11 @@ def test_a_delivered_message_a_critical_rating_and_an_opened_summary_never_count
     assert row["state"] == "result_available" and row["reviewed_at"] is None
     # nobody but a treating doctor, using the review step itself, can mark it reviewed
     for who in ("ops", "doc2", "pat"):
-        assert clinic.post(f"exchange/requests/{request_id}/review", subject=who).status_code == 403
+        assert review_result(clinic, request_id, subject=who).status_code == 403
     assert lab.call("post", f"exchange/requests/{request_id}/review").status_code == 403
     after = body(clinic.get("exchange/requests", subject="doc"))["requests"][0]
     assert after["state"] == "result_available"
-    assert clinic.post(f"exchange/requests/{request_id}/review", subject="doc").status_code == 200
+    assert review_result(clinic, request_id, subject="doc").status_code == 200
 
 
 # ------------------------------------------------ the lab chooses its order system (DEV-323)
@@ -1012,26 +1028,6 @@ def test_a_coded_order_goes_to_the_labs_system_once_when_the_patient_agrees(worl
     assert len(sent) == 1 and sent[0]["connector_key"] == "simulator"
 
 
-@pytest.mark.parametrize("site", ["org", "other_org"])
-def test_the_order_is_sent_whichever_of_the_labs_sites_has_the_system(world, site):
-    """A lab with two sites and the system chosen at only one of them. Whichever site it is, the
-    order goes (the sites come from the database in no fixed order)."""
-    from modules.connector import api as connector
-    from modules.connector.simulator import SimulatorAdapter
-
-    _, clinic, lab = world
-    if "simulator" not in connector.registered():
-        connector.register(SimulatorAdapter())
-    with tenant_transaction(lab.ctx):
-        trust.set_booking_system(getattr(lab, site), "simulator", by="system")
-    give_profile(clinic)
-    request_id = made(clinic, lab, consent=False, order_code="26604007")
-    assert agree(clinic, request_id).status_code == 200
-    (sent,) = _orders(clinic, request_id)
-    assert sent["connector_key"] == "simulator"
-    assert sent["organization_ref"] == clinic.clinic.org      # the sender's own clinic site
-
-
 def test_what_is_sent_is_references_only_and_names_nobody(world):
     from modules.connector.models import ExternalOperation
 
@@ -1077,7 +1073,6 @@ def test_a_bad_order_code_is_refused_when_the_clinic_sends(world):
         assert send(clinic, lab, order_code=bad).status_code == 422, bad
 
 
-
 # ------------------------------------------------ corrections and versions (DEV-325, FHIR step 5)
 FIXED = "Haemoglobin 128 g/L (normal). The earlier figure was another sample."
 
@@ -1091,7 +1086,7 @@ def correct(lab, request_id, **over):
 def test_a_correction_is_a_new_version_and_the_first_stays_readable(world):
     _, clinic, lab = world
     request_id = delivered_with(clinic, lab, "abnormal")
-    assert clinic.post(f"exchange/requests/{request_id}/review", subject="doc").status_code == 200
+    assert review_result(clinic, request_id, subject="doc").status_code == 200
     r = correct(lab, request_id)
     assert r.status_code == 200, r.content
     got = body(r)["request"]
@@ -1151,7 +1146,6 @@ def test_earlier_versions_are_stored_encrypted(world):
     assert stored and "zebra" not in stored
 
 
-
 # ------------------------------------------------ a lab's FHIR report, end to end (DEV-326)
 def _fhir_partner(world):
     """The clinic registers the lab's system as a signed FHIR sender (T-43), with Zoiko's checks
@@ -1169,6 +1163,7 @@ def _fhir_partner(world):
 def _report(request_id, rid="rep-901", status="final", flag="N", text="Haemoglobin 128 g/L."):
     return json.dumps({
         "resourceType": "DiagnosticReport",
+        "category": [fhir.LAB_REPORT_CATEGORY],
         "id": rid,
         "status": status,
         "code": {"coding": [{"system": "http://snomed.info/sct", "code": "26604007"}]},
@@ -1220,7 +1215,6 @@ def test_a_fhir_report_for_another_clinics_request_is_held(world):
     sender = _fhir_partner(world)
     r = send_fhir(sender, _report("req-of-nobody"), "fhir-e2e-0004")
     assert r.json()["quarantined"] is True and r.json()["error"] == "request_not_found"
-
 
 
 # ------------------------------------------------ approved code mappings in the intake (DEV-327)
@@ -1276,7 +1270,8 @@ def test_a_proposed_but_unapproved_mapping_is_never_used(world):
 def _obs_x(oid, value, unit="g/L", low=115, high=165, flag="N", subject="Patient/p-1",
          code="26604007"):
     return {
-        "resourceType": "Observation", "id": oid, "status": "final",
+        "resourceType": "Observation",
+        "category": [fhir.LAB_VALUE_CATEGORY], "id": oid, "status": "final",
         "code": {"coding": [{"system": "http://snomed.info/sct", "code": code}],
                  "text": "Haemoglobin"},
         "subject": {"reference": subject},
@@ -1362,7 +1357,6 @@ def test_a_labs_fhir_bundle_delivers_its_values(world):
     assert got["values"][1]["flag"] == "critical" and got["values"][1]["unit"] == "mmol/L"
 
 
-
 # ------------------------------------------------ the patient sees values after review (DEV-332)
 def _reviewed_with_values(clinic, lab, hours_ago):
     from datetime import timedelta
@@ -1372,12 +1366,13 @@ def _reviewed_with_values(clinic, lab, hours_ago):
     request_id = accepted(clinic, lab)
     step(lab, request_id, "deliver", result_ref="RES-0042", flag="normal", values=VALUES,
          summary="Clinician-only wording.")
-    assert clinic.post(f"exchange/requests/{request_id}/review", subject="doc").status_code == 200
+    assert review_result(clinic, request_id, subject="doc").status_code == 200
     from modules.trust import api as trust_api
 
     platform = next(t for t in trust_api.list_tenants() if t["type"] == "platform")
     with tenant_transaction(trust_api.context_for(platform["public_id"])):
         row = ExchangeRequest.objects.get(public_id=request_id)
+        assert row.reviewed_at is not None
         row.reviewed_at = row.reviewed_at - timedelta(hours=hours_ago)
         row.save(update_fields=["reviewed_at"])
     return request_id
@@ -1385,6 +1380,10 @@ def _reviewed_with_values(clinic, lab, hours_ago):
 
 def mine_values(clinic, request_id, subject="pat"):
     return clinic.get(f"exchange/mine/{request_id}/values", subject=subject)
+
+
+def mine_trend(clinic, request_id, key, subject="pat"):
+    return clinic.get(f"exchange/mine/{request_id}/trend?key={key}", subject=subject)
 
 
 def test_the_patient_sees_values_a_day_after_the_doctor_reviewed_them(world):
@@ -1418,3 +1417,459 @@ def test_nobody_but_the_patient_reads_their_values(world):
     clinic.patient("other")
     assert mine_values(clinic, request_id, "other").status_code == 404
     assert mine_values(clinic, request_id, "ops").status_code == 404
+
+
+def test_the_patient_sees_their_value_trend_for_reviewed_results(world):
+    _, clinic, lab = world
+    early = _reviewed_with_values(clinic, lab, hours_ago=2)
+    late1 = _reviewed_with_values(clinic, lab, hours_ago=25)
+    _reviewed_with_values(clinic, lab, hours_ago=50)            # a third, older result
+
+    # A trend asked of one ready result gives points from all this patient's ready reviewed results
+    # A value with a SNOMED CT code is found by its code (as for the doctor's trend, DEV-339) ...
+    res = mine_trend(clinic, late1, "26604007")
+    assert res.status_code == 200
+    points = body(res)["points"]
+    assert [p["value"] for p in points] == [128, 128]      # the two ready ones, not the early one
+    # ... one without a code by its name
+    assert [p["value"] for p in body(mine_trend(clinic, late1, "Blood group"))["points"]] == [
+        "O positive", "O positive"]
+
+    # Accessing trend with an unready / unreviewed result is 404
+    assert mine_trend(clinic, early, "26604007").status_code == 404
+
+    # Other roles or other patients cannot see this patient's trend
+    clinic.patient("other_pat")
+    assert mine_trend(clinic, late1, "26604007", "other_pat").status_code == 404
+    assert mine_trend(clinic, late1, "26604007", "ops").status_code == 404
+
+
+# ------------------------------------------------ held messages tried again (DEV-338)
+def test_the_hourly_retry_takes_in_a_message_once_its_code_is_approved(world):
+    from modules.integration.jobs_retry import retry_all_tenants
+    from tests.test_fhir_api import send_fhir
+
+    platform, clinic, lab = world
+    sender = _fhir_partner(world)
+    request_id = accepted(clinic, lab)
+    held_id = send_fhir(sender, _local_report(request_id), "fhir-retry-0001").json()["id"]
+    assert retry_all_tenants() == 0  # nothing approved yet: still held
+    _approve_mapping(platform, "http://loinc.org", "57021-8", "26604007")
+    assert retry_all_tenants() == 1
+    assert body(result(clinic, request_id))["result"]["summary"] == "Haemoglobin 128 g/L."
+    [row] = [i for i in clinic.get("staff/fhir/quarantine?state=released", subject="boss")
+             .json()["items"] if i["public_id"] == held_id]
+    assert row["decision_note"] == "approved code mapping"
+    assert retry_all_tenants() == 0  # taken in once
+
+
+def test_staff_can_try_again_and_a_message_still_wrong_stays_held(world):
+    from tests.test_fhir_api import send_fhir
+
+    platform, clinic, lab = world
+    sender = _fhir_partner(world)
+    request_id = accepted(clinic, lab)
+    held_id = send_fhir(sender, _local_report(request_id), "fhir-retry-0002").json()["id"]
+    again = clinic.post(f"staff/fhir/quarantine/{held_id}/retry", {}, subject="boss")
+    assert again.status_code == 200 and again.json()["item"]["state"] == "held"
+    _approve_mapping(platform, "http://loinc.org", "57021-8", "26604007")
+    done = clinic.post(f"staff/fhir/quarantine/{held_id}/retry", {}, subject="boss")
+    assert done.json()["item"]["state"] == "released"
+    assert clinic.post(f"staff/fhir/quarantine/{held_id}/retry", {},
+                       subject="boss").status_code == 409  # decided already
+    assert clinic.post(f"staff/fhir/quarantine/{held_id}/retry", {},
+                       subject="ops").status_code == 403
+
+
+def test_values_with_local_codes_in_a_bundle_are_mapped_too(world):
+    from tests.test_fhir_api import send_fhir
+
+    platform, clinic, lab = world
+    sender = _fhir_partner(world)
+    request_id = accepted(clinic, lab)
+    local = _obs_x("o1", 128)
+    local["code"] = {"coding": [{"system": "http://loinc.org", "code": "718-7"}],
+                     "text": "Haemoglobin"}
+    bundle = _bundle_of(json.loads(_report(request_id)), local)
+    first = send_fhir(sender, json.dumps(bundle).encode(), "fhir-retry-0003")
+    assert first.json()["quarantined"] is True
+    _approve_mapping(platform, "http://loinc.org", "718-7", "26604007")
+    second = send_fhir(sender, json.dumps(bundle).encode(), "fhir-retry-0004")
+    assert second.json()["quarantined"] is False, second.content
+    assert body(result(clinic, request_id))["result"]["values"][0]["value"] == 128
+
+
+# ------------------------------------------------ a value over time (DEV-339)
+def _delivered(clinic, lab, token, hb, flag="normal"):
+    request_id = made(clinic, lab, token=token)
+    for name in ("accept", "start"):
+        step(lab, request_id, name)
+    step(lab, request_id, "deliver", result_ref=f"RES-{token}", flag=flag, values=[
+        {"name": "Haemoglobin", "code": "26604007", "value": hb, "unit": "g/L", "low": 115,
+         "high": 165},
+        {"name": "Note", "value": "haemolysed" if hb < 100 else "fine"}])
+    return request_id
+
+
+def trend(clinic, request_id, key, subject="doc"):
+    return clinic.get(f"exchange/requests/{request_id}/trend?key={key}", subject=subject)
+
+
+def test_a_doctor_sees_a_value_across_the_patients_results_oldest_first(world):
+    _, clinic, lab = world
+    _delivered(clinic, lab, "ORD-0601", 98, "abnormal")
+    _delivered(clinic, lab, "ORD-0602", 112)
+    last = _delivered(clinic, lab, "ORD-0603", 131)
+    got = body(trend(clinic, last, "26604007"))["points"]
+    assert [p["value"] for p in got] == [98, 112, 131] and got[0]["unit"] == "g/L"
+    by_name = body(trend(clinic, last, "note"))["points"]  # no code: matched by name
+    assert [p["value"] for p in by_name] == ["haemolysed", "fine", "fine"]
+    correct(lab, last, values=[{"name": "Haemoglobin", "code": "26604007", "value": 129}])
+    assert [p["value"] for p in body(trend(clinic, last, "26604007"))["points"]] == [98, 112, 129]
+
+
+def test_only_a_treating_doctor_sees_a_trend_and_the_key_is_checked(world):
+    _, clinic, lab = world
+    request_id = _delivered(clinic, lab, "ORD-0604", 120)
+    assert trend(clinic, request_id, "26604007", "ops").status_code == 403
+    assert trend(clinic, request_id, "26604007", "doc2").status_code == 403
+    assert trend(clinic, request_id, "26604007", "pat").status_code == 403
+    assert clinic.get(f"exchange/requests/{request_id}/trend", subject="doc").status_code == 422
+
+
+# ------------------------------------------------ HL7 v2 lab results, end to end (DEV-340)
+def _send_hl7(sender, text, delivery):
+    import time
+
+    from django.test import Client
+
+    from modules.integration.delivery import signature_header
+
+    raw = text.encode()
+    header = signature_header(sender["secret"], sender["key_id"], int(time.time()), delivery, raw)
+    return Client().post("/api/v1/hl7", raw, content_type="x-application/hl7-v2+er7",
+                         HTTP_ZOIKO_SIGNATURE=header, HTTP_ZOIKO_DELIVERY_ID=delivery)
+
+
+def test_a_labs_hl7_result_reaches_the_doctor_with_its_values(world):
+    from tests.test_hl7 import oru
+
+    _, clinic, lab = world
+    sender = _fhir_partner(world)
+    give_email(clinic, clinic.desk, "desk@clinic.test")
+    request_id = accepted(clinic, lab)
+    r = _send_hl7(sender, oru(placer=request_id), "hl7-e2e-0001")
+    assert r.status_code == 202 and r.json()["quarantined"] is False, r.content
+    got = body(result(clinic, request_id))["result"]
+    assert got["flag"] == "critical" and [v["value"] for v in got["values"]][:2] == [128, 6.8]
+    assert got["summary"] == "Potassium very high; repeat advised."
+    assert len(mails("critical_result")) == 1
+
+
+def test_an_unreadable_hl7_message_is_held_and_local_codes_go_for_review(world):
+    from modules.codemap import api as codemap
+    from tests.test_hl7 import oru
+
+    platform, clinic, lab = world
+    sender = _fhir_partner(world)
+    held = _send_hl7(sender, r"MSH|^~\&|A|B|C|D|2026||ADT^A01|1|P|2.5", "hl7-e2e-0002")
+    assert held.json()["quarantined"] is True and held.json()["error"] == "invalid_hl7"
+    request_id = accepted(clinic, lab)
+    local = oru(placer=request_id, obr4="FBC^Full blood count^L",
+                obx=["OBX|1|NM|HB^Haemoglobin^L||131|g/L|115-165|N|||F"])
+    assert _send_hl7(sender, local, "hl7-e2e-0003").json()["quarantined"] is True
+    with tenant_transaction(platform.ctx):
+        listed = {m["source_code"] for m in codemap.list_mappings()}
+    assert {"FBC", "HB"} <= listed and "N" not in listed  # rating codes are not listed
+
+
+# ------------------------------------------------ a lab with several sites (DEV-341)
+def test_the_order_is_sent_whichever_of_the_labs_sites_chose_the_system(world):
+    from modules.trust import api as trust_api
+
+    _, clinic, lab = world
+    _lab_uses_simulator(lab)
+    with tenant_transaction(lab.ctx):  # the choice is on the OTHER site this time
+        trust_api.set_booking_system(lab.other_org, "simulator", by="system")
+        trust_api.set_booking_system(lab.org, "", by="system")
+    give_profile(clinic)
+    request_id = made(clinic, lab, consent=False, order_code="26604007")
+    agree(clinic, request_id)
+    assert len(_orders(clinic, request_id)) == 1
+
+
+def test_two_sites_with_different_systems_send_nothing_rather_than_guess(world):
+    from modules.trust import api as trust_api
+
+    _, clinic, lab = world
+    _lab_uses_simulator(lab)
+    with tenant_transaction(lab.ctx):
+        trust_api.set_booking_system(lab.other_org, "another-system", by="system")
+    give_profile(clinic)
+    request_id = made(clinic, lab, consent=False, order_code="26604007")
+    assert agree(clinic, request_id).status_code == 200  # the agreement itself stands
+    assert _orders(clinic, request_id) == []
+
+
+# ------------------------------------------------ the lab's PDF report (DEV-345)
+def _pdf(extra=b""):
+    return b"%PDF-1.4\n1 0 obj<< /Type /Catalog /Font /AAAAAB+Arial >>endobj\n" + extra + \
+        b"\ntrailer<<>>\n%%EOF\n"
+
+
+def upload(lab, request_id, data, name="report.pdf"):
+    return lab.client.post(
+        f"{API}exchange/incoming/{request_id}/attachment?filename={name}", data,
+        content_type="application/pdf",
+        HTTP_AUTHORIZATION=f"Bearer dev:{lab.tenant_public_id}:idp:{lab.subject}")
+
+
+def files(clinic, request_id, subject="doc"):
+    return clinic.get(f"exchange/requests/{request_id}/attachments", subject=subject)
+
+
+@pytest.fixture
+def scanner_on(settings):
+    settings.ATTACHMENT_SCANNER = "pretend"
+
+
+def test_the_lab_attaches_a_pdf_and_only_the_treating_doctor_downloads_it(world, scanner_on):
+    _, clinic, lab = world
+    request_id = delivered_with(clinic, lab)
+    r = upload(lab, request_id, _pdf(), "FBC report.pdf")
+    assert r.status_code == 201, r.content
+    att = r.json()["attachment"]
+    assert att["scan"] == "clean" and att["filename"] == "FBC report.pdf"
+    assert [a["id"] for a in files(clinic, request_id).json()["attachments"]] == [att["id"]]
+    got = clinic.get(f"exchange/requests/{request_id}/attachments/{att['id']}", subject="doc")
+    assert got.status_code == 200 and got.content == _pdf()
+    assert got["Content-Type"] == "application/pdf" and "attachment;" in got["Content-Disposition"]
+    for who in ("ops", "doc2", "pat"):
+        assert clinic.get(f"exchange/requests/{request_id}/attachments/{att['id']}",
+                          subject=who).status_code == 403, who
+    assert body(clinic.get("exchange/requests", subject="doc"))["requests"][0]["has_attachments"]
+
+
+def test_a_file_with_a_virus_is_never_opened_and_nothing_opens_before_the_scan(world, settings):
+    from modules.exchange.jobs import scan_attachments_all
+    from modules.exchange.models import ResultAttachment
+
+    _, clinic, lab = world
+    request_id = delivered_with(clinic, lab)
+    settings.ATTACHMENT_SCANNER = "pretend"
+    from foundation.scanner import EICAR
+
+    bad = upload(lab, request_id, _pdf(EICAR)).json()["attachment"]
+    assert bad["scan"] == "infected"
+    assert clinic.get(f"exchange/requests/{request_id}/attachments/{bad['id']}",
+                      subject="doc").status_code == 409
+    settings.ATTACHMENT_SCANNER = ""  # no scanner: the file waits
+    waiting = upload(lab, request_id, _pdf(b"% second")).json()["attachment"]
+    assert waiting["scan"] == "pending"
+    assert clinic.get(f"exchange/requests/{request_id}/attachments/{waiting['id']}",
+                      subject="doc").status_code == 409
+    settings.ATTACHMENT_SCANNER = "pretend"
+    assert scan_attachments_all() == 1
+    assert clinic.get(f"exchange/requests/{request_id}/attachments/{waiting['id']}",
+                      subject="doc").status_code == 200
+    from modules.trust import api as trust_api
+
+    plat = next(t for t in trust_api.list_tenants() if t["type"] == "platform")
+    with tenant_transaction(trust_api.context_for(plat["public_id"])):
+        assert ResultAttachment.objects.get(public_id=bad["id"]).content_enc == ""  # not kept
+
+
+def test_only_a_safe_pdf_of_a_sensible_size_on_a_delivered_result(world, scanner_on):
+    _, clinic, lab = world
+    early = accepted(clinic, lab)
+    assert upload(lab, early, _pdf()).status_code == 409  # nothing delivered yet
+    request_id = delivered_with(clinic, lab, token="ORD-0801")
+    for bad in (b"not a pdf at all", _pdf(b"/JavaScript (app.alert(1))"),
+                _pdf(b"/OpenAction 5 0 R"), _pdf(b"/Launch"), b"%PDF-1.4 no end"):
+        assert upload(lab, request_id, bad).status_code == 422, bad[:30]
+    big = _pdf(b"%" + b"x" * (3 * 1024 * 1024))  # over Django's usual 2.5 MB, under ours
+    assert upload(lab, request_id, big).status_code == 201
+    assert upload(lab, request_id, _pdf(b"%" + b"x" * (5 * 1024 * 1024))).status_code == 422
+    for i in range(4):
+        assert upload(lab, request_id, _pdf(f"% {i}".encode())).status_code == 201
+    assert upload(lab, request_id, _pdf(b"% sixth")).status_code == 409  # at most 5
+    assert upload(lab, request_id, _pdf(), "x.pdf").status_code == 409
+
+
+# ------------------------------------------------ the PDF inside a lab message (DEV-349)
+def test_a_fhir_report_carrying_its_pdf_attaches_it_for_the_treating_doctor(world, scanner_on):
+    import base64
+
+    from tests.test_fhir_api import send_fhir
+
+    _, clinic, lab = world
+    sender = _fhir_partner(world)
+    request_id = accepted(clinic, lab)
+    report = json.loads(_report(request_id))
+    big = _pdf(b"%" + b"x" * (3 * 1024 * 1024))  # bigger than Django's usual 2.5 MB body
+    report["presentedForm"] = [
+        {"contentType": "application/pdf", "title": "FBC.pdf",
+         "data": base64.b64encode(big).decode()},
+        {"contentType": "application/pdf", "title": "bad.pdf",
+         "data": base64.b64encode(_pdf(b"/JavaScript (x)")).decode()},
+    ]
+    r = send_fhir(sender, json.dumps(report).encode(), "fhir-pdf-0001")
+    assert r.status_code == 202 and r.json()["quarantined"] is False, r.content[:300]
+    assert r.json()["attachments"] == 1 and r.json()["attachments_refused"] == 1
+    [att] = files(clinic, request_id).json()["attachments"]
+    assert att["filename"] == "FBC.pdf" and att["scan"] == "clean"
+    got = clinic.get(f"exchange/requests/{request_id}/attachments/{att['id']}", subject="doc")
+    assert got.content == big
+
+
+def test_an_hl7_result_carrying_its_pdf_attaches_it(world, scanner_on):
+    import base64
+
+    from tests.test_hl7 import oru
+
+    _, clinic, lab = world
+    sender = _fhir_partner(world)
+    request_id = accepted(clinic, lab)
+    data = base64.b64encode(_pdf()).decode()
+    text = oru(placer=request_id) + (
+        f"\rOBX|4|ED|PDF^Full report^L||^application^pdf^Base64^{data}||||||F")
+    r = _send_hl7(sender, text, "hl7-pdf-0001")
+    assert r.status_code == 202 and r.json()["quarantined"] is False, r.content[:300]
+    [att] = files(clinic, request_id).json()["attachments"]
+    assert att["filename"] == "Full report.pdf"
+    assert len(body(result(clinic, request_id))["result"]["values"]) == 3  # the PDF is not a value
+
+
+# ------------------------------------------------------------------ preliminary results (DEV-370)
+def test_a_preliminary_report_is_shown_labelled_and_can_never_be_marked_reviewed(world):
+    """GHE-08 AT14 / H03: a preliminary result never satisfies "reviewed final", so it never reaches
+    the patient as finished; the doctor still sees it, labelled."""
+    from tests.test_fhir_api import send_fhir
+
+    _, clinic, lab = world
+    sender = _fhir_partner(world)
+    request_id = accepted(clinic, lab)
+    r = send_fhir(sender, _report(request_id, status="preliminary"), "fhir-pre-0001")
+    assert r.status_code == 202 and r.json()["quarantined"] is False, r.content
+    got = body(result(clinic, request_id))["result"]
+    assert got["preliminary"] is True and got["summary"] == "Haemoglobin 128 g/L."
+    review = review_result(clinic, request_id, subject="doc")
+    assert review.status_code == 409 and "preliminary" in review.content.decode()
+    patient = next(x for x in mine(clinic) if x["id"] == request_id)
+    assert patient["values_ready"] is False
+
+
+def test_the_final_report_replaces_the_preliminary_one_and_can_then_be_reviewed(world):
+    from tests.test_fhir_api import send_fhir
+
+    _, clinic, lab = world
+    sender = _fhir_partner(world)
+    request_id = accepted(clinic, lab)
+    send_fhir(sender, _report(request_id, "rep-p1", "partial", text="Partial: Hb 128."),
+              "fhir-pre-0002")
+    send_fhir(sender, _report(request_id, "rep-p2", "preliminary", text="Prelim: Hb 129."),
+              "fhir-pre-0003")
+    got = body(result(clinic, request_id))["result"]
+    assert got["preliminary"] is True and got["summary"] == "Prelim: Hb 129."  # still not final
+    r = send_fhir(sender, _report(request_id, "rep-f", "final", text="Haemoglobin 130 g/L."),
+                  "fhir-pre-0004")
+    assert r.status_code == 202 and r.json()["quarantined"] is False, r.content
+    got = body(result(clinic, request_id))["result"]
+    assert got["preliminary"] is False and got["correction"] == "final" and got["version"] == 3
+    assert [v["preliminary"] for v in got["earlier"]] == [True, True]     # kept, as delivered
+    assert clinic.post(f"exchange/requests/{request_id}/review", {"version": 3},
+                       subject="doc").status_code == 200
+
+
+def test_a_preliminary_critical_value_still_alerts_at_once(world):
+    """Not holding preliminary results is deliberate: a dangerous value must not wait for the final
+    report to reach the person who ordered the test."""
+    from tests.test_fhir_api import send_fhir
+
+    _, clinic, lab = world
+    sender = _fhir_partner(world)
+    give_email(clinic, clinic.desk, "desk@clinic.test")
+    request_id = accepted(clinic, lab)
+    raw = _report(request_id, status="preliminary", flag="CRIT", text="Potassium 6.8 mmol/L.")
+    assert send_fhir(sender, raw, "fhir-pre-0005").json()["quarantined"] is False
+    assert len(mails("critical_result")) == 1
+
+
+@pytest.mark.parametrize("status", ["unknown", ""])
+def test_a_report_with_no_known_status_is_held_for_a_person(world, status):
+    from tests.test_fhir_api import send_fhir
+
+    _, clinic, lab = world
+    sender = _fhir_partner(world)
+    request_id = accepted(clinic, lab)
+    r = send_fhir(sender, _report(request_id, status=status), f"fhir-pre-hold-{status or 'none'}")
+    assert r.status_code == 202 and r.json()["quarantined"] is True
+
+
+# ------------------------------------------------------------- a review names its version (DEV-373)
+def test_a_review_must_name_the_version_the_doctor_read(world):
+    """GHE-08 AT27: nobody can mark a result reviewed without saying which version they read, and a
+    review of any version but the current one is refused."""
+    _, clinic, lab = world
+    request_id = delivered_with(clinic, lab, "abnormal")
+    review = f"exchange/requests/{request_id}/review"
+    for bad in ({}, {"version": "1"}, {"version": 0}, {"version": True}):
+        assert clinic.post(review, bad, subject="doc").status_code == 422, bad
+    assert clinic.post(review, {"version": 2}, subject="doc").status_code == 409
+
+
+def test_a_correction_that_arrives_while_the_doctor_reads_cannot_be_reviewed_unseen(world):
+    _, clinic, lab = world
+    request_id = delivered_with(clinic, lab, "abnormal")       # the doctor opens version 1 ...
+    correct(lab, request_id)                                    # ... and version 2 arrives
+    review = f"exchange/requests/{request_id}/review"
+    stale = clinic.post(review, {"version": 1}, subject="doc")
+    assert stale.status_code == 409 and "version" in stale.content.decode()
+    done = clinic.post(review, {"version": 2}, subject="doc")
+    assert done.status_code == 200
+    assert body(done)["request"]["reviewed_version"] == 2      # the evidence names the version
+    assert clinic.post(review, {"version": 2}, subject="doc").status_code == 200   # harmless again
+    assert clinic.post(f"exchange/requests/{request_id}/review", subject="doc").status_code == 200
+
+
+# ------------------------------------------------ the lab chooses its order system (DEV-323)
+
+
+# ------------------------------------------------ the patient's agreement sends the order (DEV-323)
+
+
+@pytest.mark.parametrize("site", ["org", "other_org"])
+def test_the_order_is_sent_whichever_of_the_labs_sites_has_the_system(world, site):
+    """A lab with two sites and the system chosen at only one of them. Whichever site it is, the
+    order goes (the sites come from the database in no fixed order)."""
+    from modules.connector import api as connector
+    from modules.connector.simulator import SimulatorAdapter
+
+    _, clinic, lab = world
+    if "simulator" not in connector.registered():
+        connector.register(SimulatorAdapter())
+    with tenant_transaction(lab.ctx):
+        trust.set_booking_system(getattr(lab, site), "simulator", by="system")
+    give_profile(clinic)
+    request_id = made(clinic, lab, consent=False, order_code="26604007")
+    assert agree(clinic, request_id).status_code == 200
+    (sent,) = _orders(clinic, request_id)
+    assert sent["connector_key"] == "simulator"
+    assert sent["organization_ref"] == clinic.clinic.org      # the sender's own clinic site
+
+
+# ------------------------------------------------ corrections and versions (DEV-325, FHIR step 5)
+
+
+# ------------------------------------------------ a lab's FHIR report, end to end (DEV-326)
+
+
+# ------------------------------------------------ approved code mappings in the intake (DEV-327)
+
+
+# ------------------------------------------------ measured values of a result (DEV-330)
+
+
+# ------------------------------------------------ the patient sees values after review (DEV-332)
+
+

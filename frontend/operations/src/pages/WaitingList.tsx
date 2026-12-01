@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
-import { getWaitRules, listWaitlist, removeFromWaitlist, setWaitRule, setWaitlistPriority, type Staff, type WaitRules, type WaitServiceRule } from "../api";
+import { listWaitlist, removeFromWaitlist, setWaitlistPriority, type Staff, getWaitRules, setWaitRule, type WaitRules, type WaitServiceRule } from "../api";
 import type { WaitingRow } from "../types";
 import { Card, Patient, Pill, Table } from "../ui";
 import { NoStaff } from "./Appointments";
 
-/** Who is waiting for each service, longest first. Patients appear as ids (names are not stored). */
-const JOURNEY: Record<string, string> = {
-  waiting: "waiting for a free time", offered: "told a time opened, waiting for the patient",
-  booked: "booked", left: "left the list",
+const LEVELS: Record<number, string> = { 0: "Routine", 1: "Priority", 2: "Urgent" };
+/** Why someone is above routine: a code from this list, never free text (what staff would type is
+ * health information). Must match PriorityReason in backend/modules/waitlist/models.py (DEV-366). */
+const REASONS: Record<string, string> = {
+  clinical_urgency: "Clinical urgency, as judged by a clinician",
+  clinic_cancelled: "The clinic cancelled their earlier appointment",
+  long_wait: "Waited much longer than usual",
+  access_needs: "Needs a particular time for access or care reasons",
+  other: "Another reason, recorded in the patient's notes",
 };
 
-const LEVELS: Record<number, string> = { 0: "Routine", 1: "Priority", 2: "Urgent" };
-
-/** Staff move someone up the queue. A level above routine needs a reason, written down. */
+/** Staff move someone up the queue. A level above routine needs a reason from the list. */
 function Ranking({ row, onDone }: { row: WaitingRow; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [level, setLevel] = useState<0 | 1 | 2>(row.priority ?? 0);
@@ -21,26 +24,30 @@ function Ranking({ row, onDone }: { row: WaitingRow; onDone: () => void }) {
   const [error, setError] = useState("");
   async function save() {
     setBusy(true); setError("");
-    try { await setWaitlistPriority(row.id, level, reason); setOpen(false); onDone(); }
+    try { await setWaitlistPriority(row.id, level, level > 0 ? reason : ""); setOpen(false); onDone(); }
     catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
     finally { setBusy(false); }
   }
-  if (!open) return <button className="btn ghost" onClick={() => setOpen(true)}>Set priority</button>;
+  if (!open) return <button className="btn ghost" onClick={() => setOpen(true)}>Set priority<span className="sr-only"> ({row.service.name})</span></button>;
   return (
     <span>
       <select value={level} onChange={(e) => setLevel(Number(e.target.value) as 0 | 1 | 2)} aria-label="Priority">
         {[0, 1, 2].map((n) => <option key={n} value={n}>{LEVELS[n]}</option>)}
       </select>{" "}
       {level > 0 && (
-        <input value={reason} maxLength={200} placeholder="Why (required)" aria-label="Reason for the priority"
-          onChange={(e) => setReason(e.target.value)} />
+        <select value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for the priority">
+          <option value="">Choose a reason…</option>
+          {Object.entries(REASONS).map(([code, text]) => <option key={code} value={code}>{text}</option>)}
+        </select>
       )}{" "}
-      <button className="btn" disabled={busy || (level > 0 && !reason.trim())} onClick={() => void save()}>Save</button>{" "}
+      <button className="btn" disabled={busy || (level > 0 && !reason)} onClick={() => void save()}>Save</button>{" "}
       <button className="btn ghost" onClick={() => setOpen(false)}>Cancel</button>
       {error && <small className="error" role="alert" style={{ display: "block" }}>{error}</small>}
     </span>
   );
 }
+
+/** Who is waiting for each service, most urgent then longest first. Patients appear as ids (names are not stored). */
 
 function ServiceRule({ rule, canSet, onSaved }: { rule: WaitServiceRule; canSet: boolean; onSaved: (r: WaitRules) => void }) {
   const [hours, setHours] = useState(rule.hours === null ? "" : String(rule.hours));
@@ -74,7 +81,6 @@ function ServiceRule({ rule, canSet, onSaved }: { rule: WaitServiceRule; canSet:
   );
 }
 
-/** Each service may give people longer or shorter to use an offered time than the clinic does. */
 function ServiceRules() {
   const [rules, setRules] = useState<WaitRules | null>(null);
   const [error, setError] = useState("");
@@ -91,7 +97,6 @@ function ServiceRules() {
     </Card>
   );
 }
-
 export function WaitingList({ staff }: { staff: Staff | null }) {
   const [rows, setRows] = useState<WaitingRow[] | null>(null);
   const [asking, setAsking] = useState("");
@@ -133,13 +138,19 @@ export function WaitingList({ staff }: { staff: Staff | null }) {
               empty="Nobody is waiting. When a service has no free times, patients can ask to be told."
               rows={list.map((e) => [
                 e.service.name, `#${e.place}`,
-                <Patient key="p" name={e.patient_name} id={e.patient} />,
+                <span key="p">
+                  <Patient name={e.patient_name} id={e.patient} />
+                  {(e.priority ?? 0) > 0 && (
+                    <small style={{ display: "block" }}>
+                      <Pill kind={e.priority === 2 ? "bad" : "warn"}>{LEVELS[e.priority ?? 0]}</Pill> {REASONS[e.priority_reason ?? ""] ?? ""}
+                    </small>
+                  )}
+                </span>,
                 e.joined_at.slice(0, 10),
                 <span key="s">
                   {e.state === "offered"
                     ? <Pill kind="ok">Told a time opened</Pill>
                     : <Pill kind="warn">Waiting</Pill>}
-                  {e.journey && <small style={{ display: "block" }}>Journey step: {JOURNEY[e.journey]}.</small>}
                   {(e.priority ?? 0) > 0 && (
                     <small style={{ display: "block" }}>
                       <Pill kind={e.priority === 2 ? "bad" : "warn"}>{LEVELS[e.priority ?? 0]}</Pill> {e.priority_reason}

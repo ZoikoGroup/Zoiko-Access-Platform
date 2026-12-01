@@ -12,29 +12,27 @@ from foundation.dispatch import subscribe, subscriptions
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.outbox import PublishedEvent
 from foundation.timeutil import utc_now
+from modules.catalog import api as catalog
 from modules.connector import api as connector
 from modules.messaging import api as messaging
 from modules.referral import api as referral
 from modules.rights import api as rights
 from modules.scheduling import api as scheduling
-from modules.trust import api as trust
 
-from . import referral_journey, waitlist_journey
 from .models import Kind, Status
 from .services import close_item, open_item
 
 BOOKING_CONSUMER = "workflow.booking_queue"
 REFERRAL_CONSUMER = "workflow.referral_queue"
 MESSAGE_CONSUMER = "workflow.message_queue"
-REFERRAL_JOURNEY_CONSUMER = "workflow.referral_journey"
-WAITLIST_JOURNEY_CONSUMER = "workflow.waitlist_journey"
 RIGHTS_CONSUMER = "workflow.rights_queue"
 PARTNER_CONSUMER = "workflow.partner_queue"
 
 
 def _due(organization_ref: str) -> dt.datetime:
-    """When work for this clinic is due: its own response target from now."""
-    return utc_now() + dt.timedelta(hours=trust.response_target_hours(organization_ref))
+    """When work for this clinic is due: its own response target from now, counting only its opening
+    hours when it has set them (DEV-367)."""
+    return catalog.response_due(organization_ref, utc_now())
 
 
 def _gone(exc: ZoikoError) -> None:
@@ -82,37 +80,6 @@ def on_referral_event(event: PublishedEvent) -> None:
             close_item(kind=Kind.DECIDE_REFERRAL, subject_ref=ref, actor_ref=_closer(event))
     except ZoikoError as exc:
         _gone(exc)
-
-
-def on_referral_journey_event(event: PublishedEvent) -> None:
-    """Keep the referral's journey (J2.referral) beside the referral itself."""
-    ref = str(event.payload.get("referral_ref", ""))
-    if not ref:
-        return
-    actor = str(event.payload.get("actor_ref", ""))
-    if event.event_type == "referral.issued.v1":
-        referral_journey.on_issued(ref)
-    elif event.event_type == "referral.acknowledged.v1":
-        referral_journey.on_acknowledged(ref, actor)
-    elif event.event_type == "referral.decided.v1":
-        referral_journey.on_decided(ref, str(event.payload.get("state", "")), actor)
-
-
-def on_waitlist_journey_event(event: PublishedEvent) -> None:
-    """Keep each waiting-list request's journey (J3.waitlist) beside the request itself."""
-    ref = str(event.payload.get("entry_ref", ""))
-    if not ref:
-        return
-    if event.event_type == "waitlist.joined.v1":
-        waitlist_journey.on_joined(ref)
-    elif event.event_type == "waitlist.offered.v1":
-        waitlist_journey.on_offered(ref)
-    elif event.event_type == "waitlist.returned.v1":
-        waitlist_journey.on_returned(ref)
-    elif event.event_type == "waitlist.booked.v1":
-        waitlist_journey.on_booked(ref)
-    elif event.event_type == "waitlist.left.v1":
-        waitlist_journey.on_left(ref, str(event.payload.get("actor_ref", "")))
 
 
 def on_message_event(event: PublishedEvent) -> None:
@@ -177,8 +144,6 @@ def register_subscribers() -> None:
     for consumer, prefix, handler in (
         (BOOKING_CONSUMER, "booking.", on_booking_event),
         (REFERRAL_CONSUMER, "referral.", on_referral_event),
-        (REFERRAL_JOURNEY_CONSUMER, "referral.", on_referral_journey_event),
-        (WAITLIST_JOURNEY_CONSUMER, "waitlist.", on_waitlist_journey_event),
         (MESSAGE_CONSUMER, "message.", on_message_event),
         (RIGHTS_CONSUMER, "rights.", on_rights_event),
         (PARTNER_CONSUMER, "connector.operation.", on_partner_event),

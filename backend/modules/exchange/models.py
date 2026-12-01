@@ -118,15 +118,33 @@ class ExchangeRequest(CellScopedModel):
     # range and flag, as JSON, ENCRYPTED; only the ordering clinic's treating doctors open them.
     result_values_enc = models.TextField(blank=True, default="")
     result_correction = models.CharField(max_length=10, blank=True, default="")
-    # DEV-377: what the partner says the report is. Only a final or amended report can be reviewed
-    # or shown to the patient; a withdrawn one is hidden from the patient and flagged to the doctor.
-    report_status = models.CharField(max_length=12, blank=True, default="final")
-    # DEV-385: for a pharmacy request, what the pharmacy says it did.
-    fulfilment = models.CharField(max_length=20, blank=True, default="")
+    # The lab says this version is not final yet (FHIR preliminary/registered/partial, HL7 P/R/I;
+    # DEV-370). It is shown, labelled, and its critical alert still goes out, but it can never be
+    # marked reviewed, so it never reaches the patient as a finished result (GHE-08 AT14, H03).
+    result_preliminary = models.BooleanField(default=False)
+    # The version of the result the doctor said they reviewed (DEV-373). A review must name the
+    # version the doctor read, and is refused if a newer one arrived in the meantime (GHE-08 AT27).
+    reviewed_version = models.PositiveSmallIntegerField(null=True, blank=True)
+    # The patient says this result is not theirs, or its values look wrong (DEV-385, GHE-06 I-05,
+    # W04 "ability to dispute"). A reason CODE only (no free text: nothing clinical is typed in).
+    # While open, the result is held from the patient and cannot be marked reviewed; the ordering
+    # clinic's doctor decides: confirmed (it is theirs, released again) or not_theirs (withheld for
+    # good: a wrong-patient result the clinic must report and have corrected).
+    dispute_state = models.CharField(max_length=10, blank=True, default="")
+    dispute_reason = models.CharField(max_length=16, blank=True, default="")
+    disputed_at = models.DateTimeField(null=True, blank=True)
+    dispute_by_ref = models.CharField(max_length=22, blank=True, default="")
+    dispute_decided_by_ref = models.CharField(max_length=22, blank=True, default="")
+    dispute_decided_at = models.DateTimeField(null=True, blank=True)
+    dispute_decision_note = models.CharField(max_length=300, blank=True, default="")
+    # maruthi (merged): a partner withdraws a delivered report with a reason; the patient no longer
+    # sees it and the doctor sees why. A correction after a doctor's review asks for review again.
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
     withdrawn_reason = models.CharField(max_length=200, blank=True, default="")
-    # A correction that arrives after a doctor reviewed the result: it needs reviewing again.
     needs_rereview = models.BooleanField(default=False)
     previous_reviewer_ref = models.CharField(max_length=22, blank=True, default="")
+    # maruthi (merged): for a pharmacy request, what the pharmacy says it did.
+    fulfilment = models.CharField(max_length=20, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [
@@ -142,6 +160,7 @@ class Correction(models.TextChoices):
     AMENDED = "amended", "Amended"
     CORRECTED = "corrected", "Corrected"
     APPENDED = "appended", "Added to"
+    FINAL = "final", "Final report, replacing a preliminary one"  # DEV-370
 
 
 class ExchangeResultVersion(CellScopedModel):
@@ -158,6 +177,7 @@ class ExchangeResultVersion(CellScopedModel):
     delivered_at = models.DateTimeField(null=True, blank=True)
     delivered_by_ref = models.CharField(max_length=22, blank=True, default="")
     correction = models.CharField(max_length=10, blank=True, default="")  # how THIS one came
+    preliminary = models.BooleanField(default=False)    # this version was not final (DEV-370)
     reviewed_by_ref = models.CharField(max_length=22, blank=True, default="")
     reviewed_at = models.DateTimeField(null=True, blank=True)
     replaced_by_ref = models.CharField(max_length=22)  # who sent the correction
@@ -167,6 +187,35 @@ class ExchangeResultVersion(CellScopedModel):
             models.UniqueConstraint(fields=["request", "version"], name="exchange_result_version")
         ]
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="exchange_resver_scope_idx")]
+
+
+class ScanState(models.TextChoices):
+    PENDING = "pending", "Waiting for the virus check"
+    CLEAN = "clean", "Checked: no virus found"
+    INFECTED = "infected", "A virus was found: it can never be opened"
+
+
+class ResultAttachment(CellScopedModel):
+    """A lab's PDF report attached to a result (DEV-345, LEAD DECISION). Stored ENCRYPTED; only the
+    ordering clinic's treating doctor may open it, and only once a virus scan found it clean. It
+    belongs to the result version it came with; a correction keeps it."""
+
+    request = models.ForeignKey(ExchangeRequest, on_delete=models.PROTECT, related_name="+")
+    result_version = models.PositiveSmallIntegerField()
+    filename = models.CharField(max_length=100)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    content_enc = models.TextField()  # the file, encrypted, as text
+    scan_state = models.CharField(max_length=10, choices=ScanState.choices,
+                                  default=ScanState.PENDING)
+    scanned_at = models.DateTimeField(null=True, blank=True)
+    uploaded_by_ref = models.CharField(max_length=22)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="exchange_attach_scope_idx"),
+            models.Index(fields=["scan_state"], name="exchange_attach_scan_idx"),
+        ]
 
 
 class ExchangeEvent(CellScopedModel):
@@ -183,28 +232,6 @@ class ExchangeEvent(CellScopedModel):
             models.UniqueConstraint(fields=["request", "seq"], name="exchange_event_seq")
         ]
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="exchange_event_scope_idx")]
-
-
-class ResultFile(CellScopedModel):
-    """A file a partner attached to a result (DEV-372): a PDF, a picture or a text file, checked
-    like a message attachment (kind read from the bytes, size, scanner), stored encrypted in the
-    platform space. `digest` is the fingerprint of the original bytes, so a damaged or swapped file
-    is never served. Kept for every version: a correction adds files, it never removes any."""
-
-    request = models.ForeignKey(ExchangeRequest, on_delete=models.PROTECT, related_name="files")
-    result_version = models.PositiveIntegerField(default=1)
-    name = models.CharField(max_length=100)
-    content_type = models.CharField(max_length=40)
-    size = models.PositiveIntegerField()
-    digest = models.CharField(max_length=64)
-    content_enc = models.TextField()
-    uploaded_by_ref = models.CharField(max_length=22)
-
-    class Meta(CellScopedModel.Meta):
-        indexes = [
-            models.Index(fields=["cell_id", "tenant_id"], name="resultfile_scope_idx"),
-            models.Index(fields=["request"], name="resultfile_request_idx"),
-        ]
 
 
 class HeldStatus(models.TextChoices):

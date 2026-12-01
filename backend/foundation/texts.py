@@ -43,6 +43,9 @@ TEMPLATES: dict[str, tuple[str, dict[str, re.Pattern[str]]]] = {
     "urgent_staff": ("Something at your clinic needs a decision on Zoiko Access. Please sign in.",
                      {}),
 }
+# What kind of message each text is (DEV-386, the approval screen): see message_templates.py.
+TEXT_CLASSES = {"update": "service", "code": "security", "urgent": "clinical_alert",
+                "urgent_staff": "admin"}
 _NUMBER = re.compile(r"^\+[1-9][0-9]{7,14}$")          # international (E.164) only
 MAX_ATTEMPTS = 5
 BREAK_AFTER = 5                                        # failures in a row (DEV-200)
@@ -81,8 +84,14 @@ def queue_text(*, kind: str, to_number: str, template: str,
     if not _NUMBER.match(number):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["to_number"])
     body = wording.format(**given)
+    from .message_templates import version_of
+    from .template_policy import HOLD, decide
+
+    version = version_of("text", wording, allowed)
+    held = decide("text", template, version) == HOLD     # DEV-386: approved wording only
     return QueuedText.objects.create(
         kind=kind[:32], to_number=number, template=template, body=body,
+        template_version=version, state=MailState.HELD if held else MailState.QUEUED,
         content_digest=hashlib.sha256(f"{template}\n{body}".encode()).hexdigest())
 
 
@@ -115,9 +124,29 @@ def _twilio(number: str, body: str) -> str | None:
         return str(sid)[:64] if sid else None
 
 
+def _sns(number: str, body: str) -> str | None:
+    """AWS SNS (DEV-400): one transactional SMS, signed with SigV4 (foundation/aws.py)."""
+    from . import aws
+
+    fields = {
+        "Action": "Publish", "Version": "2010-03-31", "PhoneNumber": number, "Message": body,
+        "MessageAttributes.entry.1.Name": "AWS.SNS.SMS.SMSType",
+        "MessageAttributes.entry.1.Value.DataType": "String",
+        "MessageAttributes.entry.1.Value.StringValue": "Transactional",
+    }
+    try:
+        raw = aws.call(service="sns", url=f"https://sns.{aws.region()}.amazonaws.com/",
+                       body=urllib.parse.urlencode(fields).encode(),
+                       headers={"Content-Type": "application/x-www-form-urlencoded"})
+    except aws.AwsError as exc:
+        raise TextError(str(exc)) from None
+    found = re.search(rb"<MessageId>([A-Za-z0-9-]{1,64})</MessageId>", raw)
+    return found.group(1).decode() if found else None
+
+
 def provider() -> Provider | None:
     name = getattr(settings, "TEXT_PROVIDER", "")
-    return {"twilio": _twilio, "console": _console}.get(name)
+    return {"sns": _sns, "twilio": _twilio, "console": _console}.get(name)
 
 
 # ------------------------------------------------------------------ the circuit breaker (DEV-200)

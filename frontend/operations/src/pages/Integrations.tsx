@@ -24,6 +24,7 @@ const QUARANTINE_STATE: Record<FhirQuarantineState, { text: string; kind: PillKi
   held: { text: "Quarantined", kind: "warn" },
   discarded: { text: "Discarded", kind: "bad" },
   resend_requested: { text: "Resend Requested", kind: "info" },
+  released: { text: "Taken in after a retry", kind: "ok" },
 };
 
 function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone: () => Promise<void> }) {
@@ -31,6 +32,16 @@ function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone:
   const [error, setError] = useState("");
   const [notePrompt, setNotePrompt] = useState<"discard" | "re-request" | null>(null);
   const [note, setNote] = useState("");
+
+  async function retry() {
+    setBusy(true); setError("");
+    try {
+      const done = await fhirQuarantineStep(item.public_id, "retry");
+      if (done.state === "held") setError("Still held: " + (done.issues?.[0]?.text ?? "it does not pass the checks yet") + ".");
+      else await onDone();
+    } catch (err) { setError(err instanceof Error ? err.message : "Action failed"); }
+    finally { setBusy(false); }
+  }
 
   async function handleStep(step: "discard" | "re-request") {
     setBusy(true);
@@ -115,6 +126,9 @@ function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone:
               <button className="btn ghost" disabled={busy} onClick={() => setNotePrompt("re-request")}>
                 Ask to resend
               </button>
+              <button className="btn ghost" disabled={busy} onClick={() => void retry()} title="Check it again, for example after a code match was approved">
+                Try again
+              </button>
             </div>
           )}
         </div>
@@ -126,12 +140,14 @@ function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone:
 function FhirQuarantineCard() {
   const [items, setItems] = useState<FhirQuarantineItem[] | null>(null);
   const [filter, setFilter] = useState<string>("held");
+  const [more, setMore] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     try {
       const res = await listFhirQuarantine(filter === "all" ? undefined : filter);
-      setItems(res);
+      setItems(res.items);
+      setMore(res.next_cursor ?? null);
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load quarantine items");
@@ -173,6 +189,14 @@ function FhirQuarantineCard() {
       ) : (
         items.map((item) => <FhirQuarantineRow key={item.public_id} item={item} onDone={load} />)
       )}
+      {more && (
+        <button className="btn ghost" onClick={() => void (async () => {
+          try {
+            const res = await listFhirQuarantine(filter === "all" ? undefined : filter, more);
+            setItems([...(items ?? []), ...res.items]); setMore(res.next_cursor ?? null);
+          } catch (e) { setError(e instanceof Error ? e.message : "Could not load older messages"); }
+        })()}>Show older messages</button>
+      )}
     </Card>
   );
 }
@@ -189,7 +213,10 @@ function EndpointRow({ e, onDone }: { e: WebhookEndpoint; onDone: () => Promise<
       setSecret(step === "rotate-secret" ? done.secret ?? "" : "");
       await onDone();
     } catch (err) {
-      setError(step === "verify"
+      const notApproved = (err as { code?: string }).code === "POLICY_DENIED";
+      setError(step === "verify" && notApproved
+        ? "Zoiko has not approved this address yet, so nothing is sent to it. You will be able to check it once it is approved."
+        : step === "verify"
         ? "The address did not answer the check correctly. It must reply with 2xx and repeat the challenge."
         : err instanceof Error ? err.message : "That did not work");
     } finally { setBusy(false); }
@@ -200,6 +227,12 @@ function EndpointRow({ e, onDone }: { e: WebhookEndpoint; onDone: () => Promise<
       <div className="info">
         <b>{e.label} <Pill kind={ENDPOINT_STATE[e.state].kind}>{ENDPOINT_STATE[e.state].text}</Pill></b>
         <small>{e.url}</small>
+        {e.address_permit && e.address_permit !== "approved" && (
+          <small><Pill kind={e.address_permit === "proposed" ? "warn" : "bad"}>
+            {e.address_permit === "proposed" ? "Waiting for Zoiko to approve this address"
+              : e.address_permit === "none" ? "This address cannot be approved (use a host name, not an IP number)"
+              : `Zoiko ${e.address_permit} this address`}</Pill> Nothing is sent to it until Zoiko approves it.</small>
+        )}
         <small>Sends: {e.topics.join(" ")}. Key {e.key_id}.{e.failure_streak > 0 ? ` ${e.failure_streak} deliveries gave up in a row.` : ""}</small>
         {secret && <small role="status">New secret (shown once, copy it now): <b>{secret}</b></small>}
         {error && <small style={{ color: "var(--bad)" }} role="alert">{error}</small>}
@@ -260,11 +293,13 @@ function NewEndpoint({ onDone }: { onDone: () => Promise<void> }) {
 export function Integrations() {
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[] | null>(null);
   const [rows, setRows] = useState<WebhookDelivery[]>([]);
+  const [more, setMore] = useState<string | null>(null);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     try {
       setEndpoints(await listWebhooks());
-      setRows(await listWebhookDeliveries());
+      const page = await listWebhookDeliveries();
+      setRows(page.deliveries); setMore(page.next_cursor ?? null);
       setError("");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load the integrations"); }
   }, []);
@@ -302,6 +337,12 @@ export function Integrations() {
               {d.state === "dead_letter" && <button className="btn ghost" onClick={() => void redrive(d.public_id)}>Send again</button>}
             </div>
           ))}
+          {more && (
+            <button className="btn ghost" onClick={() => void (async () => {
+              try { const page = await listWebhookDeliveries(more); setRows([...rows, ...page.deliveries]); setMore(page.next_cursor ?? null); }
+              catch (e) { setError(e instanceof Error ? e.message : "Could not load older deliveries"); }
+            })()}>Show older deliveries</button>
+          )}
         </Card>
         <FhirQuarantineCard />
         <Partners />

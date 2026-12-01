@@ -1,9 +1,15 @@
-"""Business hours: deadlines that count only the minutes a clinic is open (no database needed)."""
+"""Business hours arithmetic (DEV-367, ported from the maruthi branch; the counting-back tests at
+the end are for what this branch added)."""
 import datetime as dt
 
 import pytest
 
-from foundation.business_time import BusinessHours, BusinessHoursError, add_business_minutes
+from foundation.business_time import (
+    BusinessHours,
+    BusinessHoursError,
+    add_business_minutes,
+    subtract_business_minutes,
+)
 
 UTC = dt.timezone.utc
 OFFICE = BusinessHours.from_spec({"days": [0, 1, 2, 3, 4], "opens": "09:00", "closes": "17:00"})
@@ -107,3 +113,45 @@ def test_a_calendar_survives_being_stored_as_plain_data():
 def test_the_defaults_are_a_weekday_nine_to_five():
     assert BusinessHours.from_spec({}).spec == {
         "days": [0, 1, 2, 3, 4], "opens": "09:00", "closes": "17:00", "holidays": []}
+
+
+# ------------------------------------------------------------------ counting back (DEV-367)
+def test_counting_back_mirrors_counting_forward_over_a_weekend():
+    friday = dt.datetime(2026, 11, 20, 16, 0, tzinfo=UTC)                 # London is on GMT
+    monday = add_business_minutes(friday, 240, OFFICE, "Europe/London")
+    assert monday == dt.datetime(2026, 11, 23, 12, 0, tzinfo=UTC)
+    assert subtract_business_minutes(monday, 240, OFFICE, "Europe/London") == friday
+
+
+def test_counting_back_from_outside_opening_hours_starts_at_the_last_closing():
+    sunday_evening = dt.datetime(2026, 11, 22, 20, 0, tzinfo=UTC)
+    assert subtract_business_minutes(sunday_evening, 60, OFFICE, "Europe/London") == dt.datetime(
+        2026, 11, 20, 16, 0, tzinfo=UTC)
+
+
+def test_counting_back_zero_minutes_is_the_end_itself_and_bad_input_is_refused():
+    end = dt.datetime(2026, 11, 22, 20, 0, tzinfo=UTC)
+    assert subtract_business_minutes(end, 0, OFFICE) == end
+    with pytest.raises(BusinessHoursError):
+        subtract_business_minutes(end.replace(tzinfo=None), 5, OFFICE)
+    with pytest.raises(BusinessHoursError):
+        subtract_business_minutes(end, -1, OFFICE)
+    with pytest.raises(BusinessHoursError):
+        subtract_business_minutes(end, 5, OFFICE, "Not/AZone")
+
+
+def test_counting_forward_then_back_returns_to_open_time_all_year():
+    """Whatever the start (open or closed, either side of a clock change), going back from the due
+    time by the same open minutes lands on or after the start, and forward again on the due time."""
+    import random
+    hours = BusinessHours.from_spec({"days": [0, 1, 2, 3, 4], "opens": "08:30", "closes": "18:00",
+                                     "holidays": ["2026-12-25", "2026-12-28"]})
+    rng = random.Random(7)                  # noqa: S311 - test data, not a secret
+    base = dt.datetime(2026, 1, 1, tzinfo=UTC)
+    for _ in range(500):
+        start = base + dt.timedelta(minutes=rng.randrange(0, 60 * 24 * 365))
+        minutes = rng.randrange(1, 60 * 60)
+        due = add_business_minutes(start, minutes, hours, "Europe/London")
+        back = subtract_business_minutes(due, minutes, hours, "Europe/London")
+        assert back >= start
+        assert add_business_minutes(back, minutes, hours, "Europe/London") == due

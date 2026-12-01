@@ -26,26 +26,23 @@ def count_older(cutoff: dt.datetime, held: frozenset[str]) -> int:
             .exclude(person_ref__in=held).exclude(external_id="").count())
 
 
-def _due(cutoff: dt.datetime, held: frozenset[str], organization_ref: str):
+def _due(cutoff: dt.datetime, held: frozenset[str]):
     ctx = require_context()
     return (ClinicalReference.objects.filter(
-        cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, organization_ref=organization_ref,
-        refers_to__lt=cutoff.date())
+        cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, refers_to__lt=cutoff.date())
         .exclude(person_ref__in=held).exclude(external_id=""))
 
 
-def due_for_erasure(cutoff: dt.datetime, held: frozenset[str], organization_ref: str) -> int:
-    return _due(cutoff, held, organization_ref).count()
-
-
-def erase_older(cutoff: dt.datetime, held: frozenset[str], organization_ref: str) -> int:
-    """Erase this clinic's pointers past the cut-off, leaving out every patient on hold."""
+def erase_older(cutoff: dt.datetime, held: frozenset[str]) -> int:
+    """main's retention batch (DEV-398) calls this once two administrators approved it: erase the
+    customer's pointers past the cut-off, leaving out every patient on hold, and tell each patient
+    once which clinic removed pointers to their records (maruthi, merged)."""
     now = utc_now()
     erased = 0
-    people: set[str] = set()
+    told: set[tuple[str, str]] = set()
     with transaction.atomic():
-        for ref in _due(cutoff, held, organization_ref).select_for_update():
-            people.add(ref.person_ref)
+        for ref in _due(cutoff, held).select_for_update():
+            told.add((ref.person_ref, ref.organization_ref))
             ref.external_id = ""
             if ref.status == ReferenceStatus.ACTIVE:
                 ref.status, ref.withdrawn_reason = (
@@ -54,9 +51,7 @@ def erase_older(cutoff: dt.datetime, held: frozenset[str], organization_ref: str
             ref.entity_version += 1
             ref.save()
             erased += 1
-        # Each patient is told once per erasure, in the same transaction (DEV-369). The notice
-        # names the clinic, never a record.
-        for person in sorted(people):
+        for person, org in sorted(told):
             emit(event_type="reference.erased.v1", aggregate_type="person", aggregate_ref=person,
-                 payload={"person_ref": person, "organization_ref": organization_ref})
+                 payload={"person_ref": person, "organization_ref": org})
     return erased

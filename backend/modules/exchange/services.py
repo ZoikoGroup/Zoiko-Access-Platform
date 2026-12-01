@@ -27,7 +27,6 @@ from foundation.identifiers import contains_nhs_number
 from foundation.outbox import emit
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
-from modules.messaging import api as messaging
 
 from .models import (
     CONSENT_DAYS,
@@ -42,8 +41,9 @@ from .models import (
     HeldResult,
     HeldStatus,
     Kind,
-    ResultFile,
+    ResultAttachment,
     ResultFlag,
+    ScanState,
     State,
     Urgency,
 )
@@ -65,9 +65,7 @@ PARTNER_STEPS = {
     "start": ((State.ACCEPTED,), State.IN_PROGRESS),
     "deliver": ((State.IN_PROGRESS,), State.RESULT_AVAILABLE),
 }
-REPORT_STATUSES = ("preliminary", "final", "amended", "withdrawn")
 FULFILMENT = ("dispensed", "partly_dispensed", "not_dispensed")
-REVIEWABLE = ("final", "amended")
 
 
 def _scope() -> dict[str, Any]:
@@ -235,13 +233,16 @@ def clinic_dict(r: ExchangeRequest) -> dict[str, Any]:
         "result_flag": r.result_flag,
         "has_summary": bool(r.result_summary_enc),
         "has_values": bool(r.result_values_enc),
+        "has_attachments": ResultAttachment.objects.filter(request=r).exists(),
         "result_version": r.result_version,
         "result_correction": r.result_correction or None,
-        "report_status": r.report_status or "final",
-        "fulfilment": r.fulfilment or None,
+        "result_preliminary": r.result_preliminary,
+        "fulfilment": r.fulfilment or None,           # maruthi: the pharmacy's own outcome
         "withdrawn_reason": r.withdrawn_reason,
+        "withdrawn": r.withdrawn_at is not None,
         "needs_rereview": r.needs_rereview,
-        "held": r.held.filter(status__in=(HeldStatus.HELD, HeldStatus.RELEASE_PROPOSED)).exists(),
+        "held_mismatch": r.held.filter(
+            status__in=(HeldStatus.HELD, HeldStatus.RELEASE_PROPOSED)).exists(),
         "on_hold": r.on_hold_at is not None,
         "hold_owner": r.on_hold_owner_ref,
         "hold_escalated": r.on_hold_escalated_at is not None,
@@ -250,6 +251,13 @@ def clinic_dict(r: ExchangeRequest) -> dict[str, Any]:
         "created_at": r.created_at.isoformat(),
         "result_at": r.result_at.isoformat() if r.result_at else None,
         "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
+        "reviewed_version": r.reviewed_version,
+        # The patient's dispute (DEV-385): "", open, confirmed or not_theirs, and why.
+        "dispute": r.dispute_state or None,
+        "dispute_reason": r.dispute_reason or None,
+        "disputed_at": r.disputed_at.isoformat() if r.disputed_at else None,
+        "dispute_decided_by": r.dispute_decided_by_ref,
+        "dispute_decision_note": r.dispute_decision_note,
     }
 
 
@@ -269,8 +277,9 @@ def partner_dict(r: ExchangeRequest) -> dict[str, Any]:
         "result_flag": r.result_flag,
         "result_version": r.result_version,
         "result_correction": r.result_correction or None,
-        "report_status": r.report_status or "final",
+        "result_preliminary": r.result_preliminary,
         "fulfilment": r.fulfilment or None,
+        "withdrawn": r.withdrawn_at is not None,
         "last_held": _last_held(r),
         "on_hold": r.on_hold_at is not None,
         "consent": consent_of(r),
@@ -297,6 +306,10 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
         "result_at": r.result_at.isoformat() if r.result_at else None,
         "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
         "values_ready": _patient_may_see_values(r, utc_now()),
+        # Held from the patient (DEV-385): "dispute" while their dispute is open, "not_theirs"
+        # once the clinic agreed it is not theirs. (The API adds "identity_check" too.)
+        "held": {"open": "dispute", "not_theirs": "not_theirs"}.get(r.dispute_state),
+        "dispute": r.dispute_state or None,
         "fulfilment": r.fulfilment or None,
         "person": r.person_ref,
     }
@@ -311,7 +324,9 @@ def _patient_may_see_values(r: ExchangeRequest, now: dt.datetime) -> bool:
     the result back to review, so its values wait again."""
     return (
         r.state == State.REVIEWED
-        and (r.report_status or "final") in REVIEWABLE   # DEV-377: never preliminary/withdrawn
+        and r.dispute_state not in ("open", "not_theirs")      # held while disputed (DEV-385)
+        and not getattr(r, "result_preliminary", False)
+        and r.withdrawn_at is None                             # maruthi: a withdrawn report
         and r.reviewed_at is not None
         and bool(r.result_values_enc)
         and r.reviewed_at + dt.timedelta(hours=PATIENT_VALUES_DELAY_HOURS) <= now
@@ -337,7 +352,6 @@ def patient_values(
         "reviewed_at": row.reviewed_at.isoformat() if row.reviewed_at else None,
         "version": row.result_version,
         "values": _open_values(row, row.result_values_enc),
-        "files": files_of(row),
     }
 
 
@@ -441,14 +455,16 @@ def page_sent(
     return [clinic_dict(r) for r in found], nxt
 
 
-def list_for_patients(*, tenant_ref: str, person_refs: list[str]) -> list[dict[str, Any]]:
+def list_for_patients(
+    *, tenant_ref: str, person_refs: list[str], page: pagination.PageRequest | None = None
+) -> list[dict[str, Any]]:
     """Requests the clinic made for these patients (the caller has checked each one)."""
     if not person_refs:
         return []
     rows = ExchangeRequest.objects.filter(
         from_tenant_ref=tenant_ref, person_ref__in=person_refs, **_scope()
     )
-    return [patient_dict(r) for r in rows.order_by("-created_at")[:200]]
+    return [patient_dict(r) for r in pagination.apply(rows, page)]
 
 
 def _incoming_rows(tenant_ref: str, state: str | None) -> Any:
@@ -516,8 +532,10 @@ def clinic_step(
     step: str,
     actor_ref: str,
     clock: Clock | None = None,
-    expected_version: Any = None,
+    version: int | None = None,
 ) -> dict[str, Any]:
+    """`version`, for a review: the version of the result the doctor read (DEV-373). A review of
+    any other version is refused, so nobody can review a correction they have not seen."""
     if step not in CLINIC_STEPS:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     allowed_from, target = CLINIC_STEPS[step]
@@ -529,20 +547,27 @@ def clinic_step(
         )
         if row is None:
             raise ZoikoError(ErrorCode.NOT_FOUND)
+        if step == "review" and version != max(row.result_version, 1):
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["version"])  # not what they read
         if row.state == target:
             return {**clinic_dict(row), "changed": False}  # repeating a step is harmless
         if row.state not in allowed_from:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
-        if step == "review":
-            # DEV-377: a preliminary or withdrawn report cannot be reviewed, and a review is of
-            # the version the doctor saw: a newer one must be read first.
-            if (row.report_status or "final") not in REVIEWABLE:
-                raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["report_status"])
-            if expected_version is not None and expected_version != row.result_version:
-                raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["version"])
+        if step == "review" and row.dispute_state == "open":
+            # The patient says it is not theirs or is wrong: decide that first (DEV-385).
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["dispute_open"])
+        if step == "review" and row.dispute_state == "not_theirs":
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["not_this_patient"])
+        if step == "review" and row.result_preliminary:
+            # A preliminary result can never be "reviewed": the final one must come first
+            # (DEV-370, GHE-08 AT14). Doctors still see it, labelled, and its critical alert.
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["preliminary"])
+        if step == "review" and row.withdrawn_at is not None:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["withdrawn"])   # maruthi
         row.state = target
         if step == "review":
             row.reviewed_by_ref, row.reviewed_at = actor_ref, utc_now(clock)
+            row.reviewed_version = row.result_version
             row.needs_rereview = False
         row.entity_version += 1
         row.save()
@@ -586,8 +611,7 @@ def partner_step(
     flag: Any = None,
     clock: Clock | None = None,
     values: Any = None,
-    files: Any = None,
-    report_status: Any = None,
+    preliminary: bool = False,
     order_ref: Any = None,
     patient_birth_date: Any = None,
     checked: bool = False,
@@ -615,12 +639,6 @@ def partner_step(
     clean_values = _clean_values(values) if step == "deliver" else []
     if clean_values and flag not in ResultFlag.values:
         raise _bad("flag")  # values always come with the lab's overall rating
-    prepared = _check_files(files) if step == "deliver" else []
-    status = "final"
-    if step == "deliver":
-        status = report_status or "final"
-        if status not in ("preliminary", "final"):
-            raise _bad("report_status")
     now = utc_now(clock)
     with transaction.atomic():
         row = (
@@ -643,7 +661,7 @@ def partner_step(
             if mismatch:                 # DEV-377: held, reaches nobody, nobody is told
                 _hold(row, mismatch, actor_ref, {
                     "result_ref": result_ref, "summary": clean_summary, "flag": flag or "",
-                    "values": clean_values, "report_status": status})
+                    "values": clean_values, "preliminary": bool(preliminary)})
                 return {**partner_dict(row), "changed": False, "held": True}
         row.state = target
         row.responded_by_ref = actor_ref
@@ -655,10 +673,10 @@ def partner_step(
             row.result_ref, row.result_at = result_ref, now
             row.result_flag = str(flag or "")
             row.result_version = 1
-            row.report_status = status
+            row.result_preliminary = bool(preliminary)
+            row.result_values_enc = _seal_values(row, clean_values)
             if row.kind == Kind.PHARMACY_REQUEST:
                 row.fulfilment = str(fulfilment)
-            row.result_values_enc = _seal_values(row, clean_values)
             if clean_summary:
                 row.result_summary_enc = encrypt(
                     clean_summary,
@@ -667,7 +685,6 @@ def partner_step(
                 )
         row.entity_version += 1
         row.save()
-        _store_files(row, prepared, actor_ref)
         _event(row, step, "partner", actor_ref)
         _audit(actor_ref, f"exchange.{step}", row)
         return {**partner_dict(row), "changed": True}
@@ -907,73 +924,6 @@ def escalate_old_holds(clock: Clock | None = None) -> int:
     return len(ids)
 
 
-def _check_files(files: Any) -> list[tuple[str, str, bytes]]:
-    """Up to three files, each checked like a message attachment (DEV-372)."""
-    return messaging.check_files(files)
-
-
-def _file_context(row: ResultFile) -> str:
-    return f"exchange:{row.request.public_id}:file:{row.public_id}"
-
-
-def _store_files(req: ExchangeRequest, prepared: list[tuple[str, str, bytes]], actor: str) -> None:
-    import base64
-    import hashlib
-
-    for name, kind, data in prepared:
-        row = ResultFile(request=req, result_version=max(req.result_version, 1), name=name,
-                         content_type=kind, size=len(data),
-                         digest=hashlib.sha256(data).hexdigest(), content_enc="",
-                         uploaded_by_ref=actor, **_scope())
-        row.content_enc = encrypt(base64.b64encode(data).decode(), tenant_id=req.tenant_id,
-                                  context=_file_context(row))
-        row.save()
-
-
-def files_of(req: ExchangeRequest) -> list[dict[str, Any]]:
-    """The files of a result, every version, newest first. Names and sizes only."""
-    return [{"id": f.public_id, "name": f.name, "content_type": f.content_type, "size": f.size,
-             "version": f.result_version}
-            for f in ResultFile.objects.filter(request=req, **_scope()).order_by(
-                "-result_version", "created_at")]
-
-
-def result_file(
-    *, request_ref: str, tenant_ref: str, file_ref: str, actor_ref: str,
-    person_refs: list[str] | None = None, clock: Clock | None = None,
-) -> tuple[dict[str, Any], bytes]:
-    """One file of a result, for the ordering clinic (`person_refs` None: the caller checked this
-    is a treating doctor) or for the patient it is about (`person_refs`: only once the patient may
-    see the values, DEV-332). Not found for anyone else, or when the bytes no longer match their
-    fingerprint. Every download is audited. Call with the platform tenant bound."""
-    import base64
-    import hashlib
-
-    rows = ExchangeRequest.objects.filter(public_id=request_ref, from_tenant_ref=tenant_ref,
-                                          **_scope())
-    if person_refs is not None:
-        rows = rows.filter(person_ref__in=person_refs)
-    req = rows.first()
-    if req is None or req.state not in (State.RESULT_AVAILABLE, State.REVIEWED):
-        raise ZoikoError(ErrorCode.NOT_FOUND)
-    if person_refs is not None and not _patient_may_see_values(req, utc_now(clock)):
-        raise ZoikoError(ErrorCode.NOT_FOUND)
-    found = ResultFile.objects.select_related("request").filter(
-        public_id=file_ref, request=req, **_scope()).first()
-    if found is None:
-        raise ZoikoError(ErrorCode.NOT_FOUND)
-    try:
-        data = base64.b64decode(decrypt(found.content_enc, tenant_id=req.tenant_id,
-                                        context=_file_context(found)))
-    except (CryptoError, ValueError):
-        raise ZoikoError(ErrorCode.NOT_FOUND) from None
-    if hashlib.sha256(data).hexdigest() != found.digest:
-        raise ZoikoError(ErrorCode.NOT_FOUND)          # damaged or swapped: never served
-    _audit(actor_ref, "exchange.file_downloaded" if person_refs is None
-           else "exchange.file_downloaded_by_patient", req)
-    return {"name": found.name, "content_type": found.content_type}, data
-
-
 def _mismatch(row: ExchangeRequest, order_ref: Any, birth_date: Any) -> str:
     """Does what the partner says about the order or the patient disagree with the request? Only
     what the partner states is compared; saying nothing is not a mismatch."""
@@ -1057,7 +1007,7 @@ def decide_held(*, held_ref: str, tenant_ref: str, step: str, actor_ref: str,
                          step="deliver", actor_ref=h.delivered_by_ref,
                          result_ref=payload["result_ref"], summary=payload["summary"] or None,
                          flag=payload["flag"] or None, values=payload["values"] or None,
-                         report_status=payload["report_status"], checked=True)
+                         preliminary=bool(payload.get("preliminary")), checked=True)
             h.status, h.decided_by_ref = HeldStatus.RELEASED, actor_ref
         h.entity_version += 1
         h.save()
@@ -1078,9 +1028,9 @@ def _withdraw(*, request_ref: str, tenant_ref: str, actor_ref: str, note: Any) -
             raise ZoikoError(ErrorCode.NOT_FOUND)
         if row.state not in (State.RESULT_AVAILABLE, State.REVIEWED):
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
-        if row.report_status == "withdrawn":
+        if row.withdrawn_at is not None:
             return {**partner_dict(row), "changed": False}
-        row.report_status, row.withdrawn_reason = "withdrawn", words
+        row.withdrawn_at, row.withdrawn_reason = utc_now(), words
         row.entity_version += 1
         row.save()
         _event(row, "withdraw", "partner", actor_ref)
@@ -1097,8 +1047,7 @@ def read_result(*, request_ref: str, tenant_ref: str, actor_ref: str) -> dict[st
     ).first()
     if row is None or row.state not in (State.RESULT_AVAILABLE, State.REVIEWED):
         raise ZoikoError(ErrorCode.NOT_FOUND)
-    attached = files_of(row)
-    if not row.result_summary_enc and not row.result_values_enc and not attached:
+    if not row.result_summary_enc and not row.result_values_enc:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     try:
         text = decrypt(
@@ -1118,8 +1067,8 @@ def read_result(*, request_ref: str, tenant_ref: str, actor_ref: str) -> dict[st
         "values": _open_values(row, row.result_values_enc),
         "version": row.result_version,
         "correction": row.result_correction or None,
+        "preliminary": row.result_preliminary,         # not final: cannot be reviewed (DEV-370)
         "earlier": _earlier_versions(row),
-        "files": attached,
     }
 
 
@@ -1140,6 +1089,7 @@ def _earlier_versions(row: ExchangeRequest) -> list[dict[str, Any]]:
             "values": _open_values(row, v.values_enc),
             "result_ref": v.result_ref,
             "correction": v.correction or None,
+            "preliminary": v.preliminary,
             "delivered_at": v.delivered_at.isoformat() if v.delivered_at else None,
             "reviewed": v.reviewed_at is not None,
             "replaced_at": v.created_at.isoformat(),
@@ -1158,8 +1108,7 @@ def correct_result(
     correction: Any = Correction.CORRECTED,
     clock: Clock | None = None,
     values: Any = None,
-    files: Any = None,
-    report_status: Any = None,
+    preliminary: bool = False,
 ) -> dict[str, Any]:
     """The lab sends a later version of a result it already delivered (DEV-325, FHIR step 5). The
     current version is kept as it was (ExchangeResultVersion) and the new one replaces it. The
@@ -1197,8 +1146,8 @@ def correct_result(
             except CryptoError:
                 current = ""
         if (row.result_ref, row.result_flag, current, row.result_correction,
-                _open_values(row, row.result_values_enc)) == (
-            result_ref, flag, clean_summary, correction, clean_values
+                _open_values(row, row.result_values_enc), row.result_preliminary) == (
+            result_ref, flag, clean_summary, correction, clean_values, bool(preliminary)
         ):
             return {**partner_dict(row), "changed": False}  # the same correction again
         ExchangeResultVersion.objects.create(
@@ -1211,6 +1160,7 @@ def correct_result(
             delivered_at=row.result_at,
             delivered_by_ref=row.responded_by_ref,
             correction=row.result_correction,
+            preliminary=row.result_preliminary,
             reviewed_by_ref=row.reviewed_by_ref,
             reviewed_at=row.reviewed_at,
             replaced_by_ref=actor_ref,
@@ -1218,6 +1168,7 @@ def correct_result(
         )
         row.result_version = max(row.result_version, 1) + 1
         row.result_correction = correction
+        row.result_preliminary = bool(preliminary)
         row.result_ref, row.result_at, row.result_flag = result_ref, now, flag
         row.result_summary_enc = (
             encrypt(
@@ -1229,19 +1180,14 @@ def correct_result(
             else ""
         )
         row.result_values_enc = _seal_values(row, clean_values)
-        if row.reviewed_by_ref:          # DEV-377: corrected after a review: review it again
-            row.needs_rereview, row.previous_reviewer_ref = True, row.reviewed_by_ref
-        new_status = report_status or "amended"
-        if new_status not in ("final", "amended"):
-            raise _bad("report_status")
-        row.report_status = new_status
-        row.withdrawn_reason = ""
         row.state = State.RESULT_AVAILABLE
-        row.reviewed_by_ref, row.reviewed_at = "", None
+        if row.reviewed_by_ref:     # maruthi: corrected after a review, so review it again
+            row.needs_rereview, row.previous_reviewer_ref = True, row.reviewed_by_ref
+        row.withdrawn_at, row.withdrawn_reason = None, ""
+        row.reviewed_by_ref, row.reviewed_at, row.reviewed_version = "", None, None
         row.responded_by_ref = actor_ref
         row.entity_version += 1
         row.save()
-        _store_files(row, _check_files(files), actor_ref)
         _event(row, "correct", "partner", actor_ref)
         _audit(actor_ref, "exchange.result_corrected", row)
         return {**partner_dict(row), "changed": True}
@@ -1285,7 +1231,6 @@ def order_to_send(*, request_ref: str, tenant_ref: str) -> dict[str, Any] | None
         return None
     return {
         "partner": row.to_tenant_ref,
-        "sender": row.created_by_ref,          # who at the clinic sent it (not part of the payload)
         "payload": {
             "request_ref": row.public_id,
             "order_no": row.subject_token,
@@ -1309,5 +1254,235 @@ def delivery_lookup(request_ref: str) -> dict[str, str] | None:
     return {
         "from_tenant_ref": row.from_tenant_ref,
         "to_tenant_ref": row.to_tenant_ref,
+        "person_ref": row.person_ref,
         "state": str(row.state),
+        "preliminary": "yes" if row.result_preliminary else "",
     }
+
+
+
+MAX_TREND_POINTS = 100
+
+
+def value_trend(
+    *, person_ref: str, tenant_ref: str, key: Any, actor_ref: str
+) -> list[dict[str, Any]]:
+    """One measured value across this patient's results at this clinic, oldest first (DEV-339):
+    matched by SNOMED CT code, or by name when the value has no code. Only the current version of
+    each result counts (a corrected one replaces its earlier version). The caller has checked that
+    this is a treating doctor of the patient. Audited once per look. Call with the platform tenant
+    bound."""
+    if not isinstance(key, str) or not 1 <= len(key.strip()) <= 80:
+        raise _bad("key")
+    wanted = key.strip().lower()
+    rows = ExchangeRequest.objects.filter(
+        from_tenant_ref=tenant_ref, person_ref=person_ref,
+        state__in=(State.RESULT_AVAILABLE, State.REVIEWED), **_scope(),
+    ).exclude(result_values_enc="").order_by("result_at")
+    points: list[dict[str, Any]] = []
+    for r in rows:
+        for v in _open_values(r, r.result_values_enc):
+            code, name = str(v.get("code") or ""), str(v.get("name") or "")
+            if code == key.strip() or (not code and name.lower() == wanted):
+                points.append({
+                    "request": r.public_id, "label": r.label,
+                    "at": r.result_at.isoformat() if r.result_at else None,
+                    "value": v.get("value"), "unit": v.get("unit") or "",
+                    "low": v.get("low"), "high": v.get("high"), "flag": v.get("flag") or "",
+                    "reviewed": r.state == State.REVIEWED, "version": r.result_version,
+                })
+    first = rows.first()
+    if first is not None:
+        _audit(actor_ref, "exchange.trend_read", first)
+    return points[-MAX_TREND_POINTS:]
+
+
+def patient_value_trend(
+    *,
+    person_ref: str,
+    tenant_ref: str,
+    key: Any,
+    actor_ref: str,
+    clock: Clock | None = None,
+) -> list[dict[str, Any]]:
+    """One measured value across this patient's results at this clinic, oldest first, for the
+    patient (DEV-372). Only results whose values are ready for the patient are included
+    (_patient_may_see_values: reviewed by a treating doctor, 24h passed, not preliminary). Matched
+    by SNOMED CT code or name. Audited once per look. Call with the platform tenant bound."""
+    if not isinstance(key, str) or not 1 <= len(key.strip()) <= 80:
+        raise _bad("key")
+    wanted = key.strip().lower()
+    now = utc_now(clock)
+    rows = ExchangeRequest.objects.filter(
+        from_tenant_ref=tenant_ref, person_ref=person_ref,
+        state=State.REVIEWED, **_scope(),
+    ).exclude(result_values_enc="").order_by("result_at")
+    points: list[dict[str, Any]] = []
+    for r in rows:
+        if not _patient_may_see_values(r, now):
+            continue
+        for v in _open_values(r, r.result_values_enc):
+            code, name = str(v.get("code") or ""), str(v.get("name") or "")
+            if code == key.strip() or (not code and name.lower() == wanted):
+                points.append({
+                    "request": r.public_id, "label": r.label,
+                    "at": r.result_at.isoformat() if r.result_at else None,
+                    "value": v.get("value"), "unit": v.get("unit") or "",
+                    "low": v.get("low"), "high": v.get("high"), "flag": v.get("flag") or "",
+                    "reviewed": True, "version": r.result_version,
+                })
+    first = rows.first()
+    if first is not None:
+        _audit(actor_ref, "exchange.patient_trend_read", first)
+    return points[-MAX_TREND_POINTS:]
+
+
+
+
+def cancel_open_for_patient(*, person_ref: str, tenant_ref: str, actor_ref: str) -> int:
+    """The patient is recorded as having died (DEV-343): the clinic's requests for them that are
+    not yet delivered are cancelled, and a name already shared with the partner is erased. A
+    delivered result stays as it is. Returns how many were cancelled. Call with the platform
+    tenant bound."""
+    rows = ExchangeRequest.objects.select_for_update().filter(
+        from_tenant_ref=tenant_ref, person_ref=person_ref, state__in=OPEN_STATES, **_scope())
+    done = 0
+    with transaction.atomic():
+        for row in rows:
+            row.state = State.CANCELLED
+            row.shared_identity_enc = ""
+            row.entity_version += 1
+            row.save(update_fields=["state", "shared_identity_enc", "entity_version", "updated_at"])
+            _event(row, "cancel", "clinic", actor_ref)
+            _audit(actor_ref, "exchange.cancel_patient_died", row)
+            done += 1
+    return done
+
+
+
+# ------------------------------------------------------------------ the lab's PDF (DEV-345)
+MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024
+MAX_ATTACHMENTS = 5
+# Active content a PDF report has no need for, and that can run when the file is opened.
+# Whole PDF names only, so a font called /AAAAAB+Arial is not mistaken for /AA.
+_ACTIVE_PDF = re.compile(
+    rb"/(JavaScript|JS|Launch|EmbeddedFile|OpenAction|AA|RichMedia|XFA)(?![A-Za-z0-9])")
+_SAFE_NAME = re.compile(r"[^A-Za-z0-9 ._()-]")
+
+
+def _attach_context(row: ExchangeRequest) -> str:
+    return f"exchange:{row.public_id}:attachment"
+
+
+def attachment_dict(a: ResultAttachment) -> dict[str, Any]:
+    return {
+        "id": a.public_id, "filename": a.filename, "size": a.size, "scan": a.scan_state,
+        "result_version": a.result_version, "uploaded_at": a.created_at.isoformat(),
+    }
+
+
+def _apply_scan(a: ResultAttachment, data: bytes, clock: Clock | None = None) -> None:
+    from foundation import scanner
+
+    verdict = scanner.scan(data)
+    if verdict == "pending":
+        return
+    a.scan_state = ScanState.CLEAN if verdict == "clean" else ScanState.INFECTED
+    a.scanned_at = utc_now(clock)
+    if a.scan_state == ScanState.INFECTED:
+        a.content_enc = ""  # never kept, never opened
+    a.entity_version += 1
+    a.save(update_fields=["scan_state", "scanned_at", "content_enc", "entity_version",
+                          "updated_at"])
+    _audit("system", f"exchange.attachment_{a.scan_state}", a.request)
+
+
+def attach_pdf(
+    *, request_ref: str, tenant_ref: str, actor_ref: str, filename: Any, data: bytes,
+    clock: Clock | None = None,
+) -> dict[str, Any]:
+    """The lab attaches its PDF report to a delivered result. A PDF only (checked by its content,
+    not its name), at most 5 MB and 5 per result, with no active content. It is scanned at once
+    if a scanner is set up; otherwise it waits for the worker. Call with the platform tenant."""
+    if not isinstance(data, bytes) or not 1 <= len(data) <= MAX_ATTACHMENT_BYTES:
+        raise _bad("file")
+    if not data.startswith(b"%PDF-") or b"%%EOF" not in data[-2048:]:
+        raise _bad("file")  # not a whole PDF
+    if _ACTIVE_PDF.search(data):
+        raise _bad("file")  # scripts, launch actions or embedded files: refused
+    name = _SAFE_NAME.sub("_", filename.strip())[:100] if isinstance(filename, str) else ""
+    if not name.lower().endswith(".pdf"):
+        name = (name or "report")[:96] + ".pdf"
+    import base64
+    import hashlib
+
+    with transaction.atomic():
+        row = (ExchangeRequest.objects.select_for_update()
+               .filter(public_id=request_ref, to_tenant_ref=tenant_ref, **_scope()).first())
+        if row is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        if row.state not in (State.RESULT_AVAILABLE, State.REVIEWED):
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)  # attach to a delivered result
+        if ResultAttachment.objects.filter(request=row, **_scope()).count() >= MAX_ATTACHMENTS:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        a = ResultAttachment(
+            request=row, result_version=max(row.result_version, 1), filename=name,
+            size=len(data), sha256=hashlib.sha256(data).hexdigest(), content_enc="",
+            uploaded_by_ref=actor_ref, **_scope())
+        a.content_enc = encrypt(base64.b64encode(data).decode("ascii"),
+                                tenant_id=require_context().tenant_id,
+                                context=_attach_context(row))
+        a.save()
+        _audit(actor_ref, "exchange.attachment_added", row)
+        _apply_scan(a, data, clock)
+        return attachment_dict(a)
+
+
+def list_attachments(*, request_ref: str, tenant_ref: str) -> list[dict[str, Any]]:
+    """The files on a result, for either party to it (names, sizes and scan state only)."""
+    row = ExchangeRequest.objects.filter(public_id=request_ref, **_scope()).first()
+    if row is None or tenant_ref not in (row.from_tenant_ref, row.to_tenant_ref):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    rows = ResultAttachment.objects.filter(request=row, **_scope()).order_by("created_at")
+    return [attachment_dict(a) for a in rows]
+
+
+def open_attachment(
+    *, request_ref: str, attachment_ref: str, tenant_ref: str, actor_ref: str
+) -> tuple[str, bytes]:
+    """The file itself, for the ordering clinic's treating doctor (the caller checked that), and
+    only once scanned clean. Every opening is audited. Call with the platform tenant bound."""
+    import base64
+
+    a = (ResultAttachment.objects.select_related("request")
+         .filter(public_id=attachment_ref, request__public_id=request_ref,
+                 request__from_tenant_ref=tenant_ref, **_scope()).first())
+    if a is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    if a.scan_state != ScanState.CLEAN:
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)  # not checked yet, or a virus was found
+    try:
+        data = base64.b64decode(decrypt(a.content_enc, tenant_id=a.tenant_id,
+                                        context=_attach_context(a.request)))
+    except (CryptoError, ValueError):
+        raise ZoikoError(ErrorCode.NOT_FOUND) from None
+    _audit(actor_ref, "exchange.attachment_opened", a.request)
+    return a.filename, data
+
+
+def scan_pending_attachments(limit: int = 20, clock: Clock | None = None) -> int:
+    """The worker's job: scan files still waiting. Returns how many got a verdict."""
+    import base64
+
+    done = 0
+    for a in ResultAttachment.objects.select_related("request").filter(
+            scan_state=ScanState.PENDING, **_scope()).order_by("created_at")[:limit]:
+        try:
+            data = base64.b64decode(decrypt(a.content_enc, tenant_id=a.tenant_id,
+                                            context=_attach_context(a.request)))
+        except (CryptoError, ValueError):
+            continue
+        with transaction.atomic():
+            _apply_scan(a, data, clock)
+        done += a.scan_state != ScanState.PENDING
+    return done

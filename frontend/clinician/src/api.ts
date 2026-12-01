@@ -1,11 +1,12 @@
 import type { NewQualification, Privilege, Qualification } from "@shared/Qualifications";
-import { finishSignIn } from "@shared/signInStep";
 import type { AttachmentPayload, AttachmentRef } from "@shared/Attachments";
 // The only file that talks to the backend. Pages call these functions, never fetch().
+import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
+import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
 import { friendlyEmailError } from "@shared/EmailCard";
 import { friendlyNameError } from "@shared/NameCard";
 import { friendlyPasswordError } from "@shared/ChangePassword";
-import type { Appointment, Health, Note, PartnerRequest, ResultSummary, PatientRow, Referral, ServiceOption, Thread, ThreadView } from "./types";
+import type { Diagnosis, Medication, NoteAttachment, Appointment, Health, Note, PartnerRequest, ResultSummary, PatientRow, Referral, ServiceOption, Thread, ThreadView } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -55,6 +56,9 @@ export function setSession(session: Session | null): void {
 }
 
 export interface LoginReply {
+  second_step?: boolean;          // two-step sign-in: the code is still to come (DEV-380)
+  ticket?: string;
+  must_set_up_two_step?: boolean;
   token: string;
   home: string;
   tenant: { id: string; name: string };
@@ -73,7 +77,7 @@ export async function signIn(organization: string, login: string, password: stri
   const body = (await res.json()) as LoginReply & { title?: string; code?: string };
   if (res.status === 401) throw new ApiError("Wrong organization, login or password.", "UNAUTHENTICATED");
   if (!res.ok) throw new ApiError(body.title ?? `Sign-in failed (${res.status})`, body.code);
-  return finishSignIn<LoginReply>(body);   // asks for a code if one is owed
+  return body;
 }
 
 /** Sign out everywhere: the server revokes every token this person was issued. */
@@ -95,7 +99,7 @@ let purpose: Purpose = "DIRECT_CARE";
 export const getPurpose = (): Purpose => purpose;
 export const setPurpose = (p: Purpose) => { purpose = p; };
 
-async function v1<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function v1<T>(path: string, init: RequestInit = {}, retried = false): Promise<T> {
   if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
   const res = await fetch(`/api/v1/${path}`, {
     ...init,
@@ -108,13 +112,29 @@ async function v1<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError("The server sent something that is not JSON (is the backend reachable?)");
   }
   const body = (await res.json()) as T & { title?: string; code?: string };
-  if (!res.ok) throw new ApiError(body.title ?? `Request failed (${res.status})`, body.code);
+  if (!res.ok) {
+    // Two-step sign-in (DEV-380): a risky action may ask for the code again; then retry once.
+    const sent = body as { code?: string; fields?: string[] };
+    const fresh = retried || !current ? null : await recheckIfAsked(res.status, sent, current.token);
+    if (fresh && current) {
+      setSession({ ...current, token: fresh });
+      return v1<T>(path, init, true);
+    }
+    if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
+    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code);
+  }
   return body;
 }
 
 export const getSchedule = async () => (await v1<{ appointments: Appointment[] }>("clinician/schedule")).appointments;
 export const getPatients = async () => (await v1<{ patients: PatientRow[] }>("clinician/patients")).patients;
 export const getReferrals = async () => (await v1<{ referrals: Referral[] }>("clinician/referrals")).referrals;
+// One page of a referral list, newest first (DEV-337); the cursor from the last page gives older ones.
+export interface ReferralPage { referrals: Referral[]; next_cursor?: string | null }
+const page = (path: string, cursor?: string | null) =>
+  v1<ReferralPage>(`${path}?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+export const getReferralsPage = (cursor?: string | null) => page("clinician/referrals", cursor);
+export const getAnswerInboxPage = (cursor?: string | null) => page("clinician/referral-inbox", cursor);
 export const getAnswerInbox = async () => (await v1<{ referrals: Referral[] }>("clinician/referral-inbox")).referrals;
 export const decideReferral = (id: string, decision: "accepted" | "needs_info" | "declined", reason: string) =>
   v1<{ referral: Referral }>(`referrals/${encodeURIComponent(id)}/decide`, { method: "POST", body: JSON.stringify({ decision, reason }) });
@@ -129,7 +149,7 @@ export const replyToThread = (id: string, body: string, key: string, attachments
     method: "POST", body: JSON.stringify({ body, attachments }), headers: { "Idempotency-Key": key } });
 /** Save one attached file. The browser cannot send the login with a plain link, so it is fetched here,
  *  with the same reason for working as every other look at a patient. */
-export async function downloadAttachment(a: AttachmentRef): Promise<void> {
+export async function downloadMessageAttachment(a: AttachmentRef): Promise<void> {
   if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
   const res = await fetch(`/api/v1/messages/attachments/${encodeURIComponent(a.id)}`, {
     headers: { Authorization: `Bearer ${current.token}`, "X-Zoiko-Purpose": purpose } });
@@ -157,8 +177,13 @@ export const getMyCredentials = () =>
 export const addQualification = (q: NewQualification) =>
   v1<unknown>("clinician/qualifications", { method: "POST", body: JSON.stringify(q) });
 export const getPartnerRequests = async () => (await v1<{ requests: PartnerRequest[] }>("exchange/requests")).requests;
-export const reviewPartnerResult = (id: string, version?: number) =>
-  v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify(version ? { version } : {}) });
+/** Mark a result reviewed, naming the version the doctor read: any other version is refused (DEV-373). */
+export const reviewPartnerResult = (id: string, version: number) =>
+  v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ version }) });
+export const getMe = () => v1<{ cell: string; tenant: string; switched_off?: string[] }>("me");
+/** Decide a patient's dispute of a result (DEV-385): it is theirs, or it is not (a note needed). */
+export const decidePartnerDispute = (id: string, outcome: "confirmed" | "not_theirs", note: string) =>
+  v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/dispute`, { method: "POST", body: JSON.stringify({ outcome, note }) });
 
 // ---- handoffs (DEV-380, DEV-383) -------------------------------------------------------------
 export interface Handoff {
@@ -208,7 +233,6 @@ export const addCareTask = (plan: string, body: Record<string, string>) =>
   v1<{ task: CareTask }>(`care-plans/${encodeURIComponent(plan)}/task`, { method: "POST", body: JSON.stringify(body) });
 export const setCareTask = (task: string, status: "done" | "cancelled" | "open") =>
   v1<{ task: CareTask }>(`care-tasks/${encodeURIComponent(task)}/${status}`, { method: "POST", body: "{}" });
-export const getMe = () => v1<{ cell: string; tenant: string }>("me");
 
 async function ping(path: string): Promise<Health> {
   try {
@@ -309,10 +333,26 @@ export async function clearDisplayName(): Promise<void> {
 export const getNotes = async (patient: string) =>
   (await v1<{ notes: Note[] }>(`clinician/notes?patient=${encodeURIComponent(patient)}`)).notes;
 export const getNote = async (id: string) => (await v1<{ note: Note }>(`clinician/notes/${encodeURIComponent(id)}`)).note;
-export const createNote = async (patient: string, note_date: string, body: string) =>
-  (await v1<{ note: Note }>("clinician/notes", { method: "POST", body: JSON.stringify({ patient, note_date, body }) })).note;
-export const editNote = async (id: string, body: string) =>
-  (await v1<{ note: Note }>(`clinician/notes/${encodeURIComponent(id)}/edit`, { method: "POST", body: JSON.stringify({ body }) })).note;
+export const createNote = async (patient: string, note_date: string, body: string, diagnoses?: Diagnosis[], medications?: Medication[]) =>
+  (await v1<{ note: Note }>("clinician/notes", {
+    method: "POST",
+    body: JSON.stringify({
+      patient,
+      note_date,
+      body,
+      ...(diagnoses ? { diagnoses } : {}),
+      ...(medications ? { medications } : {}),
+    }),
+  })).note;
+export const editNote = async (id: string, body: string, diagnoses?: Diagnosis[], medications?: Medication[]) =>
+  (await v1<{ note: Note }>(`clinician/notes/${encodeURIComponent(id)}/edit`, {
+    method: "POST",
+    body: JSON.stringify({
+      body,
+      ...(diagnoses ? { diagnoses } : {}),
+      ...(medications ? { medications } : {}),
+    }),
+  })).note;
 export const signNote = async (id: string) =>
   (await v1<{ note: Note }>(`clinician/notes/${encodeURIComponent(id)}/sign`, { method: "POST", body: "{}" })).note;
 export const addNoteAddendum = async (id: string, body: string) =>
@@ -323,6 +363,37 @@ export const setNoteGuardianHidden = async (id: string, hidden: boolean) =>
 export const amendNote = async (id: string, reason: string) =>
   (await v1<{ note: Note }>(`clinician/notes/${encodeURIComponent(id)}/amend`, { method: "POST", body: JSON.stringify({ reason }) })).note;
 
+// Attachments on a consultation note (DEV-376). Uploaded while a draft; sealed when signed.
+export async function uploadNoteAttachment(noteId: string, file: File): Promise<NoteAttachment> {
+  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
+  const res = await fetch(`/api/v1/clinician/notes/${encodeURIComponent(noteId)}/attachments?filename=${encodeURIComponent(file.name)}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${current.token}`, "X-Zoiko-Purpose": purpose, "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new ApiError(err.title ?? `Upload failed (${res.status})`, err.code);
+  }
+  const body = (await res.json()) as { attachment: NoteAttachment };
+  return body.attachment;
+}
+
+export const deleteNoteAttachment = async (noteId: string, attachmentId: string) =>
+  v1<{ deleted: boolean }>(`clinician/notes/${encodeURIComponent(noteId)}/attachments/${encodeURIComponent(attachmentId)}`, { method: "DELETE" });
+
+export async function downloadNoteAttachment(noteId: string, a: NoteAttachment): Promise<void> {
+  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
+  const res = await fetch(`/api/v1/clinician/notes/${encodeURIComponent(noteId)}/attachments/${encodeURIComponent(a.id)}`, {
+    headers: { Authorization: `Bearer ${current.token}`, "X-Zoiko-Purpose": purpose },
+  });
+  if (!res.ok) throw new ApiError(res.status === 409 ? "It has not passed the virus check." : `Download failed (${res.status})`);
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url; link.download = a.filename; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 // Orders to a laboratory, pharmacy or home-care partner (the exchange; status and references only).
 export interface PartnerChoice { id: string; name: string }
 export const getPartners = async () => (await v1<{ partners: PartnerChoice[] }>("exchange/partners")).partners;
@@ -330,19 +401,6 @@ export const placeOrder = async (o: { partner: string; kind: string; label: stri
   (await v1<{ request: PartnerRequest }>("exchange/requests", { method: "POST", body: JSON.stringify(o) })).request;
 
 // The lab's summary of a delivered result (encrypted at rest; opening it is recorded).
-/** Save a file the partner attached to a result (the login goes with the request, like every look). */
-export async function downloadResultFile(requestId: string, f: AttachmentRef): Promise<void> {
-  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
-  const res = await fetch(`/api/v1/exchange/requests/${encodeURIComponent(requestId)}/files/${encodeURIComponent(f.id)}`, {
-    headers: { Authorization: `Bearer ${current.token}`, "X-Zoiko-Purpose": purpose } });
-  if (!res.ok) throw new ApiError("Could not download the file");
-  const url = URL.createObjectURL(await res.blob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = f.name;
-  link.click();
-  URL.revokeObjectURL(url);
-}
 export const getResultSummary = async (id: string) =>
   (await v1<{ result: ResultSummary }>(`exchange/requests/${encodeURIComponent(id)}/result`)).result;
 
@@ -358,6 +416,40 @@ export const setCriticalTexts = async (critical_texts: boolean) =>
 export const setHoldTexts = async (hold_texts: boolean) =>
   (await v1<{ alert_phone: AlertPhone }>("staff/alert-phone", { method: "POST", body: JSON.stringify({ hold_texts }) })).alert_phone;
 
+// One value across a patient's results at this clinic, oldest first (DEV-339).
+export interface TrendPoint {
+  request: string; label: string; at: string | null; value: number | string; unit: string;
+  low: number | null; high: number | null; flag: string; reviewed: boolean; version: number;
+}
+export const getTrend = async (requestId: string, key: string) =>
+  (await v1<{ points: TrendPoint[] }>(`exchange/requests/${encodeURIComponent(requestId)}/trend?key=${encodeURIComponent(key)}`)).points;
+
+// The lab's PDF reports on a result (DEV-345). Downloaded, never shown inside the app.
+export interface Attachment { id: string; filename: string; size: number; scan: "pending" | "clean" | "infected"; result_version: number; uploaded_at: string }
+export const getAttachments = async (requestId: string) =>
+  (await v1<{ attachments: Attachment[] }>(`exchange/requests/${encodeURIComponent(requestId)}/attachments`)).attachments;
+export async function downloadAttachment(requestId: string, a: Attachment): Promise<void> {
+  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
+  const res = await fetch(`/api/v1/exchange/requests/${encodeURIComponent(requestId)}/attachments/${encodeURIComponent(a.id)}`, {
+    headers: { Authorization: `Bearer ${current.token}`, "X-Zoiko-Purpose": purpose },
+  });
+  if (!res.ok) throw new ApiError(res.status === 409 ? "It has not passed the virus check." : `Download failed (${res.status})`);
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url; link.download = a.filename; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+// ------------------------------------------------------------------ two-step sign-in (DEV-380)
+/** The session as it is now (the two-step set-up swaps in a fresh token). */
+export const getSession = (): Session | null => current;
+/** The code after the password: the same reply a one-step sign-in gives. */
+export const finishSecondStep = (ticket: string, code: string) => finishSignIn<LoginReply>(ticket, code);
+export const twoStepApi = makeTwoStepApi(
+  <T,>(path: string, body?: unknown) =>
+    body === undefined ? v1<T>(path) : v1<T>(path, { method: "POST", body: JSON.stringify(body) }),
+  (token) => { if (current) setSession({ ...current, token }); },
+);
 /** How the account page's security cards call the API as this person. */
 export const securityCall = <T,>(path: string, body?: unknown): Promise<T> =>
   v1<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });

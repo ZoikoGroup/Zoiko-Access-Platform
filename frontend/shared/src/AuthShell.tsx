@@ -1,5 +1,5 @@
-import { finishSignIn } from "./signInStep";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { t } from "./i18n";
 import { Icon } from "./ui";
 
 export interface AuthTab { id: string; label: string }
@@ -48,7 +48,7 @@ export function AuthShell({
             {chips.map((c) => <div key={c.title} className="auth-chip"><b>{c.title}</b><small>{c.sub}</small></div>)}
           </div>
         )}
-        <p className="fine">Your information stays in your region. Every access to it is recorded.</p>
+        <p className="fine">{t("auth.regionNote")}</p>
         <div className="auth-strip" aria-hidden="true">{strip ?? "PATIENTS / CLINICS / DOCTORS / SAFETY"}</div>
       </aside>
       <main className="auth-form" id="main">
@@ -181,7 +181,7 @@ export function SsoButtons({ organization, onReply, onError }: {
     postJson("/api/v1/auth/sso/finish", { provider: pending.provider, code, state, redirect_uri: redirectUri })
       .then(async ({ ok, data }) => {
         if (!ok) throw new Error("failed");
-        await onReply(await finishSignIn(data));
+        await onReply(data);   // a two-step code may still be owed
       })
       .catch(() => onError("Sign-in with your provider did not work. Try again, or use your login and password."))
       .finally(() => setBusy(false));

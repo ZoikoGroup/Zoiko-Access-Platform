@@ -5,9 +5,7 @@ mistaken query shows nothing readable. What it does NOT replace: the access rule
 still decide who may ask for the plain value.
 
 How it works
-- A MASTER key per key id comes from a key store chosen by `ZOIKO_FIELD_KEY_PROVIDER` (see
-  `foundation/keys.py`): the environment (`ZOIKO_FIELD_KEYS`, "id:base64,id:base64"), a key ring
-  file, or keys wrapped by a managed key service.
+- A MASTER key per key id comes from the environment (`ZOIKO_FIELD_KEYS`, "id:base64,id:base64").
   The current id (`ZOIKO_FIELD_KEY_ID`) encrypts; every listed id can still decrypt, so a key can
   be rotated by adding a new one. `needs_rotation` says which values still use an old key, and
   the `rotate_field_keys` command (foundation/rotation.py) re-encrypts them all, on demand.
@@ -20,8 +18,8 @@ How it works
 Token format: `zf1:<key id>:<base64url(nonce + ciphertext)>`.
 
 Never log a plaintext, a token or a key. Errors carry no detail on purpose.
-In production the keys should come from a wrapped key ring held by a managed key service; an
-environment variable is only as safe as that environment (the release check says so).
+In production the master key should come from a managed key service (decision DEV-016); until
+then it is an environment variable, which is only as safe as that environment.
 """
 from __future__ import annotations
 
@@ -36,8 +34,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-
-from foundation import keys as key_store
+from django.conf import settings
 
 PREFIX = "zf1"
 KEY_BYTES = 32
@@ -68,18 +65,58 @@ def parse_keys(raw: str) -> dict[str, bytes]:
     return keys
 
 
+KEY_SOURCES = ("env", "aws_kms")
+_unwrapped: dict[str, dict[str, bytes]] = {}
+
+
+def key_source() -> str:
+    """Where the master keys come from (decided 27 Nov 2026, DEV-396): "env" (development: the
+    keys themselves are in ZOIKO_FIELD_KEYS) or "aws_kms" (production: ZOIKO_FIELD_KEYS holds each
+    key ENCRYPTED by AWS KMS, "id:base64(CiphertextBlob)", unwrapped by KMS when first needed)."""
+    value = str(getattr(settings, "FIELD_KEY_SOURCE", "env") or "env").strip().lower()
+    return value if value in KEY_SOURCES else "env"
+
+
+def unwrap_with_kms(raw: str) -> dict[str, bytes]:
+    """Each "id:wrapped" entry, unwrapped by KMS. Kept in memory for this process only."""
+    from .aws import AwsError, kms_decrypt
+
+    found: dict[str, bytes] = {}
+    for part in (p.strip() for p in raw.split(",") if p.strip()):
+        key_id, sep, wrapped = part.partition(":")
+        if not sep or not key_id.isalnum() or not wrapped:
+            raise ValueError("a wrapped key entry must look like id:base64")
+        try:
+            key = kms_decrypt(wrapped)
+        except AwsError:
+            raise ValueError("the key service could not unwrap a field key") from None
+        if len(key) != KEY_BYTES:
+            raise ValueError("a field key must be 32 bytes")
+        found[key_id] = key
+    if not found:
+        raise ValueError("no field keys configured")
+    return found
+
+
 def _keys() -> dict[str, bytes]:
+    raw = settings.FIELD_KEYS
     try:
-        return key_store.load_ring().keys
-    except key_store.KeyRingError:
+        if key_source() == "aws_kms":
+            if raw not in _unwrapped:
+                _unwrapped.clear()                   # only the current setting is ever kept
+                _unwrapped[raw] = unwrap_with_kms(raw)
+            return _unwrapped[raw]
+        return parse_keys(raw)
+    except ValueError:
         raise CryptoError from None
 
 
 def current_key_id() -> str:
-    try:
-        return key_store.load_ring().current
-    except key_store.KeyRingError:
-        raise CryptoError from None
+    keys = _keys()
+    wanted = getattr(settings, "FIELD_KEY_ID", "") or next(iter(keys))
+    if wanted not in keys:
+        raise CryptoError
+    return str(wanted)
 
 
 def _tenant_key(master: bytes, tenant_id: uuid.UUID | str) -> bytes:
@@ -116,6 +153,16 @@ def decrypt(token: str, *, tenant_id: uuid.UUID | str, context: str) -> str:
         raise CryptoError from None
 
 
+def reencrypt(token: str, *, tenant_id: uuid.UUID | str, context: str) -> str:
+    """The same value, sealed again with the current key. A value already on the current key is
+    returned unchanged. Raises CryptoError if it cannot be read (wrong context, damaged, unknown
+    key): nothing is guessed."""
+    if not needs_rotation(token):
+        return token
+    return encrypt(decrypt(token, tenant_id=tenant_id, context=context),
+                   tenant_id=tenant_id, context=context)
+
+
 def blind_index(value: str, *, tenant_id: uuid.UUID | str, context: str) -> str:
     """A keyed fingerprint of `value` for this customer and purpose: equal values give equal
     fingerprints, so they can be FOUND without decrypting anything, and the fingerprint reveals
@@ -126,16 +173,6 @@ def blind_index(value: str, *, tenant_id: uuid.UUID | str, context: str) -> str:
     purpose_key = hmac.new(
         customer_key, b"blind-index|" + context.encode(), hashlib.sha256).digest()
     return hmac.new(purpose_key, value.encode("utf-8"), hashlib.sha256).hexdigest()
-
-
-def reencrypt(token: str, *, tenant_id: uuid.UUID | str, context: str) -> str:
-    """The same value, sealed again with the current key. A value already on the current key is
-    returned unchanged. Raises CryptoError if it cannot be read (wrong context, damaged, unknown
-    key): nothing is guessed."""
-    if not needs_rotation(token):
-        return token
-    return encrypt(decrypt(token, tenant_id=tenant_id, context=context),
-                   tenant_id=tenant_id, context=context)
 
 
 def needs_rotation(token: str) -> bool:

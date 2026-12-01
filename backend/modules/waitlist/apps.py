@@ -17,7 +17,7 @@ class WaitlistConfig(AppConfig):
         register_subscribers()
         periodic.register("waitlist.expire_offers", EXPIRE_EVERY_SECONDS, expire_all_tenants)
 
-        # A patient-record merge moves this module's rows from one patient to the other.
+        # A patient-record merge (DEV-365): these rows move to the surviving record.
         from foundation import person_refs
 
         from .models import WaitEntry

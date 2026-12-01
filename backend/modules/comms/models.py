@@ -13,7 +13,7 @@ from foundation.models import CellScopedModel
 
 class ReportSchedule(CellScopedModel):
     """Whether a clinic's administrators get the weekly summary email (counts only). Off until the
-    clinic administrator turns it on; one row per clinic."""
+    clinic administrator turns it on; one row per clinic (DEV-392, from the maruthi branch)."""
 
     organization_ref = models.CharField(max_length=22)
     weekly = models.BooleanField(default=False)

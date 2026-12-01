@@ -135,12 +135,14 @@ def escalate_due(clock: Clock | None = None) -> int:
             log_event(row, "escalated", "system", "Not acknowledged in time: sent to the deputy")
             address = verified_login_email_of_actor(row.deputy_ref) if row.deputy_ref else None
             if address:
-                queue_email(
-                    kind="incident_escalation", to_address=address,
-                    subject="A Zoiko incident needs you",
-                    body=("Hello,\n\nAn incident you are deputy for was not acknowledged in time. "
-                          f"Sign in to see it: {getattr(settings, 'PLATFORM_APP_URL', '')}"
-                          "/?page=incidents\n\nZoiko Access\n"))
+                queue_email(kind="incident_escalation", to_address=address, values={
+                    "app_url": str(getattr(settings, "PLATFORM_APP_URL", ""))})
+            # DEV-400: and page the on-call person (PagerDuty). A reference only, never a title.
+            from foundation import paging
+
+            paging.trigger(f"zoiko-{settings.ZOIKO_CELL_ID}-incident-{row.public_id}",
+                           "A serious incident was not acknowledged in time",
+                           severity="critical", runbook="docs/runbooks/README.md")
             done += 1
     return done
 

@@ -1,4 +1,5 @@
-"""Merging a confirmed duplicate patient record into the surviving one, and undoing it."""
+"""Merging a confirmed duplicate patient record into the surviving one, and undoing it (DEV-365,
+ported from the maruthi branch; the last four tests are for what this branch added since)."""
 import json
 import uuid
 
@@ -7,7 +8,7 @@ import pytest
 from foundation.cell_context import tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from modules.comms.models import Notification
-from modules.coverage.models import Coverage
+from modules.coverage.models import Coverage, InsuranceSharing
 from modules.trust import api as trust
 from modules.trust.models import Person, PersonMerge, PersonSite
 from tests.test_identity import Reg
@@ -320,3 +321,51 @@ def test_insurance_records_move_too(reg):
     unmerge(reg, case)
     with tenant_transaction(reg.ctx):
         assert Coverage.objects.get(pk=row.pk).person_ref == reg.person("pat2")
+
+
+# ------------------------------------------------------------------ added on this branch (DEV-365)
+
+
+def test_a_record_with_a_death_recorded_is_not_merged(reg):
+    case = linked_pair(reg)
+    with tenant_transaction(reg.ctx):
+        Person.objects.filter(public_id=reg.person("pat2")).update(died_on="2026-11-01")
+    res = merge(reg, case)
+    assert res.status_code == 422 and "died_on" in res.content.decode()
+    with tenant_transaction(reg.ctx):
+        assert not PersonMerge.objects.exists()
+
+
+def test_records_a_merge_never_moves_stay_and_are_counted(reg):
+    """A sharing choice (like clinical notes, bills, claims, data requests and lab exchanges) stays
+    on the ended record; the merge says how many such rows it left there."""
+    case = linked_pair(reg)
+    with tenant_transaction(reg.ctx):
+        row = InsuranceSharing.objects.create(
+            person_ref=reg.person("pat2"), share_with_staff=True, changed_by_ref="system",
+            **_scope(reg))
+    res = merge(reg, case)
+    assert res.status_code == 200 and json.loads(res.content)["merge"]["not_moved"] == 1
+    with tenant_transaction(reg.ctx):
+        assert InsuranceSharing.objects.get(pk=row.pk).person_ref == reg.person("pat2")
+
+
+def test_every_table_with_a_patient_reference_says_whether_it_moves():
+    """A new table holding a patient reference must be classified, or a merge would silently leave
+    its rows on the ended record without counting them."""
+    from django.apps import apps
+
+    from foundation import person_refs
+    classified = {*person_refs.holders().values(), *person_refs.kept().values()}
+    holding = {m for m in apps.get_models()
+               if any(f.name == "person_ref" for f in m._meta.get_fields())
+               and m._meta.app_label != "tests"}
+    assert holding - classified == set()
+    assert not set(person_refs.holders()) & set(person_refs.kept())       # never both
+
+
+def test_clinical_records_are_never_moved_by_a_merge():
+    from foundation import person_refs
+    kept = set(person_refs.kept())
+    assert {"clinicalnote.ClinicalNote", "clinicalref.ClinicalReference", "billing.Invoice",
+            "claim.Claim", "rights.RightsCase", "exchange.ExchangeRequest"} <= kept

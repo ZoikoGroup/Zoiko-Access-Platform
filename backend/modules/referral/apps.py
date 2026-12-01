@@ -13,7 +13,7 @@ class ReferralConfig(AppConfig):
 
         register_subscribers()
 
-        # A patient-record merge moves this module's rows from one patient to the other.
+        # A patient-record merge (DEV-365): these rows move to the surviving record.
         from foundation import person_refs
 
         from .models import Referral

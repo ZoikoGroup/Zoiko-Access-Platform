@@ -57,8 +57,10 @@ export interface Dashboard {
 export interface PartnerKey {
   public_id: string; label: string; key_id: string; allowed_types: string[];
   state: "pending" | "active" | "suspended" | "revoked"; rate_per_minute: number; created_at: string;
-  checks: { identity: boolean; legal: boolean; security: boolean };
+  checks: { identity: boolean; legal: boolean; security: boolean; sandbox_test?: boolean };
   last_used_at: string | null; secret?: string;
+  /** DEV-393: what the key may do on the public API, and whether it only sees synthetic data. */
+  scopes?: string[]; environment?: "live" | "sandbox";
 }
 export interface Hook {
   public_id: string; label: string; url: string; topics: string[]; key_id: string;
@@ -76,9 +78,20 @@ export interface Incoming {
   token: string; label: string; urgency: "routine" | "urgent"; state: IncomingState;
   decision_note: string; result_ref: string; on_hold: boolean; consent: "pending" | "granted" | "declined" | "withdrawn" | "expired"; identity: { name: string; birth_date: string } | null; created_at: string; accepted_at: string | null; result_at: string | null;
   result_version?: number; result_correction?: "amended" | "corrected" | "appended" | null;
-  /** DEV-377: what you said the report is; DEV-385: what a pharmacy dispensed; a held result. */
-  report_status?: "preliminary" | "final" | "amended" | "withdrawn"; fulfilment?: string | null;
+  /** DEV-370 (main): not final yet. maruthi: withdrawn reports, what a pharmacy dispensed, a held result. */
+  result_preliminary?: boolean; withdrawn?: boolean; withdrawn_reason?: string; fulfilment?: string | null;
   last_held?: { status: string; reason: string; note: string } | null;
+}
+
+export interface ClaimAttachment {
+  id: string;
+  filename: string;
+  content_type: string;
+  size: number;
+  sha256: string;
+  scan: "pending" | "clean" | "infected";
+  uploaded_by_side: "clinic" | "payer";
+  created_at: string;
 }
 
 export interface Claim {
@@ -86,5 +99,7 @@ export interface Claim {
   amount_minor: number; currency: string; service_date: string;
   state: "submitted" | "approved" | "declined" | "paid" | "withdrawn";
   decision_reason: string | null; payment_ref: string | null; created_at: string;
+  amount_paid_minor?: number | null; paid_on?: string | null; remittance_advice?: string | null;
+  attachments?: ClaimAttachment[];
 }
 export interface ClaimCheck { covered: boolean; reason: string; plan: string | null; copay_percent: number | null }

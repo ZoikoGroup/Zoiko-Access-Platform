@@ -40,6 +40,29 @@ ZOIKO_CELL_ID = env("ZOIKO_CELL_ID", required=True)
 # Which program wrote an audit row, and which build it was (a release id or commit; "dev" locally).
 ZOIKO_SERVICE_NAME = env("ZOIKO_SERVICE_NAME", "backend")
 ZOIKO_BUILD = env("ZOIKO_BUILD", "dev")
+# What happens when a customer's country pack has not switched a feature on (DEV-383, GHE-08
+# SAF-10 "fail closed"): enforce (refuse), report (allow and log) or off. Production must enforce;
+# development and test settings report, because demo customers have no signed pack.
+ZOIKO_PACK_GATING = env("ZOIKO_PACK_GATING", "enforce")
+# Outgoing addresses (DEV-384, GHE-09 SEC-07): only hosts Zoiko approved for the customer receive
+# its webhooks. enforce (do not send), report (send and log) or off. Production must enforce.
+ZOIKO_EGRESS = env("ZOIKO_EGRESS", "enforce")
+# Message wording (DEV-386, GHE-16): an email or text whose template version is not approved by a
+# safety officer and, separately, privacy is HELD (enforce), sent and logged (report) or not
+# checked (off). Production must enforce.
+ZOIKO_TEMPLATE_GATING = env("ZOIKO_TEMPLATE_GATING", "enforce")
+# How often one caller may call the API (DEV-387): enforce (429 with Retry-After), report (allow,
+# and log) or off. Production must enforce. Per minute; see foundation/ratelimit.py.
+ZOIKO_RATE_LIMITING = env("ZOIKO_RATE_LIMITING", "enforce")
+RATE_LIMITS = {"ip": 600, "ip_auth": 20, "actor_read": 300, "actor_write": 60, "tenant": 3000}
+# Count every request per minute for the 30-day error budget (DEV-388). Never off in production.
+ZOIKO_SLO_RECORDING = True
+# Report numbers (DEV-389, GHE-10): a part whose measure version is not approved is withheld
+# (enforce), shown and logged (report) or not checked (off). Production must enforce.
+ZOIKO_MEASURE_GATING = env("ZOIKO_MEASURE_GATING", "enforce")
+# The email provider's API may only be one of these hosts (a mistyped setting sends nothing).
+EGRESS_PROVIDER_HOSTS = ("api.sendgrid.com", "api.eu.sendgrid.com", "api.stripe.com",
+                         "events.pagerduty.com", "api.anthropic.com")  # DEV-400, DEV-399
 # Lets a monitoring system read /metrics (request numbers by route). Empty = the endpoint is off.
 METRICS_TOKEN = env("ZOIKO_METRICS_TOKEN", "")
 # Clinical workflow paths (review, handoff) stay unpublishable until this is "true" (DEV-132).
@@ -75,6 +98,7 @@ INSTALLED_APPS = [
     "modules.catalog",
     "modules.scheduling",
     "modules.workflow",
+    "modules.orchestration",
     "modules.referral",
     "modules.waitlist",
     "modules.coverage",
@@ -95,7 +119,6 @@ INSTALLED_APPS = [
     "modules.comms",
     "modules.evidence",
     "modules.connector",
-    "modules.developer",
     "modules.bookingflow",
     "modules.exchange",
     "modules.claim",
@@ -110,6 +133,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "foundation.middleware.RequestIdMiddleware",        # first: every request gets an id
     "foundation.middleware.MetricsMiddleware",          # second: times everything after it
+    "foundation.middleware.RateLimitMiddleware",        # per network address (DEV-387)
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
     "foundation.middleware.ErrorHandlingMiddleware",    # last: sees view exceptions first
@@ -172,34 +196,33 @@ EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = env("EMAIL_USE_TLS", "") == "1"
 EMAIL_TIMEOUT = 10
-# Which provider delivers queued mail (foundation/mail_providers.py): "smtp" (the default, the
-# server above), "http_api" (a vendor's web API) or "console" (development: nothing is sent).
-MAIL_PROVIDER = env("ZOIKO_MAIL_PROVIDER", "smtp")
-MAIL_API_URL = env("ZOIKO_MAIL_API_URL", "")
-MAIL_API_KEY = env("ZOIKO_MAIL_API_KEY", "")
-MAIL_API_ALLOW_INSECURE = False             # development only: allow a plain-http API address
-# The shared secret a provider signs its delivery receipts with (HMAC-SHA256 over the body).
-MAIL_WEBHOOK_SECRET = env("ZOIKO_MAIL_WEBHOOK_SECRET", "")
 DEFAULT_FROM_EMAIL = env("EMAIL_FROM", "Zoiko Access <no-reply@zoiko.example>")
+# The email provider (DEV-350, LEAD DECISION: SendGrid). "sendgrid" sends through SendGrid's web
+# API with SENDGRID_API_KEY; anything else keeps SMTP above (the development mailbox).
+MAIL_PROVIDER = env("MAIL_PROVIDER", "")
+SENDGRID_API_KEY = env("SENDGRID_API_KEY", "")
+SENDGRID_API_HOST = env("SENDGRID_API_HOST", "")
+SENDGRID_WEBHOOK_PUBLIC_KEY = env("SENDGRID_WEBHOOK_PUBLIC_KEY", "")  # DEV-354, base64 DER
+if MAIL_PROVIDER == "sendgrid":
+    EMAIL_BACKEND = "foundation.sendgrid_backend.SendGridBackend"
+# DEV-400 (decided 27 Nov 2026): AWS SES. Credentials and region from the environment (AWS_*).
+SES_CONFIGURATION_SET = env("SES_CONFIGURATION_SET", "")
+# DEV-403: the one SNS topic SES publishes delivery events to; any other topic is refused.
+SES_EVENTS_TOPIC_ARN = env("SES_EVENTS_TOPIC_ARN", "")
+# The first market is the UK (decided 27 Nov 2026): AWS in London unless the server says otherwise.
+AWS_REGION = env("AWS_REGION", "eu-west-2")
+if MAIL_PROVIDER == "ses":
+    EMAIL_BACKEND = "foundation.ses_backend.SesBackend"
 # Where the links in emails point (the patient web app).
 # Field-level encryption (foundation/crypto.py). "id:base64(32 bytes),id:base64(...)". No default:
 # a deployment without a key must not start. FIELD_KEY_ID picks the key that encrypts (default:
 # the first listed); the others stay valid for reading while keys are rotated.
-# Where the keys come from (foundation/keys.py): "env" (the line above, development only), "file"
-# (a key ring file only the service can read) or "wrapped" (a ring whose keys a managed key service
-# unlocks).
-FIELD_KEY_PROVIDER = env("ZOIKO_FIELD_KEY_PROVIDER", "env")
-FIELD_KEYS = env("ZOIKO_FIELD_KEYS", "" if FIELD_KEY_PROVIDER != "env" else None,
-                 required=FIELD_KEY_PROVIDER == "env")
+FIELD_KEYS = env("ZOIKO_FIELD_KEYS", required=True)
 FIELD_KEY_ID = env("ZOIKO_FIELD_KEY_ID", "")
-FIELD_KEY_FILE = env("ZOIKO_FIELD_KEY_FILE", "")
-# For "wrapped": the key-encryption key (base64, 32 bytes) that the built-in stand-in for a key
-# service uses, and which unwrapper to use (a real service registers its own name).
-KEY_WRAP_KEK = env("ZOIKO_KEY_WRAP_KEK", "")
-KEY_UNWRAPPER = env("ZOIKO_KEY_UNWRAPPER", "env-kek")
-# A deployment that knowingly keeps its keys in an environment variable says so here, and the
-# release check then allows it. Anything else must use a key file or wrapped keys.
-ALLOW_ENV_KEYS = env("ZOIKO_ALLOW_ENV_KEYS", "") == "1"
+# Where the master keys come from (DEV-396): "env" (development) or "aws_kms" (production: the
+# entries above are KMS-encrypted and unwrapped by KMS; AWS credentials and region come from the
+# server's environment). The release check requires aws_kms.
+FIELD_KEY_SOURCE = env("ZOIKO_KEY_SOURCE", "env")
 
 # The age at which a child comes of age, so a parent's or guardian's access to their record stops
 # until they decide (modules/trust/age_review.py). It is a legal fact per country, so each
@@ -211,9 +234,15 @@ AGE_OF_MAJORITY_DEFAULT = int(env("ZOIKO_AGE_OF_MAJORITY_DEFAULT", "18"))
 # key is derived from the secret key; the release check refuses that on a real server.
 PACK_SIGNING_KEY = env("ZOIKO_PACK_SIGNING_KEY", "")
 
-# Text messages (DEV-194): "twilio" sends for real, "console" is the development stand-in, ""
-# (the default) sends nothing. Twilio values come from the environment and are never logged.
+# Text messages (DEV-194): "sns" (AWS SNS, decided 27 Nov 2026, DEV-400) or "twilio" send for
+# real, "console" is the development stand-in, "" (the default) sends nothing. Provider values come
+# from the environment and are never logged.
 TEXT_PROVIDER = env("TEXT_PROVIDER", "")
+# Virus scanning of uploaded files (DEV-345): "clamav" (with CLAMAV_HOST/PORT) or "" (files wait,
+# never opened). Development uses "pretend" (dev.py).
+ATTACHMENT_SCANNER = env("ATTACHMENT_SCANNER", "")
+CLAMAV_HOST = env("CLAMAV_HOST", "")
+CLAMAV_PORT = env("CLAMAV_PORT", "3310")
 TWILIO_ACCOUNT_SID = env("TWILIO_ACCOUNT_SID", "")
 TWILIO_AUTH_TOKEN = env("TWILIO_AUTH_TOKEN", "")
 TWILIO_FROM = env("TWILIO_FROM", "")
@@ -226,34 +255,34 @@ REMINDER_LEAD_HOURS = int(env("REMINDER_LEAD_HOURS", "24"))
 WAITLIST_OFFER_HOURS = int(env("WAITLIST_OFFER_HOURS", "24"))
 # The clinic's response target: a booking or message waiting longer than this is flagged late.
 RESPONSE_TARGET_HOURS = int(env("RESPONSE_TARGET_HOURS", "24"))
-# --- Country packs in use (GHE-04) ----------------------------------------------------------------
-# Whether booking, messaging and referrals must be switched on by a signed country pack for the
-# customer's own country (set by Zoiko support per customer; DEV-364). OFF by default: with
-# enforcement on, a customer with no country or no signed pack is refused (fail closed), which is
-# what the specification says but would switch off a development setup (DEV-181).
-PACKS_ENFORCED = env("ZOIKO_PACKS_ENFORCED", "") == "1"
+# AI (DEV-399): "" (the fixed template) or "anthropic" (Claude drafts staff replies, with
+# personal details removed, only under a permit signed by a clinic administrator and a Zoiko
+# officer). The key is ANTHROPIC_API_KEY in the server's environment, read by the SDK.
+AI_PROVIDER = env("AI_PROVIDER", "")
+AI_MODEL = env("AI_MODEL", "claude-opus-5-5")
 
-# --- Partner connectors, webhooks, country packs -------------------------------------------------
-# Whether this deployment may erase data past an approved retention period (DEV-351). Off by
-# default: with it off the product only counts. Erasing cannot be undone.
-RETENTION_DELETION_ENABLED = env("ZOIKO_RETENTION_DELETION", "") == "1"
+# --- Partner connectors and the pretend insurer ---------------------------------------------------
 # The pretend insurer that answers cover checks from the end of the member number (development
 # only; the release check refuses it). A real insurer is reached through an adapter instead.
 COVER_SIMULATOR = False
-# The pretend partner for building and testing connectors. Development only (release_check).
-CONNECTOR_SIMULATOR = False
 # Partner adapters plugged in by configuration (DEV-361): dotted paths to adapter code, and
 # partners speaking Zoiko's JSON contract ([{"key", "url", "secret"}]). Read at start-up.
 CONNECTOR_PLUGINS = env("ZOIKO_CONNECTOR_PLUGINS", "")
 CONNECTOR_HTTP = env("ZOIKO_CONNECTOR_HTTP", "")
 CONNECTOR_ALLOW_INSECURE = False      # http:// partner addresses: development only
-# Webhook addresses must be public https. Development may allow plain http and private addresses.
-WEBHOOK_ALLOW_INSECURE = False
-WEBHOOK_ALLOW_PRIVATE = False
-
 # Online payment of invoices: which provider ("" = switched off; none has been chosen yet).
 BILLING_PAYMENT_PROVIDER = env("BILLING_PAYMENT_PROVIDER", "")
 BILLING_PRETEND_PROVIDER = False  # pretend payment provider; only dev and test settings turn it on
+# DEV-400: Stripe (BILLING_PAYMENT_PROVIDER=stripe). The secret key only from the environment.
+STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", "")
+STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", "")          # DEV-403, "whsec_..."
+# DEV-401 (decided 27 Nov 2026): which partner kinds may go live. First a laboratory and a
+# pharmacy; "partner.booking." is a clinic's own booking-system connection, not a care partner.
+PARTNER_LIVE_KINDS = ("partner.lab.", "partner.pharmacy.", "partner.booking.")
+# DEV-400: who is paged when an error budget burns or a serious incident is not acknowledged:
+# "pagerduty" (with PAGERDUTY_ROUTING_KEY) or "" (development: logged only, nobody is paged).
+PAGER_PROVIDER = env("PAGER_PROVIDER", "")
+PAGERDUTY_ROUTING_KEY = env("PAGERDUTY_ROUTING_KEY", "")
 PATIENT_APP_URL = env("PATIENT_APP_URL", "http://localhost:5174").rstrip("/")
 STAFF_APP_URL = env("STAFF_APP_URL", "http://localhost:5173").rstrip("/")
 CLINICIAN_APP_URL = env("CLINICIAN_APP_URL", "http://localhost:5176").rstrip("/")

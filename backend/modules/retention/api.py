@@ -1,5 +1,15 @@
-"""Public interface of the retention module (DEV-213). Only `erase` deletes anything, and only
-where the deployment has switched erasing on (DEV-351)."""
-from .services import MAX_DAYS, approve, erase, erasure_preview, propose, report, withdraw
+"""Public interface of the retention module (DEV-213, DEV-398). Nothing here deletes a row:
+records past a period in force are anonymised in batches two administrators approve."""
+from .services import (
+    MAX_DAYS,
+    approve,
+    approve_batch,
+    prepare_batch,
+    propose,
+    report,
+    withdraw,
+    withdraw_batch,
+)
 
-__all__ = ["MAX_DAYS", "approve", "erase", "erasure_preview", "propose", "report", "withdraw"]
+__all__ = ["MAX_DAYS", "approve", "approve_batch", "prepare_batch", "propose", "report",
+           "withdraw", "withdraw_batch"]

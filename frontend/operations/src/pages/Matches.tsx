@@ -41,6 +41,7 @@ const NOTES: [string, string][] = [
 function summary(lead: string, m: MergeInfo): string {
   const parts = [lead, `${m.moved} item${m.moved === 1 ? "" : "s"} moved to the surviving record.`];
   if (m.left_behind > 0) parts.push(`${m.left_behind} could not move because the surviving record already had one.`);
+  if (m.not_moved > 0) parts.push(`${m.not_moved} record${m.not_moved === 1 ? "" : "s"} (clinical notes, bills, claims, lab or data requests, sharing choices) stay${m.not_moved === 1 ? "s" : ""} on the other record: a merge never moves these.`);
   if (m.access_not_carried > 0) parts.push(`${m.access_not_carried} guardian or doctor access grant${m.access_not_carried === 1 ? "" : "s"} must be approved again for the surviving record.`);
   return parts.join(" ");
 }
@@ -192,7 +193,7 @@ function Case({ c, canDecide, busy, run, combine, undo }: {
                 : "This records that the two records are one person. Nothing is merged.")}
               {asking === "not_same" && "This closes the case. The pair will not be proposed again unless their details change."}
               {asking === "split" && "The link goes back to review. Decide again afterwards."}
-              {asking === "merge" && "The two records become one: bookings, waiting list entries, referrals, messages and insurance move to the surviving record. Nothing is deleted, and you can undo this. Guardian and doctor access does not move: it must be approved again for the surviving record."}
+              {asking === "merge" && "The two records become one: bookings, waiting list entries, referrals, messages and insurance move to the surviving record. Nothing is deleted, and you can undo this. Guardian and doctor access does not move: it must be approved again for the surviving record. Clinical notes, bills, claims, lab and data requests and sharing choices never move. A record with a death recorded cannot be merged."}
               {asking === "undo" && "What the merge moved goes back to the other record. Anything created since stays with the surviving record. The case returns to review."}
               {asking === "merge" && (
                 <div className="form-row">

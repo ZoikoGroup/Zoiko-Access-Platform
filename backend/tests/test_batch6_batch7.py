@@ -16,7 +16,7 @@ from modules.trust import api as trust
 from modules.trust.staff_admin import ROLES_BY_CUSTOMER_TYPE, roles_allowed_here
 from tests.test_api import API, book
 from tests.test_clinician import Practice
-from tests.test_exchange import Partner, made, step
+from tests.test_exchange import Partner
 from tests.test_exchange import world as exchange_world  # noqa: F401 - a fixture
 from tests.test_platform import Platform
 from tests.test_policy import World
@@ -33,46 +33,6 @@ def dev_login(settings):
 
 def body(r):
     return json.loads(r.content)
-
-
-# ------------------------------------------------------------------ DEV-372: files on results
-def delivered_with(lab, clinic, files):
-    request_id = made(clinic, lab)
-    assert step(lab, request_id, "accept").status_code == 200
-    assert step(lab, request_id, "start").status_code == 200
-    r = step(lab, request_id, "deliver", result_ref="RES-0001", summary="Looks fine",
-             flag="normal", files=files)
-    return request_id, r
-
-
-def test_a_lab_attaches_a_file_and_only_the_treating_doctor_downloads_it(exchange_world):
-    _, clinic, lab = exchange_world
-    request_id, r = delivered_with(lab, clinic, [{"name": "report.pdf", "data": PDF}])
-    assert r.status_code == 200, r.content
-    result = body(clinic.get(f"exchange/requests/{request_id}/result", subject="doc"))["result"]
-    (only,) = result["files"]
-    assert only["name"] == "report.pdf" and only["content_type"] == "application/pdf"
-    url = f"exchange/requests/{request_id}/files/{only['id']}"
-    got = clinic.get(url, subject="doc")
-    assert got.status_code == 200 and got.content.startswith(b"%PDF-")
-    assert got["Content-Disposition"].startswith("attachment")
-    assert got["Cache-Control"] == "no-store"
-    assert clinic.get(url, subject="ops").status_code in (403, 404)       # not a doctor
-    mine = f"exchange/mine/{request_id}/files/{only['id']}"
-    assert clinic.get(mine, subject="pat").status_code == 404             # not reviewed yet
-
-
-def test_a_file_that_is_not_an_allowed_kind_refuses_the_whole_result(exchange_world):
-    _, clinic, lab = exchange_world
-    bad = base64.b64encode(b"MZ\x90\x00 not a document").decode()
-    _, r = delivered_with(lab, clinic, [{"name": "report.exe", "data": bad}])
-    assert r.status_code == 422
-
-
-def test_the_partner_portal_no_longer_lists_files_as_missing():
-    lab = Partner("R05", "lab9")
-    overview = body(lab.call("get", "portal/overview"))
-    assert not any("Attaching files" in w for w in overview["waiting"])
 
 
 # ------------------------------------------------------------------ DEV-371: a payer's plans

@@ -1,4 +1,5 @@
-"""Moving a patient's records from one patient record to another, and back (merge and unmerge).
+"""Moving a patient's records from one patient record to another, and back (merge and unmerge,
+DEV-365, from the maruthi branch).
 
 Many modules keep a `person_ref` (the patient's public id) on their rows. Trust cannot import those
 modules, so each one registers the model it owns here at start-up, and trust drives the move.
@@ -21,6 +22,7 @@ from django.db.models import F, Model
 from django.utils import timezone
 
 _holders: dict[str, Any] = {}      # label -> the model class (it has `objects` and `person_ref`)
+_kept: dict[str, Any] = {}         # label -> a model whose rows a merge never moves (only counted)
 
 
 def register(label: str, model: type[Model]) -> None:
@@ -28,8 +30,24 @@ def register(label: str, model: type[Model]) -> None:
     _holders[label] = model
 
 
+def keep(label: str, model: type[Model]) -> None:
+    """Called at start-up by a module whose patient rows must NOT move in a merge (clinical records,
+    bills, consent choices and the like): a merge only counts them, so a reviewer knows."""
+    _kept[label] = model
+
+
 def holders() -> dict[str, Any]:
     return dict(_holders)
+
+
+def kept() -> dict[str, Any]:
+    return dict(_kept)
+
+
+def count_kept(*, person_ref: str, scope: dict[str, Any]) -> int:
+    """How many rows of the never-moved kinds belong to this patient."""
+    return sum(model.objects.filter(person_ref=person_ref, **scope).count()
+               for model in _kept.values())
 
 
 def _move_one(model: Any, pk: Any, scope: dict[str, Any], src: str, dst: str) -> bool:

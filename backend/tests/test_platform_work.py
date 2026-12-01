@@ -11,7 +11,9 @@ from tests.test_policy import World
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
 
-QUIET = {"open_incidents": 0, "high_incidents": 0, "suspensions_waiting": 0, "latest_release": None}
+QUIET = {"open_incidents": 0, "high_incidents": 0, "suspensions_waiting": 0, "latest_release": None,
+         # DEV-382: hazard controls still missing a test, and controls not yet verified
+         "missing_control_tests": 0, "unverified_controls": 0}
 
 
 @pytest.fixture(autouse=True)
@@ -83,10 +85,13 @@ def close_high(platform, ref):
 def test_a_closed_incident_is_no_longer_counted(platform):
     keep = incident(platform, severity="sev1")
     done = incident(platform, severity="sev1")
-    close_high(platform, done)
+    # A SEV-0 or SEV-1 incident closes only with a restoration notice (DEV-202); check that the
+    # close itself worked, so a refusal can never pass for "still open".
+    closing = {"resolution": "fixed", "restoration_notice": "Customers told at 10:40."}
+    assert post(platform, f"platform/incidents/{done}/resolve", closing).status_code == 200
     shown = work(platform)
     assert shown["open_incidents"] == 1 and shown["high_incidents"] == 1
-    close_high(platform, keep)
+    assert post(platform, f"platform/incidents/{keep}/resolve", closing).status_code == 200
     assert work(platform) == QUIET
 
 
