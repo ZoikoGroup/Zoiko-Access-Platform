@@ -4,6 +4,7 @@ DEBUG = True
 DEV_AUTH_STUB = True
 # The pretend partner connector (modules/connector/simulator.py). Never set in production.
 CONNECTOR_SIMULATOR = True
+CONNECTOR_ALLOW_INSECURE = True
 # The pretend payment provider (modules/billing/payments.py). Never set in production.
 BILLING_PRETEND_PROVIDER = True
 BILLING_PAYMENT_PROVIDER = env("BILLING_PAYMENT_PROVIDER", "pretend")  # noqa: F405
@@ -15,7 +16,6 @@ ATTACHMENT_SCANNER = env("ATTACHMENT_SCANNER", "pretend")  # noqa: F405
 # Demo and test customers have no signed country pack: allow, and log what would be refused
 # (DEV-383). Tests that check refusals switch this to "enforce" themselves.
 ZOIKO_PACK_GATING = env("ZOIKO_PACK_GATING", "report")  # noqa: F405
-ZOIKO_REGISTRATION_CHECK = env("ZOIKO_REGISTRATION_CHECK", "report")  # noqa: F405  DEV-417
 ZOIKO_DATA_COUNTRIES = env("ZOIKO_DATA_COUNTRIES", "*")  # noqa: F405  DEV-418: demo data
 # Development webhook receivers are not approved by anyone: send, and log (DEV-384).
 ZOIKO_EGRESS = env("ZOIKO_EGRESS", "report")  # noqa: F405
@@ -25,6 +25,10 @@ ZOIKO_TEMPLATE_GATING = env("ZOIKO_TEMPLATE_GATING", "report")  # noqa: F405
 ZOIKO_RATE_LIMITING = env("ZOIKO_RATE_LIMITING", "report")  # noqa: F405
 # Nobody approves report measures on a development machine: show, and log (DEV-389).
 ZOIKO_MEASURE_GATING = env("ZOIKO_MEASURE_GATING", "report")  # noqa: F405
+COVER_SIMULATOR = True
+# Pointers to records in a clinic's own system (DEV-041) are on in development; production keeps
+# them off. Set ZOIKO_CLINICAL_REFERENCES=false to see the apps with them off.
+CLINICAL_REFERENCES_ENABLED = env("ZOIKO_CLINICAL_REFERENCES", "true").lower() == "true"  # noqa: F405
 
 # The development server's file watcher looks at every source file once a second. Over Docker
 # Desktop's Windows folder share one look takes about 1.2 s (about 4 ms a file), so the server

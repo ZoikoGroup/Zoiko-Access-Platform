@@ -1,11 +1,10 @@
 // The menu from the design. `live` pages show real backend data today; the others are honest
 // placeholders that say which backend step they wait for.
-import { t } from "@shared/i18n";
 
 export type PageId =
   | "dashboard" | "patients" | "providers" | "organizations" | "team" | "services" | "appointments"
   | "waitlist" | "family" | "referrals" | "workflows" | "messages" | "billing" | "compliance" | "reports"
-  | "integrations" | "ai" | "settings" | "rights" | "engine" | "exchange" | "matches" | "retention" | "partner-systems" | "claims" | "insurance";
+  | "integrations" | "ai" | "settings" | "rights" | "engine" | "exchange" | "matches" | "retention" | "partner-systems" | "claims" | "insurance" | "exceptions";
 
 export interface NavItem {
   id: PageId;
@@ -18,30 +17,31 @@ export interface NavItem {
 }
 
 export const NAV: NavItem[] = [
-  { id: "dashboard", get label() { return t("ops.nav.dashboard"); }, icon: "dashboard", live: true },
-  { id: "patients", get label() { return t("ops.nav.patients"); }, icon: "patients", live: true },
-  { id: "matches", get label() { return t("ops.nav.matches"); }, icon: "shield", live: true },
-  { id: "providers", get label() { return t("ops.nav.providers"); }, icon: "providers", live: true, capability: "provider_directory" },
-  { id: "organizations", get label() { return t("ops.nav.organizations"); }, icon: "organizations", live: true },
-  { id: "team", get label() { return t("ops.nav.team"); }, icon: "providers", live: true },
-  { id: "services", get label() { return t("ops.nav.services"); }, icon: "services", live: true, capability: "provider_directory" },
-  { id: "appointments", get label() { return t("ops.nav.appointments"); }, icon: "appointments", live: true, capability: "booking" },
-  { id: "waitlist", get label() { return t("ops.nav.waitlist"); }, icon: "appointments", live: true, capability: "waiting_list" },
-  { id: "family", get label() { return t("ops.nav.family"); }, icon: "patients", live: true },
-  { id: "referrals", get label() { return t("ops.nav.referrals"); }, icon: "referrals", live: true, capability: "referrals" },
-  { id: "exchange", get label() { return t("ops.nav.exchange"); }, icon: "referrals", live: true },
-  { id: "claims", get label() { return t("ops.nav.claims"); }, icon: "billing", live: true },
-  { id: "insurance", get label() { return t("ops.nav.insurance"); }, icon: "shield", live: true },
-  { id: "workflows", get label() { return t("ops.nav.workflows"); }, icon: "workflows", live: true },
-  { id: "messages", get label() { return t("ops.nav.messages"); }, icon: "messages", live: true, capability: "messaging" },
-  { id: "billing", get label() { return t("ops.nav.billing"); }, icon: "billing", live: true },
-  { id: "compliance", get label() { return t("ops.nav.compliance"); }, icon: "compliance", live: true },
-  { id: "rights", get label() { return t("ops.nav.rights"); }, icon: "compliance", live: true },
-  { id: "engine", get label() { return t("ops.nav.engine"); }, icon: "workflows", live: true },
-  { id: "reports", get label() { return t("ops.nav.reports"); }, icon: "reports", live: true },
-  { id: "integrations", get label() { return t("ops.nav.integrations"); }, icon: "integrations", live: true },
-  { id: "partner-systems", get label() { return t("ops.nav.partnerSystems"); }, icon: "integrations", live: true },
-  { id: "ai", get label() { return t("ops.nav.ai"); }, icon: "settings", live: true },
-  { id: "retention", get label() { return t("ops.nav.retention"); }, icon: "compliance", live: true },
-  { id: "settings", get label() { return t("ops.nav.settings"); }, icon: "settings", live: true },
+  { id: "dashboard", label: "Dashboard", icon: "dashboard", live: true },
+  { id: "patients", label: "Patients", icon: "patients", live: true },
+  { id: "matches", label: "Duplicates", icon: "shield", live: true },
+  { id: "providers", label: "Providers", icon: "providers", live: true, capability: "provider_directory" },
+  { id: "organizations", label: "Organizations", icon: "organizations", live: true },
+  { id: "team", label: "Team", icon: "providers", live: true },
+  { id: "services", label: "Services", icon: "services", live: true, capability: "provider_directory" },
+  { id: "appointments", label: "Appointments", icon: "appointments", live: true, capability: "booking" },
+  { id: "waitlist", label: "Waiting list", icon: "appointments", live: true, capability: "waiting_list" },
+  { id: "family", label: "Family requests", icon: "patients", live: true },
+  { id: "referrals", label: "Referrals", icon: "referrals", live: true, capability: "referrals" },
+  { id: "exchange", label: "Partner requests", icon: "referrals", live: true },
+  { id: "claims", label: "Claims", icon: "billing", live: true },
+  { id: "insurance", label: "Insurance status", icon: "shield", live: true },
+  { id: "workflows", label: "Work queue", icon: "workflows", live: true },
+  { id: "messages", label: "Messages", icon: "messages", live: true, capability: "messaging" },
+  { id: "billing", label: "Billing", icon: "billing", live: true },
+  { id: "compliance", label: "Compliance", icon: "compliance", live: true },
+  { id: "rights", label: "Data requests", icon: "compliance", live: true },
+  { id: "engine", label: "Workflow engine", icon: "workflows", live: true },
+  { id: "reports", label: "Reports", icon: "reports", live: true },
+  { id: "exceptions", label: "Exceptions", icon: "shield", live: true },
+  { id: "integrations", label: "Integrations", icon: "integrations", live: true },
+  { id: "partner-systems", label: "Partner systems", icon: "integrations", live: true },
+  { id: "ai", label: "AI permits", icon: "settings", live: true },
+  { id: "retention", label: "Keeping records", icon: "compliance", live: true },
+  { id: "settings", label: "Settings", icon: "settings", live: true },
 ];

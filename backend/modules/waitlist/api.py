@@ -12,9 +12,11 @@ from .services import (
     list_entries,
     offer_hours_for,
     report,
+    service_rules,
     set_offer_hours,
     set_priority,
     waiting_counts,
+    weekly_flow,
 )
 
 __all__ = [
@@ -30,4 +32,6 @@ __all__ = [
     "list_entries",
     "report",
     "waiting_counts",
+    "service_rules",
+    "weekly_flow",
 ]

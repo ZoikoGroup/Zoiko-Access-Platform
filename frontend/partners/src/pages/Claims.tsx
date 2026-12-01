@@ -1,23 +1,21 @@
 import { useState } from "react";
-import { claimCheck, claimStep, downloadClaimAttachmentIncoming, getClaimsPage } from "../api";
+import { StepHistory } from "@shared/StepHistory";
+import { claimCheck, claimStep, downloadClaimAttachmentIncoming, getClaims, getClaimHistory } from "../api";
 import type { Claim, ClaimCheck } from "../types";
 import { Card, Pill } from "../ui";
-import { t } from "@shared/i18n";
-import { OlderButton, usePagedLoad } from "@shared/paging";
-import type { MessageKey } from "@shared/locales/en";
 import { Gate, useLoad } from "../useLoad";
 
-const STATE: Record<Claim["state"], { text: MessageKey; kind: "ok" | "warn" | "info" | "bad" }> = {
-  submitted: { text: "part.claim.toDecide", kind: "warn" }, approved: { text: "part.claim.approvedToPay", kind: "info" },
-  declined: { text: "referrals.declined", kind: "bad" }, paid: { text: "bills.paid", kind: "ok" }, withdrawn: { text: "part.claim.withdrawn", kind: "info" },
+const STATE: Record<Claim["state"], { text: string; kind: "ok" | "warn" | "info" | "bad" }> = {
+  submitted: { text: "To decide", kind: "warn" }, approved: { text: "Approved: to pay", kind: "info" },
+  declined: { text: "Declined", kind: "bad" }, paid: { text: "Paid", kind: "ok" }, withdrawn: { text: "Withdrawn by the clinic", kind: "info" },
 };
-const REASONS: [string, MessageKey][] = [
-  ["not_covered", "part.claim.rNotCovered"], ["member_not_found", "part.claim.rNoMember"], ["duplicate", "part.claim.rDuplicate"],
-  ["missing_information", "part.claim.rMissing"], ["other", "part.claim.rOther"],
+const REASONS: [string, string][] = [
+  ["not_covered", "Not covered"], ["member_not_found", "Member not found"], ["duplicate", "Duplicate of another claim"],
+  ["missing_information", "Information missing"], ["other", "Other"],
 ];
-const CHECK: Record<string, MessageKey> = {
-  covered: "part.claim.cCovered", no_member: "part.claim.cNoMember", member_ended: "part.claim.cEnded",
-  outside_dates: "part.claim.cDates", plan_inactive: "part.claim.cPlan", not_covered: "part.claim.cNotCovered",
+const CHECK: Record<string, string> = {
+  covered: "Covered", no_member: "No member with that number", member_ended: "The member's cover has ended",
+  outside_dates: "Outside the member's dates", plan_inactive: "The plan is not active", not_covered: "This kind of service is not covered",
 };
 const money = (minor: number, currency: string) => `${(minor / 100).toFixed(2)} ${currency}`;
 
@@ -29,6 +27,7 @@ function Row({ c, onChanged }: { c: Claim; onChanged: () => void }) {
   const [paidAmount, setPaidAmount] = useState("");   // in currency units; empty = the full amount
   const [paidOn, setPaidOn] = useState("");
   const [remittance, setRemittance] = useState("");
+  const [approved, setApproved] = useState("");
   const [check, setCheck] = useState<ClaimCheck | null>(null);
   async function run(step: "approve" | "decline" | "pay") {
     setBusy(true); setError("");
@@ -37,44 +36,44 @@ function Row({ c, onChanged }: { c: Claim; onChanged: () => void }) {
       ...(paidAmount.trim() ? { amount_paid_minor: Math.round(Number(paidAmount) * 100) } : {}),
       ...(paidOn ? { paid_on: paidOn } : {}),
       ...(remittance.trim() ? { remittance_advice: remittance.trim() } : {}),
-    } : {}); onChanged(); }
+    } : approved.trim() ? { approved_amount: Math.round(Number(approved) * 100) } : {}); onChanged(); }
     catch (err) {
       const code = (err as { code?: string }).code;
-      setError(code === "VALIDATION_FAILED" ? (step === "pay" ? t("part.claim.giveRef") : t("part.claim.chooseReason"))
-        : code === "CONFLICT_VERSION" ? t("part.claim.movedOn")
-        : err instanceof Error ? err.message : t("common.didNotWork"));
+      setError(code === "VALIDATION_FAILED" ? (step === "pay" ? "Give your payment reference (3 to 40 letters, digits or . _ : -)." : "Choose a reason.")
+        : code === "CONFLICT_VERSION" ? "That step is not possible now: the claim has moved on."
+        : err instanceof Error ? err.message : "That did not work");
     } finally { setBusy(false); }
   }
   async function runCheck() {
     setBusy(true); setError("");
     try { setCheck(await claimCheck(c.id)); }
-    catch (err) { setError(err instanceof Error ? err.message : t("part.claim.couldNotCheck")); }
+    catch (err) { setError(err instanceof Error ? err.message : "Could not check"); }
     finally { setBusy(false); }
   }
   const state = STATE[c.state];
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
-        <b>{c.label} <Pill kind={state.kind}>{t(state.text)}</Pill></b>
-        <small>{t("part.claim.meta", { from: c.from, member: c.member_id, category: c.category.replace(/_/g, " "), amount: money(c.amount_minor, c.currency), date: c.service_date, no: c.claim_no })}</small>
-        {check && <small role="status">{t("part.claim.coverCheck")} <b>{CHECK[check.reason] ? t(CHECK[check.reason]) : check.reason}</b>{check.plan ? ` ${t("part.claim.plan", { plan: check.plan })}` : ""}.</small>}
-        {c.state === "declined" && c.decision_reason && <small>{t("part.claim.yourReason", { reason: c.decision_reason.replace(/_/g, " ") })}</small>}
-        {c.payment_ref && <small>{t("part.claim.yourPayRef", { ref: c.payment_ref })}{c.amount_paid_minor != null ? ` · ${t("part.claim.paidAmount", { amount: money(c.amount_paid_minor, c.currency) })}` : ""}{c.paid_on ? ` ${t("part.claim.on", { date: c.paid_on })}` : ""}</small>}
-        {c.remittance_advice && <small><b>{t("part.claim.remittance")}</b> {c.remittance_advice}</small>}
+        <b>{c.label} <Pill kind={state.kind}>{state.text}</Pill></b>
+        <small>{c.from} · member {c.member_id} · {c.category.replace(/_/g, " ")} · {money(c.amount_minor, c.currency)} · service on {c.service_date} · {c.claim_no}</small>
+        {check && <small role="status">Cover check: <b>{CHECK[check.reason] ?? check.reason}</b>{check.plan ? ` (plan ${check.plan})` : ""}.</small>}
+        {c.state === "declined" && c.decision_reason && <small>Your reason: {c.decision_reason.replace(/_/g, " ")}</small>}
+        {c.payment_ref && <small>Your payment reference: {c.payment_ref}{c.amount_paid_minor != null ? ` · paid ${money(c.amount_paid_minor, c.currency)}` : ""}{c.paid_on ? ` on ${c.paid_on}` : ""}</small>}
+        {c.remittance_advice && <small><b>Remittance advice:</b> {c.remittance_advice}</small>}
         {c.attachments && c.attachments.length > 0 && (
           <div style={{ marginTop: 6 }}>
-            <b>{t("part.claim.docs", { n: c.attachments.length })}</b>
+            <b>Supporting documents ({c.attachments.length})</b>
             <ul style={{ margin: "4px 0" }}>
               {c.attachments.map((a) => (
                 <li key={a.id} style={{ margin: "2px 0" }}>
                   {a.scan === "clean" ? (
-                    <button className="btn ghost" disabled={busy} onClick={() => void downloadClaimAttachmentIncoming(c.id, a).catch((e: unknown) => setError(e instanceof Error ? e.message : t("clin.res.downloadFailed")))}>
-                      {t("clin.res.download", { name: a.filename })}
+                    <button className="btn ghost" disabled={busy} onClick={() => void downloadClaimAttachmentIncoming(c.id, a).catch((e: unknown) => setError(e instanceof Error ? e.message : "Download failed"))}>
+                      Download {a.filename}
                     </button>
                   ) : (
-                    <span>{a.filename} ({a.scan === "pending" ? t("part.claim.scanWaiting") : t("part.claim.scanBlocked")})</span>
+                    <span>{a.filename} ({a.scan === "pending" ? "waiting for virus scan" : "virus found; blocked"})</span>
                   )}
-                  <small> ({t("clin.res.kb", { n: Math.ceil(a.size / 1024) })})</small>
+                  <small> ({Math.ceil(a.size / 1024)} KB)</small>
                 </li>
               ))}
             </ul>
@@ -84,25 +83,27 @@ function Row({ c, onChanged }: { c: Claim; onChanged: () => void }) {
       </div>
       {c.state === "submitted" && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <button className="btn ghost" disabled={busy} onClick={() => void runCheck()}>{t("part.claim.checkCover")}</button>
-          <button className="btn" disabled={busy} onClick={() => void run("approve")}>{t("part.claim.approve")}</button>
-          <select aria-label={t("part.claim.reasonFor", { no: c.claim_no })} value={reason} onChange={(e) => setReason(e.target.value)}>
-            {REASONS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
+          <button className="btn ghost" disabled={busy} onClick={() => void runCheck()}>Check cover</button>
+          <input aria-label={`Amount you approve for ${c.claim_no}`} placeholder={`Approve all (${money(c.amount_minor, c.currency)})`} inputMode="decimal" value={approved} onChange={(e) => setApproved(e.target.value)} style={{ maxWidth: 170 }} />
+          <button className="btn" disabled={busy} onClick={() => void run("approve")}>Approve</button>
+          <select aria-label={`Reason for declining ${c.claim_no}`} value={reason} onChange={(e) => setReason(e.target.value)}>
+            {REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
-          <button className="btn ghost" disabled={busy} onClick={() => void run("decline")}>{t("clin.ref.decline")}</button>
+          <button className="btn ghost" disabled={busy} onClick={() => void run("decline")}>Decline</button>
         </div>
       )}
       {c.state === "approved" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input className="field" aria-label={t("part.claim.payRefFor", { no: c.claim_no })} placeholder={t("part.claim.payRefPh")} value={pay} onChange={(e) => setPay(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
-            <input className="field" aria-label={t("part.claim.amountFor", { no: c.claim_no })} inputMode="decimal" placeholder={t("part.claim.amountPh", { currency: c.currency })} value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} style={{ width: 170 }} />
-            <input className="field" type="date" aria-label={t("part.claim.dateFor", { no: c.claim_no })} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
-            <button className="btn" disabled={busy || pay.trim().length < 3} onClick={() => void run("pay")}>{t("part.claim.markPaid")}</button>
+            <input className="field" aria-label={`Payment reference for ${c.claim_no}`} placeholder="Your payment reference" value={pay} onChange={(e) => setPay(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+            <input className="field" aria-label={`Amount paid for ${c.claim_no}`} inputMode="decimal" placeholder={`Paid (${c.currency}), empty = in full`} value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} style={{ width: 170 }} />
+            <input className="field" type="date" aria-label={`Date paid for ${c.claim_no}`} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+            <button className="btn" disabled={busy || pay.trim().length < 3} onClick={() => void run("pay")}>Mark as paid</button>
           </div>
-          <input className="field" aria-label={t("part.claim.remittanceFor", { no: c.claim_no })} placeholder={t("part.claim.remittancePh")} value={remittance} onChange={(e) => setRemittance(e.target.value)} maxLength={500} style={{ width: "100%" }} />
+          <input className="field" aria-label={`Remittance advice for ${c.claim_no}`} placeholder="Remittance advice (optional explanation of adjustments / copay / deductible)" value={remittance} onChange={(e) => setRemittance(e.target.value)} maxLength={500} style={{ width: "100%" }} />
         </div>
       )}
+      <StepHistory label={c.claim_no} load={() => getClaimHistory(c.id)} />
     </div>
   );
 }
@@ -113,24 +114,18 @@ export function Claims() {
 }
 
 function ClaimsInner({ onChanged }: { onChanged: () => void }) {
-  const first = useLoad(() => getClaimsPage(), 30_000);
-  const list = usePagedLoad(first, (c) => getClaimsPage(c), (p) => p.claims, (c) => c.id);
-  const waiting = (list.result.data ?? []).filter((c) => c.state === "submitted").length;
+  const list = useLoad(getClaims, 30_000);
+  const waiting = (list.data ?? []).filter((c) => c.state === "submitted").length;
   return (
     <>
       <div className="hero"><div>
-        <h1>{t("part.nav.claims")}</h1>
-        <p>{t("part.claim.lead")} {waiting > 0 ? t("part.claim.waiting", { n: waiting }) : ""}</p>
+        <h1>Claims</h1>
+        <p>Claims clinics sent to you. You see the member id, the service, the amount and the date, and nothing about the patient. {waiting > 0 ? `${waiting} waiting for your decision.` : ""}</p>
       </div></div>
       <div className="grid">
-        <Card title={t("part.claim.toYou")}>
-          <Gate result={list.result}>
-            {(rows) => (
-              <>
-                {rows.length === 0 ? <div className="empty">{t("part.claim.none")}</div> : rows.map((c) => <Row key={c.id} c={c} onChanged={onChanged} />)}
-                <OlderButton hasMore={list.hasMore} busy={list.busy} error={list.error} label={t("common.showOlderClaims")} onMore={list.more} />
-              </>
-            )}
+        <Card title="Claims to you">
+          <Gate result={list}>
+            {(rows) => rows.length === 0 ? <div className="empty">No claims yet.</div> : rows.map((c) => <Row key={c.id} c={c} onChanged={onChanged} />)}
           </Gate>
         </Card>
       </div>

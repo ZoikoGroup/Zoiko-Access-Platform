@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { language, t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
-import { downloadMyData, getAccessLog, type AccessEntry } from "../api";
+import { downloadMyData, getAccessLog, type AccessEntry, getDisclosures, type DisclosureEntry } from "../api";
 import { Card, Pill } from "../ui";
 import { RightsRequests } from "./RightsRequests";
+import { WhoCanSee } from "./WhoCanSee";
 
 // What each recorded action means, in plain words (keys: looked up when the screen is drawn).
 const WHAT: Record<string, MessageKey> = {
@@ -34,6 +35,7 @@ function when(iso: string): string {
 
 export function Privacy() {
   const [entries, setEntries] = useState<AccessEntry[] | null>(null);
+  const [sent, setSent] = useState<DisclosureEntry[] | null>(null);
   const [error, setError] = useState("");
   const [preparing, setPreparing] = useState(false);
 
@@ -46,6 +48,7 @@ export function Privacy() {
 
   useEffect(() => {
     getAccessLog().then(setEntries).catch((e) => setError(e instanceof Error ? e.message : t("common.couldNotLoad")));
+    getDisclosures().then(setSent).catch((e) => setError(e instanceof Error ? e.message : "Could not load"));
   }, []);
 
   return (
@@ -55,6 +58,7 @@ export function Privacy() {
         <p>{t("privacy.lead")}</p>
       </div></div>
       {error && <div className="error">{error}</div>}
+      <WhoCanSee />
       <div className="grid">
         <RightsRequests />
         <Card title={t("privacy.downloadTitle")} sub={t("privacy.downloadSub")}>
@@ -76,8 +80,20 @@ export function Privacy() {
             </div>
           ))}
         </Card>
-        <Card title={t("privacy.consentTitle")}>
-          <div className="empty">{t("privacy.consentNotBuilt")}</div>
+        <Card title={`Where my information was sent${sent ? ` (${sent.length})` : ""}`}
+          sub="Each time your information went to another organization: a referral to another service, a request to a partner, a claim to an insurer. It shows who received it and what it was for, never the details themselves.">
+          {sent === null ? <div className="empty">Loading…</div> : sent.length === 0 ? (
+            <div className="empty">Nothing has been sent to another organization.</div>
+          ) : sent.map((d) => (
+            <div className="appt" key={`${d.kind}-${d.id}`}>
+              <div className="info">
+                <b>{d.to || "Another organization"}</b>
+                <small>{d.what}</small>
+                <small>{when(d.at)}</small>
+              </div>
+              <Pill kind={d.shared ? "ok" : "info"}>{d.shared ? "They can see the details" : "Details not shared"}</Pill>
+            </div>
+          ))}
         </Card>
       </div>
     </>

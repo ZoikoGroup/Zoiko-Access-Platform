@@ -32,9 +32,9 @@ export function Patients({ initialSearch = "" }: { initialSearch?: string }) {
             style={{ padding: "9px 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)", minWidth: 220 }} />
           </div>
           <div className="grid">
-            <Card title={word ? t("ops.lists.patientsOf", { filtered: patients.length, total: all.length }) : t(all.length === 1 ? "ops.lists.patientCountOne" : "ops.lists.patientCountMany", { count: all.length })}>
-              <Table headers={[t("ops.lists.colPatient"), t("ops.lists.colStatus"), t("ops.lists.colOwnLogin"), t("ops.lists.colClinicians"), t("ops.lists.colGuardians"), t("ops.lists.colDetails")]}
-                empty={word ? t("ops.lists.emptySearch") : t("ops.lists.emptyPatients")}
+            <Card title={word ? `${patients.length} of ${all.length} patients` : `${all.length} patient${all.length === 1 ? "" : "s"}`}>
+              <Table headers={["Patient", "Status", "Identity", "Own login", "Clinicians with a care relationship", "Guardians with a proxy", "Details"]}
+                empty={word ? "No patient matches that name." : "No patients yet."}
                 rows={patients.map((p) => [
                   <Patient key="i" name={p.patient_name} id={p.id} />,
                   <Pill key="s" kind={p.status === "active" ? "ok" : "bad"}>{p.status}</Pill>,

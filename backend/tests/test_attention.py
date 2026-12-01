@@ -67,6 +67,8 @@ def test_a_quiet_clinic_has_nothing_waiting(p):
         "partner_on_hold": 0,
         "partner_held_mine": 0, "partner_hold_escalated": 0,
         "webhooks_gave_up": 0,
+        "handoffs_timed_out": 0, "care_tasks_overdue": 0,      # maruthi (DEV-380, DEV-386)
+        "urgent_unreached": 0,                                     # maruthi (DEV-381)
     }
 
 
@@ -100,6 +102,8 @@ def test_each_kind_of_waiting_work_is_counted_and_clears_when_handled(p):
         "partner_on_hold": 0,
         "partner_held_mine": 0, "partner_hold_escalated": 0,
         "webhooks_gave_up": 0,
+        "handoffs_timed_out": 0, "care_tasks_overdue": 0,      # maruthi (DEV-380, DEV-386)
+        "urgent_unreached": 0,                                     # maruthi (DEV-381)
     }
     p.post(f"bookings/{waiting_booking}/confirm", subject="ops")
     p.post(f"staff/family-requests/{family['request']['id']}/reject", {}, subject="ops")
@@ -120,6 +124,8 @@ def test_each_kind_of_waiting_work_is_counted_and_clears_when_handled(p):
         "partner_on_hold": 0,
         "partner_held_mine": 0, "partner_hold_escalated": 0,
         "webhooks_gave_up": 0,
+        "handoffs_timed_out": 0, "care_tasks_overdue": 0,      # maruthi (DEV-380, DEV-386)
+        "urgent_unreached": 0,                                     # maruthi (DEV-381)
     }
 
 
@@ -162,6 +168,8 @@ def test_the_counts_are_only_for_this_customer(p):
         "partner_on_hold": 0,
         "partner_held_mine": 0, "partner_hold_escalated": 0,
         "webhooks_gave_up": 0,
+        "handoffs_timed_out": 0, "care_tasks_overdue": 0,      # maruthi (DEV-380, DEV-386)
+        "urgent_unreached": 0,                                     # maruthi (DEV-381)
     }
 
 

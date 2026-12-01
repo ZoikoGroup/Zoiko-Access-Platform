@@ -25,6 +25,7 @@ from django.apps import apps
 # "append-only" trigger in their migration (tests/test_db_grants.py checks that both agree).
 APPEND_ONLY = frozenset({
     "evidence_auditevent",
+    "evidence_disclosure",
     "policy_accessdecision",
     "scheduling_bookingevent",
     "trust_incidentevent",
@@ -35,14 +36,17 @@ APPEND_ONLY = frozenset({
     "ai_airesponseevidence",
     "safety_hazardevent",
     "messaging_messageview",
-    "foundation_emailattempt",
     "orchestration_transition",
+    "connector_operationevent",
+    "trust_matchdecision",
+    "consent_consentevent",
+    "coverage_covercheck",
+    "stages_stagestep",
+    "foundation_emailattempt",
     "readiness_evidence",
     "readiness_gatedecision",
     "billing_invoiceevent",
     "billing_creditnote",
-    "trust_matchdecision",
-    "connector_operationevent",
 })
 
 # The one place the app deletes rows (finished plumbing). probe_probe exists only under test

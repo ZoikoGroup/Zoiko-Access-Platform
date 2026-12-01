@@ -1,12 +1,17 @@
+import type { StoredStage } from "@shared/StageList";
+import type { NewQualification, Privilege, Qualification } from "@shared/Qualifications";
 // The only file that talks to the backend. Pages call these functions, never fetch().
 import { pagePath } from "@shared/paging";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
 import type { IdentityData, InsuranceStatusData, MatchesData, MergeInfo } from "./consoleTypes";
 import type { BookingHistoryData } from "@shared/BookingHistory";
+import type { AttachmentPayload, AttachmentRef } from "@shared/Attachments";
+import type { Step } from "@shared/StepHistory";
 import { friendlyEmailError } from "@shared/EmailCard";
 import { friendlyNameError } from "@shared/NameCard";
 import { friendlyPasswordError } from "@shared/ChangePassword";
+import type { BillingData, ExceptionsData, OperationHistory } from "./consoleTypes";
 import type { BookingRow, BusinessHours, BusinessHoursData, Claim, ClaimAttachment, ClinicSettings, Compliance, CoverageRow, Dashboard, Directory, Escalation, ExchangeRequest, FamilyRequest, FeeRow, FhirQuarantineItem, FreeTime, Health, InboundEvent, IncomingReferral, InvoiceRow, LocationRow, Me, MessageThread, PartnerClient, PatientRow, Profile, ProviderRow, ReferralInbox, Reports, RightsCase, ServiceRow, ThreadView, WaitingRow, WebhookDelivery, WebhookEndpoint, WorkItem, WorkflowDefinitions, WorkflowHistory, WorkflowInstance } from "./types";
 
 export class ApiError extends Error {
@@ -169,6 +174,12 @@ export const setWaitlistPriority = (id: string, priority: 0 | 1 | 2, reason: str
   post(`staff/waitlist/${encodeURIComponent(id)}/priority`, { priority, reason });
 export const getProfile = async (person: string) =>
   (await v1<{ profile: Profile }>(`people/${encodeURIComponent(person)}/profile`)).profile;
+export interface DisclosureLine {
+  id: string; kind: "referral" | "request" | "claim"; stage: "sent" | "released" | "withdrawn";
+  record: string; to: string; by: string; at: string;
+}
+export const getDisclosures = async (person: string) =>
+  (await v1<{ entries: DisclosureLine[] }>(`staff/disclosures?person=${encodeURIComponent(person)}`)).entries;
 export const saveProfile = (person: string, body: { name: string; birth_date: string; phone: string }) =>
   post(`people/${encodeURIComponent(person)}/profile`, body);
 export const listPatientCoverage = async (person: string) =>
@@ -177,6 +188,17 @@ export const addPatientCoverage = (person: string, body: {
   insurer: string; plan: string; member_id: string; valid_until: string;
 }) => post("coverage", { person, ...body });
 export const endPatientCoverage = (id: string) => post(`coverage/${encodeURIComponent(id)}/end`);
+/** What an insurer said when a policy was checked. Indicative: not a promise that a claim is paid. */
+export interface CoverCheck {
+  id: string; coverage_ref: string; category: string;
+  result: "eligible" | "not_eligible" | "unknown";
+  reason: string; reason_text: string; checked_at: string; fresh: boolean; disclaimer: string;
+  answered_by?: "payer_plans" | "insurer" | "nobody"; plan?: string | null;
+}
+export const checkCover = async (coverageId: string) =>
+  (await post<{ check: CoverCheck }>(`coverage/${encodeURIComponent(coverageId)}/check`, {})).check;
+export const getCoverChecks = async (coverageId: string) =>
+  (await v1<{ checks: CoverCheck[] }>(`coverage/${encodeURIComponent(coverageId)}/checks`)).checks;
 export const listFamilyRequests = async () =>
   await v1<{ requests: FamilyRequest[]; approved: FamilyRequest[] }>("staff/family-requests");
 export const familyStep = (id: string, step: "proof-needed" | "proof-received" | "suspend" | "resume" | "review", reason = "") =>
@@ -192,8 +214,20 @@ export const getMessageThread = async (id: string) =>
 /** DEV-399: a draft for staff to read, change and send (only under an authorized AI permit). */
 export const draftMessageReply = (id: string) =>
   post<{ draft: string; decision: string; note: string }>(`messages/threads/${encodeURIComponent(id)}/draft-reply`, {});
-export const replyMessageThread = (id: string, body: string) =>
-  post(`messages/threads/${encodeURIComponent(id)}/reply`, { body });
+export const replyMessageThread = (id: string, body: string, attachments?: AttachmentPayload[]) =>
+  post(`messages/threads/${encodeURIComponent(id)}/reply`, { body, attachments });
+/** Save one attached file. The browser cannot send the login with a plain link, so it is fetched here. */
+export async function downloadMessageAttachment(a: AttachmentRef): Promise<void> {
+  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
+  const res = await fetch(`/api/v1/messages/attachments/${encodeURIComponent(a.id)}`, { headers: { Authorization: `Bearer ${current.token}` } });
+  if (!res.ok) throw new ApiError("Could not download the file");
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = a.name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 export const closeMessageThread = (id: string) => post(`messages/threads/${encodeURIComponent(id)}/close`);
 export const CLOSED_DAYS = 14;                       // how far back "recently closed" looks
 export const listWork = (filter: "" | "mine" | "unassigned" | "closed") =>
@@ -235,6 +269,8 @@ export async function changePassword(currentPassword: string, newPassword: strin
 
 export const getSettings = () => v1<ClinicSettings>("staff/settings");
 export const setResponseTarget = (hours: number | null) => post("staff/settings", { hours });
+export const setRegion = (region: string) => post("staff/settings", { region });
+export const setPrivilegesEnforced = (on: boolean) => post("staff/settings", { privileges_enforced: on });
 /** The clinic's own waiting-list offer window, 1 to 168 hours, or null for the standard (DEV-366). */
 export const setWaitlistOfferHours = (hours: number | null) =>
   post("staff/settings", { waitlist_offer_hours: hours });
@@ -245,12 +281,21 @@ export const getBusinessHours = () => v1<BusinessHoursData>("staff/business-hour
 export const setBusinessHours = (business_hours: BusinessHours | null) =>
   post("staff/business-hours", { business_hours });
 export const getProviders = async () =>
-  (await v1<{ days: number; can_manage: boolean; bases: Record<string, string>; registers?: Record<string, string>; providers: ProviderRow[] }>("staff/providers"));
-/** A doctor's professional registration (DEV-417). */
-export const recordRegistration = (id: string, r: { register: string; number: string; check_again_by: string; note: string }) =>
-  post(`staff/providers/${encodeURIComponent(id)}/registration`, r);
-export const withdrawRegistration = (id: string, reason: string) =>
-  post(`staff/providers/${encodeURIComponent(id)}/registration/withdraw`, { reason });
+  (await v1<{ days: number; can_manage: boolean; bases: Record<string, string>; providers: ProviderRow[] }>("staff/providers"));
+export interface ProviderCredentialsData {
+  qualifications: Qualification[]; privileges: Privilege[]; services: { id: string; name: string }[];
+  can_manage: boolean;
+}
+export const getProviderCredentials = (id: string) =>
+  v1<ProviderCredentialsData>(`staff/providers/${encodeURIComponent(id)}/qualifications`);
+export const addProviderQualification = (id: string, q: NewQualification) =>
+  post(`staff/providers/${encodeURIComponent(id)}/qualifications`, q);
+export const decideQualification = (id: string, qualification: string, step: "verify" | "withdraw", note: string) =>
+  post(`staff/providers/${encodeURIComponent(id)}/qualifications/${encodeURIComponent(qualification)}/${step}`, { note });
+export const grantPrivilege = (id: string, body: { service: string; valid_until: string; note: string }) =>
+  post(`staff/providers/${encodeURIComponent(id)}/privileges`, body);
+export const withdrawPrivilege = (id: string, privilege: string, reason: string) =>
+  post(`staff/providers/${encodeURIComponent(id)}/privileges/${encodeURIComponent(privilege)}/withdraw`, { reason });
 export const verifyProviderName = (id: string, basis: string, note: string) =>
   post(`staff/providers/${encodeURIComponent(id)}/verify`, { basis, note });
 export const withdrawProviderCheck = (id: string, reason: string) =>
@@ -317,6 +362,57 @@ export const listEscalations = async () =>
   (await v1<{ escalations: Escalation[] }>("staff/workflows/escalations")).escalations;
 export const recordEscalation = (id: string, reached: boolean, note: string) =>
   post(`staff/workflows/escalations/${encodeURIComponent(id)}/record`, { reached, note });
+export interface WorkflowDefinition {
+  public_id: string; key: string; version: number; journey: string; path: string[];
+  status: "draft" | "published" | "retired"; clinical: boolean;
+}
+export const listDefinitions = () =>
+  v1<{ definitions: WorkflowDefinition[]; can_write: boolean }>("staff/workflows/definitions");
+export const createDefinition = (body: { key: string; journey: string; path: string[]; timer_policies: unknown[] }) =>
+  post("staff/workflows/definitions", body);
+export const definitionStep = (id: string, step: "publish" | "version" | "retire") =>
+  post(`staff/workflows/definitions/${encodeURIComponent(id)}/${step}`);
+export const startWorkflow = (body: {
+  definition: string; subject: string; owner: string; evidence: { kind: string; ref: string }[];
+  purpose: string; idempotency_key: string;
+}) => post("staff/workflows", body);
+export const workflowStep = (id: string, step: "advance" | "resume" | "overlay" | "reassign", body: Record<string, unknown>) =>
+  post(`staff/workflows/${encodeURIComponent(id)}/${step}`, body);
+
+/** One request to a payment provider to pay one of the clinic's invoices. */
+export interface PaymentAttempt {
+  public_id: string; invoice_number: string; provider: string; provider_ref: string; amount_minor: number;
+  currency: string; status: "pending" | "succeeded" | "failed" | "unknown"; attempts: number; created_at: string;
+}
+export const getPaymentAttempts = async () =>
+  (await v1<{ payments: PaymentAttempt[] }>("staff/billing/payments")).payments;
+
+export interface BookingIntent {
+  status: string; label: string; final: boolean; next: string[]; source_confirmation: { by: string } | null;
+}
+export interface ProviderStage { stage: string; operation: string }
+export interface CrossCase {
+  id: string; state: "open" | "confirmed" | "not_same"; factors: string[]; person: string;
+  my_answer: "" | "same" | "not_same"; their_answer_given: boolean; other_organization: string | null;
+  created_at: string; patient: { initials: string; birth_year: string };
+}
+export const getCrossMatching = () =>
+  v1<{ active: boolean; can_set: boolean; cases: CrossCase[] }>("staff/cross-matching");
+export const setCrossMatching = (active: boolean) => post("staff/cross-matching", { active });
+export const answerCrossMatch = (id: string, answer: "same" | "not_same") =>
+  post(`staff/cross-matching/${encodeURIComponent(id)}/${answer}`);
+export const getBookingStages = async (id: string) =>
+  (await v1<{ stages: StoredStage[] }>(`bookings/${encodeURIComponent(id)}/stages`)).stages;
+export const getReferralStages = async (id: string) =>
+  (await v1<{ stages: StoredStage[] }>(`referrals/${encodeURIComponent(id)}/stages`)).stages;
+export const getBookingIntent = (id: string) => v1<BookingIntent>(`bookings/${encodeURIComponent(id)}/intent`);
+export const getProviderStage = async (id: string) =>
+  (await v1<{ provider_stage: ProviderStage | null }>(`bookings/${encodeURIComponent(id)}/provider-stage`)).provider_stage;
+export interface WaitServiceRule { id: string; name: string; hours: number | null; effective_hours: number }
+export interface WaitRules { services: WaitServiceRule[]; clinic_hours: number; can_set: boolean }
+export const getWaitRules = () => v1<WaitRules>("staff/waitlist-rules");
+export const setWaitRule = (service: string, hours: number | null) =>
+  post<WaitRules>("staff/waitlist-rules", { service, hours });
 export const getBillingFees = () =>
   v1<{ fees: FeeRow[]; can_set: boolean }>("staff/billing/fees");
 export const setFee = (service: string, currency: string, amount_minor: number) =>
@@ -361,6 +457,14 @@ export const setReferralInbox = (owner: string, fallback: string) =>
   post<ReferralInbox>("staff/referral-inbox", { owner, fallback });
 export const getMe = () => v1<Me>("me");
 export const getDashboard = () => v1<Dashboard>("staff/dashboard");
+/** The next four weeks, missed visits and the waiting list (DEV-375). Counts only. */
+export interface ForecastData {
+  method: string;
+  ahead: { week: string; booked: number; expected: number }[];
+  missed: { week: string; recorded: number; missed: number; rate: number | null }[];
+  waitlist: { weeks: { week: string; joined: number; booked: number; left: number }[]; waiting_now: number };
+}
+export const getForecast = () => v1<ForecastData>("staff/forecast");
 export const getCompliance = () => v1<Compliance>("staff/compliance");
 export const getDirectory = () => v1<Directory>("staff/directory");
 export const getPatients = async () => (await v1<{ patients: PatientRow[] }>("staff/patients")).patients;
@@ -437,6 +541,31 @@ export async function clearDisplayName(): Promise<void> {
   await v1("auth/display-name", { method: "DELETE" });
 }
 
+// ---------------------------------------------------------------------------------------
+// Partner connections, journeys and integrations (backend/api/console.py).
+// ---------------------------------------------------------------------------------------
+const enc = encodeURIComponent;
+
+export const getExceptions = () => v1<ExceptionsData>("staff/exceptions");
+export const getConnectorHistory = async (id: string) =>
+  (await v1<{ history: OperationHistory }>(`staff/connector/${enc(id)}/history`)).history;
+
+
+export const getBilling = () => v1<BillingData>("staff/billing");
+export const getMatches = () => v1<MatchesData>("staff/matches");
+export const mergeMatch = (id: string, primary = "") =>
+  post<{ merge: MergeInfo }>(`staff/matches/${enc(id)}/merge`, primary ? { primary } : {});
+export const unmergeMatch = (id: string) =>
+  post<{ merge: MergeInfo }>(`staff/matches/${enc(id)}/unmerge`);
+export const decideMatch = (id: string, action: string, note = "") =>
+  post(`staff/matches/${enc(id)}/decide`, { action, note });
+export const getIdentity = (person: string) => v1<IdentityData>(`people/${enc(person)}/identity`);
+export const recordIdentityCheck = (person: string, body: { evidence_type: string; outcome: string; valid_days?: number }) =>
+  post(`people/${enc(person)}/identity/check`, body);
+export const withdrawIdentityCheck = (person: string, reason: string) =>
+  post(`people/${enc(person)}/identity/withdraw`, { reason });
+
+
 export const listExchangePartners = async () =>
   (await v1<{ partners: { id: string; name: string }[] }>("exchange/partners")).partners;
 export const listExchangeRequests = async () =>
@@ -450,6 +579,29 @@ export const listClaimPayers = async () =>
 export const listClaims = async () => (await v1<{ claims: Claim[] }>("claims/sent")).claims;
 export const listClaimsPage = (cursor?: string | null) =>
   v1<{ claims: Claim[]; next_cursor?: string | null }>(pagePath("claims/sent", cursor));
+
+// ---- DEV-377 held results, DEV-379 emergency access, DEV-381 urgent, DEV-384 authorizations ----
+export interface HeldResult { id: string; request: string; ref_no: string; token: string; label: string; partner: string; reason: string; status: "held" | "proposed"; created_at: string }
+export const getHeldResults = async () => (await v1<{ held: HeldResult[] }>("exchange/held")).held;
+export const decideHeld = (id: string, step: "propose" | "confirm" | "reject", note = "") =>
+  post(`exchange/held/${encodeURIComponent(id)}/${step}`, { note });
+export interface EmergencyUse { id: string; doctor: string; doctor_name: string; person: string; reason_text: string; note: string; started_at: string; expires_at: string; active: boolean }
+export const getEmergencyUses = async () => (await v1<{ uses: EmergencyUse[] }>("staff/emergency-access")).uses;
+export const reviewEmergency = (id: string, outcome: "appropriate" | "not_appropriate", note: string) =>
+  post(`staff/emergency-access/${encodeURIComponent(id)}/review`, { outcome, note });
+export const resolveUrgent = (id: string, note: string) => post(`staff/urgent-failures/${encodeURIComponent(id)}/resolve`, { note });
+export const setUrgentContact = (contact: string) => post("staff/settings", { urgent_contact: contact });
+export interface Authorization {
+  id: string; auth_no: string; label: string; category: string; member: string; payer: string;
+  state: "requested" | "info_needed" | "approved" | "declined" | "expired"; payer_ref: string; valid_until: string | null; reason: string; info_needed: string;
+}
+export const getAuthorizations = async () => (await v1<{ authorizations: Authorization[] }>("claims/authorizations")).authorizations;
+export const requestAuthorization = (body: Record<string, string>) => post("claims/authorizations", body);
+export const answerAuthorization = (id: string) => post(`claims/authorizations/${encodeURIComponent(id)}/answer`);
+export const getClaimHistory = async (id: string) =>
+  (await v1<{ history: Step[] }>(`claims/${encodeURIComponent(id)}/history`)).history;
+export const getExchangeHistory = async (id: string) =>
+  (await v1<{ history: Step[] }>(`exchange/requests/${encodeURIComponent(id)}/history`)).history;
 export const sendClaim = async (body: { payer: string; patient: string; member_id: string; category: string; label: string; amount: number; currency: string; service_date: string }) =>
   (await post<{ claim: Claim }>("claims/sent", body)).claim;
 export const withdrawClaim = async (id: string) =>
@@ -486,26 +638,8 @@ export async function downloadClaimAttachmentSent(claimId: string, a: ClaimAttac
 }
 export const cancelExchangeRequest = async (id: string) =>
   (await post<{ request: ExchangeRequest }>(`exchange/requests/${encodeURIComponent(id)}/cancel`)).request;
-// Identity matching and proofing (backend/api/identity.py).
-const enc = encodeURIComponent;
-
-export const getMatches = () => v1<MatchesData>("staff/matches");
 /** Insurance status of this clinic's patients and who to ask before a visit (DEV-368). */
 export const getInsuranceStatus = () => v1<InsuranceStatusData>("staff/insurance-status");
-export const decideMatch = (id: string, action: string, note = "") =>
-  post(`staff/matches/${enc(id)}/decide`, { action, note });
-// Merging two records of a confirmed link, and undoing it (DEV-365).
-export const mergeMatch = (id: string, primary = "") =>
-  post<{ merge: MergeInfo }>(`staff/matches/${enc(id)}/merge`, primary ? { primary } : {});
-export const unmergeMatch = (id: string) =>
-  post<{ merge: MergeInfo }>(`staff/matches/${enc(id)}/unmerge`);
-export const getIdentity = (person: string) => v1<IdentityData>(`people/${enc(person)}/identity`);
-export const recordIdentityCheck = (person: string, body: { evidence_type: string; outcome: string; valid_days?: number }) =>
-  post(`people/${enc(person)}/identity/check`, body);
-export const withdrawIdentityCheck = (person: string, reason: string) =>
-  post(`people/${enc(person)}/identity/withdraw`, { reason });
-
-
 // ------------------------------------------------------------------ retention (DEV-213)
 export interface RetentionRule {
   public_id: string; data_class: string; period_days: number | null; basis: string;
@@ -582,7 +716,6 @@ export const fhirQuarantineStep = (id: string, step: "discard" | "re-request" | 
     body: JSON.stringify({ note }),
   }).then((r) => r.item);
 
-
 // Recording that a patient has died (DEV-333).
 export interface DeathInfo {
   person: string; died_on: string | null; source: string | null; recorded_by: string | null; recorded_by_name: string;
@@ -635,3 +768,6 @@ export const getSupportAccess = () => v1<SupportAccessData>("staff/support-acces
 /** Approving re-asks for the two-step code when the last one is old (handled by v1). */
 export const supportAccessStep = (id: string, step: "approve" | "refuse" | "end") =>
   post<{ access: SupportAccessRow }>(`staff/support-access/${encodeURIComponent(id)}/${step}`);
+/** How the account page's card of outside sign-ins calls the API as this person. */
+export const securityCall = <T,>(path: string, body?: unknown): Promise<T> =>
+  v1<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });

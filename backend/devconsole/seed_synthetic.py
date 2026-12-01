@@ -12,8 +12,7 @@ What it makes (every number is a default; see --help):
     and looked after by one of its doctors,
   - for some of them: past visits (confirmed, then attended or missed) and upcoming ones; signed
     consultation notes with coded diagnoses and medications; lab orders with results and measured
-    values, most reviewed by the doctor; and prescriptions to the patient's chosen pharmacy, with
-    what the pharmacy supplied.
+    values, most reviewed by the doctor.
 
 Everything goes through the same module APIs and policy checks as real use, so the data is
 encrypted, audited and walled off per customer exactly as real data would be. That makes it slow
@@ -275,8 +274,6 @@ def make_patient(c: dict[str, Any], n: int, rng: random.Random, dec: Decisions,
         note(c, person, doc, visits[-1], rng, stats)
     if rng.random() < 0.22:
         lab_order(c, person, doc, name, born, partners, platform, rng, stats)
-    if rng.random() < 0.14:
-        prescription(c, person, doc, name, born, partners, platform, rng, stats)
 
 
 def visit(c: dict[str, Any], person: str, doc: str, rng: random.Random,
@@ -383,50 +380,6 @@ def lab_order(c: dict[str, Any], person: str, doc: str, name: str, born: str,
             stats["lab_reviewed"] += 1
 
 
-def prescription(c: dict[str, Any], person: str, doc: str, name: str, born: str,
-                 partners: dict[str, Any], platform: CellContext, rng: random.Random,
-                 stats: dict[str, int]) -> None:
-    pharmacy = rng.choice(partners["pharmacies"])
-    items: list[dict[str, Any]] = [
-        {"code": m[0], "name": m[1], "dose": m[2], "directions": m[3], "quantity": int(m[4]),
-         "unit": m[5]} for m in rng.sample(MEDICINES, rng.randint(1, 3))]
-    with tenant_transaction(platform):
-        exchange.nominate(clinic_ref=c["id"], person_ref=person, pharmacy_ref=pharmacy["id"],
-                          pharmacy_name=pharmacy["name"], actor_ref=person)
-        made = exchange.send_prescription(
-            from_tenant_ref=c["id"], from_name=c["name"], person_ref=person, items=items,
-            legal_kind=rng.choice(("eps", "eps", "eps", "private")),
-            legal_ref=f"{rng.randrange(16**6):06X}-Q{rng.randrange(10**5):05d}-SYN{rng.randrange(99)}",
-            urgency="routine", token=None, actor_ref=doc)
-        rid = made["id"]
-        exchange.grant_consent(request_ref=rid, tenant_ref=c["id"], actor_ref=person, name=name,
-                               birth_date=born)
-        stats["prescriptions"] += 1
-        if rng.random() < 0.15:
-            return                                   # still with the pharmacy
-        for step in ("accept", "start"):
-            exchange.partner_step(request_ref=rid, tenant_ref=pharmacy["id"], step=step,
-                                  actor_ref=pharmacy["actor"])
-        report = []
-        for i, it in enumerate(items):
-            roll = rng.random()
-            if roll < 0.85:
-                report.append({"item": i, "status": "supplied"})
-            elif roll < 0.95 and it["quantity"] > 1:
-                report.append({"item": i, "status": "part_supplied",
-                               "quantity": max(1, it["quantity"] // 2), "reason": "out_of_stock"})
-            else:
-                report.append({"item": i, "status": "not_supplied",
-                               "reason": rng.choice(("out_of_stock", "not_collected"))})
-        exchange.dispense(request_ref=rid, pharmacy_ref=pharmacy["id"],
-                          actor_ref=pharmacy["actor"], entries=report,
-                          dispense_ref=f"DSP-{rng.randrange(16**8):08X}")
-        stats["dispensed"] += 1
-        if rng.random() < 0.7:
-            exchange.clinic_step(request_ref=rid, tenant_ref=c["id"], step="review", actor_ref=doc,
-                                 version=1)
-
-
 # ------------------------------------------------------------------ the run
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -507,7 +460,7 @@ def _load_clinic(index: int) -> tuple[dict[str, int], list[tuple[str, str, str]]
     dec = Decisions()
     LOGINS.clear()                              # the parent's list came across with the fork
     stats = dict.fromkeys(("patients", "visits_past", "visits_upcoming", "notes", "lab_orders",
-                           "lab_results", "lab_reviewed", "prescriptions", "dispensed",
+                           "lab_results", "lab_reviewed",
                            "skipped"), 0)
     mine = range(index, run["patients"], len(clinics))
     for done, n in enumerate(mine, start=1):

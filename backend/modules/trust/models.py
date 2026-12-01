@@ -6,6 +6,7 @@ hold this role at this organization during this period". The policy module decid
 from __future__ import annotations
 
 from django.db import models
+from django.db.models import Q
 
 from foundation.ids import new_internal_id, new_public_id
 from foundation.models import CellScopedModel
@@ -72,6 +73,16 @@ class Organization(CellScopedModel):
     # The partner connector that confirms this clinic's bookings (modules/bookingflow). Empty means
     # the clinic's own staff confirm them by hand, as before.
     booking_system = models.CharField(max_length=32, blank=True, default="")
+    # The region this site serves, in the clinic's own words ("North", "Lagos Island"), for counts
+    # only (DEV-368). Empty means not set.
+    region = models.CharField(max_length=60, blank=True, default="")
+    # When on, a doctor's times for a service are bookable only while the doctor holds a privilege
+    # for it here (DEV-366). Off by default, so existing clinics work as before.
+    privileges_enforced = models.BooleanField(default=False)
+    # Who staff call when an urgent message reaches nobody (DEV-381): a phone or pager, in the
+    # clinic's words, and when an administrator last confirmed it is still right.
+    urgent_contact = models.CharField(max_length=80, blank=True, default="")
+    urgent_contact_confirmed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="org_scope_idx")]
@@ -222,6 +233,7 @@ class CareBasis(models.TextChoices):
     CARE_TEAM = "care_team", "Care team assignment"
     REFERRAL = "referral", "Referral"
     APPOINTMENT = "appointment", "Appointment"
+    EMERGENCY = "emergency", "Emergency access (ends by itself, DEV-379)"
 
 
 class CareRelationship(CellScopedModel):
@@ -306,6 +318,12 @@ class ProxyGrant(CellScopedModel):
     # Who checked the document when the proof came in (DEV-352): for an adult's attorney or
     # deputy, a DIFFERENT staff member must approve.
     proof_checked_by_ref = models.CharField(max_length=22, blank=True, default="")
+    # Why a suspended grant is waiting for a decision ("age_of_majority": the person has come of age
+    # and must say whether the guardian keeps access). Empty otherwise.
+    review_reason = models.CharField(max_length=24, blank=True, default="")
+    # When the person (now an adult) confirmed the guardian may keep access. A grant that has been
+    # confirmed is never suspended for age again.
+    age_reviewed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         indexes = [
@@ -532,6 +550,58 @@ class NameCheck(CellScopedModel):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="namecheck_scope_idx")]
 
 
+class QualificationStatus(models.TextChoices):
+    RECORDED = "recorded", "Written down, not checked"
+    VERIFIED = "verified", "Checked"
+    WITHDRAWN = "withdrawn", "Withdrawn"
+
+
+class Qualification(CellScopedModel):
+    """One qualification a doctor holds, and whether an administrator has checked it (DEV-357)."""
+
+    actor = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name="qualifications")
+    kind = models.CharField(max_length=16)
+    title = models.CharField(max_length=120)
+    issuer = models.CharField(max_length=120)
+    reference = models.CharField(max_length=64, blank=True, default="")   # a registration number
+    obtained_on = models.DateField(null=True, blank=True)
+    expires_on = models.DateField(null=True, blank=True)
+    status = models.CharField(
+        max_length=12, choices=QualificationStatus.choices, default=QualificationStatus.RECORDED)
+    added_by_ref = models.CharField(max_length=22)
+    checked_by_ref = models.CharField(max_length=22, blank=True, default="")
+    checked_on = models.DateField(null=True, blank=True)
+    check_note = models.CharField(max_length=200, blank=True, default="")
+    withdrawn_by_ref = models.CharField(max_length=22, blank=True, default="")
+    withdrawn_reason = models.CharField(max_length=200, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="qualification_scope_idx")]
+
+
+class Privilege(CellScopedModel):
+    """What one clinic lets a doctor do there: one of its services, for a time (DEV-357)."""
+
+    actor = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name="privileges")
+    organization_ref = models.CharField(max_length=22)
+    service_ref = models.CharField(max_length=22)
+    valid_from = models.DateField()
+    valid_until = models.DateField(null=True, blank=True)
+    note = models.CharField(max_length=200, blank=True, default="")
+    granted_by_ref = models.CharField(max_length=22)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_by_ref = models.CharField(max_length=22, blank=True, default="")
+    withdrawn_reason = models.CharField(max_length=200, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="privilege_scope_idx")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant_id", "actor", "organization_ref", "service_ref"],
+                condition=Q(withdrawn_at__isnull=True), name="privilege_one_live"),
+        ]
+
+
 # --------------------------------------------------------------------------- identity (GHE-06)
 # Matching (are these two records the same person?) and proofing (has someone checked who this is?)
 # are different things, and neither grants access by itself (GHE-06 section 01).
@@ -551,7 +621,8 @@ OPEN_MATCH_STATES = (
 
 class MatchCase(CellScopedModel):
     """Two patient records that might be one person, held for a human to decide. Nothing is ever
-    merged automatically, and no data is merged at all: a confirmed link only records the decision.
+    merged automatically: a confirmed link only records the decision (merging is a separate step,
+    see PersonMerge).
     Holds no names or details: only how the records compared (same, close, differ) and flags."""
 
     ref_no = models.CharField(max_length=12)                    # e.g. M-0007
@@ -728,53 +799,73 @@ class SupportAccess(CellScopedModel):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="supportaccess_scope_idx")]
 
 
-class RegistrationStatus(models.TextChoices):
-    ACTIVE = "active", "Recorded"
-    WITHDRAWN = "withdrawn", "Withdrawn"
+class ExternalIdentity(CellScopedModel):
+    """An outside sign-in (Google, a company's identity provider) linked to one actor.
 
+    `subject` is the provider's own stable id for the person (the token's `sub`), which is what a
+    later sign-in is matched on: an email address can change hands, a subject cannot. The email is
+    kept only as what the provider said when the link was made, for the person's own reference.
+    """
 
-class ProfessionalRegistration(CellScopedModel):
-    """A clinician's professional registration, as checked by an administrator (DEV-417, LEAD
-    DECISION 30 Nov 2026: record and expire): register, number, the date by which it must be
-    checked again, who checked it. While missing, past its date or withdrawn, the clinician cannot
-    sign notes, review results or prescribe (ZOIKO_REGISTRATION_CHECK). Recording again replaces
-    it; the audit log keeps the history."""
-
-    actor = models.OneToOneField(Actor, on_delete=models.PROTECT, related_name="registration_row")
-    register = models.CharField(max_length=8)
-    number = models.CharField(max_length=20)
-    check_again_by = models.DateField()
-    note = models.CharField(max_length=200, blank=True, default="")
-    status = models.CharField(max_length=10, choices=RegistrationStatus.choices,
-                              default=RegistrationStatus.ACTIVE)
-    checked_by_ref = models.CharField(max_length=22)
-    checked_at = models.DateTimeField(default=utc_now)
-    withdrawn_by_ref = models.CharField(max_length=22, blank=True, default="")
-    withdrawn_reason = models.CharField(max_length=200, blank=True, default="")
+    actor = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name="external_identities")
+    provider = models.CharField(max_length=32)
+    subject = models.CharField(max_length=255)
+    email = models.CharField(max_length=254, blank=True, default="")
+    linked_at = models.DateTimeField(default=utc_now)
+    last_login_at = models.DateTimeField(null=True, blank=True)
+    # Set when the person unlinked it: kept, so it is refused rather than linked again (DEV-356).
+    unlinked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
-        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="registration_scope_idx")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant_id", "provider", "subject"], name="trust_external_identity_uq"),
+        ]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="extid_scope_idx")]
+
+
+class SsoAttempt(CellScopedModel):
+    """One outside sign-in in progress: made when the person is sent to the provider, used up when
+    they come back. It lives ten minutes and can be used once, whatever happens.
+
+    Only a hash of the `state` and of the `nonce` is kept (the browser holds the originals); the
+    PKCE `code_verifier` is needed again to finish, so it is stored encrypted.
+    """
+
+    provider = models.CharField(max_length=32)
+    state_hash = models.CharField(max_length=64)
+    nonce_hash = models.CharField(max_length=64)
+    verifier_enc = models.TextField()
+    redirect_uri = models.CharField(max_length=300)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["tenant_id", "state_hash"], name="trust_sso_state_uq"),
+        ]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="ssoattempt_scope_idx")]
 
 
 class EmergencyAccess(CellScopedModel):
-    """One break-glass session (DEV-415): a doctor opened a record they could not normally see,
-    for a reason from a fixed list, read-only, for 60 minutes. Reviewed afterwards by a clinic
-    administrator (never the doctor). Never deleted; the audit log has every read made under it."""
+    """One use of emergency access (DEV-379): who, for which patient, why, until when, and the
+    administrator's review of it."""
 
-    actor = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name="+")
-    person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="+")
+    actor_ref = models.CharField(max_length=22)
+    person_ref = models.CharField(max_length=22)
     organization_ref = models.CharField(max_length=22)
     reason = models.CharField(max_length=20)
+    note = models.CharField(max_length=300)
     started_at = models.DateTimeField()
     expires_at = models.DateTimeField()
-    ended_at = models.DateTimeField(null=True, blank=True)
-    review_outcome = models.CharField(max_length=14, blank=True, default="")
-    review_note = models.CharField(max_length=300, blank=True, default="")
     reviewed_by_ref = models.CharField(max_length=22, blank=True, default="")
     reviewed_at = models.DateTimeField(null=True, blank=True)
+    outcome = models.CharField(max_length=16, blank=True, default="")
+    review_note = models.CharField(max_length=300, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [
             models.Index(fields=["cell_id", "tenant_id"], name="emergency_scope_idx"),
-            models.Index(fields=["organization_ref", "reviewed_at"], name="emergency_review_idx"),
+            models.Index(fields=["person_ref"], name="emergency_person_idx"),
         ]
+

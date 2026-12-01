@@ -4,6 +4,8 @@ This is the ONLY module other domain modules may import from `modules.trust`.
 Everything else (models, services, domain rules) is private. Enforced by import-linter.
 """
 from . import emergency
+from .access import access_overview, narrow_access, proxy_person_of
+from .age_review import end_access, keep_access
 from .auth import (
     LoginResult,
     PasswordChange,
@@ -51,6 +53,8 @@ from .family import (
     suspend_family_member,
     withdraw_family_member,
 )
+from .identities import change as change_identity
+from .identities import mine as my_identities
 from .identity_match import decide as decide_match
 from .identity_match import (
     linked_people,
@@ -94,6 +98,7 @@ from .people import (
     end_care_links,
     end_care_relationship,
     ensure_care_relationship,
+    guardian_email_targets,
     link_person_to_actor,
     link_person_to_site,
     message_languages,
@@ -112,13 +117,21 @@ from .people import (
     verified_login_email_of_person,
 )
 from .profile import get_person_profiles, profile_summary_for, set_person_profile
-from .registrations import REGISTERS as REGISTRATION_REGISTERS
-from .registrations import (
-    record_registration,
-    registration_states,
-    require_current_registration,
-    withdraw_registration,
+from .qualifications import (
+    add_qualification,
+    credentials_allow,
+    decide_qualification,
+    grant_privilege,
+    privilege_allows,
+    privileges_enforced,
+    privileges_for,
+    registration_expiring,
+    registration_in_force,
+    set_privileges_enforced,
+    withdraw_privilege,
 )
+from .qualifications import list_for as qualifications_for
+from .qualifications import shown_to_patients as patient_qualifications
 from .releases import add_release, list_releases
 from .services import (
     MAX_RESPONSE_TARGET_HOURS,
@@ -128,6 +141,7 @@ from .services import (
     booking_system_of,
     business_hours_of,
     clinicians_at,
+    confirm_urgent_contact,
     context_for,
     create_organization,
     create_tenant,
@@ -137,21 +151,30 @@ from .services import (
     list_tenants,
     organization_names,
     overview,
-    partners_holding_role,
+    patients_by_region,
+    region_of,
     register_actor,
     response_target_hours,
+    role_counts_outside,
     role_info,
     set_actor_status,
     set_booking_system,
     set_business_hours,
+    set_region,
     set_response_target,
     set_self_registration,
+    site_setup,
     tenant_country,
     tenant_public_id,
+    urgent_contact_of,
     verified_emails_for_role,
 )
+from .sso import finish as sso_finish
+from .sso import public_providers as sso_providers
+from .sso import start as sso_start
 from .staff_admin import (
     INVITABLE_ROLES,
+    ROLES_BY_CUSTOMER_TYPE,
     invite_colleague,
     invite_staff,
     resend_invitation,
@@ -197,13 +220,15 @@ __all__ = [
     "record_system_incident", "resolve_incident", "serious_incident_summary",
     "cancel_change", "decide_change", "list_changes", "request_change",
     "onboard_customer", "organization_names", "set_customer_country", "set_customer_sign_up",
-    "tenant_country",
+    "sso_finish", "sso_providers", "sso_start",
+    "change_identity", "my_identities",
+    "access_overview", "narrow_access", "proxy_person_of", "end_access", "keep_access",
+    "tenant_country", "tenant_public_id",
     "verified_emails_for_role", "clinicians_at",
-    "partners_holding_role",
     "overview", "own_person_of", "patient_registry", "person_exists", "profile_summary_for",
     "link_person_to_site", "people_at_site", "person_at_site", "end_care_links",
     "MAX_RESPONSE_TARGET_HOURS", "response_target_hours", "set_response_target",
-    "business_hours_of", "set_business_hours",
+    "business_hours_of", "set_business_hours", "guardian_email_targets",
     "booking_system_of", "set_booking_system",
     "canonical_person_ref", "merge_of", "merge_people", "unmerge_people",
     "decide_match", "identity_history", "identity_status_of", "linked_people", "list_cases",
@@ -223,9 +248,13 @@ __all__ = [
     "verified_login_email_of_person", "clear_display_name",
     "display_name_of", "display_names", "NAME_CHECK_BASES", "verified_providers", "verify_name",
     "withdraw_check", "name_check_states",
-    "emergency",                                                    # DEV-415
-    "REGISTRATION_REGISTERS", "record_registration", "registration_states",
-    "require_current_registration", "withdraw_registration",
+    "add_qualification", "decide_qualification", "grant_privilege", "privileges_for",
+    "withdraw_privilege", "qualifications_for", "patient_qualifications",
+    "privilege_allows",
+    "privileges_enforced", "set_privileges_enforced", "region_of", "set_region",
+    "patients_by_region", "confirm_urgent_contact", "urgent_contact_of", "emergency",
+    "credentials_allow", "registration_expiring",
+    "registration_in_force", "role_counts_outside", "site_setup", "ROLES_BY_CUSTOMER_TYPE",
     "set_display_name", "change_password", "set_email", "reset_password",
     "revoke_proxy_grant",
     "revoke_sessions", "send_verification",

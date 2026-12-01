@@ -11,10 +11,13 @@ class ClinicalrefConfig(AppConfig):
     def ready(self) -> None:
         from foundation import retention
 
-        from .retention import count_older
+        # Past an approved period, a batch two administrators approve erases the pointer's id in
+        # the clinic's system and tells each patient (DEV-369, on main's batches DEV-398).
+        from .retention import count_older, erase_older
 
         retention.register("clinical_references", "Pointers to clinical records",
-                           "the day the record is about", count_older)
+                           "the day the record is about", count_older, erase=erase_older,
+                           suggested_days=8 * retention.YEAR)
 
         # A patient-record merge (DEV-365): these rows never move, they are only counted.
         from foundation import person_refs

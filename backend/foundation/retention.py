@@ -1,7 +1,8 @@
 """What kinds of data the product keeps, and who is under a lawful hold (DEV-213).
 
-Retention periods are a legal decision (DEV-013, decision 5 in docs/LEAD-NOTE.md) that has not been
-made. Until it is, nothing may be deleted, and nothing here deletes. Each module that keeps a kind
+Retention periods are a legal decision (DEV-013, decision 5 in docs/LEAD-NOTE.md) that each
+clinic records for itself. Nothing is erased unless the deployment switches erasing on and a person
+asks for it (DEV-351). Each module that keeps a kind
 of data registers a COUNTER: given a cut-off instant and the patients under a lawful hold, how many
 of its records for the bound customer are older than the cut-off. The rights module registers who is
 under a hold. `modules.retention` reads both to report what WOULD be due under a period, once Legal

@@ -157,3 +157,33 @@ class ConnectorCertification(CellScopedModel):
             fields=["tenant_id", "connector_key", "profile_version"],
             name="connector_one_certification_per_version")]
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="cert_scope_idx")]
+
+
+class ApplicationStatus(models.TextChoices):
+    SUBMITTED = "submitted", "Waiting for Zoiko"
+    ACCEPTED = "accepted", "Accepted: in certification"
+    DECLINED = "declined", "Declined"
+
+
+class CertificationApplication(CellScopedModel):
+    """A partner's developer asks Zoiko to certify their system (DEV-373). Kept in Zoiko's
+    platform space with the certifications. Accepting it enrols the system in the sandbox; from
+    then on the developer follows the certification's own stages."""
+
+    applicant_tenant_ref = models.CharField(max_length=22)
+    applicant_name = models.CharField(max_length=200)
+    applicant_actor_ref = models.CharField(max_length=22)
+    connector_key = models.CharField(max_length=64)
+    profile_version = models.CharField(max_length=32)
+    note = models.CharField(max_length=300, blank=True, default="")
+    status = models.CharField(max_length=10, choices=ApplicationStatus.choices,
+                              default=ApplicationStatus.SUBMITTED)
+    decided_by_ref = models.CharField(max_length=22, blank=True, default="")
+    decision_note = models.CharField(max_length=300, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [models.UniqueConstraint(
+            fields=["tenant_id", "applicant_tenant_ref", "connector_key", "profile_version"],
+            condition=models.Q(status="submitted"), name="connector_one_open_application")]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="connector_app_scope_idx")]
+

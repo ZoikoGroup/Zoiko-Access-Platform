@@ -234,6 +234,43 @@ def _audit(actor: str, action: str, outcome: AuditOutcome, reason: str = "") -> 
            outcome=outcome, reason_code=reason)
 
 
+def session_for(
+    tenant: Tenant, cred: Credential, *, remember: bool, now: dt.datetime,
+    action: str = "auth.login", reason: str = "",
+) -> LoginResult:
+    """The signed session for a person who has passed every step. Call inside their tenant's
+    transaction. `remember` is honoured only for a patient."""
+    actor = cred.actor
+    cred.last_login_at = now
+    cred.save(update_fields=["last_login_at", "updated_at"])
+    names = organization_names()
+    roles = [(r, o, names.get(o, "")) for r, o in active_roles(actor.public_id, at=now)]
+    kept = remember and actor.actor_type == ActorType.PATIENT
+    lifetime = REMEMBER_LIFETIME if kept else TOKEN_LIFETIME
+    token = issue_token(
+        tenant_public_id=tenant.public_id, actor_public_id=actor.public_id,
+        epoch=cred.session_epoch, now=now, lifetime=lifetime)
+    _audit(actor.public_id, action, AuditOutcome.ALLOWED, reason or ("remembered" if kept else ""))
+    return LoginResult(
+        token, now + lifetime, actor.public_id, actor.actor_type, cred.login,
+        tenant.public_id, tenant.name, tenant.type, roles, remembered=kept,
+        must_set_up_two_step=must_set_up_two_step(tenant, actor, cred))
+
+
+def second_step_for(tenant: Tenant, cred: Credential, *, remember: bool, now: dt.datetime
+                    ) -> LoginResult:
+    """The first step is done (a password, or an outside sign-in) and the two-step code is still
+    owed (DEV-380): no session yet, only the ticket the code is entered with."""
+    kept = remember and cred.actor.actor_type == ActorType.PATIENT
+    ticket = issue_second_step_ticket(
+        tenant_public_id=tenant.public_id, actor_public_id=cred.actor.public_id,
+        epoch=cred.session_epoch, remember=kept, now=now)
+    _audit(cred.actor.public_id, "auth.login", AuditOutcome.ALLOWED, "second_step_due")
+    return LoginResult("", now + SECOND_STEP_LIFETIME, cred.actor.public_id,
+                       cred.actor.actor_type, cred.login, tenant.public_id, tenant.name,
+                       tenant.type, [], second_step_ticket=ticket)
+
+
 # ------------------------------------------------------------------ login and sign-out
 def login(
     *, tenant_name: str, login: str, password: str, remember: bool = False,

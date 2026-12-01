@@ -18,15 +18,17 @@ import { Profile } from "./pages/Profile";
 import { Help } from "./pages/Help";
 import { Referrals } from "./pages/Referrals";
 import { MyClaims } from "./pages/MyClaims";
+import { Records } from "./pages/Records";
 import { MyNotes } from "./pages/MyNotes";
 import { MyProgramme } from "./pages/MyProgramme";
 import { MyRequests } from "./pages/MyRequests";
 import { SignIn } from "./pages/SignIn";
 import { QuickSearch } from "./QuickSearch";
+import { Doctors } from "./pages/Doctors";
 import { Icon, Logo } from "./ui";
 
 export type PageId =
-  | "dashboard" | "find" | "appointments" | "referrals" | "records" | "careteam" | "family"
+  | "dashboard" | "find" | "doctors" | "appointments" | "referrals" | "records" | "careteam" | "family"
   | "bills" | "insurance" | "messages" | "notifications" | "privacy" | "profile" | "help" | "requests" | "notes" | "claims" | "programme";
 
 interface NavItem { id: PageId; label: string; icon: string; waitsFor?: string; capability?: string }
@@ -34,13 +36,14 @@ interface NavItem { id: PageId; label: string; icon: string; waitsFor?: string; 
 const NAV: NavItem[] = [
   { id: "dashboard", label: "Home", icon: "dashboard" },
   { id: "find", label: "Find Healthcare", icon: "search", capability: "provider_directory" },
+  { id: "doctors", label: "Find a Doctor", icon: "providers", capability: "provider_directory" },
   { id: "appointments", label: "Appointments", icon: "appointments", capability: "booking" },
   { id: "referrals", label: "My Referrals", icon: "referrals", capability: "referrals" },
   { id: "requests", label: "My Tests & Requests", icon: "services" },
   { id: "notes", label: "My Notes", icon: "services" },
   { id: "claims", label: "My Claims", icon: "compliance" },
   { id: "programme", label: "Employer Programme", icon: "patients" },
-  { id: "records", label: "My Health Records", icon: "services", waitsFor: "Health records need the clinical record service, a later phase." },
+  { id: "records", label: "My Health Records", icon: "services" },
   { id: "careteam", label: "My Care Team", icon: "providers" },
   { id: "family", label: "Family Members", icon: "patients" },
   { id: "bills", label: "Bills & Payments", icon: "billing" },
@@ -51,7 +54,7 @@ const NAV: NavItem[] = [
   { id: "profile", label: "My Profile", icon: "settings" },
   { id: "help", label: "Help & Support", icon: "integrations" },
 ];
-const LIVE: PageId[] = ["dashboard", "find", "appointments", "referrals", "notifications", "profile", "insurance", "careteam", "privacy", "family", "messages", "help", "bills", "requests", "notes", "claims", "programme"];
+const LIVE: PageId[] = ["dashboard", "find", "doctors", "appointments", "referrals", "notifications", "profile", "insurance", "records", "careteam", "privacy", "family", "messages", "help", "bills", "requests", "notes", "claims", "programme"];
 
 function startPage(): PageId {
   const wanted = new URLSearchParams(window.location.search).get("page");
@@ -140,6 +143,7 @@ export default function App() {
   else if (!LIVE.includes(page)) body = <Planned title={item.label} waitsFor={item.waitsFor ?? ""} />;
   else if (item.capability && off.includes(item.capability)) body = <SwitchedOff label={item.label} />;
   else if (page === "find") body = <FindCare key={`${findQuery}|${findService}`} initialQuery={findQuery} initialService={findService} me={me} waiting={waiting} profiles={profiles} onBooked={refresh} goTo={setPage} />;
+  else if (page === "doctors") body = <Doctors onFind={(q) => { setFindQuery(q); setPage("find"); }} />;
   else if (page === "appointments") body = <Appointments bookings={bookings} waiting={waiting} onChanged={refresh} onBookAgain={bookAgain} />;
   else if (page === "messages") body = <Messages onChanged={refresh} />;
   else if (page === "help") body = <Help bookings={bookings} goTo={setPage} />;
@@ -147,10 +151,11 @@ export default function App() {
   else if (page === "careteam") body = <CareTeam />;
   else if (page === "privacy") body = <Privacy />;
   else if (page === "bills") body = <Bills />;
+  else if (page === "records") body = <Records goTo={setPage} />;
   else if (page === "insurance") body = <Insurance coverage={coverage} hasPatient={me.persons.length > 0} onChanged={refresh} />;
   else if (page === "profile") body = <Profile key={profiles.map((x) => x.name).join("|")} profiles={profiles} onSaved={refresh} />;
   else if (page === "referrals") body = <Referrals referrals={referrals} />;
-  else if (page === "requests") body = <MyRequests person={profiles.find((x) => x.own)?.person} />;
+  else if (page === "requests") body = <MyRequests />;
   else if (page === "notes") body = <MyNotes />;
   else if (page === "claims") body = <MyClaims />;
   else if (page === "programme") body = <MyProgramme />;

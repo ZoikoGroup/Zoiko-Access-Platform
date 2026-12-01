@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { t } from "@shared/i18n";
-import type { MessageKey } from "@shared/locales/en";
-import { inviteStaff, resendInvite, resetMemberTwoStep, setMemberStatus } from "../api";
+import { inviteStaff, resendInvite, resetMemberTwoStep, setMemberStatus, ApiError } from "../api";
 import { getDirectory } from "../api";
 import type { Directory } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, Table } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
 const TYPE_LABEL: Record<string, MessageKey> = {
   clinician: "ops.team.typeDoctor", facility_user: "ops.team.typeClinicStaff", support: "ops.team.typeSupport",
@@ -110,8 +110,9 @@ function View({ dir, onChanged }: { dir: Directory; onChanged: () => void }) {
 }
 
 function friendly(e: unknown): string {
-  const text = e instanceof Error ? e.message : t("common.didNotWork");
-  if (text.includes("Conflict") || text.includes("version")) return t("ops.team.alreadyHasAccount");
-  if (text.includes("Too many") || text.includes("rate")) return t("ops.team.waitMinute");
+  const text = e instanceof Error ? e.message : "That did not work";
+  if (text.includes("Conflict") || text.includes("version")) return "That email already has an account here.";
+  if (text.includes("Too many") || text.includes("rate")) return "Please wait a minute before asking again.";
+  if (e instanceof ApiError && e.code === "POLICY_DENIED") return "That role does not fit this kind of organization, or your account may not give it.";
   return text;
 }

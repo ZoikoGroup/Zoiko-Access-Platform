@@ -1,3 +1,4 @@
+import type { Step } from "@shared/StepHistory";
 // The only file that talks to the backend. Pages call these functions, never fetch().
 import { pagePath } from "@shared/paging";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
@@ -5,7 +6,7 @@ import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST 
 import { friendlyEmailError } from "@shared/EmailCard";
 import { friendlyNameError } from "@shared/NameCard";
 import { friendlyPasswordError } from "@shared/ChangePassword";
-import type { Claim, ClaimAttachment, ClaimCheck, Dashboard, Delivery, DispenseEntry, Entitlement, Health, Hook, Incoming, PartnerKey, Overview, PartnerService, Plan, Prescription, PlanMember, ProgramSummary, TeamMember } from "./types";
+import type { Claim, ClaimAttachment, ClaimCheck, Dashboard, Delivery, Entitlement, Health, Hook, Incoming, PartnerKey, Overview, PartnerService, Plan, PlanMember, ProgramSummary, TeamMember } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -162,14 +163,7 @@ export const getDeliveriesPage = (cursor?: string | null) =>
   v1<{ deliveries: Delivery[]; next_cursor?: string | null }>(pagePath("staff/integrations/deliveries", cursor));
 
 export const getIncoming = async () => (await v1<{ requests: Incoming[] }>("exchange/incoming")).requests;
-export const getIncomingPage = (cursor?: string | null) =>
-  v1<{ requests: Incoming[]; next_cursor?: string | null }>(pagePath("exchange/incoming", cursor));
-// A prescription copy (DEV-405): readable once the patient agreed; the pharmacy reports what it supplied.
-export const getIncomingPrescription = async (id: string) =>
-  (await v1<{ prescription: Prescription }>(`exchange/incoming/${encodeURIComponent(id)}/prescription`)).prescription;
-export const dispensePrescription = async (id: string, dispense_ref: string, items: DispenseEntry[]) =>
-  (await v1<{ request: Incoming }>(`exchange/incoming/${encodeURIComponent(id)}/dispense`, { method: "POST", body: JSON.stringify({ dispense_ref, items }) })).request;
-export const incomingStep = async (id: string, step: "accept" | "decline" | "start" | "deliver" | "correct", extra: { note?: string; result_ref?: string; summary?: string; flag?: string; correction?: string; values?: ResultValue[] } = {}) =>
+export const incomingStep = async (id: string, step: "accept" | "decline" | "start" | "deliver" | "correct" | "withdraw", extra: Record<string, unknown> = {}) =>
   (await v1<{ request: Incoming }>(`exchange/incoming/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(extra) })).request;
 
 async function ping(path: string): Promise<Health> {
@@ -267,9 +261,13 @@ export async function clearDisplayName(): Promise<void> {
 export const getClaims = async () => (await v1<{ claims: Claim[] }>("claims/incoming")).claims;
 export const getClaimsPage = (cursor?: string | null) =>
   v1<{ claims: Claim[]; next_cursor?: string | null }>(pagePath("claims/incoming", cursor));
+export const getClaimHistory = async (id: string) =>
+  (await v1<{ history: Step[] }>(`claims/${encodeURIComponent(id)}/history`)).history;
+export const getRequestHistory = async (id: string) =>
+  (await v1<{ history: Step[] }>(`exchange/requests/${encodeURIComponent(id)}/history`)).history;
 export const claimCheck = async (id: string) =>
   (await v1<{ check: ClaimCheck }>(`claims/incoming/${encodeURIComponent(id)}/check`)).check;
-export const claimStep = async (id: string, step: "approve" | "decline" | "pay", extra: { reason?: string; payment_ref?: string; amount_paid_minor?: number; paid_on?: string; remittance_advice?: string } = {}) =>
+export const claimStep = async (id: string, step: "approve" | "decline" | "pay", extra: { reason?: string; payment_ref?: string; approved_amount?: number; amount_paid_minor?: number; paid_on?: string; remittance_advice?: string } = {}) =>
   (await v1<{ claim: Claim }>(`claims/incoming/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(extra) })).claim;
 
 export async function downloadClaimAttachmentIncoming(claimId: string, a: ClaimAttachment): Promise<void> {
@@ -376,3 +374,24 @@ export const twoStepApi = makeTwoStepApi(
     body === undefined ? v1<T>(path) : v1<T>(path, { method: "POST", body: JSON.stringify(body) }),
   (token) => { if (current) setSession({ ...current, token }); },
 );
+/** An application to have the partner's system certified, and how far it has got (DEV-373). */
+export interface CertApplication {
+  id: string; connector_key: string; profile_version: string; note: string;
+  status: "submitted" | "accepted" | "declined"; applicant: string; decision_note: string;
+  created_at: string; stage: string | null; known_here: boolean;
+}
+export const getCertification = async () => (await v1<{ applications: CertApplication[] }>("portal/certification")).applications;
+export const applyForCertification = (body: { connector_key: string; profile_version: string; note: string }) =>
+  v1<{ application: CertApplication }>("portal/certification", { method: "POST", body: JSON.stringify(body) });
+/** A clinic's prior authorization request, as a payer sees it (DEV-384). */
+export interface PayerAuthorization {
+  id: string; auth_no: string; label: string; category: string; member: string; from: string;
+  state: "requested" | "info_needed" | "approved" | "declined" | "expired"; payer_ref: string; valid_until: string | null; reason: string; info_needed: string;
+}
+export const getPayerAuthorizations = () =>
+  v1<{ authorizations: PayerAuthorization[]; decline_reasons: string[]; info_needed: string[] }>("claims/payer-authorizations");
+export const authorizationStep = (id: string, step: "approve" | "decline" | "ask", body: Record<string, string>) =>
+  v1<{ authorization: PayerAuthorization }>(`claims/payer-authorizations/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
+/** How the account page's security cards call the API as this person. */
+export const securityCall = <T,>(path: string, body?: unknown): Promise<T> =>
+  v1<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });

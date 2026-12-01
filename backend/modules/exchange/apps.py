@@ -20,9 +20,6 @@ class ExchangeConfig(AppConfig):
         # A patient-record merge (DEV-365): these rows never move, they are only counted.
         from foundation import person_refs
 
-        from .models import ExchangeRequest, PharmacyNomination
+        from .models import ExchangeRequest
 
         person_refs.keep("exchange.ExchangeRequest", ExchangeRequest)
-        # The patient's own choice of pharmacy (DEV-405): never moved by a merge, only counted;
-        # the patient chooses again on the record that remains.
-        person_refs.keep("exchange.PharmacyNomination", PharmacyNomination)

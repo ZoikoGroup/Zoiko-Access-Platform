@@ -137,15 +137,14 @@ class ExchangeRequest(CellScopedModel):
     dispute_decided_by_ref = models.CharField(max_length=22, blank=True, default="")
     dispute_decided_at = models.DateTimeField(null=True, blank=True)
     dispute_decision_note = models.CharField(max_length=300, blank=True, default="")
-    # A pharmacy request that carries a prescription (DEV-405). It is a COPY for the pharmacy to
-    # prepare from: the legal prescription stays where it was issued (NHS EPS, signed paper or a
-    # private prescription), named here by kind and reference. The items (medicine code, name,
-    # dose, directions, quantity) are JSON, ENCRYPTED; so is what the pharmacy reports it supplied.
-    rx_items_enc = models.TextField(blank=True, default="")
-    rx_legal_kind = models.CharField(max_length=8, blank=True, default="")
-    rx_legal_ref = models.CharField(max_length=40, blank=True, default="")
-    rx_dispense_enc = models.TextField(blank=True, default="")
-    rx_outcome = models.CharField(max_length=14, blank=True, default="")  # DispenseOutcome
+    # maruthi (merged): a partner withdraws a delivered report with a reason; the patient no longer
+    # sees it and the doctor sees why. A correction after a doctor's review asks for review again.
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_reason = models.CharField(max_length=200, blank=True, default="")
+    needs_rereview = models.BooleanField(default=False)
+    previous_reviewer_ref = models.CharField(max_length=22, blank=True, default="")
+    # maruthi (merged): for a pharmacy request, what the pharmacy says it did.
+    fulfilment = models.CharField(max_length=20, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [
@@ -219,41 +218,6 @@ class ResultAttachment(CellScopedModel):
         ]
 
 
-class LegalKind(models.TextChoices):
-    """Where the legal prescription lives (DEV-405). Zoiko only ever carries a copy."""
-
-    EPS = "eps", "NHS Electronic Prescription Service"
-    PAPER = "paper", "Signed paper prescription"
-    PRIVATE = "private", "Private prescription"
-
-
-class DispenseOutcome(models.TextChoices):
-    """What the pharmacy says it supplied, over the whole prescription (DEV-405)."""
-
-    DISPENSED = "dispensed", "Everything supplied"
-    PARTIAL = "partial", "Some supplied"
-    NOT_DISPENSED = "not_dispensed", "Nothing supplied"
-
-
-class PharmacyNomination(CellScopedModel):
-    """The pharmacy a patient chose to receive their prescriptions (DEV-405). Kept in Zoiko's
-    platform space next to the requests, keyed by the clinic and the clinic's own patient
-    reference (never a name). One per patient per clinic; choosing again replaces it."""
-
-    clinic_ref = models.CharField(max_length=22)
-    person_ref = models.CharField(max_length=22)
-    pharmacy_ref = models.CharField(max_length=22)
-    pharmacy_name = models.CharField(max_length=120)
-    chosen_by_ref = models.CharField(max_length=22)
-
-    class Meta(CellScopedModel.Meta):
-        constraints = [
-            models.UniqueConstraint(fields=["cell_id", "tenant_id", "clinic_ref", "person_ref"],
-                                    name="exchange_nomination_one")
-        ]
-        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="exchange_nom_scope_idx")]
-
-
 class ExchangeEvent(CellScopedModel):
     """What happened to a request, who did it and on which side: the history both sides may read."""
 
@@ -268,3 +232,29 @@ class ExchangeEvent(CellScopedModel):
             models.UniqueConstraint(fields=["request", "seq"], name="exchange_event_seq")
         ]
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="exchange_event_scope_idx")]
+
+
+class HeldStatus(models.TextChoices):
+    HELD = "held", "Held: does not match"
+    RELEASE_PROPOSED = "proposed", "Release proposed, waiting for a second person"
+    RELEASED = "released", "Released to the request"
+    REJECTED = "rejected", "Sent back to the partner"
+
+
+class HeldResult(CellScopedModel):
+    """A result whose order number or patient did not match its request (DEV-377). It reaches no
+    doctor and no patient and nobody is notified. The clinic's staff release it (two different
+    people) or send it back. The result itself is sealed here until then."""
+
+    request = models.ForeignKey(ExchangeRequest, on_delete=models.PROTECT, related_name="held")
+    reason = models.CharField(max_length=20)                 # order_mismatch | patient_mismatch
+    payload_enc = models.TextField()
+    delivered_by_ref = models.CharField(max_length=22)
+    status = models.CharField(max_length=10, choices=HeldStatus.choices, default=HeldStatus.HELD)
+    proposed_by_ref = models.CharField(max_length=22, blank=True, default="")
+    decided_by_ref = models.CharField(max_length=22, blank=True, default="")
+    note = models.CharField(max_length=200, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="heldresult_scope_idx")]
+

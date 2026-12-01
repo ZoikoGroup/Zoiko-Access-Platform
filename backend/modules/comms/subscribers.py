@@ -18,6 +18,7 @@ from foundation.outbox import PublishedEvent
 from foundation.texts import queue_text
 from foundation.timeutil import utc_now
 from modules.catalog import api as catalog
+from modules.consent import api as consent
 from modules.messaging import api as messaging
 from modules.referral import api as referral
 from modules.scheduling import api as scheduling
@@ -59,7 +60,6 @@ def _clinic_reason(booking: dict[str, Any]) -> str:
 # only that something changed, and where to look. Anyone reading over a shoulder or a forwarded
 # message learns nothing; the details are behind the sign-in.
 _EMAIL_HEADLINE = {
-    "emergency_access": "A doctor opened your record in an emergency.",   # DEV-415
     "booking_confirmed": "An appointment was confirmed.",
     "booking_cancelled": "An appointment was cancelled.",
     "booking_rescheduled": "An appointment was moved.",
@@ -112,6 +112,35 @@ def _email_the_patient(person_ref: str, kind: str) -> None:
     _text_the_patient(person_ref, actor_ref, kind)
 
 
+# Only appointment changes are worth an email to a guardian, and the email says nothing about
+# which service, when or where: just that there is an update to look at.
+_GUARDIAN_KINDS = frozenset(
+    {"booking_confirmed", "booking_cancelled", "booking_rescheduled", "booking_reminder"})
+GUARDIAN_PURPOSE = "guardian_email"
+REMINDER_PURPOSE = "appointment_reminders"
+
+
+def _email_the_guardians(person_ref: str, kind: str) -> int:
+    """If the PATIENT agreed (their own yes in the consent register), tell each parent or guardian
+    who may see appointments and has confirmed an address and turned emails on that there is an
+    update. Returns how many emails were queued."""
+    if kind not in _GUARDIAN_KINDS or _deceased(person_ref):
+        return 0
+    if not consent.is_granted(person_ref, GUARDIAN_PURPOSE):
+        return 0
+    queued = 0
+    for actor_ref, address in trust.guardian_email_targets(person_ref):
+        if not email_notices_enabled(actor_ref):
+            continue                              # the guardian has not asked for emails either
+        mail = queue_email(kind="guardian_update", to_address=address,
+                           values={"app_url": str(settings.PATIENT_APP_URL)})
+        if kind in _ROUTINE:
+            mail.next_attempt_at = next_allowed_send(actor_ref, utc_now())
+            mail.save(update_fields=["next_attempt_at"])
+        queued += 1
+    return queued
+
+
 def _text_the_patient(person_ref: str, actor_ref: str, kind: str) -> None:
     """If this patient also asked for texts and their own phone number is in international form,
     queue the generic "there is an update" text: never a care detail (DEV-194)."""
@@ -157,6 +186,9 @@ def on_booking_event(event: PublishedEvent) -> None:
             return
     if kind == "booking_reminder" and booking["status"] != "confirmed":
         return                                       # cancelled since: do not remind
+    if kind == "booking_reminder" and not consent.is_granted(
+            str(booking["person_ref"]), REMINDER_PURPOSE):
+        return                     # the patient said no to reminders (DEV-358): nothing at all
     slot = booking["slot"]
     service = catalog.get_service(slot["service_ref"])["name"]
     org = (trust.get_organization(slot["organization_ref"]) or {}).get("name", "the clinic")
@@ -188,6 +220,7 @@ def on_booking_event(event: PublishedEvent) -> None:
         person_ref=booking["person_ref"], kind=kind, title=title, body=body[:300],
         booking_ref=booking["public_id"], source_event_id=event.event_id)
     _email_the_patient(booking["person_ref"], kind)
+    _email_the_guardians(booking["person_ref"], kind)
 
 
 REFERRAL_CONSUMER = "comms.referral_notifier"
@@ -278,26 +311,6 @@ def on_exchange_event(event: PublishedEvent) -> None:
     _email_the_patient(person, "exchange_reviewed")
 
 
-EMERGENCY_CONSUMER = "comms.emergency_notifier"
-
-
-def on_emergency_event(event: PublishedEvent) -> None:
-    """Break-glass (DEV-415): the patient is always told that a doctor used emergency access to
-    their record. Never who or why in the message; the details are in their privacy log."""
-    if event.event_type != "emergency.accessed.v1":
-        return
-    person = str(event.payload.get("person_ref", ""))
-    if not person:
-        return
-    _notify(
-        person_ref=person, kind="emergency_access", title="Your record was opened in an emergency",
-        body="A doctor used emergency access to read your record. This is only allowed in an "
-             "emergency, for an hour, and your clinic checks every use. Your privacy page shows "
-             "who looked at your record."[:300],
-        source_event_id=event.event_id)
-    _email_the_patient(person, "emergency_access")
-
-
 WAITLIST_CONSUMER = "comms.waitlist_notifier"
 
 
@@ -375,6 +388,24 @@ def on_message_event(event: PublishedEvent) -> None:
     _email_the_patient(thread["person_ref"], "message_received")
 
 
+ERASE_CONSUMER = "comms.erase_notifier"
+
+
+def on_reference_event(event: PublishedEvent) -> None:
+    """Tell a patient a clinic removed pointers to records it keeps about them, because the agreed
+    keeping period ended (DEV-369). Never which record."""
+    if event.event_type != "reference.erased.v1":
+        return
+    org = (trust.get_organization(str(event.payload["organization_ref"])) or {}).get(
+        "name", "Your clinic")
+    _notify(
+        person_ref=str(event.payload["person_ref"]), kind="reference_erased",
+        title="Record pointers removed",
+        body=(f"{org} removed pointers to records it keeps about you, because the agreed keeping "
+              "period ended. Ask the clinic if you need a copy.")[:300],
+        source_event_id=event.event_id)
+
+
 def register_subscribers() -> None:
     """Idempotent: safe to call at start-up and again from tests."""
     if not any(s.consumer == CONSUMER for s in subscriptions()):
@@ -391,6 +422,6 @@ def register_subscribers() -> None:
         subscribe(EXCHANGE_CONSUMER, "exchange.", on_exchange_event)
     if not any(s.consumer == CLAIM_CONSUMER for s in subscriptions()):
         subscribe(CLAIM_CONSUMER, "claim.", on_claim_event)
-    if not any(s.consumer == EMERGENCY_CONSUMER for s in subscriptions()):
-        subscribe(EMERGENCY_CONSUMER, "emergency.", on_emergency_event)
+    if not any(s.consumer == ERASE_CONSUMER for s in subscriptions()):
+        subscribe(ERASE_CONSUMER, "reference.", on_reference_event)
 

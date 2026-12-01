@@ -1,15 +1,12 @@
 import { t } from "@shared/i18n";
-import type { MessageKey } from "@shared/locales/en";
 import { getDashboard } from "../api";
 import type { Dashboard as DashboardData, Health } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import type { PageId } from "../nav";
 import { Card, Donut, Icon, Pill, StatCard, Table, timeOf } from "../ui";
+import { Forecast } from "./Forecast";
+import { UrgentUnreached } from "./SafetyCards";
 
-const PLANNED: { titleKey: MessageKey; noteKey: MessageKey }[] = [
-  { titleKey: "ops.dash.plannedClaimsTitle", noteKey: "ops.dash.plannedClaimsNote" },
-  { titleKey: "ops.dash.plannedRegionTitle", noteKey: "ops.dash.plannedRegionNote" },
-];
 
 export function Dashboard({ tenantName, api, database, onGo }: {
   tenantName: string; api: Health; database: Health; onGo: (page: PageId) => void;
@@ -23,18 +20,20 @@ export function Dashboard({ tenantName, api, database, onGo }: {
 }
 
 const ATTENTION: { key: keyof DashboardData["attention"]; text: (n: number) => string; page: PageId }[] = [
-  { key: "bookings_to_confirm", page: "appointments", text: (n) => t(n === 1 ? "ops.dash.attBookingsOne" : "ops.dash.attBookingsMany", { count: n }) },
-  { key: "messages", page: "messages", text: (n) => t(n === 1 ? "ops.dash.attMessagesOne" : "ops.dash.attMessagesMany", { count: n }) },
-  { key: "referrals_to_decide", page: "referrals", text: (n) => t(n === 1 ? "ops.dash.attReferralsOne" : "ops.dash.attReferralsMany", { count: n }) },
-  { key: "data_requests", page: "rights", text: (n) => t(n === 1 ? "ops.dash.attDataReqOne" : "ops.dash.attDataReqMany", { count: n }) },
-  { key: "partner_hold_escalated", page: "exchange", text: (n) => t(n === 1 ? "ops.dash.attPartnerEscOne" : "ops.dash.attPartnerEscMany", { count: n }) },
-  { key: "partner_held_mine", page: "exchange", text: (n) => t(n === 1 ? "ops.dash.attPartnerMineOne" : "ops.dash.attPartnerMineMany", { count: n }) },
-  { key: "partner_on_hold", page: "exchange", text: (n) => t(n === 1 ? "ops.dash.attPartnerHoldOne" : "ops.dash.attPartnerHoldMany", { count: n }) },
-  { key: "partner_results", page: "exchange", text: (n) => t(n === 1 ? "ops.dash.attPartnerResOne" : "ops.dash.attPartnerResMany", { count: n }) },
-  { key: "workflows_without_owner", page: "engine", text: (n) => t(n === 1 ? "ops.dash.attWorkflowsOne" : "ops.dash.attWorkflowsMany", { count: n }) },
-  { key: "webhooks_gave_up", page: "integrations", text: (n) => t(n === 1 ? "ops.dash.attWebhooksOne" : "ops.dash.attWebhooksMany", { count: n }) },
-  { key: "family_requests", page: "family", text: (n) => t(n === 1 ? "ops.dash.attFamilyOne" : "ops.dash.attFamilyMany", { count: n }) },
-  { key: "waiting_list", page: "waitlist", text: (n) => t(n === 1 ? "ops.dash.attWaitlistOne" : "ops.dash.attWaitlistMany", { count: n }) },
+  { key: "bookings_to_confirm", page: "appointments", text: (n) => `${n} appointment${n === 1 ? "" : "s"} waiting for you to confirm` },
+  { key: "messages", page: "messages", text: (n) => `${n} conversation${n === 1 ? "" : "s"} with a new message from a patient` },
+  { key: "referrals_to_decide", page: "referrals", text: (n) => `${n} referral${n === 1 ? "" : "s"} waiting for a decision` },
+  { key: "data_requests", page: "rights", text: (n) => `${n} data request${n === 1 ? "" : "s"} from patients waiting for the clinic` },
+  { key: "partner_hold_escalated", page: "exchange", text: (n) => `${n} held partner request${n === 1 ? " has" : "s have"} waited over 3 days: please decide` },
+  { key: "partner_held_mine", page: "exchange", text: (n) => `${n} held request${n === 1 ? " is" : "s are"} yours to decide` },
+  { key: "partner_on_hold", page: "exchange", text: (n) => `${n} request${n === 1 ? "" : "s"} on hold because the partner is unavailable: cancel or wait` },
+  { key: "partner_results", page: "exchange", text: (n) => `${n} result${n === 1 ? "" : "s"} from a partner waiting for a doctor to review` },
+  { key: "workflows_without_owner", page: "engine", text: (n) => `${n} workflow${n === 1 ? "" : "s"} whose owner can no longer act, waiting to be reassigned` },
+  { key: "webhooks_gave_up", page: "integrations", text: (n) => `${n} webhook deliver${n === 1 ? "y" : "ies"} gave up and need${n === 1 ? "s" : ""} someone to look` },
+  { key: "handoffs_timed_out", page: "workflows", text: (n) => `${n} handoff${n === 1 ? "" : "s"} nobody answered: back with ${n === 1 ? "its" : "their"} sender` },
+  { key: "care_tasks_overdue", page: "patients", text: (n) => `${n} care-plan task${n === 1 ? " is" : "s are"} overdue` },
+  { key: "family_requests", page: "family", text: (n) => `${n} family request${n === 1 ? "" : "s"} waiting for proof to be checked` },
+  { key: "waiting_list", page: "waitlist", text: (n) => `${n} ${n === 1 ? "person" : "people"} on a waiting list` },
 ];
 
 function View({ d, tenantName, api, database, onGo }: {
@@ -102,6 +101,22 @@ function View({ d, tenantName, api, database, onGo }: {
         {d.evidence && <StatCard icon="bolt" label={t("ops.dash.statChecksLabel")} value={d.decisions.length} note={t("ops.dash.statChecksDenied", { count: denied })} />}
       </div>
 
+      {d.claims && (
+        <div className="grid">
+          <Card title="Claims" sub="Claims this clinic sent to payers, by where they stand"
+            action={<button className="btn ghost" onClick={() => onGo("claims")}>Open claims</button>}>
+            {d.claims.waiting + d.claims.approved + d.claims.paid + d.claims.declined === 0
+              ? <div className="empty">No claims sent yet.</div> : (
+                <div className="appt">
+                  <div className="info">
+                    <b>{d.claims.waiting} waiting for the payer · {d.claims.approved} approved, not yet paid · {d.claims.paid} paid · {d.claims.declined} declined</b>
+                  </div>
+                </div>
+              )}
+          </Card>
+        </div>
+      )}
+
       {!d.evidence && (
         <div className="notice">{t("ops.dash.evidenceHidden")}</div>
       )}
@@ -153,13 +168,23 @@ function View({ d, tenantName, api, database, onGo }: {
         </div>
       )}
 
-      <div className="grid cols-3">
-        {PLANNED.map((p) => (
-          <Card key={p.titleKey} className="planned" title={<>{t(p.titleKey)} <Pill kind="warn">{t("planned.notBuilt")}</Pill></>}>
-            <div className="empty">{t(p.noteKey)}</div>
+      <div className="grid"><UrgentUnreached items={d.urgent ?? []} contact={d.urgent_contact ?? null} onDone={() => window.location.reload()} /></div>
+
+      <Forecast />
+
+      {d.patients_by_region && (
+        <div className="grid">
+          <Card title="Patients by region" sub="How many patients each of your sites is connected to, grouped by the region each site gave (Settings). Counts only. A patient seen at two sites counts once in a region.">
+            {d.patients_by_region.length === 0 ? <div className="empty">No site yet.</div> : (
+              <Table headers={["Region", "Patients", "Sites"]} empty=""
+                rows={d.patients_by_region.map((r) => [
+                  r.region || <i key="n">No region set</i>, String(r.patients),
+                  r.sites.map((s) => `${s.name} (${s.patients})`).join(", "),
+                ])} />
+            )}
           </Card>
-        ))}
-      </div>
+        </div>
+      )}
     </>
   );
 }

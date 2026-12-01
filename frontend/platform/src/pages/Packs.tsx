@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, createPack, getPacks, packStep, type PackManifest, type PackRow } from "../api";
+import { ApiError, createPack, getPackPreflight, getPacksData, packStep, type PackManifest, type PackPreflight, type PackRow, type PacksData } from "../api";
 import { Card, Pill } from "../ui";
 
 import { t } from "@shared/i18n";
@@ -14,6 +14,9 @@ const CAPABILITIES: [string, string][] = [
   ["provider_directory", "Find a doctor"], ["booking", "Booking"], ["messaging", "Messages"],
   ["referrals", "Referrals"], ["waiting_list", "Waiting list"],
   ["partner_booking", "Bookings confirmed by a partner's system"],
+  ["diagnostics", "Lab orders (diagnostics)"], ["clinical_ai", "Clinical AI (any lane except admin assist)"],
+  ["record_exchange", "Sending records to partners (pharmacy, home care, record references)"],
+  ["emergency_access", "Doctors' emergency (break-glass) access"],
 ];
 const EVIDENCE: [string, string][] = [["legal", "Legal"], ["dpia", "Privacy assessment"], ["cyber", "Security review"], ["clinical", "Clinical"]];
 const EVIDENCE_WORDS: Record<string, string> = { PENDING: "Not yet", PROVIDED: "Provided", NOT_APPLICABLE_REVIEW_NEEDED: "Not applicable (review needed)" };
@@ -47,7 +50,7 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
             <input type="checkbox" checked={!!m.capabilities[code]} onChange={(e) => onChange({ ...m, capabilities: { ...m.capabilities, [code]: e.target.checked } })} /> {text}
           </label>
         ))}
-        <small>{t("plat.packs.diagnosticsClinicalAiAnd")}</small>
+        <small>Results coming back from partners are never refused, whatever the pack says.</small>
       </fieldset>
       <fieldset><legend>{t("plat.packs.evidenceTheDocumentsThemselves")}</legend>
         {EVIDENCE.map(([code, text]) => (
@@ -69,6 +72,12 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [draft, setDraft] = useState<PackManifest | null>(null);
+  const [preview, setPreview] = useState<PackPreflight | null>(null);
+  async function look() {
+    setBusy(true); setError("");
+    try { setPreview(await getPackPreflight(p.id)); } catch (e) { setError(friendly(e)); }
+    finally { setBusy(false); }
+  }
   async function run(step: string, body: Record<string, unknown> = {}) {
     setBusy(true); setError("");
     try { await packStep(p.id, step, body); setNote(""); setDraft(null); await onDone(); }
@@ -86,6 +95,20 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
         {Object.keys(p.approvals).length > 0 && <small>Approved by: {Object.entries(p.approvals).map(([r, a]) => `${r} (${a.by})`).join(", ")}.</small>}
         {p.note && <small>Last note: {p.note}</small>}
         {error && <small style={{ color: "var(--bad)" }} role="alert">{error}</small>}
+        {["draft", "validated", "expert_review"].includes(p.status) && !preview && (
+          <div><button className="btn ghost" disabled={busy} onClick={() => void look()}>What would signing change?</button></div>
+        )}
+        {preview && (
+          <div className="notice" role="status">
+            <b>If this pack were signed now</b> (nothing is changed by looking):
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+              <li>Switched on for {preview.country}: {preview.would_enable.length ? preview.would_enable.map((c) => c.replace(/_/g, " ")).join(", ") : "nothing"}.</li>
+              <li>New for {preview.country}: {preview.newly_enabled.length ? preview.newly_enabled.map((c) => c.replace(/_/g, " ")).join(", ") : "nothing new: everything it switches on is already on"}.</li>
+              {preview.missing.length > 0 && <li>Before it can be signed it still needs: {preview.missing.join(", ")}.</li>}
+            </ul>
+            <button className="btn ghost" onClick={() => setPreview(null)}>Close</button>
+          </div>
+        )}
       </div>
       {draft && (
         <form className="add-form" onSubmit={(e) => { e.preventDefault(); void run("edit", { manifest: draft }); }}>
@@ -116,12 +139,14 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
 /** Country packs: the recorded rules per country, how far they have been reviewed. Never makes one live. */
 export function Packs({ canWrite, canAttest }: { canWrite: boolean; canAttest: boolean }) {
   const [rows, setRows] = useState<PackRow[] | null>(null);
+  const [market, setMarket] = useState<Omit<PacksData, "packs"> | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ pack_ref: "", country: "", service: "care_navigation" });
   const [manifest, setManifest] = useState<PackManifest>(BLANK);
   const load = useCallback(async () => {
-    try { setRows(await getPacks()); setError(""); } catch (e) { setError(friendly(e)); setRows([]); }
+    try { const d = await getPacksData(); setRows(d.packs); setMarket({ enforced: d.enforced, countries: d.countries }); setError(""); }
+    catch (e) { setError(friendly(e)); setRows([]); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   async function add(e: React.FormEvent) {
@@ -134,8 +159,9 @@ export function Packs({ canWrite, canAttest }: { canWrite: boolean; canAttest: b
   return (
     <>
       <div className="hero"><div>
-        <h1>{t("plat.packs.countryPacks")}</h1>
-        <p>{t("plat.packs.theRecordedRulesFor")}</p>
+        <h1>Country packs</h1>
+        <p>The recorded rules for one country: data-request deadline, emergency number, language, what is switched on, and what evidence exists. A pack moves from draft to "approved on record" only when it is complete and two different people (support and clinical safety, neither the author) approve the exact content. "Approved on record" is not a licence and does not make anything live: going live needs steps that are not built yet.</p>
+        <p>This is the one country-pack system: everything that depends on a country (booking, messages, referrals when enforced; partner booking, texts, workflows, data-request deadlines, the emergency number and go-live readiness) reads the signed packs here, for each customer's own country.</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="grid">
@@ -147,6 +173,20 @@ export function Packs({ canWrite, canAttest }: { canWrite: boolean; canAttest: b
               <ManifestFields m={manifest} onChange={setManifest} />
               <div><button className="btn" type="submit" disabled={busy}>{busy ? "Adding…" : "Start the pack"}</button></div>
             </form>
+          </Card>
+        )}
+        {market && (
+          <Card title="In force now, by country"
+            sub={market.enforced ? "Enforced: booking, messages and referrals are refused for a customer whose country has no signed, current pack switching them on."
+              : "Not enforced on this server (ZOIKO_PACKS_ENFORCED is off): booking, messages and referrals work everywhere. The other country features still follow the packs."}>
+            {market.countries.length === 0 ? <div className="empty">No country has a pack yet.</div> : market.countries.map((c) => (
+              <div key={c.country} className="appt">
+                <div className="info">
+                  <b>{c.country} <Pill kind={c.on.length ? "ok" : "info"}>{c.on.length ? `${c.on.length} switched on` : "Nothing in force"}</Pill></b>
+                  <small>{c.on.length ? c.on.map((x) => x.replace(/_/g, " ")).join(", ") : "No signed, current pack."} · {c.customers} customer{c.customers === 1 ? "" : "s"} in this country</small>
+                </div>
+              </div>
+            ))}
           </Card>
         )}
         <Card title={`${rows?.length ?? 0} pack${rows?.length === 1 ? "" : "s"}`}>

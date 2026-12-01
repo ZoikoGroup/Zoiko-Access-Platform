@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { t } from "@shared/i18n";
+import { EmergencyReviews } from "./SafetyCards";
 import { getCompliance } from "../api";
 import type { Compliance as ComplianceData } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, Table, timeOf } from "../ui";
+import { t } from "@shared/i18n";
 
 export function Compliance() {
   const result = useLoad(getCompliance);
@@ -38,6 +39,7 @@ function View({ data }: { data: ComplianceData }) {
         </Card>
       </div>
 
+      <div className="grid"><EmergencyReviews /></div>
       <div className="grid">
         <Card title={t("ops.compliance.accessDecisionsTitle")} sub={t("ops.compliance.accessDecisionsSub")}
           action={

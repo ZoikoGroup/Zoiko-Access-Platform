@@ -1,6 +1,7 @@
 import type { PageId } from "../nav";
 import type { Health, Overview as OverviewData } from "../types";
 import { Card, Icon, Pill, StatCard } from "../ui";
+import { SetupAndForecast } from "./Completeness";
 import { CustomersTable } from "./Customers";
 
 import { t } from "@shared/i18n";
@@ -84,6 +85,8 @@ export function OverviewPage({ data, api, database, onRefresh, busy, onGo }: {
           </ul>
         </Card>
       </div>
+
+      <SetupAndForecast />
 
       <div className="grid">
         <Card title={t("plat.app.customers")} sub={t("plat.overview.oneRowEachAggregate")}>

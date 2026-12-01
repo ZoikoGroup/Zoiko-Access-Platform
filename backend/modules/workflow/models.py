@@ -77,3 +77,40 @@ class WorkItemEvent(CellScopedModel):
         constraints = [
             models.UniqueConstraint(fields=["item", "seq"], name="itemevent_one_per_seq"),
         ]
+
+
+class HandoffState(models.TextChoices):
+    OFFERED = "offered", "Offered, waiting for an answer"
+    ACCEPTED = "accepted", "Accepted"
+    DECLINED = "declined", "Declined"
+    TIMED_OUT = "timed_out", "Nobody answered in time"
+    CANCELLED = "cancelled", "Withdrawn by the sender"
+
+
+class Handoff(CellScopedModel):
+    """A patient's care offered to a named person (DEV-380); a discharge also names when care
+    starts and a safeguarding contact (DEV-383). `holder_ref` is who has it now."""
+
+    person_ref = models.CharField(max_length=22)
+    organization_ref = models.CharField(max_length=22)
+    kind = models.CharField(max_length=12)
+    from_ref = models.CharField(max_length=22)
+    to_ref = models.CharField(max_length=22)
+    fallback_ref = models.CharField(max_length=22, blank=True, default="")
+    holder_ref = models.CharField(max_length=22)
+    tried_fallback = models.BooleanField(default=False)
+    state = models.CharField(max_length=12, choices=HandoffState.choices,
+                             default=HandoffState.OFFERED)
+    note = models.CharField(max_length=300)
+    decline_reason = models.CharField(max_length=200, blank=True, default="")
+    offered_at = models.DateTimeField()
+    due_at = models.DateTimeField()
+    decided_at = models.DateTimeField(null=True, blank=True)
+    start_date = models.DateField(null=True, blank=True)
+    safeguarding_contact = models.CharField(max_length=120, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="handoff_scope_idx"),
+            models.Index(fields=["holder_ref", "state"], name="handoff_holder_idx"),
+        ]

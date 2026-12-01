@@ -7,21 +7,6 @@ This is the ONLY module other domain modules may import from `modules.exchange`.
 from .disputes import REASONS as DISPUTE_REASONS
 from .disputes import decide_dispute, raise_dispute
 from .models import KIND_ROLE, Kind
-from .prescriptions import (
-    SUPPLY_REASONS,
-    SUPPLY_STATUSES,
-    choose_pharmacy,
-    dispense,
-    is_prescription,
-    nominate,
-    nomination_of,
-    open_prescriptions_without_pharmacy,
-    pharmacy_of,
-    prescription_for_clinic,
-    prescription_for_patient,
-    prescription_for_pharmacy,
-    send_prescription,
-)
 from .sandbox_clinic import (
     PRETEND_CLINIC_NAME,
     PRETEND_CLINIC_REF,
@@ -40,6 +25,7 @@ from .services import (
     clinic_step,
     correct_result,
     critical_target,
+    decide_held,
     decline_consent,
     delivery_lookup,
     grant_consent,
@@ -48,6 +34,7 @@ from .services import (
     kind_of,
     list_attachments,
     list_for_patients,
+    list_held,
     list_incoming,
     list_sent,
     open_attachment,
@@ -71,6 +58,7 @@ from .services import (
 )
 
 __all__ = [
+    "decide_held", "list_held",                             # maruthi: mismatch holds
     "DISPUTE_REASONS", "decide_dispute", "raise_dispute",   # DEV-385
     "attach_pdf",
     "list_attachments",
@@ -117,9 +105,4 @@ __all__ = [
     "get_sandbox_order",
     "simulate_sandbox_review",
     "simulate_sandbox_cancel",
-    # prescriptions to a pharmacy the patient chose (DEV-405)
-    "SUPPLY_REASONS", "SUPPLY_STATUSES", "choose_pharmacy", "dispense", "is_prescription",
-    "nominate", "nomination_of", "open_prescriptions_without_pharmacy", "pharmacy_of",
-    "prescription_for_clinic", "prescription_for_patient", "prescription_for_pharmacy",
-    "send_prescription",
 ]

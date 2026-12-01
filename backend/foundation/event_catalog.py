@@ -18,6 +18,8 @@ _REFERRAL = ("referral", ("referral_ref", "state"), ("actor_ref",))
 # A partner operation moved on: which one, what kind, what it is about, and where it now stands.
 _OPERATION = (
     "external_operation", ("operation_ref", "operation_type", "subject_ref", "state"), ())
+_ENTRY = ("waitlist", ("entry_ref", "state"), ("actor_ref",))          # who joined or left
+_ENTRY_SYSTEM = ("waitlist", ("entry_ref", "state"), ())                # done by the product
 
 EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "booking.requested.v1": _BOOKING,
@@ -27,21 +29,29 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "booking.reminder.v1": _BOOKING,
     "booking.attendance.v1": ("booking", ("booking_ref", "status", "attendance"), ()),
     "slot.opened.v1": ("service", ("service_ref",), ()),
-    "waitlist.joined.v1": ("waitlist", ("entry_ref", "state"), ()),
     "waitlist.offered.v1": ("waitlist", ("entry_ref", "state"), ()),
+    "waitlist.joined.v1": _ENTRY,
+    "waitlist.left.v1": _ENTRY,
+    "waitlist.booked.v1": _ENTRY_SYSTEM,
+    "waitlist.returned.v1": _ENTRY_SYSTEM,
     # Closed, and why: booked (with the booking), left or died. The journey follows it (DEV-407).
     "waitlist.closed.v1": ("waitlist", ("entry_ref", "state", "reason"), ("booking_ref",)),
     "message.sent.v1": ("thread", ("thread_ref", "side"), ("actor_ref",)),
     "referral.issued.v1": _REFERRAL,
     "referral.decided.v1": _REFERRAL,
-    "referral.acknowledged.v1": _REFERRAL,                 # DEV-407
-    # A doctor opened the patient's record in an emergency (DEV-415): the patient is told.
-    "emergency.accessed.v1": ("person", ("access_ref", "person_ref"), ()),
+    "referral.acknowledged.v1": _REFERRAL,
     "rights.requested.v1": ("rights_case", ("case_ref",), ()),
     "rights.withdrawn.v1": ("rights_case", ("case_ref", "side"), ()),
     "rights.closed.v1": ("rights_case", ("case_ref", "actor_ref"), ()),
+    # A clinic erased this patient's record pointers past the keeping period (DEV-369).
+    "reference.erased.v1": ("person", ("person_ref", "organization_ref"), ()),
     "family.decided.v1": ("family", ("grant_ref", "outcome"), ()),
     "delegation.revoked.v1": ("delegation", ("grant_ref", "delegate_ref"), ()),
+    "delegation.age_review.v1": ("delegation", ("grant_ref", "person_ref"), ()),
+    "consent.changed.v1": ("consent", ("consent_ref", "purpose", "state"), ()),
+    "identity.subject.proofed.v1": ("person", ("person_ref", "outcome", "status"), ()),
+    "connector.operation.confirmed.v1": _OPERATION,
+    "connector.operation.rejected.v1": _OPERATION,
     "professional.privilege.revoked.v1": (
         "role_assignment", ("assignment_ref", "actor_ref", "role_code", "organization_ref"), ()),
     "claim.consent_needed.v1": ("claim", ("claim_ref", "person_ref"), ()),
@@ -55,10 +65,7 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "patient.link.corrected.v1": ("match_case", ("case_ref", "state"), ()),
     "patient.link.merged.v1": ("match_case", ("case_ref", "state"), ()),
     "patient.link.unmerged.v1": ("match_case", ("case_ref", "state"), ()),
-    "identity.subject.proofed.v1": ("person", ("person_ref", "outcome", "status"), ()),
     "connector.operation.accepted.v1": _OPERATION,
-    "connector.operation.confirmed.v1": _OPERATION,
-    "connector.operation.rejected.v1": _OPERATION,
     "connector.operation.unknown.v1": _OPERATION,
     "connector.operation.dead.v1": _OPERATION,
 }

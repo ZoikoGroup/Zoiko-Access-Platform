@@ -13,9 +13,11 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import logging
 import re
 from typing import Any
 
+from django.conf import settings
 from django.db import transaction
 
 from foundation.cell_context import require_context
@@ -176,6 +178,25 @@ def _own(permit_ref: str) -> AiUsePermit:
     return found
 
 
+def market_allows(lane: str) -> None:
+    """AI outside the admin-assist lane is clinical AI (DEV-365). It may be authorized, tried in
+    shadow or run only where a signed, current pack for the customer's country switches
+    `clinical_ai` on, under the same ZOIKO_PACK_GATING mode as every other capability (DEV-383:
+    enforce refuses, report logs, off does nothing). Admin assist is never gated."""
+    mode = str(getattr(settings, "ZOIKO_PACK_GATING", "enforce")).strip().lower()
+    if lane == Lane.ADMIN_ASSIST or mode == "off":
+        return
+    from modules.jurisdiction import api as jurisdiction
+
+    if "clinical_ai" in jurisdiction.customer_capabilities(require_context().tenant_id):
+        return
+    if mode == "report":
+        logging.getLogger("zoiko.pack_gating").warning(
+            "pack_gating would_refuse capability=clinical_ai")
+        return
+    raise ZoikoError(ErrorCode.JURISDICTION_INACTIVE, fields=["clinical_ai"])
+
+
 def advance(
     permit_ref: str,
     to_state: str,
@@ -189,6 +210,8 @@ def advance(
     """Move a permit one step along the allowed path. Anything off the path is refused."""
     now = utc_now(clock)
     reason = " ".join((reason or "").split())[:300]
+    if to_state in (S.AUTHORIZED, S.SHADOW):
+        market_allows(_own(permit_ref).lane)          # read first: it binds the platform briefly
     with transaction.atomic():
         p = _own(permit_ref)
         if to_state not in TRANSITIONS.get(p.state, frozenset()):

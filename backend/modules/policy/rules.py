@@ -65,18 +65,17 @@ PURPOSES = (
     "INTEGRATION",
     "SUPPORT",
     "SAFETY_REVIEW",
-    "EMERGENCY_ACCESS",          # break-glass (DEV-415): read-only, only while a session is open
 )
 
 # Purposes under which a person may only READ. "Continuity of care" is following up earlier
 # care; writing (referring, booking, deciding) is direct care (DEV-111).
-READ_ONLY_PURPOSES = frozenset({"CONTINUITY_OF_CARE", "EMERGENCY_ACCESS"})
+READ_ONLY_PURPOSES = frozenset({"CONTINUITY_OF_CARE"})
 
 # role -> purposes it may ever act under
 ROLE_PURPOSES: dict[str, frozenset[str]] = {
     "R01": frozenset({"SELF_SERVICE"}),
     "R02": frozenset({"SELF_SERVICE"}),
-    "R03": frozenset({"DIRECT_CARE", "CONTINUITY_OF_CARE", "EMERGENCY_ACCESS"}),
+    "R03": frozenset({"DIRECT_CARE", "CONTINUITY_OF_CARE"}),
     "R04": frozenset({"OPERATIONS"}),
     "R05": frozenset({"OPERATIONS", "CONTINUITY_OF_CARE"}),
     "R06": frozenset({"OPERATIONS", "CONTINUITY_OF_CARE"}),
@@ -158,8 +157,7 @@ RULES: dict[str, dict[str, Rule]] = {
         "workflow": (_v("ra"), "REL"),
         "diagnostic": (_v("ra"), "REL"),
         "attestation": (_v("a"), "REL"),
-        # A treating doctor sends a prescription copy to the patient's pharmacy (DEV-405).
-        "medication": (_v("rw"), "REL"),
+        "medication": (_v("rw"), "REL"),   # DEV-385: records a prescription it issued
         "note": (_v("rwa"), "REL"),
         "comms": (_v("rw"), "REL"),
         "evidence": (_v("r"), "ORG"),
@@ -279,7 +277,14 @@ def _rules_digest() -> str:
 # The organization administrator (R13, DEV-037) does everything clinic operations does, and may
 # also manage the organization's own team. Hard prohibitions are NOT inherited from nowhere: R13
 # has none, and R04's absence of patient-care rights carries over because the rules are copied.
-RULES["R13"] = {**RULES["R04"], "staff": (_v("rw"), "ORG"), "integration": (_v("rw"), "ORG")}
+RULES["R13"] = {
+    **RULES["R04"], "staff": (_v("rw"), "ORG"),
+    # TEMPORARY (DEV-176): the organization's administrator may manage its partner connections (API
+    # clients, webhooks). The specification names the partner engineer (R10) for this; who else, if
+    # anyone, is the lead's decision (docs/LEAD-NOTE.md).
+    "partner": (_v("rw"), "ORG"),
+    "integration": (_v("rw"), "ORG"),
+}
 
 
 def role_capabilities(role_code: str) -> list[dict[str, object]]:

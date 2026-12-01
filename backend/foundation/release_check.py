@@ -69,7 +69,11 @@ def release_problems(conf: Any = settings) -> list[str]:
         problems.append("email still goes to a development inbox (EMAIL_HOST, EMAIL_PORT)")
     if getattr(conf, "ZOIKO_BUILD", "").strip().lower() in ("", "dev"):
         problems.append("ZOIKO_BUILD is still 'dev' (every audit row records which build wrote it)")
+    if getattr(conf, "COVER_SIMULATOR", False):
+        problems.append("the pretend insurer (COVER_SIMULATOR) is on")
     # DEV-227: pretend partners and payments see synthetic data only; never on a real server.
+    if getattr(conf, "CONNECTOR_ALLOW_INSECURE", False):
+        problems.append("partner addresses may be plain http (CONNECTOR_ALLOW_INSECURE)")
     if getattr(conf, "CONNECTOR_SIMULATOR", False):
         problems.append("the pretend partner (CONNECTOR_SIMULATOR) is on")
     if getattr(conf, "BILLING_PRETEND_PROVIDER", False):
@@ -89,10 +93,6 @@ def release_problems(conf: Any = settings) -> list[str]:
     # DEV-418: patient data stays in the countries the business chose (the UK).
     if "*" in str(getattr(conf, "ZOIKO_DATA_COUNTRIES", "GB")):
         problems.append("any country is allowed for patient data (ZOIKO_DATA_COUNTRIES)")
-    # DEV-417: clinical acts need a current professional registration.
-    if str(getattr(conf, "ZOIKO_REGISTRATION_CHECK", "enforce")).strip().lower() != "enforce":
-        problems.append("professional registrations are not enforced "
-                        "(ZOIKO_REGISTRATION_CHECK must be enforce)")
     # DEV-387: one caller cannot flood the API.
     if str(getattr(conf, "ZOIKO_RATE_LIMITING", "enforce")).strip().lower() != "enforce":
         problems.append("rate limits are not enforced (ZOIKO_RATE_LIMITING must be enforce)")

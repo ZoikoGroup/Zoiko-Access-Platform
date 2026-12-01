@@ -65,10 +65,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
     } finally { setBusy(false); }
   }
 
-  async function attempt(organization: string, login: string, password: string) {
+  async function attempt(
+    organization: string, login: string, password: string,
+    preset?: Awaited<ReturnType<typeof signIn>>,
+  ) {
     setBusy(true); setError(""); setElsewhere(null);
     try {
-      const reply = await signIn(organization, login, password);
+      const reply = preset ?? await signIn(organization, login, password);
       if (reply.second_step && reply.ticket) {      // right password: now the code
         setTicket(reply.ticket);
         setPassword("");
@@ -115,8 +118,9 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
         <h2>{t("ops.signIn.title")}</h2>
         <p className="lead">{t("ops.signIn.lead")}</p>
 
-        <SsoButtons />
-        <div className="divider">{t("ops.signIn.orWorkLogin")}</div>
+        <SsoButtons organization={organization} onError={setError}
+          onReply={(r) => attempt(organization, "", "", r as Awaited<ReturnType<typeof signIn>>)} />
+        <div className="divider">or use your work login</div>
 
         <form onSubmit={(e) => void submit(e)}>
           <label htmlFor="org">{t("common.organization")}</label>

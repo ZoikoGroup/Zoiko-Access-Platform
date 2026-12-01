@@ -68,9 +68,6 @@ METRICS_TOKEN = env("ZOIKO_METRICS_TOKEN", "")
 # How many of our own proxies stand in front of the app (DEV-412): the client's address is read
 # that many entries from the right of X-Forwarded-For. 0 = none (development). AWS: 2.
 ZOIKO_PROXY_HOPS = int(env("ZOIKO_PROXY_HOPS", "0"))
-# Clinical acts need a current professional registration (DEV-417): enforce (refuse), report
-# (allow, log one line) or off. Production must enforce (the release check refuses otherwise).
-ZOIKO_REGISTRATION_CHECK = env("ZOIKO_REGISTRATION_CHECK", "enforce")
 # Where patient data may be held and sent (DEV-418, LEAD DECISION 30 Nov 2026: UK only for the
 # first release). ISO codes, comma separated; "*" allows any (development and tests only: the
 # release check refuses it). A customer, a country pack and an outgoing destination outside
@@ -85,6 +82,17 @@ if METRICS_TOKEN and len(METRICS_TOKEN) < 24:
     raise ValueError("ZOIKO_METRICS_TOKEN must be at least 24 characters (or empty to turn it off)")
 # Google sign-in is offered only when a Google OAuth client id is configured (empty = off).
 GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = env("GOOGLE_CLIENT_SECRET", "")
+# Other OpenID Connect providers (Microsoft Entra, Okta, Auth0, Keycloak...): a JSON list of
+# {"key", "name", "issuer", "client_id", "client_secret"} (endpoints come from the issuer).
+# Google needs only the two values above. A provider with a missing field is simply not offered.
+SSO_PROVIDERS = env("ZOIKO_SSO_PROVIDERS", "")
+# The exact addresses a sign-in may return to (the sign-in pages), comma separated.
+SSO_REDIRECT_URIS = env("ZOIKO_SSO_REDIRECT_URIS",
+                        "http://localhost:5173/,http://localhost:5174/,http://localhost:5175/,"
+                        "http://localhost:5176/,http://localhost:5177/")
+# Development and tests only: allow a provider on plain http (a real one must use https).
+SSO_ALLOW_INSECURE = env("ZOIKO_SSO_ALLOW_INSECURE", "") == "1"
 DEV_AUTH_STUB = False  # unsigned dev login; only dev settings turn it on
 
 # We deliberately do NOT install django.contrib.auth/admin/sessions.
@@ -98,6 +106,7 @@ INSTALLED_APPS = [
     "modules.catalog",
     "modules.scheduling",
     "modules.workflow",
+    "modules.orchestration",
     "modules.referral",
     "modules.waitlist",
     "modules.coverage",
@@ -105,24 +114,28 @@ INSTALLED_APPS = [
     "modules.safety",
     "modules.rights",
     "modules.sponsor",
+    "modules.consent",
     "modules.integration",
     "modules.jurisdiction",
     "modules.retention",
     "modules.clinicalref",
     "modules.clinicalnote",
-    "modules.orchestration",
     "modules.readiness",
     "modules.traceability",
     "modules.billing",
     "modules.messaging",
     "modules.comms",
     "modules.evidence",
+    "modules.connector",
+    "modules.bookingflow",
     "modules.exchange",
     "modules.claim",
     "modules.programme",
     "modules.codemap",
-    "modules.connector",
-    "modules.bookingflow",
+    "modules.stages",
+    "modules.medication",
+    "modules.careplan",
+    "modules.crossmatch",
 ]
 
 MIDDLEWARE = [
@@ -218,6 +231,13 @@ FIELD_KEY_ID = env("ZOIKO_FIELD_KEY_ID", "")
 # entries above are KMS-encrypted and unwrapped by KMS; AWS credentials and region come from the
 # server's environment). The release check requires aws_kms.
 FIELD_KEY_SOURCE = env("ZOIKO_KEY_SOURCE", "env")
+
+# The age at which a child comes of age, so a parent's or guardian's access to their record stops
+# until they decide (modules/trust/age_review.py). It is a legal fact per country, so each
+# deployment states it:
+# "GB=18,SG=21" for countries that differ, and the default for any country not listed.
+AGE_OF_MAJORITY = env("ZOIKO_AGE_OF_MAJORITY", "")
+AGE_OF_MAJORITY_DEFAULT = int(env("ZOIKO_AGE_OF_MAJORITY_DEFAULT", "18"))
 # Country-pack signing key (DEV-210): base64 of 32 bytes (Ed25519). Empty in development, where a
 # key is derived from the secret key; the release check refuses that on a real server.
 PACK_SIGNING_KEY = env("ZOIKO_PACK_SIGNING_KEY", "")
@@ -248,6 +268,16 @@ RESPONSE_TARGET_HOURS = int(env("RESPONSE_TARGET_HOURS", "24"))
 # officer). The key is ANTHROPIC_API_KEY in the server's environment, read by the SDK.
 AI_PROVIDER = env("AI_PROVIDER", "")
 AI_MODEL = env("AI_MODEL", "claude-opus-5-5")
+
+# --- Partner connectors and the pretend insurer ---------------------------------------------------
+# The pretend insurer that answers cover checks from the end of the member number (development
+# only; the release check refuses it). A real insurer is reached through an adapter instead.
+COVER_SIMULATOR = False
+# Partner adapters plugged in by configuration (DEV-361): dotted paths to adapter code, and
+# partners speaking Zoiko's JSON contract ([{"key", "url", "secret"}]). Read at start-up.
+CONNECTOR_PLUGINS = env("ZOIKO_CONNECTOR_PLUGINS", "")
+CONNECTOR_HTTP = env("ZOIKO_CONNECTOR_HTTP", "")
+CONNECTOR_ALLOW_INSECURE = False      # http:// partner addresses: development only
 # Online payment of invoices: which provider ("" = switched off; none has been chosen yet).
 BILLING_PAYMENT_PROVIDER = env("BILLING_PAYMENT_PROVIDER", "")
 BILLING_PRETEND_PROVIDER = False  # pretend payment provider; only dev and test settings turn it on

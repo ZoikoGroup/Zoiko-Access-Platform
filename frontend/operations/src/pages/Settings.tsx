@@ -1,14 +1,16 @@
-import { useState } from "react";
-import { t } from "@shared/i18n";
-import type { MessageKey } from "@shared/locales/en";
-import { changePassword, clearDisplayName, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setEmail, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, getBusinessHours, setBusinessHours, getTwoStepRule, setTwoStepRule, twoStepApi, getSupportAccess, supportAccessStep, type SupportAccessRow, type Staff } from "../api";
+import { useEffect, useState } from "react";
+import { changePassword, clearDisplayName, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setEmail, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, getBusinessHours, setBusinessHours, getTwoStepRule, setTwoStepRule, twoStepApi, getSupportAccess, supportAccessStep, type SupportAccessRow, type Staff, getBookingSystem, setBookingSystem, setPrivilegesEnforced, setRegion, setUrgentContact, securityCall } from "../api";
 import { TwoStepCard } from "@shared/TwoStep";
+import { SecurityCards } from "@shared/Security";
 import { ChangePassword } from "../ChangePassword";
 import { EmailCard } from "../EmailCard";
 import { NameCard } from "../NameCard";
+import type { ClinicSettings } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, Table } from "../ui";
 import { NoStaff } from "./Appointments";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
 /** The customer's rule (DEV-380): every staff login must use two-step sign-in. Only the
  *  administrator changes it, and must have it on themselves first. */
@@ -233,6 +235,133 @@ function WeeklySummary({ on, recipients, canSet, onSaved }: {
   );
 }
 
+
+function BookingSystemCard() {
+  const [version, setVersion] = useState(0);
+  const result = useLoad(getBookingSystem, 60_000, version);
+  const [choice, setChoice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  async function save(value: string) {
+    setBusy(true); setError(""); setNote("");
+    try { await setBookingSystem(value); setNote("Saved. It applies to bookings asked about from now on."); setChoice(null); setVersion((v) => v + 1); }
+    catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Gate result={result}>
+      {(b) => {
+        const shown = choice ?? b.system;
+        const current = b.options.find((o) => o.key === b.system)?.label ?? b.system;
+        return (
+          <Card title="Who confirms bookings" sub="By default your staff confirm each booking. A clinic can instead ask its own booking system: the booking is then confirmed only when that system says so itself.">
+            <p>Today: <b>{current}</b>.</p>
+            {b.can_set ? (
+              <div className="form-row">
+                <label>Confirmed by
+                  <select value={shown} onChange={(e) => setChoice(e.target.value)} aria-label="Who confirms bookings">
+                    {b.options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                  </select>
+                </label>{" "}
+                <button className="btn" disabled={busy || shown === b.system} onClick={() => void save(shown)}>Save</button>
+              </div>
+            ) : <small>Only your clinic administrator can change this.</small>}
+            {error && <div className="error" role="alert">{error}</div>}
+            {note && <div className="success" role="status">{note}</div>}
+          </Card>
+        );
+      }}
+    </Gate>
+  );
+}
+
+const CAPABILITY_WORDS: Record<string, string> = {
+  provider_directory: "Find a doctor", booking: "Booking", messaging: "Messages", referrals: "Referrals",
+  waiting_list: "Waiting list", partner_booking: "Bookings confirmed by a partner's system",
+  diagnostics: "Lab orders (diagnostics)", clinical_ai: "Clinical AI", record_exchange: "Sending records to partners",
+};
+
+function RegionCard({ region, canSet, onSaved }: { region: string; canSet: boolean; onSaved: () => void }) {
+  const [value, setValue] = useState(region);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => setValue(region), [region]);
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    try { await setRegion(value); onSaved(); } catch (err) { setError(err instanceof Error ? err.message : "Could not save"); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Card title="Region" sub="The area this site serves, in your own words. Used only to count patients by region on the Dashboard.">
+      {error && <div className="error" role="alert">{error}</div>}
+      {canSet ? (
+        <form className="form-row" onSubmit={(e) => void save(e)}>
+          <label>Region<input value={value} maxLength={60} placeholder="North" onChange={(e) => setValue(e.target.value)} /></label>
+          <button className="btn" type="submit" disabled={busy || value.trim() === region}>{busy ? "Saving…" : "Save"}</button>
+        </form>
+      ) : <p>{region ? <Pill kind="info">{region}</Pill> : "Not set."} Only your clinic administrator can change it.</p>}
+    </Card>
+  );
+}
+
+function UrgentContactCard({ value, canSet, onSaved }: { value: ClinicSettings["urgent_contact"]; canSet: boolean; onSaved: () => void }) {
+  const [contact, setContact] = useState(value?.contact ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => setContact(value?.contact ?? ""), [value?.contact]);
+  async function save() {
+    setBusy(true); setError("");
+    try { await setUrgentContact(contact); onSaved(); } catch (e) { setError(e instanceof Error ? e.message : "Could not save"); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Card title="Urgent contact" sub="Who staff call when a critical result reaches no doctor by app, email or text. Confirm it at least every 30 days.">
+      {error && <div className="error" role="alert">{error}</div>}
+      <p><Pill kind={value?.stale ? "warn" : "ok"}>{value?.stale ? "needs confirming" : "current"}</Pill>{" "}
+        {value?.confirmed_at ? `Last confirmed ${new Date(value.confirmed_at).toLocaleDateString()}.` : "Never confirmed."}</p>
+      {canSet ? (
+        <div className="form-row">
+          <label>Phone or pager<input value={contact} maxLength={80} placeholder="+44 20 7946 0000 (on-call)" onChange={(e) => setContact(e.target.value)} /></label>
+          <button className="btn" disabled={busy || contact.trim().length < 3} onClick={() => void save()}>{value?.contact === contact.trim() ? "Confirm it is still right" : "Save"}</button>
+        </div>
+      ) : <p>{value?.contact || "Not set."} Only your clinic administrator can change it.</p>}
+    </Card>
+  );
+}
+
+function PrivilegesCard({ on, canSet, onSaved }: { on: boolean; canSet: boolean; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function flip() {
+    setBusy(true); setError("");
+    try { await setPrivilegesEnforced(!on); onSaved(); } catch (err) { setError(err instanceof Error ? err.message : "Could not save"); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Card title="Doctors' privileges" sub="When enforced, a doctor can be given times for a service, and patients can book them, only while the doctor holds a privilege for that service here (Providers, then a doctor's credentials).">
+      {error && <div className="error" role="alert">{error}</div>}
+      <p><Pill kind={on ? "ok" : "info"}>{on ? "Enforced" : "Recorded only"}</Pill>{" "}
+        {on ? "Times of a doctor without a privilege for the service cannot be added or booked." : "Privileges are kept as a record; booking works as before."}</p>
+      {canSet ? <button className="btn ghost" disabled={busy} onClick={() => void flip()}>{on ? "Stop enforcing" : "Enforce privileges"}</button>
+        : <small>Only your clinic administrator can change this.</small>}
+    </Card>
+  );
+}
+
+function PackCard({ market }: { market: NonNullable<ClinicSettings["market"]> }) {
+  return (
+    <Card title="What your country allows" sub={market.enforced
+      ? `Set by Zoiko's signed country pack for ${market.country || "your country (not recorded yet)"}. Anything not switched on is refused when someone tries to start it.`
+      : "Country packs are not enforced on this service, so booking, messages and referrals work everywhere. The list below is what a signed pack would allow."}>
+      <ul className="checklist">
+        {market.all.map((c) => (
+          <li key={c}><Pill kind={market.on.includes(c) ? "ok" : "info"}>{market.on.includes(c) ? "On" : "Off"}</Pill> {CAPABILITY_WORDS[c] ?? c.replace(/_/g, " ")}</li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
 export function Settings({ staff }: { staff: Staff | null }) {
   const [version, setVersion] = useState(0);
   const result = useLoad(getSettings, 60_000, version);
@@ -254,8 +383,13 @@ export function Settings({ staff }: { staff: Staff | null }) {
               title={t("ops.settings.offerTitle")} noun={t("ops.settings.offerNoun")} saveHours={setWaitlistOfferHours}
               sub={t("ops.settings.offerSub")} />
             <OpeningHours />
-            <Card title={t("ops.settings.timingRulesTitle")}>
-              <Table headers={[t("ops.settings.colRule"), t("ops.settings.colValue"), t("ops.settings.colWhatItDoes")]} empty=""
+            <RegionCard region={s.region ?? ""} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
+            <UrgentContactCard value={s.urgent_contact} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
+            <PrivilegesCard on={s.privileges_enforced ?? false} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
+            {s.market && <PackCard market={s.market} />}
+            <BookingSystemCard />
+            <Card title="Timing rules">
+              <Table headers={["Rule", "Value", "What it does"]} empty=""
                 rows={[
                   [t("ops.settings.ruleResponseTarget"), t("ops.settings.hoursCount", { hours: s.response_target_hours }), t("ops.settings.ruleResponseDesc")],
                   [t("ops.settings.ruleReminder"), t("ops.settings.hoursBefore", { hours: s.reminder_lead_hours }), t("ops.settings.ruleReminderDesc")],
@@ -275,6 +409,7 @@ export function Settings({ staff }: { staff: Staff | null }) {
             <TwoStepCard api={twoStepApi} />
             <TwoStepRule />
             <SupportAccessCard />
+            <SecurityCards call={securityCall} />
           </div>
         </>
       )}

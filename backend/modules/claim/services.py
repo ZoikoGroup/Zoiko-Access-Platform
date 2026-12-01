@@ -384,6 +384,7 @@ def send(
     service_date: Any,
     actor_ref: str,
     clock: Clock | None = None,
+    authorization_ref: Any = "",
 ) -> dict[str, Any]:
     if not isinstance(person_ref, str) or not _PERSON.match(person_ref):
         raise _bad("patient")
@@ -409,6 +410,13 @@ def send(
         raise _bad("service_date") from None
     if not dt.date(1900, 1, 1) <= day <= utc_now(clock).date() + dt.timedelta(days=1):
         raise _bad("service_date")
+    if authorization_ref:                    # DEV-384: it must be approved and still valid
+        from .authorizations import usable
+
+        problem = usable(auth_ref=str(authorization_ref), tenant_ref=from_tenant_ref,
+                         to_tenant_ref=to_tenant_ref, category=category, on=day)
+        if problem:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[f"authorization:{problem}"])
     with transaction.atomic():
         base = Claim.objects.filter(from_tenant_ref=from_tenant_ref, **_scope())
         if (
@@ -435,6 +443,7 @@ def send(
             currency=currency,
             service_date=day,
             created_by_ref=actor_ref,
+            authorization_ref=str(authorization_ref or ""),
             **_scope(),
         )
         claim.member_enc = encrypt(
@@ -555,6 +564,7 @@ def payer_step(
     amount_paid_minor: Any = None,
     paid_on: Any = None,
     remittance_advice: Any = None,
+    approved_amount: Any = None,
 ) -> dict[str, Any]:
     if step not in PAYER_STEPS:
         raise ZoikoError(ErrorCode.NOT_FOUND)
@@ -596,6 +606,12 @@ def payer_step(
         if row.state not in allowed_from:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         row.state = target
+        if step == "approve":            # DEV-384: the payer may approve less than claimed
+            amount = row.amount_minor if approved_amount in (None, "") else approved_amount
+            if (isinstance(amount, bool) or not isinstance(amount, int)
+                    or not 0 <= amount <= row.amount_minor):
+                raise _bad("approved_amount")
+            row.approved_minor = amount
         if step in ("approve", "decline"):
             row.decided_by_ref, row.decided_at = actor_ref, now
         if step == "decline":
@@ -640,6 +656,8 @@ def clinic_counts(tenant_ref: str) -> dict[str, int]:
     base = Claim.objects.filter(from_tenant_ref=tenant_ref, **_scope())
     return {
         "waiting": base.filter(state=ClaimState.SUBMITTED).count(),
+        "approved": base.filter(state=ClaimState.APPROVED).count(),
+        "paid": base.filter(state=ClaimState.PAID).count(),
         "declined": base.filter(state=ClaimState.DECLINED).count(),
     }
 
@@ -669,6 +687,14 @@ def patient_dict(c: Claim) -> dict[str, Any]:
         "consent": c.consent_state,
         "person": c.person_ref,
         "created_at": c.created_at.isoformat(),
+        # DEV-384: the explanation of benefits, in numbers. Nothing is "owed" until decided.
+        "approved_minor": c.approved_minor if c.state in (ClaimState.APPROVED, ClaimState.PAID)
+        else None,
+        "patient_share_minor": (c.amount_minor - c.approved_minor)
+        if c.state in (ClaimState.APPROVED, ClaimState.PAID) and c.approved_minor is not None
+        else c.amount_minor if c.state == ClaimState.DECLINED else None,
+        "decline_reason": c.decision_reason if c.state == ClaimState.DECLINED else "",
+        "paid_at": c.paid_at.isoformat() if c.paid_at else None,
     }
 
 

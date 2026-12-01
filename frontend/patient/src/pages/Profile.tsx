@@ -2,7 +2,8 @@ import { useState } from "react";
 import { t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { TwoStepCard } from "@shared/TwoStep";
-import { changePassword, getEmailStatus, resendVerification, saveProfile, setEmail, twoStepApi, type ProfileRow } from "../api";
+import { SecurityCards } from "@shared/Security";
+import { changePassword, getEmailStatus, resendVerification, saveProfile, setEmail, twoStepApi, type ProfileRow, securityCall } from "../api";
 import { ChangePassword } from "../ChangePassword";
 import { EmailCard } from "../EmailCard";
 import { MessageLanguage } from "./MessageLanguage";
@@ -89,6 +90,7 @@ export function Profile({ profiles, onSaved }: { profiles: ProfileRow[]; onSaved
         <ChangePassword onChange={changePassword} />
         <TwoStepCard api={twoStepApi} />
         <MessageLanguage />
+        <SecurityCards call={securityCall} />
       </div>
     </>
   );

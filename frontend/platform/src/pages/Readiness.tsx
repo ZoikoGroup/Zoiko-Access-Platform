@@ -90,7 +90,8 @@ function NamedPeopleCard() {
     </Card>
   );
 }
-const CAPABILITIES = ["provider_directory", "booking", "messaging", "referrals", "waiting_list"];
+const CAPABILITIES = ["provider_directory", "booking", "messaging", "referrals", "waiting_list",
+  "partner_booking", "diagnostics", "clinical_ai", "record_exchange", "emergency_access"];
 
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";

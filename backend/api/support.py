@@ -9,13 +9,14 @@ from typing import Any
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 
-from foundation.cell_context import bind_context
+from foundation.cell_context import bind_context, require_context
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.request_context import (
     get_stated_purpose,
     reset_audit_extra,
     set_audit_extra,
 )
+from modules.jurisdiction import api as jurisdiction
 from modules.policy import api as policy
 from modules.trust import api as trust
 
@@ -64,6 +65,20 @@ def home_for(actor_type: str, role_codes: list[str], tenant_type: str = "") -> s
 
 
 View = Callable[..., HttpResponse]
+
+
+def require_feature(capability: str) -> None:
+    """Refuse (or report) a feature the customer's country pack does not switch on, where the
+    capability depends on what is asked for and so cannot sit in the route table of
+    `capability_gate.py` (DEV-383): a lab order needs `diagnostics`, any other request
+    `record_exchange`; emergency access needs `emergency_access`. Follows the same
+    ZOIKO_PACK_GATING mode as that table (enforce, report or off). Reading what already exists is
+    never gated: only starting something new."""
+    from . import capability_gate
+
+    if capability not in jurisdiction.CAPABILITIES:
+        raise ValueError(f"unknown capability {capability!r}")       # a coding mistake, not input
+    capability_gate.require(capability, require_context().tenant_id)
 
 
 def endpoint(
