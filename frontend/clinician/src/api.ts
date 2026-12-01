@@ -4,10 +4,10 @@ import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST 
 import { friendlyEmailError } from "@shared/EmailCard";
 import { friendlyNameError } from "@shared/NameCard";
 import { friendlyPasswordError } from "@shared/ChangePassword";
-import type { Diagnosis, Medication, NoteAttachment, Appointment, Health, Note, PartnerRequest, ResultSummary, PatientRow, Referral, ServiceOption, Thread, ThreadView } from "./types";
+import type { Diagnosis, Medication, NoteAttachment, Appointment, Health, Note, PartnerRequest, Prescription, ResultSummary, PatientRow, Referral, ServiceOption, Thread, ThreadView } from "./types";
 
 export class ApiError extends Error {
-  constructor(message: string, readonly code?: string) {
+  constructor(message: string, readonly code?: string, readonly fields: string[] = []) {
     super(message);
   }
 }
@@ -119,7 +119,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
       return v1<T>(path, init, true);
     }
     if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
-    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code);
+    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code, sent.fields ?? []);
   }
   return body;
 }
@@ -319,6 +319,15 @@ export interface PartnerChoice { id: string; name: string }
 export const getPartners = async () => (await v1<{ partners: PartnerChoice[] }>("exchange/partners")).partners;
 export const placeOrder = async (o: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string; order_code?: string }) =>
   (await v1<{ request: PartnerRequest }>("exchange/requests", { method: "POST", body: JSON.stringify(o) })).request;
+
+// Prescriptions to the patient's pharmacy (DEV-405): a copy; the legal prescription is named by reference.
+export interface NewPrescriptionItem { code: string; name: string; dose: string; directions: string; quantity: number; unit: string; days?: number }
+export const sendPrescription = async (p: { patient: string; items: NewPrescriptionItem[]; legal_kind: string; legal_ref: string; urgency: string }) =>
+  (await v1<{ request: PartnerRequest }>("clinician/prescriptions", { method: "POST", body: JSON.stringify(p) })).request;
+export const getPrescription = async (id: string) =>
+  (await v1<{ prescription: Prescription }>(`exchange/requests/${encodeURIComponent(id)}/prescription`)).prescription;
+export const getNominatedPharmacy = async (patient: string) =>
+  (await v1<{ nomination: { pharmacy: string; name: string } | null }>(`exchange/nomination?patient=${encodeURIComponent(patient)}`)).nomination;
 
 // The lab's summary of a delivered result (encrypted at rest; opening it is recorded).
 export const getResultSummary = async (id: string) =>

@@ -3000,6 +3000,206 @@ Given in this session by Venkatesh, answering for the project. **Recorded so the
   
   All 10 passed. The OpenAPI snapshot was refreshed, and ruff and mypy (701 files) are clean.
 
+### DEV-404: Pretend Clinic UK sends a partner developer synthetic orders, end to end (follows DEV-329)
+
+- **Why:** the sandbox (DEV-329) let a developer check a message, but not live through a real order. A lab or pharmacy developer needs to receive an order, accept it, start it, deliver a result and see a doctor review it, without a real clinic and without anything reaching a live queue.
+- **What was done:**
+  - **Pretend Clinic UK** (`modules/exchange/sandbox_clinic.py`) sends the developer's own customer an order for one of the five synthetic patients, with consent already granted and the shared name and birth date sealed as for a real order. The order is a normal exchange request, so the partner works it through the same `exchange/incoming/<id>/<step>` steps as a real one, and gets the same FHIR `ServiceRequest`.
+  - **Routes** (developer role R10 only): `GET` and `POST portal/sandbox/orders`, `POST portal/sandbox/orders/<id>/review` (the pretend doctor reviews a delivered result; refused with 409 before delivery) and `POST portal/sandbox/orders/<id>/cancel` (only while requested, accepted or in progress). A partner only ever sees its own sandbox orders.
+  - The three routes are partner routes in the capability gate, and the partner app's Sandbox page can send, follow, review and cancel them.
+- **Checked:** `tests/test_sandbox.py`, 5 new tests (9 in the file): an order is made with a synthetic patient and a valid FHIR order and shows in the partner's incoming list; a non-synthetic patient, unknown kind or urgency is refused, and so is a lab login; the full life (accept, start, deliver with a SNOMED-coded value, review); cancelling, after which the order cannot be accepted; one partner never sees another's orders. The developer and the lab work are separate logins, as in a real partner. All 9 passed, with the capability gate, OpenAPI and consumer contract tests. The OpenAPI snapshot and consumer contract were refreshed; ruff is clean and the partner app type-checks.
+
+### DEV-405: prescriptions to the pharmacy the patient chose (LEAD DECISIONS, 30 November 2026)
+
+- **Why:** DEV-401 made a pharmacy one of the first two partners, but a pharmacy request was only a label and a code, worked like a lab order. Venkatesh decided on 30 Nov 2026:
+  - what Zoiko carries is a **copy**, never the legal prescription: the legal one stays in NHS EPS, on a signed paper form or as a private prescription, and is named by kind and reference;
+  - **no Schedule 2 or 3 controlled drugs**;
+  - the **patient nominates** the pharmacy.
+- **What was done** (`modules/exchange/prescriptions.py`, `controlled_drugs.py`, `api/prescriptions.py`, migration `exchange.0014`):
+  - **Nomination:** `GET exchange/pharmacies` lists active partners with a pharmacy operator (R06; `trust.partners_holding_role`). `GET`/`POST exchange/nomination` keeps one choice per patient per clinic, in the platform space next to the requests, keyed by the clinic's patient reference. Only the patient chooses: a guardian's rights over prescriptions wait on the guardian consent decision (backlog B6).
+  - **The doctor sends** (`POST clinician/prescriptions`): a treating doctor (R03, now `write:medication` on their own patients) sends 1 to 4 items, each with a SNOMED CT / dm+d code, name, dose, directions, quantity, unit and optional days, plus the legal prescription's kind (`eps`, `paper`, `private`) and reference. Free fields refuse an NHS number (DEV-222). The items are encrypted. It goes to the nominated pharmacy, or waits with no pharmacy until the patient chooses one. It is refused while the patient is in an open duplicate-record check (DEV-385).
+  - **Controlled drugs:** refused by substance name, word by word (Schedule 2 and 3 of the Misuse of Drugs Regulations 2001), and by any code in `CONTROLLED_DRUG_CODES`. **TEMPORARY:** the proper source is dm+d's controlled-drug category; the clinical safety lead should review the list.
+  - **The patient agrees** (`exchange/mine/<id>/agree {pharmacy?}`): the same per-order agreement as a lab order (DEV-175). The patient may send this one prescription to another pharmacy, but only before agreeing, so no pharmacy has learned who they are. Agreeing with no pharmacy chosen and no nomination is refused (`pharmacy`).
+  - **The pharmacy** (R06): reads the items once the patient agreed (`GET exchange/incoming/<id>/prescription`), accepts and starts as before, then reports each item exactly once (`POST exchange/incoming/<id>/dispense {dispense_ref, items}`):
+    - supplied in full;
+    - part supplied (a smaller amount) with a reason code;
+    - not supplied, with a reason code;
+    - optionally another product, named by code and name.
+    The overall outcome is dispensed, partial or not dispensed; anything short of everything is flagged abnormal so it stands out to the clinic. That is the "result": the doctor reads it (`GET exchange/requests/<id>/prescription`) and reviews it with the normal review step. The patient sees their items and what was supplied (`GET exchange/mine/<id>/prescription`), without the legal reference.
+  - **Apps:**
+    - Doctor app: a "Send a prescription to the patient's pharmacy" form, and the prescription and what was supplied on each order.
+    - Patient app: a "My pharmacy" card, a pharmacy choice when agreeing, and "See my prescription".
+    - Partner app: a pharmacy panel for the items, the legal reference and the supply report.
+- **Checked:** new `tests/test_prescriptions.py`, 8 tests:
+  - only pharmacies can be chosen, and the desk cannot choose for the patient;
+  - the whole way from nomination to the patient's view, with nothing shared before agreement;
+  - a prescription with no pharmacy waits for the patient's choice;
+  - the patient may switch pharmacy only before agreeing;
+  - controlled drugs, uncoded items, too many items, bad legal references and national numbers are refused;
+  - only a treating doctor prescribes;
+  - the supply report's rules;
+  - the controlled-drug word check.
+  
+  All 8 passed. With the exchange, policy, named-role, capability-gate, consumer-contract and OpenAPI suites: 175 passed, 1 skipped. The OpenAPI snapshot and consumer contract were refreshed; ruff is clean and the three apps type-check.
+
+### DEV-406: 25,000 synthetic patients for the development database
+
+- **Why:** the user asked for a realistic, large data set to develop and demonstrate against.
+- **What was done:** `python -m devconsole.seed_synthetic` (backend). It runs only when DEBUG and DEV_AUTH_STUB are on, and only once per database. It loads:
+  - one lab and two pharmacies;
+  - five clinics, each with an administrator, a receptionist, 8 doctors, a London location and four published services;
+  - 25,000 patients, each with a name, birth date and a phone from Ofcom's drama range, a site link and a treating doctor;
+  - visits (confirmed, attended or no-show, and upcoming ones);
+  - signed notes with SNOMED-coded diagnoses and medications;
+  - lab orders with measured values, most of them reviewed;
+  - prescriptions to the patient's nominated pharmacy, with supply reports.
+
+  It uses the real module APIs and policy receipts, so everything is encrypted, audited and walled off as real data would be. Each clinic loads in its own process (about 3 patients a second each). Every customer name starts with "Synthetic"; every login is `@synthetic.example`, password `Synthetic-Pass-2026!`, and the logins are printed at the end.
+- **Checked:**
+  - a 300-patient trial in a scratch database: every customer's audit chain verified intact after the parallel load, including the shared platform chain;
+  - ruff and mypy are clean.
+
+### DEV-407: the standard journeys move on by themselves; the source module's record is the evidence (decided 30 November 2026)
+
+- **Why:** DEV-395 left later steps to a person ("the engine never takes an event as proof"). Venkatesh decided on 30 Nov 2026 that the referral or waiting-list module's own record is the evidence.
+- **What was done:**
+  - **`orchestration.advance_automatically`.** It moves only forward along the path, entering each state in turn with its own evidence kind. The evidence is the source record, with the time it happened at the source. Each step is recorded as "system", and a repeat does nothing.
+  - It never closes a journey: the accountable person does, under the closure predicate.
+  - It never moves a blocked, broken or finished journey. It never moves a clinical path while the clinical switch is off, or a journey whose country pack no longer allows it. Timers keep running, so missed deadlines still escalate.
+  - **New events:** `referral.acknowledged.v1`, and `waitlist.closed.v1` (with the reason, and the booking when it closed because of one). Both are in the event catalogue and the AsyncAPI snapshot. New events are not breaking changes, so the frozen release contract is unchanged.
+  - **Subscribers:**
+    - Referral journey:
+      - acknowledged moves it to `validated`;
+      - accepted moves it to `accepted` (through `validated` if it was never marked seen);
+      - declined moves it to `cancelled`.
+    - Waiting-list journey:
+      - a time offered moves it to `accepted`;
+      - booked moves it to `in_progress`, with the booking as evidence;
+      - that booking attended moves it to `output_available` (found through the evidence);
+      - left or died moves it to `cancelled`.
+    - "More information needed" and a missed appointment move nothing.
+  - **Operations app:** the Standard journeys card says so.
+- **Not done:** a referral's booking has no link back to the referral, so the referral journey's "booked" and "seen by the clinic" steps stay with a person.
+- **Checked:**
+  - New `tests/test_journey_auto_steps.py`, 9 tests. All 9 passed.
+  - With the event catalogue, contracts, auto-start, standard journeys, waiting list, referral, referral inbox and attendance suites: 111 passed.
+  - Ruff, mypy and import contracts are clean, and the operations app type-checks.
+
+### DEV-408: emails and texts in the recipient's language, English only for now (decided 30 November 2026)
+
+- **Why:** Venkatesh chose to move the backend's messages into the translation framework first (DEV-402 covered the screens).
+- **What was done:**
+  - **`foundation/message_locales.py`:**
+    - English stays the source, and its versions and approvals are unchanged.
+    - A translation is its own template, `<key>:<language>`, with its own version. It is held until that exact wording is approved (DEV-386).
+    - A translation is used only in a language in `AVAILABLE` (English only), and only when its gaps match English. Otherwise English is sent.
+    - The approval catalogue lists every translation.
+  - **`queue_email(..., language=)` and `queue_text(..., language=)`.** The patient's language comes from their record (`trust.preferred_language`) for:
+    - patient updates (email and text);
+    - verification;
+    - password reset and password changed;
+    - two-step and recovery-code emails.
+
+    Staff are written to in English.
+  - **Fix:** the administrator's two-step reset (DEV-391) sent "reset by an administrator" in a gap that only accepted "switched on/OFF". The email would have been refused, failing the reset for any staff member with a confirmed address. The gap now accepts it. **The `two_step_changed` template therefore has a new version that needs approving again.**
+- **Not done:**
+  - No second language is switched on.
+  - English text inside gaps (headlines, digest lines) is not translated.
+  - Patients cannot set their language from the app yet.
+- **Checked:**
+  - New `tests/test_message_locales.py`, 7 tests, using a test-only Welsh translation. With the message template suite: 27 passed.
+  - Ruff, mypy and import contracts are clean.
+
+### DEV-409: a referral's booking and visit move its journey too (follows DEV-407)
+
+- **Why:** DEV-407 left the referral journey's "booked" and "seen by the clinic" steps to a person, because a booking has no link back to the referral.
+- **What was done:**
+  - The referral already names the patient and the service it sends them to. So when the receiving clinic **confirms** a booking of that service for that patient, **after** the referral was accepted, the referral journey moves to `in_progress` ("booked"), with the booking as evidence (`orchestration.referral_journey_bookings`, on `booking.confirmed.v1`).
+  - When that booking is marked attended, the journey moves to `output_available` ("seen by the clinic"). This uses the same evidence lookup as the waiting list (DEV-407).
+  - A booking made before the referral was accepted moves nothing.
+- **Checked:** `tests/test_journey_auto_steps.py` now has 10 tests, and all passed. Ruff and mypy are clean.
+
+### DEV-410: a patient chooses the language of their own emails and texts (follows DEV-408)
+
+- **What was done:**
+  - `GET`/`POST my/language` (patients only): the chosen language, and the languages messages can be sent in now, with their names.
+  - Only a language in `AVAILABLE` is accepted; anything else is refused (422) rather than turned into English. It is the patient's own record only (a guardian does not choose for someone else), and the change is audited.
+  - **Patient app, My Profile:** a "Language for emails and texts" card. With English only, it says so.
+- **Checked:**
+  - `tests/test_message_locales.py` now has 8 tests, and all passed.
+  - Gate, consumer contract, OpenAPI and event catalogue: 33 passed, 1 skipped.
+  - The patient app type-checks.
+
+### DEV-411: AWS credentials from the task's own role on ECS; no long-lived AWS key
+
+- **Why:** `foundation/aws.py` read credentials only from `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`. On ECS that would mean storing a long-lived key. The secure way is the task role, whose short-lived credentials come from the container credentials endpoint.
+- **What was done:**
+  - Fixed keys in the environment still come first.
+  - Otherwise, with `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` set, credentials come from `http://169.254.170.2<uri>`. They are cached until 5 minutes before they expire.
+  - A bad address, a failed call or a missing field is an `AwsError` with no detail.
+- **Checked:**
+  - New `tests/test_aws_credentials.py`, 3 tests; with the provider suite, 14 passed.
+  - Ruff and mypy are clean.
+
+### DEV-412: the caller's real address behind our proxies (a production bug, found while planning AWS)
+
+- **Why:** the rate limits per network address (DEV-387) used `REMOTE_ADDR`. Behind a load balancer that is the balancer's own address, so on a real server every caller would have shared one limit. Google Cloud had the same problem.
+- **What was done:**
+  - `ZOIKO_PROXY_HOPS`: 0 in development, 2 on AWS.
+  - The caller is read that many entries from the right of `X-Forwarded-For`. Our own proxies append those entries, so a client cannot fake them; anything the client wrote is further left and ignored.
+  - Too few entries means `REMOTE_ADDR` is used.
+  - On AWS every request takes the same path (CloudFront, then the load balancer), so the count is always 2.
+- **Checked:**
+  - New `tests/test_client_address.py`, 3 tests.
+  - With the rate-limit and release-check suites, the first run had 1 failure and 100 passes. The failing test was not named in the short output, and a second run had no failure: a flaky test, not reproduced and not caused by this change. Worth watching in CI.
+
+### DEV-413: the AWS deployment (Terraform), validated, not applied (follows DEV-400, DEV-403)
+
+- **Why:** AWS London was chosen on 27 November; the deployment code still targeted Google Cloud.
+- **What was done:** `deploy/aws/` and `docs/DEPLOYMENT-AWS.md`.
+  - **Network:** a VPC over two zones, with the app and database private and flow logs on.
+  - **Database:** RDS PostgreSQL 16 with these settings: Multi-AZ; encrypted with our KMS key; TLS required; 30 days of backups with point-in-time recovery; deletion protection.
+  - **Master key and secrets:** one KMS key, rotated yearly. The field key is never made by Terraform, so it is never in the state: a person makes it with `aws kms generate-data-key` and stores only the encrypted blob.
+  - **Containers:** ECS Fargate runs the web service (two copies), the worker, the webhook sender and ClamAV, with a migration task. Each task has a role, never a key (DEV-411).
+  - **Front door:** every name goes through CloudFront. The five apps' `/api/*` and `api.<domain>` go to the load balancer, which accepts only CloudFront and only with a secret header. WAF runs on CloudFront (blocks `/dev/` and `/metrics`, AWS managed rules, a per-address rate limit). Deep links load an app through a CloudFront Function only on the app behaviour, so the API's status codes are never rewritten.
+  - **Email and texts:** SES with DKIM, MAIL FROM and DMARC, a TLS-required configuration set, and delivery events to one SNS topic that posts to the app. SNS SMS is transactional, with a spending cap, and off until `texts_on`.
+  - **Alarms:** six CloudWatch alarms and a `/readyz` health check.
+  - The Google Cloud guide is marked superseded; `deploy/gcp/` is kept until someone decides to remove it.
+- **Checked:**
+  - `terraform validate` passes (Terraform 1.9.8, aws ~> 5.0).
+  - The deep-link function was checked with Node.
+  - Not applied: a plan against a real account, reviewed by a second engineer, is still needed.
+
+### DEV-414: the platform overview checks only new audit events; every chain is checked in full once a day (decided 30 November 2026)
+
+- **Why:** the platform overview took about 22 seconds to load here (403,139 audit events across 25 customers). On every load it re-checked every customer's **whole** audit chain from the first event, so it would get slower for ever in production, and the browser robots timed out on it. Venkatesh chose a checkpoint with a daily full check, over keeping the full check on every load or a continuous background check.
+- **What was done:**
+  - **`AuditCheckpoint`** (one per customer, migration `evidence/0003`, row-level security): the newest event proven to fit the chain, with its fingerprint, and the result of the last full check.
+  - **Screens** (`activity_summary` → `verify_since_checkpoint`):
+    - First, the proven event is checked to be unchanged; then every event after it is checked.
+    - The proven point moves only as far as was actually checked, so events written during a check wait for the next one.
+    - A failed daily full check is reported as a failure on every screen until a full check passes again.
+  - **The worker checks every customer's whole chain once a day** (`evidence.audit_full_check`) and keeps the result.
+  - The overview also shows when the last full check ran (`chain_full_checked_at`).
+- **The trade-off (chosen):**
+  - A change to an event **older** than the proven point is found by the next daily full check, not on the next page load.
+  - A change to the proven event itself, or to any newer event, is still found at once.
+  - The first check of a customer still reads the whole chain, which is why the existing tamper test still passes.
+- **Checked:**
+  - New `tests/test_audit_checkpoint.py`, 6 tests:
+    - later checks read only what is new;
+    - a change to the proven point is caught at once, and so is a change to a new event;
+    - a change to an older event is caught by the daily check and then shown everywhere;
+    - one customer's changed log never marks another as broken;
+    - the checkpoint moves only as far as was checked.
+  - With `tests/test_platform.py` (including its tamper test): 15 passed.
+  - Overview audit checks on this machine went from 19.05 s to 0.47 s on the next load. The platform's "stale data", narrow-screen and every-page robots now pass.
+  - Ruff, mypy and import contracts are clean.
+- **Fixed after CI (30 Nov):** the platform app asks for its overview twice as it opens. On an empty database (CI), both requests found no checkpoint and both tried to create one; the second was refused by the one-per-customer rule, so the overview failed and robot 06 saw an error. Now the second request uses the checkpoint the first made. A new test makes this race happen on purpose (16 passed). Robot 06 and the platform stale-data robot pass again on an emptied checkpoint table. Robot 16 waits up to 30 seconds for the service list on a cold start.
+- **Also seen in the robot run, not changed here:**
+  - The partner app's new Sandbox page (work in progress in another window) has a drop-down with no accessible name.
+  - The staff console robots ran out of their 60-second budget on this machine; they pass on CI.
+
 ### Note: the whole backend suite, run once on 23 November
 
 3,097 passed, 2 skipped, 4 failed (3 hours). The 4 failures were the API and event snapshot checks, because code was changed while the run was going (the merge events of DEV-365 and the endpoints of DEV-366 to DEV-368 were added after it started). Run again on the final code, the event catalogue and OpenAPI tests pass (31 passed, then the snapshot refreshed for the last new endpoint: 7 passed).

@@ -125,10 +125,20 @@ def ask(customer_ref: str, host: str, purpose: str, *, proposed_by: str = CUSTOM
 
 # ------------------------------------------------------------------ Zoiko decides (platform bound)
 def decide(permit_ref: str, *, step: str, by: str, reason: object = "",
-           clock: Clock | None = None) -> dict[str, Any]:
+           data_country: object = "", clock: Clock | None = None) -> dict[str, Any]:
     """approve | refuse | revoke. Refusing and revoking need a reason. Nobody approves a permit
-    they proposed themselves."""
+    they proposed themselves. Approving names the country where the destination keeps the data,
+    which must be one patient data may go to (DEV-416: the UK only, for now)."""
+    from foundation.residency import allowed
+
     why = reason.strip() if isinstance(reason, str) else ""
+    if step == "approve":
+        country = data_country.strip().upper() if isinstance(data_country, str) else ""
+        if len(country) != 2 or not country.isalpha():
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["data_country"])
+        if not allowed(country):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["country_not_allowed"])
+        why = f"Data kept in {country}"
     if step not in ("approve", "refuse", "revoke"):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     if step != "approve" and not 3 <= len(why) <= 300:

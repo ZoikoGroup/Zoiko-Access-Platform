@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { answerMyRequest, disputeMyResult, getMyRequestsPage, getMyTrend, getMyValues, type DisputeReason, type MyRequest, type MyValue, type TrendPoint } from "../api";
+import { answerMyRequest, disputeMyResult, getMyPrescription, getMyRequestsPage, getMyTrend, getMyValues, getNomination, getPharmacies, nominatePharmacy, type DisputeReason, type MyPrescription, type MyRequest, type MyValue, type Nomination, type Pharmacy, type TrendPoint } from "../api";
 import { Card, Pill, type PillKind } from "../ui";
 
 /** A small line of the numeric points, with the normal range shaded when the lab gave one. */
@@ -25,8 +25,26 @@ const KIND: Record<MyRequest["kind"], string> = {
   lab_order: "Test or scan", pharmacy_request: "Pharmacy", homecare_referral: "Home care",
 };
 
+// What the pharmacy supplied (DEV-405), in plain words.
+const DISPENSED: Record<string, string> = {
+  dispensed: "The pharmacy supplied everything on this prescription.",
+  partial: "The pharmacy supplied only part of this prescription. Your clinic will be in touch about the rest.",
+  not_dispensed: "The pharmacy could not supply this prescription. Your clinic will be in touch.",
+};
+const SUPPLY: Record<string, string> = { supplied: "Supplied", part_supplied: "Part supplied", not_supplied: "Not supplied" };
+const WHY: Record<string, string> = {
+  out_of_stock: "out of stock", not_suitable: "not suitable", not_collected: "not collected",
+  no_legal_prescription: "the pharmacy has not received the signed prescription yet", patient_declined: "you did not want it", other: "another reason",
+};
+
 // Plain words for where each request stands. A ready result is never described as read by a doctor.
 function words(r: MyRequest): { text: string; kind: PillKind; hint: string } {
+  if (r.prescription && !r.partner && r.state === "requested") {
+    return { text: "Choose a pharmacy", kind: "warn", hint: "Your doctor wrote you a prescription. Choose the pharmacy you want it sent to." };
+  }
+  if (r.prescription && (r.state === "result_available" || r.state === "reviewed")) {
+    return { text: r.dispense === "dispensed" ? "Supplied" : "Pharmacy has replied", kind: r.dispense === "dispensed" ? "ok" : "warn", hint: DISPENSED[r.dispense ?? ""] ?? "The pharmacy has replied." };
+  }
   switch (r.state) {
     case "requested": return { text: "Sent", kind: "info", hint: `Sent to ${r.partner}. Waiting for them to accept it.` };
     case "accepted": return { text: "Accepted", kind: "info", hint: `${r.partner} has accepted it.` };
@@ -75,8 +93,81 @@ function Dispute({ id, onDone }: { id: string; onDone: () => void }) {
   );
 }
 
-export function MyRequests() {
+/** The pharmacy your prescriptions go to (DEV-405). You can change it at any time; a prescription
+ *  you have already agreed to stays with the pharmacy it went to. */
+function MyPharmacy({ person, pharmacies, nomination, onSaved }: {
+  person: string; pharmacies: Pharmacy[]; nomination: Nomination | null; onSaved: (n: Nomination) => void;
+}) {
+  const [choice, setChoice] = useState(nomination?.pharmacy ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  return (
+    <Card title="My pharmacy">
+      <p style={{ marginTop: 0 }}>
+        {nomination ? <>Your prescriptions go to <b>{nomination.name}</b>.</> : "You have not chosen a pharmacy yet. Choose one so your doctor's prescriptions can be sent there."}
+        {" "}A pharmacy only learns your name and date of birth when you agree, prescription by prescription.
+      </p>
+      {pharmacies.length === 0 ? <div className="empty">No pharmacy works with your clinic yet.</div> : (
+        <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <select aria-label="Pharmacy" value={choice} onChange={(e) => { setChoice(e.target.value); setSaved(false); }}>
+            <option value="">Choose a pharmacy…</option>
+            {pharmacies.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <button className="btn" disabled={busy || !choice || choice === nomination?.pharmacy} onClick={() => {
+            setBusy(true); setError("");
+            nominatePharmacy(person, choice).then((n) => { onSaved(n); setSaved(true); })
+              .catch((e: Error) => setError(e.message)).finally(() => setBusy(false));
+          }}>Save</button>
+          {saved && <small role="status">Saved.</small>}
+          {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
+        </span>
+      )}
+    </Card>
+  );
+}
+
+/** Your prescription and, once the pharmacy has replied, what it supplied for each item. */
+function PrescriptionView({ rx }: { rx: MyPrescription }) {
+  return (
+    <div role="region" aria-label="Prescription">
+      <table style={{ width: "100%", fontSize: 13 }}>
+        <thead><tr><th align="left">Medicine</th><th align="left">How to take it</th><th align="right">Amount</th>{rx.outcome && <th align="left">Pharmacy</th>}</tr></thead>
+        <tbody>
+          {rx.items.map((it, i) => {
+            const d = rx.dispense.find((x) => x.item === i);
+            return (
+              <tr key={i}>
+                <td><b>{it.name}</b><br /><small>{it.dose}</small></td>
+                <td>{it.directions}{it.days ? <><br /><small>for {it.days} days</small></> : null}</td>
+                <td align="right">{it.quantity} {it.unit}</td>
+                {rx.outcome && <td>{d ? <>{SUPPLY[d.status]}{d.status === "part_supplied" ? ` (${d.quantity})` : ""}{d.reason ? <><br /><small>{WHY[d.reason] ?? d.reason}</small></> : null}{d.supplied_name ? <><br /><small>Given as {d.supplied_name}</small></> : null}</> : ""}</td>}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <small style={{ display: "block", marginTop: 6 }}>This is a copy for the pharmacy. Always follow the label on your medicine and ask your pharmacist or doctor if anything is unclear.</small>
+    </div>
+  );
+}
+
+export function MyRequests({ person }: { person?: string }) {
   const [rows, setRows] = useState<MyRequest[] | null>(null);
+  const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
+  const [nomination, setNomination] = useState<Nomination | null>(null);
+  const [pick, setPick] = useState<Record<string, string>>({});
+  const [rx, setRx] = useState<Record<string, MyPrescription>>({});
+  useEffect(() => {
+    getPharmacies().then(setPharmacies).catch(() => setPharmacies([]));
+    if (person) getNomination(person).then(setNomination).catch(() => setNomination(null));
+  }, [person]);
+  async function showPrescription(id: string) {
+    setBusy(id); setError("");
+    try { const got = await getMyPrescription(id); setRx({ ...rx, [id]: got }); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not load the prescription"); }
+    finally { setBusy(""); }
+  }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [values, setValues] = useState<Record<string, MyValue[]>>({});
@@ -111,10 +202,12 @@ export function MyRequests() {
   useEffect(() => { void load(); }, []);
   async function answer(id: string, step: "agree" | "decline" | "withdraw") {
     setBusy(id); setError("");
-    try { await answerMyRequest(id, step); await load(); }
+    try { await answerMyRequest(id, step, step === "agree" ? pick[id] || undefined : undefined); await load(); }
     catch (e) {
-      const code = (e as { code?: string }).code;
-      setError(code === "VALIDATION_FAILED" ? "Please add your name to your details first, then try again."
+      const err = e as { code?: string; fields?: string[] };
+      const code = err.code;
+      setError(code === "VALIDATION_FAILED" && err.fields?.includes("pharmacy") ? "Please choose a pharmacy first."
+        : code === "VALIDATION_FAILED" ? "Please add your name to your details first, then try again."
         : e instanceof Error ? e.message : "That did not work");
     } finally { setBusy(""); }
   }
@@ -126,6 +219,7 @@ export function MyRequests() {
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="grid">
+        {person && <MyPharmacy key={nomination?.pharmacy ?? ""} person={person} pharmacies={pharmacies} nomination={nomination} onSaved={setNomination} />}
         <Card title={`Requests (${rows?.length ?? 0})`}>
           {rows === null ? <div className="empty">Loading…</div> : rows.length === 0
             ? <div className="empty">Nothing has been requested for you.</div>
@@ -135,7 +229,7 @@ export function MyRequests() {
                 <div className="appt" key={r.id}>
                   <div className="info">
                     <b>{r.label}</b>
-                    <small>{KIND[r.kind]} · {r.partner} · asked on {r.created_at.slice(0, 10)}</small>
+                    <small>{KIND[r.kind]} · {r.partner || "no pharmacy chosen yet"} · asked on {r.created_at.slice(0, 10)}</small>
                     <small>{w.hint}</small>
                     {r.held && <small role="status"><Pill kind={r.held === "not_theirs" ? "info" : "warn"}>On hold</Pill> {HELD[r.held]}</small>}
                     {r.dispute === "confirmed" && !r.held && <small>Your clinic looked into what you reported and confirmed this result is yours.</small>}
@@ -150,6 +244,15 @@ export function MyRequests() {
                     {r.consent === "expired" && OPEN.includes(r.state) && <small>Your agreement has ended. Agree again if you still want this done.</small>}
                     {r.consent === "declined" && <small>You said no, so nothing was shared.</small>}
                     {r.consent === "withdrawn" && <small>You took your agreement back and what was shared has been removed.</small>}
+                    {r.prescription && r.consent === "pending" && r.state === "requested" && pharmacies.length > 0 && (
+                      <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                        <label htmlFor={`rx-${r.id}`}><small>{r.partner ? "Send it to a different pharmacy:" : "Send it to:"}</small></label>
+                        <select id={`rx-${r.id}`} value={pick[r.id] ?? ""} onChange={(e) => setPick({ ...pick, [r.id]: e.target.value })}>
+                          <option value="">{r.partner ? `${r.partner} (as now)` : nomination ? `${nomination.name} (my pharmacy)` : "Choose a pharmacy…"}</option>
+                          {pharmacies.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                      </span>
+                    )}
                     {(r.consent === "pending" || r.consent === "expired") && OPEN.includes(r.state) && (
                       <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         <button className="btn" disabled={busy === r.id} onClick={() => void answer(r.id, "agree")}>I agree to share my name and date of birth</button>
@@ -159,7 +262,11 @@ export function MyRequests() {
                     {r.consent === "granted" && (
                       <span><button className="btn ghost" disabled={busy === r.id} onClick={() => void answer(r.id, "withdraw")}>Take my agreement back</button></span>
                     )}
-                    {r.result_at && !r.held && r.dispute !== "not_theirs" && (
+                    {r.prescription && !rx[r.id] && (
+                      <span><button className="btn ghost" disabled={busy === r.id} onClick={() => void showPrescription(r.id)}>See my prescription</button></span>
+                    )}
+                    {rx[r.id] && <PrescriptionView rx={rx[r.id]} />}
+                    {r.result_at && !r.prescription && !r.held && r.dispute !== "not_theirs" && (
                       <Dispute id={r.id} onDone={() => void load()} />
                     )}
                     {r.values_ready && !values[r.id] && (

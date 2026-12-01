@@ -109,11 +109,31 @@ _AUTH_PATHS = ("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/forg
                "/api/v1/auth/reset-password", "/api/v1/auth/verify-email")
 
 
+def client_address(request: HttpRequest) -> str:
+    """The caller's network address (DEV-412). With ZOIKO_PROXY_HOPS = 0 (development) it is
+    REMOTE_ADDR. Behind our own proxies it is read from X-Forwarded-For, counting that many entries
+    from the RIGHT: each of our proxies appends the address it saw, so those entries are ours and
+    cannot be faked, while anything further left came from the client and is ignored. On AWS the
+    path is CloudFront then the load balancer: 2 hops. Too few entries means the request did not
+    come the way it should: REMOTE_ADDR is used, so it is never treated as someone else."""
+    from django.conf import settings
+
+    hops = int(getattr(settings, "ZOIKO_PROXY_HOPS", 0) or 0)
+    remote = str(request.META.get("REMOTE_ADDR", "") or "unknown")
+    if hops <= 0:
+        return remote
+    chain = [p.strip() for p in str(request.META.get("HTTP_X_FORWARDED_FOR", "")).split(",")
+             if p.strip()]
+    if len(chain) < hops:
+        return remote
+    return chain[-hops][:64]
+
+
 class RateLimitMiddleware:
     """Per network address, before anything else is done (DEV-387, foundation/ratelimit.py).
     Every /api/ request counts towards `ip`; sign-in, sign-up, the second step and password
     resets also towards the much smaller `ip_auth`. Health checks are not counted. The address
-    is REMOTE_ADDR: behind a proxy, the proxy must set it from the real client."""
+    is the real client's (`client_address`, DEV-412), never the load balancer's."""
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
@@ -123,7 +143,7 @@ class RateLimitMiddleware:
 
         path = request.path
         if path.startswith("/api/"):
-            address = str(request.META.get("REMOTE_ADDR", "") or "unknown")
+            address = client_address(request)
             kinds = [("ip", address)]
             if request.method == "POST" and path.startswith(_AUTH_PATHS):
                 kinds.append(("ip_auth", address))

@@ -137,6 +137,15 @@ class ExchangeRequest(CellScopedModel):
     dispute_decided_by_ref = models.CharField(max_length=22, blank=True, default="")
     dispute_decided_at = models.DateTimeField(null=True, blank=True)
     dispute_decision_note = models.CharField(max_length=300, blank=True, default="")
+    # A pharmacy request that carries a prescription (DEV-405). It is a COPY for the pharmacy to
+    # prepare from: the legal prescription stays where it was issued (NHS EPS, signed paper or a
+    # private prescription), named here by kind and reference. The items (medicine code, name,
+    # dose, directions, quantity) are JSON, ENCRYPTED; so is what the pharmacy reports it supplied.
+    rx_items_enc = models.TextField(blank=True, default="")
+    rx_legal_kind = models.CharField(max_length=8, blank=True, default="")
+    rx_legal_ref = models.CharField(max_length=40, blank=True, default="")
+    rx_dispense_enc = models.TextField(blank=True, default="")
+    rx_outcome = models.CharField(max_length=14, blank=True, default="")  # DispenseOutcome
 
     class Meta(CellScopedModel.Meta):
         indexes = [
@@ -208,6 +217,41 @@ class ResultAttachment(CellScopedModel):
             models.Index(fields=["cell_id", "tenant_id"], name="exchange_attach_scope_idx"),
             models.Index(fields=["scan_state"], name="exchange_attach_scan_idx"),
         ]
+
+
+class LegalKind(models.TextChoices):
+    """Where the legal prescription lives (DEV-405). Zoiko only ever carries a copy."""
+
+    EPS = "eps", "NHS Electronic Prescription Service"
+    PAPER = "paper", "Signed paper prescription"
+    PRIVATE = "private", "Private prescription"
+
+
+class DispenseOutcome(models.TextChoices):
+    """What the pharmacy says it supplied, over the whole prescription (DEV-405)."""
+
+    DISPENSED = "dispensed", "Everything supplied"
+    PARTIAL = "partial", "Some supplied"
+    NOT_DISPENSED = "not_dispensed", "Nothing supplied"
+
+
+class PharmacyNomination(CellScopedModel):
+    """The pharmacy a patient chose to receive their prescriptions (DEV-405). Kept in Zoiko's
+    platform space next to the requests, keyed by the clinic and the clinic's own patient
+    reference (never a name). One per patient per clinic; choosing again replaces it."""
+
+    clinic_ref = models.CharField(max_length=22)
+    person_ref = models.CharField(max_length=22)
+    pharmacy_ref = models.CharField(max_length=22)
+    pharmacy_name = models.CharField(max_length=120)
+    chosen_by_ref = models.CharField(max_length=22)
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["cell_id", "tenant_id", "clinic_ref", "person_ref"],
+                                    name="exchange_nomination_one")
+        ]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="exchange_nom_scope_idx")]
 
 
 class ExchangeEvent(CellScopedModel):

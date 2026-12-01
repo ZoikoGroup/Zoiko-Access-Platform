@@ -299,6 +299,29 @@ def list_tenants() -> list[dict[str, str]]:
     ]
 
 
+def partners_holding_role(role_code: str, clock: Clock | None = None) -> list[dict[str, str]]:
+    """Active partner customers where someone holds this role now (DEV-405: the pharmacies a
+    patient may choose are the partners with a pharmacy operator, R06). Name and id only. Each
+    customer is looked at in its own space, so call with NO transaction open."""
+    now = utc_now(clock)
+    found = []
+    for t in list_tenants():
+        if t["type"] != TenantType.PARTNER or t["status"] != Status.ACTIVE:
+            continue
+        with tenant_transaction(context_for(t["public_id"])):
+            ctx = require_context()
+            holds = _in_force(
+                RoleAssignment.objects.filter(
+                    cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, role__role_code=role_code,
+                    actor__status=Status.ACTIVE, organization__status=Status.ACTIVE,
+                ),
+                now,
+            ).exists()
+        if holds:
+            found.append({"public_id": t["public_id"], "name": t["name"]})
+    return found
+
+
 def overview() -> dict[str, Any]:
     """Everything in the bound tenant that a screen needs: orgs, actors with roles, catalog."""
     ctx = require_context()

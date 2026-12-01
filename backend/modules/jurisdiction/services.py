@@ -109,6 +109,10 @@ def create_pack(
     if decision.role_code != "R11":
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     check_identity(pack_ref, country, service)
+    from foundation.residency import allowed
+
+    if not allowed(country):                     # DEV-416: no pack for a market we do not serve
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["country_not_allowed"])
     clean = normalize(manifest or {})
     with transaction.atomic():
         if CountryPack.objects.filter(pack_ref=pack_ref, **_scope()).exists():

@@ -33,7 +33,8 @@ _TICKET = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._#/-]{1,39}$")
 _SCOPES = re.compile(r"^[a-z_]+(, [a-z_]+){0,4}$")
 _DIGEST = re.compile(r"^(- \d{1,4} [a-z ]{3,60}(\n|$)){1,3}$")
 _REQUESTS = re.compile(r"^\d{1,4} partner requests? ha(s|ve)$")
-_SWITCHED = re.compile(r"^switched (on|OFF)$")
+# Also "reset by an administrator" (DEV-391's admin reset sent it, but the gap refused it: DEV-408).
+_SWITCHED = re.compile(r"^(switched (on|OFF)|reset by an administrator)$")
 # The weekly summary's lines (DEV-392): counts, "fewer than 5" or "not shown", never a name.
 _SUMMARY = re.compile(r"^(- [A-Za-z0-9 ,().%:-]{3,120}(\n|$)){1,6}$")
 
@@ -152,12 +153,28 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
 )}
 
 
-def render_email(key: str, values: dict[str, str] | None = None) -> tuple[EmailTemplate, str, str]:
-    """(template, subject, body). Refuses an unknown template, a missing or extra value, or a value
-    that does not have its gap's shape."""
+def localized(key: str, language: str = "") -> EmailTemplate:
+    """The template in the recipient's language (DEV-408): the translation, as its own template
+    "<key>:<language>" with its own version, or else the English one."""
+    from .message_locales import email_translation, gaps, language_of
+
     template = EMAIL_TEMPLATES.get(key)
     if template is None:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["template"])
+    lang = language_of(language)
+    found = email_translation(key, lang, gaps(template.subject, template.body))
+    if found is None:
+        return template
+    return EmailTemplate(f"{key}:{lang}", template.klass, template.audience, found[0], found[1],
+                         template.variables, template.exposure)
+
+
+def render_email(key: str, values: dict[str, str] | None = None,
+                 language: str = "") -> tuple[EmailTemplate, str, str]:
+    """(template, subject, body), in `language` when there is an approved-able translation, else
+    English. Refuses an unknown template, a missing or extra value, or a value that does not have
+    its gap's shape."""
+    template = localized(key, language)
     given = values or {}
     if set(given) != set(template.variables):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["values"])
@@ -187,6 +204,26 @@ def catalogue() -> list[dict[str, object]]:
                     "audience": "any", "subject": "", "body": wording,
                     "variables": sorted(variables), "exposure": "none",
                     "version": version_of("text", wording, variables)})
+    # Translations (DEV-408): each its own entry, approved on its own wording.
+    from foundation.message_locales import translated_keys
+    from foundation.texts import localized_text
+
+    for channel, key, lang in translated_keys():
+        if channel == "email" and key in EMAIL_TEMPLATES:
+            t = localized(key, lang)
+            if t.key != key:
+                out.append({"key": t.key, "channel": "email", "class": t.klass,
+                            "audience": t.audience, "subject": t.subject, "body": t.body,
+                            "variables": sorted(t.variables), "exposure": t.exposure,
+                            "version": t.version, "language": lang})
+        elif channel == "text" and key in TEXTS:
+            text_key, wording, variables = localized_text(key, lang)
+            if text_key != key:
+                out.append({"key": text_key, "channel": "text",
+                            "class": TEXT_CLASSES.get(key, SERVICE), "audience": "any",
+                            "subject": "", "body": wording, "variables": sorted(variables),
+                            "exposure": "none", "version": version_of("text", wording, variables),
+                            "language": lang})
     from foundation.measures import catalogue_rows  # report measures (DEV-389)
 
     out.extend(catalogue_rows())

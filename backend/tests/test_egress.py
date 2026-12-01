@@ -68,9 +68,9 @@ def permit_for(world, p, host=HOST):
                 if x["host"] == host and x["customer"] == p.clinic.tenant_public_id)
 
 
-def decide(world, permit, step, who="sam", reason=""):
+def decide(world, permit, step, who="sam", reason="", data_country="GB"):
     return platform(world, "POST", f"platform/egress/{permit['id']}/{step}",
-                    {"reason": reason}, who)
+                    {"reason": reason, "data_country": data_country}, who)
 
 
 def verify(p):
@@ -203,3 +203,15 @@ def test_the_email_provider_must_be_a_known_host(settings):
 def test_the_address_shape_rules_still_apply(p):
     assert add(p, url="http://partner.example.org/x").status_code == 422
     assert URL.startswith("https://")
+
+
+# ------------------------------------------------------------------ UK only (DEV-416)
+def test_a_destination_is_approved_only_where_patient_data_may_go(zoiko, p, settings):
+    settings.ZOIKO_DATA_COUNTRIES = "GB"
+    made(p)
+    permit = permit_for(zoiko, p)
+    assert decide(zoiko, permit, "approve", data_country="").status_code == 422
+    refused = decide(zoiko, permit, "approve", data_country="US")
+    assert refused.status_code == 422 and b"country_not_allowed" in refused.content
+    done = decide(zoiko, permit, "approve", data_country="gb")
+    assert done.status_code == 200 and json.loads(done.content)["permit"]["state"] == "approved"

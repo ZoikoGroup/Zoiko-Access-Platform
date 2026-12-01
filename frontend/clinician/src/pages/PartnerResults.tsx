@@ -3,6 +3,7 @@ import { decidePartnerDispute, downloadAttachment, getAttachments, getPartnerReq
 import type { PartnerRequest, PatientRow, ResultSummary, ResultValue } from "../types";
 import { Card, Pill } from "../ui";
 import { Gate, useLoad } from "../useLoad";
+import { NewPrescription, PrescriptionDetails } from "./Prescriptions";
 
 const KIND: Record<string, string> = {
   lab_order: "Laboratory or imaging order", pharmacy_request: "Pharmacy request", homecare_referral: "Home-care referral",
@@ -41,7 +42,10 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
       <div className="info">
         <b>{r.label} <Pill kind={state.kind}>{state.text}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">urgent</Pill></>}{r.result_flag === "critical" && <> <Pill kind="bad">CRITICAL RESULT</Pill></>}{r.result_flag === "abnormal" && <> <Pill kind="warn">abnormal</Pill></>}{(r.result_version ?? 0) > 1 && <> <Pill kind="warn">{r.result_correction ?? "corrected"}: version {r.result_version}</Pill></>}{r.result_preliminary && <> <Pill kind="warn">PRELIMINARY: not final</Pill></>}</b>
         <small>{KIND[r.kind]} · {r.partner} · {r.patient_name || r.patient} · order {r.token}</small>
-        {r.result_ref && <small>The partner holds the result under reference {r.result_ref}. Opening it is done with the partner, outside this screen.</small>}
+        {r.result_ref && !r.prescription && <small>The partner holds the result under reference {r.result_ref}. Opening it is done with the partner, outside this screen.</small>}
+        {r.prescription && !r.partner && r.state === "requested" && <small>Waiting for the patient to choose a pharmacy.</small>}
+        {r.prescription && r.dispense && <small>The pharmacy {r.dispense === "dispensed" ? "supplied everything" : r.dispense === "partial" ? "supplied only part of it" : "could not supply it"} (its reference {r.result_ref}).</small>}
+        {r.prescription && <PrescriptionDetails requestId={r.id} />}
         {r.state === "declined" && r.decision_note && <small>Reason given: {r.decision_note}</small>}
         {summary && (
           <div role="region" aria-label="Result summary">
@@ -87,7 +91,7 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
       )}
       {r.state === "result_available" && !r.result_preliminary && (
         <div>
-          <button className="btn" disabled={busy} onClick={() => void review()}>I have reviewed this result</button>
+          <button className="btn" disabled={busy} onClick={() => void review()}>{r.prescription ? "I have reviewed what was supplied" : "I have reviewed this result"}</button>
           <small style={{ display: "block", marginTop: 4 }}>This records that you, a clinician, have reviewed it. A result being ready is never treated as reviewed.</small>
         </div>
       )}
@@ -207,6 +211,7 @@ function PartnerResultsInner({ onChanged, onOrdered, notice }: { onChanged: () =
       <div className="grid">
         {notice && <div className="notice" role="status">{notice}</div>}
         <NewOrder onSent={onOrdered} />
+        <NewPrescription onSent={onOrdered} />
         <Card title="Requests for your patients">
           <Gate result={list}>
             {(rows) => rows.length === 0 ? <div className="empty">Nothing sent for your patients yet.</div> : rows.map((r) => <Row key={r.id} r={r} onChanged={onChanged} />)}

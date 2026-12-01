@@ -91,6 +91,20 @@ export interface PartnerRequest {
   dispute?: "open" | "confirmed" | "not_theirs" | null;
   dispute_reason?: "not_me" | "wrong_values" | "wrong_test" | null;
   dispute_decision_note?: string;
+  /** A prescription copy to the patient's pharmacy (DEV-405), and what the pharmacy supplied. */
+  prescription?: boolean;
+  dispense?: "dispensed" | "partial" | "not_dispensed" | null;
+}
+
+// A prescription copy (DEV-405). The legal prescription is named by kind and reference.
+export interface PrescriptionItem { code: string; name: string; dose: string; directions: string; quantity: number; unit: string; days: number | null }
+export interface DispenseEntry {
+  item: number; status: "supplied" | "part_supplied" | "not_supplied"; quantity: number; reason: string;
+  supplied_code: string; supplied_name: string;
+}
+export interface Prescription {
+  id: string; items: PrescriptionItem[]; legal_kind: "eps" | "paper" | "private"; legal_ref: string;
+  outcome: "dispensed" | "partial" | "not_dispensed" | null; dispense: DispenseEntry[]; dispensed_at: string | null;
 }
 
 export interface ResultValue { name: string; code?: string; value: number | string; unit?: string; low?: number | null; high?: number | null; flag?: string }

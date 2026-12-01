@@ -30,7 +30,8 @@ def on_booking_event(event: PublishedEvent) -> None:
         if exc.code != ErrorCode.NOT_FOUND:
             raise
         return
-    close_for_booking(booking["person_ref"], booking["slot"]["service_ref"])
+    close_for_booking(booking["person_ref"], booking["slot"]["service_ref"],
+                      booking_ref=booking["public_id"])
 
 
 def register_subscribers() -> None:

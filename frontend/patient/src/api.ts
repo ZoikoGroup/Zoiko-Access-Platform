@@ -166,7 +166,7 @@ export interface Notice {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly code: string, readonly status: number) {
+  constructor(message: string, readonly code: string, readonly status: number, readonly fields: string[] = []) {
     super(message);
   }
 }
@@ -286,9 +286,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<{ body:
   if (!(res.headers.get("Content-Type") ?? "").includes("json")) {
     throw new ApiError("The server sent something that is not JSON (is the backend reachable?)", "BAD_RESPONSE", res.status);
   }
-  const body = (await res.json()) as T & { title?: string; code?: string };
+  const body = (await res.json()) as T & { title?: string; code?: string; fields?: string[] };
   if (!res.ok) {
-    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code ?? "ERROR", res.status);
+    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code ?? "ERROR", res.status, body.fields ?? []);
   }
   return { body, replayed: res.headers.get("Idempotent-Replayed") === "true" };
 }
@@ -622,6 +622,9 @@ export interface MyRequest {
    *  or because your clinic agreed it is not yours. */
   held?: "identity_check" | "dispute" | "not_theirs" | null;
   dispute?: "open" | "confirmed" | "not_theirs" | null;
+  /** A prescription copy for a pharmacy (DEV-405), and what the pharmacy supplied. */
+  prescription?: boolean;
+  dispense?: "dispensed" | "partial" | "not_dispensed" | null;
 }
 export type DisputeReason = "not_me" | "wrong_values" | "wrong_test";
 export const disputeMyResult = async (id: string, reason: DisputeReason) =>
@@ -636,8 +639,35 @@ export interface TrendPoint {
 }
 export const getMyTrend = async (id: string, key: string) =>
   (await request<{ points: TrendPoint[] }>(`exchange/mine/${encodeURIComponent(id)}/trend?key=${encodeURIComponent(key)}`)).body.points;
-export const answerMyRequest = async (id: string, step: "agree" | "decline" | "withdraw") =>
-  (await request<{ request: MyRequest }>(`exchange/mine/${encodeURIComponent(id)}/${step}`, { method: "POST", body: "{}" })).body.request;
+/** Answer a request made for you. Agreeing to a prescription may name the pharmacy it goes to. */
+export const answerMyRequest = async (id: string, step: "agree" | "decline" | "withdraw", pharmacy?: string) =>
+  (await request<{ request: MyRequest }>(`exchange/mine/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(pharmacy ? { pharmacy } : {}) })).body.request;
+
+// Your pharmacy and your prescriptions (DEV-405).
+export interface Pharmacy { id: string; name: string }
+export interface Nomination { pharmacy: string; name: string; chosen_at: string }
+export const getPharmacies = async () => (await request<{ pharmacies: Pharmacy[] }>("exchange/pharmacies")).body.pharmacies;
+export const getNomination = async (person: string) =>
+  (await request<{ nomination: Nomination | null }>(`exchange/nomination?patient=${encodeURIComponent(person)}`)).body.nomination;
+export const nominatePharmacy = async (person: string, pharmacy: string) =>
+  (await request<{ nomination: Nomination }>("exchange/nomination", { method: "POST", body: JSON.stringify({ patient: person, pharmacy }) })).body.nomination;
+export interface PrescriptionItem { code: string; name: string; dose: string; directions: string; quantity: number; unit: string; days: number | null }
+export interface DispenseEntry {
+  item: number; status: "supplied" | "part_supplied" | "not_supplied"; quantity: number; reason: string;
+  supplied_code: string; supplied_name: string;
+}
+export interface MyPrescription {
+  id: string; items: PrescriptionItem[]; legal_kind: "eps" | "paper" | "private";
+  outcome: "dispensed" | "partial" | "not_dispensed" | null; dispense: DispenseEntry[];
+  dispensed_at: string | null; pharmacy: string | null; state: MyRequest["state"];
+}
+// The language of your own emails and texts (DEV-410). "" means not chosen: English.
+export interface MessageLanguage { code: string; name: string }
+export const getMessageLanguage = async () => (await request<{ language: string; available: MessageLanguage[] }>("my/language")).body;
+export const setMessageLanguage = async (language: string) =>
+  (await request<{ language: string; available: MessageLanguage[] }>("my/language", { method: "POST", body: JSON.stringify({ language }) })).body;
+export const getMyPrescription = async (id: string) =>
+  (await request<{ prescription: MyPrescription }>(`exchange/mine/${encodeURIComponent(id)}/prescription`)).body.prescription;
 export interface MyMedication {
   code: string;
   name: string;

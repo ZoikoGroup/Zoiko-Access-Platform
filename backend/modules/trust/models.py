@@ -726,3 +726,55 @@ class SupportAccess(CellScopedModel):
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="supportaccess_scope_idx")]
+
+
+class RegistrationStatus(models.TextChoices):
+    ACTIVE = "active", "Recorded"
+    WITHDRAWN = "withdrawn", "Withdrawn"
+
+
+class ProfessionalRegistration(CellScopedModel):
+    """A clinician's professional registration, as checked by an administrator (DEV-414, LEAD
+    DECISION 30 Nov 2026: record and expire): register, number, the date by which it must be
+    checked again, who checked it. While missing, past its date or withdrawn, the clinician cannot
+    sign notes, review results or prescribe (ZOIKO_REGISTRATION_CHECK). Recording again replaces
+    it; the audit log keeps the history."""
+
+    actor = models.OneToOneField(Actor, on_delete=models.PROTECT, related_name="registration_row")
+    register = models.CharField(max_length=8)
+    number = models.CharField(max_length=20)
+    check_again_by = models.DateField()
+    note = models.CharField(max_length=200, blank=True, default="")
+    status = models.CharField(max_length=10, choices=RegistrationStatus.choices,
+                              default=RegistrationStatus.ACTIVE)
+    checked_by_ref = models.CharField(max_length=22)
+    checked_at = models.DateTimeField(default=utc_now)
+    withdrawn_by_ref = models.CharField(max_length=22, blank=True, default="")
+    withdrawn_reason = models.CharField(max_length=200, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="registration_scope_idx")]
+
+
+class EmergencyAccess(CellScopedModel):
+    """One break-glass session (DEV-415): a doctor opened a record they could not normally see,
+    for a reason from a fixed list, read-only, for 60 minutes. Reviewed afterwards by a clinic
+    administrator (never the doctor). Never deleted; the audit log has every read made under it."""
+
+    actor = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name="+")
+    person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="+")
+    organization_ref = models.CharField(max_length=22)
+    reason = models.CharField(max_length=20)
+    started_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    review_outcome = models.CharField(max_length=14, blank=True, default="")
+    review_note = models.CharField(max_length=300, blank=True, default="")
+    reviewed_by_ref = models.CharField(max_length=22, blank=True, default="")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="emergency_scope_idx"),
+            models.Index(fields=["organization_ref", "reviewed_at"], name="emergency_review_idx"),
+        ]

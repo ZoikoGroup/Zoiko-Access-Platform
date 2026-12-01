@@ -78,6 +78,17 @@ export interface Incoming {
   token: string; label: string; urgency: "routine" | "urgent"; state: IncomingState;
   decision_note: string; result_ref: string; on_hold: boolean; consent: "pending" | "granted" | "declined" | "withdrawn" | "expired"; identity: { name: string; birth_date: string } | null; created_at: string; accepted_at: string | null; result_at: string | null;
   result_version?: number; result_correction?: "amended" | "corrected" | "appended" | null;
+  /** A prescription copy (DEV-405) and what this pharmacy reported it supplied. */
+  prescription?: boolean; dispense?: "dispensed" | "partial" | "not_dispensed" | null;
+}
+
+// A prescription copy for a pharmacy (DEV-405). The legal prescription is the one named here.
+export interface PrescriptionItem { code: string; name: string; dose: string; directions: string; quantity: number; unit: string; days: number | null }
+export type SupplyStatus = "supplied" | "part_supplied" | "not_supplied";
+export interface DispenseEntry { item: number; status: SupplyStatus; quantity?: number; reason?: string; supplied_code?: string; supplied_name?: string }
+export interface Prescription {
+  id: string; items: PrescriptionItem[]; legal_kind: "eps" | "paper" | "private"; legal_ref: string;
+  outcome: "dispensed" | "partial" | "not_dispensed" | null; dispense: DispenseEntry[]; dispensed_at: string | null;
 }
 
 export interface ClaimAttachment {

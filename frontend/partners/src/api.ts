@@ -4,7 +4,7 @@ import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST 
 import { friendlyEmailError } from "@shared/EmailCard";
 import { friendlyNameError } from "@shared/NameCard";
 import { friendlyPasswordError } from "@shared/ChangePassword";
-import type { Claim, ClaimAttachment, ClaimCheck, Dashboard, Delivery, Entitlement, Health, Hook, Incoming, PartnerKey, Overview, PartnerService, Plan, PlanMember, ProgramSummary, TeamMember } from "./types";
+import type { Claim, ClaimAttachment, ClaimCheck, Dashboard, Delivery, DispenseEntry, Entitlement, Health, Hook, Incoming, PartnerKey, Overview, PartnerService, Plan, Prescription, PlanMember, ProgramSummary, TeamMember } from "./types";
 
 export class ApiError extends Error {
   constructor(message: string, readonly code?: string) {
@@ -159,6 +159,11 @@ export const hookStep = async (id: string, step: "verify" | "pause" | "resume" |
 export const getDeliveries = async () => (await v1<{ deliveries: Delivery[] }>("staff/integrations/deliveries")).deliveries;
 
 export const getIncoming = async () => (await v1<{ requests: Incoming[] }>("exchange/incoming")).requests;
+// A prescription copy (DEV-405): readable once the patient agreed; the pharmacy reports what it supplied.
+export const getIncomingPrescription = async (id: string) =>
+  (await v1<{ prescription: Prescription }>(`exchange/incoming/${encodeURIComponent(id)}/prescription`)).prescription;
+export const dispensePrescription = async (id: string, dispense_ref: string, items: DispenseEntry[]) =>
+  (await v1<{ request: Incoming }>(`exchange/incoming/${encodeURIComponent(id)}/dispense`, { method: "POST", body: JSON.stringify({ dispense_ref, items }) })).request;
 export const incomingStep = async (id: string, step: "accept" | "decline" | "start" | "deliver" | "correct", extra: { note?: string; result_ref?: string; summary?: string; flag?: string; correction?: string; values?: ResultValue[] } = {}) =>
   (await v1<{ request: Incoming }>(`exchange/incoming/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(extra) })).request;
 
@@ -289,6 +294,53 @@ export interface SandboxPatient {
 export interface SandboxCheck { result: "accepted" | "held"; issues: { path: string; code: string; text: string }[] }
 export const getSandbox = async () => (await v1<{ patients: SandboxPatient[] }>("portal/sandbox")).patients;
 export const checkSandboxMessage = (raw: string) => v1<SandboxCheck>("portal/sandbox/check", { method: "POST", body: raw });
+
+export interface SandboxOrder {
+  id: string;
+  ref_no: string;
+  kind: string;
+  from: string;
+  token: string;
+  label: string;
+  urgency: string;
+  state: string;
+  decision_note: string;
+  result_ref: string;
+  result_flag?: string;
+  consent: string;
+  identity: { name: string; birth_date: string } | null;
+  created_at: string;
+  accepted_at: string | null;
+  result_at: string | null;
+}
+
+export interface CreateSandboxOrderParams {
+  patient?: string;
+  kind?: string;
+  test_code?: string;
+  urgency?: string;
+}
+
+export const getSandboxOrders = async () =>
+  (await v1<{ orders: SandboxOrder[] }>("portal/sandbox/orders")).orders;
+
+export const createSandboxOrder = async (params: CreateSandboxOrderParams) =>
+  await v1<{ order: SandboxOrder; fhir_order: Record<string, unknown> }>("portal/sandbox/orders", {
+    method: "POST",
+    body: JSON.stringify(params),
+  });
+
+export const simulateSandboxReview = async (orderId: string) =>
+  (await v1<{ order: SandboxOrder }>(`portal/sandbox/orders/${encodeURIComponent(orderId)}/review`, {
+    method: "POST",
+    body: "{}",
+  })).order;
+
+export const simulateSandboxCancel = async (orderId: string) =>
+  (await v1<{ order: SandboxOrder }>(`portal/sandbox/orders/${encodeURIComponent(orderId)}/cancel`, {
+    method: "POST",
+    body: "{}",
+  })).order;
 
 // One measured value of a result (DEV-330): a number or a short text, with unit, normal range, flag.
 export interface ResultValue { name: string; value: number | string; unit?: string; low?: number | null; high?: number | null; flag?: string; code?: string }

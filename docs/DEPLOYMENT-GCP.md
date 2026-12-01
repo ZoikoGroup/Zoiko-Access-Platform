@@ -1,5 +1,7 @@
 # Running Zoiko Access on Google Cloud (London)
 
+> **Superseded (30 November 2026):** AWS in London was chosen (DEV-400, DEV-403). Use [DEPLOYMENT-AWS.md](DEPLOYMENT-AWS.md) and `deploy/aws/`. This guide is kept until someone decides to remove it.
+
 **Status: validated, not applied.** Google Cloud, Twilio and the United Kingdom were chosen on
 2026-11-16 (DEV-195) and still need the lead to confirm them. The Terraform in `deploy/gcp/` passes
 `terraform validate` (Terraform 1.9 in Docker, google provider ~> 6.0), but **no plan has been run
@@ -47,7 +49,7 @@ in `terraform.tfvars` and apply (or deploy a new revision with `gcloud run deplo
 ## Not covered yet, stated plainly
 
 - **An app host shows its app for unknown paths with a 404 status** (the bucket's "not found" page is the app). The apps route with `?page=`, so this rarely matters.
-- **Mail is decided: SendGrid** (DEV-350), through its web API with the `sendgrid-api-key` secret; signed delivery receipts need `sendgrid_webhook_public_key` (DEV-354). The `email_*` SMTP values remain only as a fallback. The ClamAV virus-scanner VM is created by `scanner.tf` (DEV-351). The full order of accounts, sign-offs and switches is in [GO-LIVE-CHECKLIST.md](GO-LIVE-CHECKLIST.md).
+- **Providers changed after this guide was written.** DEV-400 and DEV-403 (27 November 2026) chose AWS: SES for email, SNS for texts, KMS for the master key, in eu-west-2 (London), with Stripe for payments and PagerDuty for alerts. The SendGrid set-up described here (DEV-350, DEV-354) is superseded, and this Google Cloud guide needs rewriting for AWS before a first deployment. The ClamAV virus-scanner VM is created by `scanner.tf` (DEV-351).
 - **Logical exports and a restore drill on Cloud SQL.** Automated backups and point-in-time recovery are on, but a scheduled export and a timed restore rehearsal on the real database are not set up. `scripts/recovery_drill.py` only rehearses at development size.
 - **A second region or failover.** One region, by design for UK data residency. Disaster recovery to another UK location is not planned yet.
 - **Security review of the plan, a WAF (Cloud Armor), private ingress, budgets and alerts on cost**, and a deployment pipeline with signed images (GHE-18 section B).

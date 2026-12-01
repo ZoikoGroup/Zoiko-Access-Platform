@@ -15,6 +15,8 @@ ATTACHMENT_SCANNER = env("ATTACHMENT_SCANNER", "pretend")  # noqa: F405
 # Demo and test customers have no signed country pack: allow, and log what would be refused
 # (DEV-383). Tests that check refusals switch this to "enforce" themselves.
 ZOIKO_PACK_GATING = env("ZOIKO_PACK_GATING", "report")  # noqa: F405
+ZOIKO_REGISTRATION_CHECK = env("ZOIKO_REGISTRATION_CHECK", "report")  # noqa: F405  DEV-414
+ZOIKO_DATA_COUNTRIES = env("ZOIKO_DATA_COUNTRIES", "*")  # noqa: F405  DEV-416: demo data
 # Development webhook receivers are not approved by anyone: send, and log (DEV-384).
 ZOIKO_EGRESS = env("ZOIKO_EGRESS", "report")  # noqa: F405
 # Nobody has approved message wording on a development machine: send, and log (DEV-386).

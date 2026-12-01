@@ -237,10 +237,17 @@ export interface NameCheck {
   basis?: string; basis_text?: string; note?: string; checked_on?: string; reason?: string;
 }
 
+export interface Registration {
+  state: "none" | "current" | "expiring" | "expired" | "withdrawn";
+  register?: string; register_name?: string; number?: string; check_again_by?: string;
+  checked_on?: string; note?: string; reason?: string;
+}
+
 export interface ProviderRow {
   id: string;
   name: string;
   name_check: NameCheck;
+  registration?: Registration;      // DEV-414
   upcoming: number;
   open_times: number;
   next_local: string | null;

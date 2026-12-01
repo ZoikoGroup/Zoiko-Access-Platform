@@ -3,6 +3,7 @@
 This is the ONLY module other domain modules may import from `modules.trust`.
 Everything else (models, services, domain rules) is private. Enforced by import-linter.
 """
+from . import emergency
 from .auth import (
     LoginResult,
     PasswordChange,
@@ -95,19 +96,29 @@ from .people import (
     ensure_care_relationship,
     link_person_to_actor,
     link_person_to_site,
+    message_languages,
     own_person_of,
     people_at_site,
     person_at_site,
     person_exists,
+    preferred_language,
     propose_proxy_grant,
     reachable_persons,
     relationship_verified,
     revoke_proxy_grant,
     set_care_contested,
+    set_preferred_language,
     start_care_relationship,
     verified_login_email_of_person,
 )
 from .profile import get_person_profiles, profile_summary_for, set_person_profile
+from .registrations import REGISTERS as REGISTRATION_REGISTERS
+from .registrations import (
+    record_registration,
+    registration_states,
+    require_current_registration,
+    withdraw_registration,
+)
 from .releases import add_release, list_releases
 from .services import (
     MAX_RESPONSE_TARGET_HOURS,
@@ -126,6 +137,7 @@ from .services import (
     list_tenants,
     organization_names,
     overview,
+    partners_holding_role,
     register_actor,
     response_target_hours,
     role_info,
@@ -187,6 +199,7 @@ __all__ = [
     "onboard_customer", "organization_names", "set_customer_country", "set_customer_sign_up",
     "tenant_country",
     "verified_emails_for_role", "clinicians_at",
+    "partners_holding_role",
     "overview", "own_person_of", "patient_registry", "person_exists", "profile_summary_for",
     "link_person_to_site", "people_at_site", "person_at_site", "end_care_links",
     "MAX_RESPONSE_TARGET_HOURS", "response_target_hours", "set_response_target",
@@ -205,9 +218,14 @@ __all__ = [
     "death_dates", "death_of", "record_death", "withdraw_death",
     "set_person_profile", "propose_proxy_grant", "reachable_persons", "register_actor",
     "register_patient", "relationship_verified", "request_password_reset", "resend_invitation",
-    "EmailChange", "PasswordChange", "verified_login_email_of_person", "clear_display_name",
+    "EmailChange", "PasswordChange", "preferred_language", "message_languages",
+    "set_preferred_language",
+    "verified_login_email_of_person", "clear_display_name",
     "display_name_of", "display_names", "NAME_CHECK_BASES", "verified_providers", "verify_name",
     "withdraw_check", "name_check_states",
+    "emergency",                                                    # DEV-415
+    "REGISTRATION_REGISTERS", "record_registration", "registration_states",
+    "require_current_registration", "withdraw_registration",
     "set_display_name", "change_password", "set_email", "reset_password",
     "revoke_proxy_grant",
     "revoke_sessions", "send_verification",

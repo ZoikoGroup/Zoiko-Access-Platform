@@ -4,6 +4,7 @@ import type { ProviderRow } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, Table } from "../ui";
 import { NoStaff } from "./Appointments";
+import { RegistrationCell } from "./RegistrationCell";
 
 const next = (local: string | null, zone: string | null) =>
   local && zone ? `${local.replace("T", " ").slice(0, 16)} (${zone})` : "none booked";
@@ -43,13 +44,13 @@ export function Providers({ staff }: { staff: Staff | null }) {
             <h1>Providers</h1>
             <p>The doctors of {staff.organizationName} and how busy they are in the next {d.days} days. A doctor chooses their own name.
               {d.can_manage ? " As an administrator you can record that you checked a name (for example on the licence register); patients then see a “Name checked” mark (a desk check by the clinic: Zoiko does not verify licences). If the doctor changes the name, the mark goes until it is checked again." : " An administrator can record that a name was checked."}
-              {" "}Qualifications and privileges are not built yet.</p>
+              {" "}A doctor also needs a current professional registration, recorded here with the date it must be checked again: without one they cannot sign notes, review results or prescribe.</p>
           </div></div>
           {error && <div className="error" role="alert">{error}</div>}
           {note && <div className="success" role="status">{note}</div>}
           <div className="grid">
             <Card title={`${d.providers.length} doctor${d.providers.length === 1 ? "" : "s"}`}>
-              <Table headers={["Doctor", "Name check", "Confirmed appointments", "Free times", "Next appointment"]}
+              <Table headers={["Doctor", "Name check", "Registration", "Confirmed appointments", "Free times", "Next appointment"]}
                 empty="No doctors have been added to this clinic yet. Add one on the Team page."
                 rows={d.providers.map((p) => [
                   p.name || p.id,
@@ -86,6 +87,7 @@ export function Providers({ staff }: { staff: Staff | null }) {
                       </span>
                     )}
                   </span>,
+                  <RegistrationCell key="r" p={p} canManage={d.can_manage} registers={d.registers ?? {}} onChanged={(m) => { setNote(m); setError(""); setVersion((v) => v + 1); }} />,
                   p.upcoming,
                   p.open_times === 0 ? <Pill key="f" kind="warn">none free</Pill> : p.open_times,
                   next(p.next_local, p.next_zone),

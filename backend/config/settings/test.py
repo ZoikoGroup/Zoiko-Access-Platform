@@ -31,6 +31,8 @@ INSTALLED_APPS = [*INSTALLED_APPS, "tests.probe"]  # noqa: F405
 # Demo and test customers have no signed country pack: allow, and log what would be refused
 # (DEV-383). Tests that check refusals switch this to "enforce" themselves.
 ZOIKO_PACK_GATING = "report"
+ZOIKO_REGISTRATION_CHECK = "report"   # DEV-414: tests that need it say enforce
+ZOIKO_DATA_COUNTRIES = "*"            # DEV-416: tests that need it say "GB"
 # Test webhook receivers are not approved by anyone: send, and log (DEV-384). Tests of the
 # allowlist switch this to "enforce" themselves.
 ZOIKO_EGRESS = "report"

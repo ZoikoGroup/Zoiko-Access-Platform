@@ -1,8 +1,10 @@
 """Calling AWS without an SDK (decided 27 Nov 2026: AWS KMS for the master key, SES for email, SNS
 for text messages): AWS Signature Version 4 over plain HTTPS, standard library only.
 
-Credentials come only from the server's environment (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
-optionally `AWS_SESSION_TOKEN`) and the region from `AWS_REGION`. Nothing here logs a credential,
+Credentials come from the server's environment (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+optionally `AWS_SESSION_TOKEN`) or, on AWS ECS, from the task's own role through the container
+credentials endpoint (`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`; DEV-411), so no long-lived key is
+ever stored. The region comes from `AWS_REGION`. Nothing here logs a credential,
 a request body or an answer; an error says only which service failed and the HTTP status.
 """
 from __future__ import annotations
@@ -32,12 +34,43 @@ class Credentials:
     token: str = ""
 
 
-def credentials() -> Credentials:
+# ECS puts a task role's short-lived credentials behind this fixed link-local address (DEV-411).
+ECS_CREDENTIALS_HOST = "http://169.254.170.2"
+_REFRESH_BEFORE = dt.timedelta(minutes=5)
+_cached: tuple[Credentials, dt.datetime] | None = None
+
+
+def _from_task_role(relative_uri: str, now: dt.datetime) -> Credentials:
+    """The ECS task role's credentials, kept until five minutes before they expire."""
+    global _cached
+    if _cached is not None and now < _cached[1] - _REFRESH_BEFORE:
+        return _cached[0]
+    if not relative_uri.startswith("/") or "//" in relative_uri:
+        raise AwsError("ecs credentials: bad address")
+    try:
+        with urllib.request.urlopen(ECS_CREDENTIALS_HOST + relative_uri,  # noqa: S310
+                                    timeout=TIMEOUT_SECONDS) as res:
+            data = json.loads(res.read())
+        found = Credentials(str(data["AccessKeyId"]), str(data["SecretAccessKey"]),
+                            str(data.get("Token", "")))
+        expires = dt.datetime.fromisoformat(str(data["Expiration"]).replace("Z", "+00:00"))
+    except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError):
+        raise AwsError("ecs credentials: unavailable") from None
+    if not found.access_key or not found.secret_key:
+        raise AwsError("ecs credentials: unavailable")
+    _cached = (found, expires)
+    return found
+
+
+def credentials(now: dt.datetime | None = None) -> Credentials:
     access, secret = os.environ.get("AWS_ACCESS_KEY_ID", ""), os.environ.get(
         "AWS_SECRET_ACCESS_KEY", "")
-    if not access or not secret:
-        raise AwsError("no AWS credentials in the environment")
-    return Credentials(access, secret, os.environ.get("AWS_SESSION_TOKEN", ""))
+    if access and secret:
+        return Credentials(access, secret, os.environ.get("AWS_SESSION_TOKEN", ""))
+    relative = os.environ.get("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "")
+    if relative:
+        return _from_task_role(relative, now or dt.datetime.now(dt.timezone.utc))
+    raise AwsError("no AWS credentials in the environment")
 
 
 def region() -> str:

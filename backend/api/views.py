@@ -184,6 +184,8 @@ def me(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
         check = trust.name_check_states(only=auth.actor_public_id).get(
             auth.actor_public_id, {"state": "none"}
         )
+        registration = trust.registration_states(only=auth.actor_public_id).get(
+            auth.actor_public_id, {"state": "none"})
     return JsonResponse(
         {
             "actor": auth.actor_public_id,
@@ -198,6 +200,11 @@ def me(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
             # Only the state and what was checked: the administrator's note stays with the clinic.
             "name_check": {
                 k: check[k] for k in ("state", "basis_text", "checked_on", "reason") if k in check
+            },
+            # DEV-414: the doctor's own registration and when it must be checked again.
+            "registration": {
+                k: registration[k] for k in ("state", "register_name", "check_again_by")
+                if k in registration
             },
             "roles": [
                 {"role": r, "organization": {"id": o, "name": orgs.get(o, "")}} for r, o in roles
@@ -1146,16 +1153,19 @@ def staff_providers(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
         labels = trust.actor_labels()
         load = scheduling.provider_load(org, refs)
         checks = trust.name_check_states()
+        registrations = trust.registration_states()
     return JsonResponse(
         {
             "days": 14,
             "can_manage": "R13" in auth.roles,
             "bases": trust.NAME_CHECK_BASES,
+            "registers": {k: v[0] for k, v in trust.REGISTRATION_REGISTERS.items()},
             "providers": [
                 {
                     "id": ref,
                     "name": labels.get(ref, ""),
                     "name_check": checks.get(ref, {"state": "none"}),
+                    "registration": registrations.get(ref, {"state": "none"}),   # DEV-414
                     **load[ref],
                 }
                 for ref in refs
@@ -1188,6 +1198,35 @@ def staff_provider_verify(
             note=text(body, "note", False),
         )
     return JsonResponse({"name_check": done})
+
+
+@endpoint("POST")
+def staff_provider_registration(
+    request: HttpRequest, auth: trust.Authenticated, provider_id: str
+) -> HttpResponse:
+    """Record a doctor's professional registration (DEV-414): {register, number, check_again_by,
+    note}. An organization administrator, never for themselves."""
+    org = _name_check_admin(auth)
+    body = json_body(request)
+    with tenant_transaction():
+        done = trust.record_registration(
+            provider_id, by_ref=auth.actor_public_id, organization_ref=org,
+            register=body.get("register"), number=body.get("number"),
+            check_again_by=body.get("check_again_by"), note=body.get("note") or "")
+    return JsonResponse({"registration": done})
+
+
+@endpoint("POST")
+def staff_provider_registration_withdraw(
+    request: HttpRequest, auth: trust.Authenticated, provider_id: str
+) -> HttpResponse:
+    org = _name_check_admin(auth)
+    body = json_body(request)
+    with tenant_transaction():
+        done = trust.withdraw_registration(
+            provider_id, by_ref=auth.actor_public_id, organization_ref=org,
+            reason=body.get("reason"))
+    return JsonResponse({"registration": done})
 
 
 @endpoint("POST")
@@ -3085,6 +3124,8 @@ def exchange_request_step(
     if step == "review":
         # Never reviewed while it may belong to the other record of a duplicate pair (DEV-385).
         refuse_if_identity_held(person)
+        with tenant_transaction():   # DEV-414: a current professional registration
+            trust.require_current_registration(auth.actor_public_id, "result_review")
         # The version of the result the doctor read (DEV-373): a review of anything else is refused.
         sent = json_body(request).get("version")
         if isinstance(sent, bool) or not isinstance(sent, int) or sent < 1:
@@ -3240,6 +3281,12 @@ def exchange_mine_step(
     if person not in reachable:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     decision = _authorize(auth, _EXCHANGE_READ[kind], subject_ref=person)
+    if step == "agree" and kind == "pharmacy_request":
+        # A prescription goes to the pharmacy the patient picks now, or their nominated one
+        # (DEV-405). Settled before the agreement, so the name only ever reaches that pharmacy.
+        from .prescriptions import settle_pharmacy
+
+        settle_pharmacy(auth, request_id, mine, json_body(request).get("pharmacy"))
     profile: dict[str, str] = {}
     if step == "agree":
         with tenant_transaction():
@@ -3966,6 +4013,63 @@ def portal_sandbox_check(request: HttpRequest, auth: trust.Authenticated) -> Htt
 
 
 @endpoint("GET", "POST")
+def portal_sandbox_orders(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: the sandbox orders Pretend Clinic UK has sent this partner.
+    POST {patient, kind, test_code, urgency}: Pretend Clinic UK sends a synthetic order
+    (DEV-404)."""
+    _developer(auth)
+    mine = _my_customer(auth)
+    if request.method == "POST":
+        body = json_body(request)
+        with tenant_transaction(_platform_context()):
+            created = exchange.create_sandbox_order(
+                to_tenant_ref=mine,
+                to_name=auth.tenant_name,
+                patient_id=body.get("patient") or "synthetic-001",
+                kind=body.get("kind") or "lab_order",
+                test_code=body.get("test_code"),
+                urgency=body.get("urgency") or "routine",
+                actor_ref=auth.actor_public_id,
+            )
+        return JsonResponse(created, status=201)
+    with tenant_transaction(_platform_context()):
+        orders = exchange.list_sandbox_orders(to_tenant_ref=mine)
+    return JsonResponse({"orders": orders})
+
+
+@endpoint("POST")
+def portal_sandbox_order_review(
+    request: HttpRequest, auth: trust.Authenticated, order_id: str
+) -> HttpResponse:
+    """Simulate Pretend Clinic UK reviewing a delivered result (DEV-404)."""
+    _developer(auth)
+    mine = _my_customer(auth)
+    with tenant_transaction(_platform_context()):
+        order = exchange.simulate_sandbox_review(
+            request_ref=order_id,
+            to_tenant_ref=mine,
+            actor_ref=auth.actor_public_id,
+        )
+    return JsonResponse({"order": order})
+
+
+@endpoint("POST")
+def portal_sandbox_order_cancel(
+    request: HttpRequest, auth: trust.Authenticated, order_id: str
+) -> HttpResponse:
+    """Simulate Pretend Clinic UK cancelling an open sandbox order (DEV-404)."""
+    _developer(auth)
+    mine = _my_customer(auth)
+    with tenant_transaction(_platform_context()):
+        order = exchange.simulate_sandbox_cancel(
+            request_ref=order_id,
+            to_tenant_ref=mine,
+            actor_ref=auth.actor_public_id,
+        )
+    return JsonResponse({"order": order})
+
+
+@endpoint("GET", "POST")
 def portal_order_system(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """GET: the system this lab, pharmacy or home-care partner receives orders in, and the ones it
     may choose. POST {system}: choose one ("" = work in the partner app only). Only a system Zoiko
@@ -4340,6 +4444,20 @@ def _section(view: Any, request: HttpRequest, auth: trust.Authenticated, key: st
     if response.status_code != 200:
         return {"available": False}
     return json.loads(response.content)[key]
+
+
+@endpoint("GET", "POST")
+def my_language(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The language of the patient's own emails and texts (DEV-410). GET: `{"language",
+    "available"}` ("" means not chosen: English). POST `{"language": "<code>"}`. Patients only."""
+    if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) != "patient":
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    with tenant_transaction():
+        if request.method == "POST":
+            trust.set_preferred_language(auth.actor_public_id, json_body(request).get("language"))
+        chosen = trust.preferred_language(person_public_id=trust.own_person_of(
+            auth.actor_public_id)) if trust.own_person_of(auth.actor_public_id) else ""
+        return JsonResponse({"language": chosen, "available": trust.message_languages()})
 
 
 @endpoint("GET", "POST")
@@ -7118,6 +7236,9 @@ def clinician_note_step(
     )
     if step == "sign":
         refuse_if_identity_held(found["person"])  # DEV-385: held during duplicate check
+    if step in ("sign", "amend", "addendum"):
+        with tenant_transaction():   # DEV-414: a current professional registration
+            trust.require_current_registration(auth.actor_public_id, f"note_{step}")
     with tenant_transaction():
         if step == "edit":
             done = notes.edit_draft(

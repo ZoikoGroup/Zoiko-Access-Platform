@@ -29,9 +29,14 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "slot.opened.v1": ("service", ("service_ref",), ()),
     "waitlist.joined.v1": ("waitlist", ("entry_ref", "state"), ()),
     "waitlist.offered.v1": ("waitlist", ("entry_ref", "state"), ()),
+    # Closed, and why: booked (with the booking), left or died. The journey follows it (DEV-407).
+    "waitlist.closed.v1": ("waitlist", ("entry_ref", "state", "reason"), ("booking_ref",)),
     "message.sent.v1": ("thread", ("thread_ref", "side"), ("actor_ref",)),
     "referral.issued.v1": _REFERRAL,
     "referral.decided.v1": _REFERRAL,
+    "referral.acknowledged.v1": _REFERRAL,                 # DEV-407
+    # A doctor opened the patient's record in an emergency (DEV-415): the patient is told.
+    "emergency.accessed.v1": ("person", ("access_ref", "person_ref"), ()),
     "rights.requested.v1": ("rights_case", ("case_ref",), ()),
     "rights.withdrawn.v1": ("rights_case", ("case_ref", "side"), ()),
     "rights.closed.v1": ("rights_case", ("case_ref", "actor_ref"), ()),

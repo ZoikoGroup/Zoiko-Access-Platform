@@ -7,6 +7,30 @@ This is the ONLY module other domain modules may import from `modules.exchange`.
 from .disputes import REASONS as DISPUTE_REASONS
 from .disputes import decide_dispute, raise_dispute
 from .models import KIND_ROLE, Kind
+from .prescriptions import (
+    SUPPLY_REASONS,
+    SUPPLY_STATUSES,
+    choose_pharmacy,
+    dispense,
+    is_prescription,
+    nominate,
+    nomination_of,
+    open_prescriptions_without_pharmacy,
+    pharmacy_of,
+    prescription_for_clinic,
+    prescription_for_patient,
+    prescription_for_pharmacy,
+    send_prescription,
+)
+from .sandbox_clinic import (
+    PRETEND_CLINIC_NAME,
+    PRETEND_CLINIC_REF,
+    create_sandbox_order,
+    get_sandbox_order,
+    list_sandbox_orders,
+    simulate_sandbox_cancel,
+    simulate_sandbox_review,
+)
 from .services import (
     announce_consent_needed,
     announce_reviewed,
@@ -86,4 +110,16 @@ __all__ = [
     "role_for",
     "send",
     "sent_kind_of",
+    "PRETEND_CLINIC_REF",
+    "PRETEND_CLINIC_NAME",
+    "create_sandbox_order",
+    "list_sandbox_orders",
+    "get_sandbox_order",
+    "simulate_sandbox_review",
+    "simulate_sandbox_cancel",
+    # prescriptions to a pharmacy the patient chose (DEV-405)
+    "SUPPLY_REASONS", "SUPPLY_STATUSES", "choose_pharmacy", "dispense", "is_prescription",
+    "nominate", "nomination_of", "open_prescriptions_without_pharmacy", "pharmacy_of",
+    "prescription_for_clinic", "prescription_for_patient", "prescription_for_pharmacy",
+    "send_prescription",
 ]

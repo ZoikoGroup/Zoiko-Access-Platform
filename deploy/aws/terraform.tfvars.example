@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (ignored by git) and fill in. No secret ever goes in this file.
+domain          = "zoikoaccess.example.co.uk"
+route53_zone_id = "Z0123456789ABCDEFGHIJ"
+build           = "2026.12.01-abc1234"
+image_tag       = "2026.12.01-abc1234"
+alert_email     = "ops-alerts@zoikoaccess.example.co.uk"
+
+# Leave false until a person has filled in the hand-made secrets (see the guide, step 5).
+manual_secrets_ready = false
+texts_on             = false
+payments_on          = false

@@ -3,6 +3,7 @@ import { TwoStepCard } from "@shared/TwoStep";
 import { changePassword, getEmailStatus, resendVerification, saveProfile, setEmail, twoStepApi, type ProfileRow } from "../api";
 import { ChangePassword } from "../ChangePassword";
 import { EmailCard } from "../EmailCard";
+import { MessageLanguage } from "./MessageLanguage";
 import { Card } from "../ui";
 
 function One({ row, onSaved }: { row: ProfileRow; onSaved: () => Promise<void> }) {
@@ -86,6 +87,7 @@ export function Profile({ profiles, onSaved }: { profiles: ProfileRow[]; onSaved
         <EmailCard load={getEmailStatus} onSave={setEmail} onResend={resendVerification} />
         <ChangePassword onChange={changePassword} />
         <TwoStepCard api={twoStepApi} />
+        <MessageLanguage />
       </div>
     </>
   );

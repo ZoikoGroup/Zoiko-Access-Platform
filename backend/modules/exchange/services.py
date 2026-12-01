@@ -249,6 +249,9 @@ def clinic_dict(r: ExchangeRequest) -> dict[str, Any]:
         "disputed_at": r.disputed_at.isoformat() if r.disputed_at else None,
         "dispute_decided_by": r.dispute_decided_by_ref,
         "dispute_decision_note": r.dispute_decision_note,
+        # A prescription copy (DEV-405): whether this request carries one, and what was supplied.
+        "prescription": bool(r.rx_items_enc),
+        "dispense": r.rx_outcome or None,
     }
 
 
@@ -275,6 +278,8 @@ def partner_dict(r: ExchangeRequest) -> dict[str, Any]:
         "created_at": r.created_at.isoformat(),
         "accepted_at": r.accepted_at.isoformat() if r.accepted_at else None,
         "result_at": r.result_at.isoformat() if r.result_at else None,
+        "prescription": bool(r.rx_items_enc),                  # DEV-405
+        "dispense": r.rx_outcome or None,
     }
 
 
@@ -298,6 +303,8 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
         # once the clinic agreed it is not theirs. (The API adds "identity_check" too.)
         "held": {"open": "dispute", "not_theirs": "not_theirs"}.get(r.dispute_state),
         "dispute": r.dispute_state or None,
+        "prescription": bool(r.rx_items_enc),                  # DEV-405
+        "dispense": r.rx_outcome or None,
         "person": r.person_ref,
     }
 

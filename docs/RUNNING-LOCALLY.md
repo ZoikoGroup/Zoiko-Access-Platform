@@ -92,6 +92,11 @@ python scripts/recovery_drill.py
 # browser tests: robots that click through the real apps (stack and the four apps must be running)
 python scripts/seed_e2e.py          # once: makes a separate "E2E Clinic"
 cd frontend/e2e && npx playwright test
+
+# a large synthetic data set (DEV-406): 25,000 patients over five "Synthetic Health" clinics, with visits,
+# notes, lab results and prescriptions. Development only, once per database, about half an hour.
+# Needs the platform customer (scripts/seed_platform_tenant.py). Logins are printed at the end.
+docker compose exec backend python -m devconsole.seed_synthetic                  # --patients 500 for a quick one
 ```
 
 After adding a column to a model, create the migration and apply it at once
@@ -102,5 +107,4 @@ worker (`docker compose restart worker`).
 
 - `docs/decisions/REGISTER.md`: every decision and deviation (DEV-001 onward), with limits.
 - `docs/DECISIONS-NEEDED.md` and `docs/LEAD-NOTE.md`: the questions only the business can answer.
-- `docs/BACKLOG.md`: what is built, what is blocked, what is left.
 - `docs/DEPLOYMENT.md`: the database and start-up rules for a real server.

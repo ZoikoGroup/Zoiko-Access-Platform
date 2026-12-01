@@ -9,7 +9,7 @@ import { friendlyPasswordError } from "@shared/ChangePassword";
 import type { BookingRow, BusinessHours, BusinessHoursData, Claim, ClaimAttachment, ClinicSettings, Compliance, CoverageRow, Dashboard, Directory, Escalation, ExchangeRequest, FamilyRequest, FeeRow, FhirQuarantineItem, FreeTime, Health, InboundEvent, IncomingReferral, InvoiceRow, LocationRow, Me, MessageThread, PartnerClient, PatientRow, Profile, ProviderRow, ReferralInbox, Reports, RightsCase, ServiceRow, ThreadView, WaitingRow, WebhookDelivery, WebhookEndpoint, WorkItem, WorkflowDefinitions, WorkflowHistory, WorkflowInstance } from "./types";
 
 export class ApiError extends Error {
-  constructor(message: string, readonly code?: string) {
+  constructor(message: string, readonly code?: string, readonly fields: string[] = []) {
     super(message);
   }
 }
@@ -135,7 +135,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
   });
   const isJson = (res.headers.get("Content-Type") ?? "").includes("json");
   if (!isJson) throw new ApiError("The server sent something that is not JSON (is the backend reachable?)");
-  const body = (await res.json()) as T & { title?: string; code?: string };
+  const body = (await res.json()) as T & { title?: string; code?: string; fields?: string[] };
   if (!res.ok) {
     // Two-step sign-in (DEV-380): a risky action may ask for the code again; then retry once.
     const sent = body as { code?: string; fields?: string[] };
@@ -145,7 +145,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
       return v1<T>(path, init, true);
     }
     if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
-    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code);
+    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code, body.fields ?? []);
   }
   return body;
 }
@@ -240,7 +240,12 @@ export const getBusinessHours = () => v1<BusinessHoursData>("staff/business-hour
 export const setBusinessHours = (business_hours: BusinessHours | null) =>
   post("staff/business-hours", { business_hours });
 export const getProviders = async () =>
-  (await v1<{ days: number; can_manage: boolean; bases: Record<string, string>; providers: ProviderRow[] }>("staff/providers"));
+  (await v1<{ days: number; can_manage: boolean; bases: Record<string, string>; registers?: Record<string, string>; providers: ProviderRow[] }>("staff/providers"));
+/** A doctor's professional registration (DEV-414). */
+export const recordRegistration = (id: string, r: { register: string; number: string; check_again_by: string; note: string }) =>
+  post(`staff/providers/${encodeURIComponent(id)}/registration`, r);
+export const withdrawRegistration = (id: string, reason: string) =>
+  post(`staff/providers/${encodeURIComponent(id)}/registration/withdraw`, { reason });
 export const verifyProviderName = (id: string, basis: string, note: string) =>
   post(`staff/providers/${encodeURIComponent(id)}/verify`, { basis, note });
 export const withdrawProviderCheck = (id: string, reason: string) =>

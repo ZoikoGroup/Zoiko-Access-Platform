@@ -37,6 +37,7 @@ MODES = (ENFORCE, REPORT, OFF)
 
 BOOKING, MESSAGING, REFERRALS = "booking", "messaging", "referrals"
 WAITING_LIST, DIRECTORY = "waiting_list", "provider_directory"
+EMERGENCY = "emergency_access"           # DEV-415: break-glass only where the pack allows it
 
 # route (as in api/urls.py) -> the capability it needs
 GATED: dict[str, str] = {
@@ -85,6 +86,12 @@ GATED: dict[str, str] = {
     "staff/providers": DIRECTORY,
     "staff/providers/<str:provider_id>/unverify": DIRECTORY,
     "staff/providers/<str:provider_id>/verify": DIRECTORY,
+    "clinician/emergency-access": EMERGENCY,
+    "clinician/emergency-access/<str:access_id>/end": EMERGENCY,
+    "staff/emergency-access": EMERGENCY,
+    "staff/emergency-access/<str:access_id>/review": EMERGENCY,
+    "staff/providers/<str:provider_id>/registration": DIRECTORY,            # DEV-414
+    "staff/providers/<str:provider_id>/registration/withdraw": DIRECTORY,
 }
 
 # Every other route, and why no capability gates it.
@@ -108,7 +115,8 @@ UNGATED: dict[str, str] = {
         "auth/logout", "auth/providers", "auth/register", "auth/resend-verification",
         "auth/reset-password", "auth/two-step", "auth/two-step/confirm", "auth/two-step/off",
         "auth/two-step/recheck", "auth/two-step/recovery-codes", "auth/two-step/set-up",
-        "auth/verify-email", "my/email-notices", "my/phone-check", "my/phone-check/confirm",
+        "auth/verify-email", "my/email-notices", "my/language", "my/phone-check",
+        "my/phone-check/confirm",
         "my/emergency")},
     **{r: _PUBLIC for r in ("openapi.json", "asyncapi.json", "version")},
     **{r: _RIGHTS for r in (
@@ -125,6 +133,11 @@ UNGATED: dict[str, str] = {
         "my/notes/<str:note_id>", "my/notes/<str:note_id>/attachments/<str:attachment_id>",
         "my/references")},
     **{r: _UNDECIDED for r in (
+        "exchange/pharmacies", "exchange/nomination", "clinician/prescriptions",       # DEV-405
+        "exchange/requests/<str:request_id>/prescription",
+        "exchange/mine/<str:request_id>/prescription",
+        "exchange/incoming/<str:request_id>/prescription",
+        "exchange/incoming/<str:request_id>/dispense",
         "exchange/incoming", "exchange/incoming/<str:request_id>/<str:step>",
         "exchange/incoming/<str:request_id>/attachment", "exchange/mine",
         "exchange/mine/<str:request_id>/<str:step>", "exchange/mine/<str:request_id>/trend",
@@ -184,7 +197,9 @@ UNGATED: dict[str, str] = {
         "partner-events", "portal/dashboard", "portal/entitlement", "portal/members",
         "portal/members/<str:member_id>/end", "portal/order-system", "portal/overview",
         "portal/plans", "portal/plans/<str:plan_id>", "portal/program",
-        "portal/program/<str:step>", "portal/sandbox", "portal/sandbox/check", "portal/team",
+        "portal/program/<str:step>", "portal/sandbox", "portal/sandbox/check",
+        "portal/sandbox/orders", "portal/sandbox/orders/<str:order_id>/review",
+        "portal/sandbox/orders/<str:order_id>/cancel", "portal/team",
         "portal/team/<str:member_id>/<str:step>", "staff/connector",
         "staff/connector/<str:operation_id>/history",
         "staff/connector/<str:operation_id>/redrive",

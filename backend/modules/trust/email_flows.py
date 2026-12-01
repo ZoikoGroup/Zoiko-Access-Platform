@@ -39,6 +39,7 @@ from .models import (
     TenantType,
     TokenPurpose,
 )
+from .people import preferred_language
 
 VERIFY_TTL = dt.timedelta(hours=48)
 RESET_TTL = dt.timedelta(hours=1)
@@ -135,7 +136,8 @@ def send_verification(actor_public_id: str, *, clock: Clock | None = None) -> bo
         raise ZoikoError(ErrorCode.RATE_LIMITED)
     token = _issue(actor, TokenPurpose.VERIFY_EMAIL, VERIFY_TTL, now)
     link = f"{app_url_for(actor)}/?action=verify&token={token}"
-    queue_email(kind="verify_email", to_address=cred.email, values={"link": link})
+    queue_email(kind="verify_email", to_address=cred.email, values={"link": link},
+                language=preferred_language(actor=actor))
     _audit(actor.public_id, "auth.verification_sent")
     return True
 
@@ -209,7 +211,8 @@ def request_password_reset(*, tenant_name: str, login: str, clock: Clock | None 
             return
         token = _issue(cred.actor, TokenPurpose.RESET_PASSWORD, RESET_TTL, now)
         link = f"{app_url_for(cred.actor)}/?action=reset&token={token}"
-        queue_email(kind="reset_password", to_address=cred.email, values={"link": link})
+        queue_email(kind="reset_password", to_address=cred.email, values={"link": link},
+                    language=preferred_language(actor=cred.actor))
         _audit(cred.actor.public_id, "auth.reset_requested")
 
 

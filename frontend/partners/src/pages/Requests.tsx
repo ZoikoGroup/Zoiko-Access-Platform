@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getIncoming, getOrderSystem, incomingStep, setOrderSystem, type OrderSystem } from "../api";
 import { ValuesEditor, toValues, type ValueRow } from "./ResultValues";
 import { ReportPdf } from "./ReportPdf";
+import { PrescriptionPanel } from "./PrescriptionPanel";
 import type { Incoming, IncomingState } from "../types";
 import { Card, Pill } from "../ui";
 import { Gate, useLoad } from "../useLoad";
@@ -63,7 +64,8 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
         </div>
       )}
       {r.state === "accepted" && !r.on_hold && r.consent === "granted" && <div><button className="btn" disabled={busy} onClick={() => void run("start")}>Start work</button></div>}
-      {r.state === "in_progress" && !r.on_hold && r.consent === "granted" && (
+      {r.prescription && <PrescriptionPanel r={r} onChanged={onChanged} />}
+      {r.state === "in_progress" && !r.prescription && !r.on_hold && r.consent === "granted" && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input className="field" aria-label={`Result reference for ${r.token}`} placeholder="Your reference for the result" value={result} onChange={(e) => setResult(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
           <label style={{ flexBasis: "100%" }}>Short summary of the result (optional, up to 2000 characters)
@@ -79,8 +81,8 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
           <button className="btn" disabled={busy || result.trim().length < 3} onClick={() => void run("deliver")}>Mark the result as available</button>
         </div>
       )}
-      {(r.state === "result_available" || r.state === "reviewed") && <ReportPdf requestId={r.id} token={r.token} />}
-      {(r.state === "result_available" || r.state === "reviewed") && !correcting && (
+      {(r.state === "result_available" || r.state === "reviewed") && !r.prescription && <ReportPdf requestId={r.id} token={r.token} />}
+      {(r.state === "result_available" || r.state === "reviewed") && !r.prescription && !correcting && (
         <div><button className="btn ghost" onClick={() => { setCorrecting(true); setResult(r.result_ref); }}>Send a correction</button></div>
       )}
       {(r.state === "result_available" || r.state === "reviewed") && correcting && (

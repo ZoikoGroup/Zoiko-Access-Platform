@@ -1,11 +1,12 @@
 # Zoiko Access: handover
 
-Written 2026-11-17. Read with `docs/PROGRESS.md` (how far along), `docs/BACKLOG.md` (what is left) and
-`docs/decisions/REGISTER.md` (every decision and change, DEV-001 onwards).
+Written 2026-11-17. Read with `docs/decisions/REGISTER.md` (every decision and change, DEV-001 onwards).
+The progress report, backlog and go-live checklist were removed on 30 November 2026; the register is the
+record of what was built since.
 
 ## Where we are
 
-About 35% of the whole product by effort (estimate, see PROGRESS.md). Every one of the 13 roles can sign in and
+About 35% of the whole product by effort (estimate, as of 17 November). Every one of the 13 roles can sign in and
 reach its own home screen. The product is **not ready for real patients**: hosting, a mail and SMS provider,
 legal, privacy and clinical-safety reviews, and several clinical features are still to come.
 

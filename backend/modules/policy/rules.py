@@ -65,17 +65,18 @@ PURPOSES = (
     "INTEGRATION",
     "SUPPORT",
     "SAFETY_REVIEW",
+    "EMERGENCY_ACCESS",          # break-glass (DEV-415): read-only, only while a session is open
 )
 
 # Purposes under which a person may only READ. "Continuity of care" is following up earlier
 # care; writing (referring, booking, deciding) is direct care (DEV-111).
-READ_ONLY_PURPOSES = frozenset({"CONTINUITY_OF_CARE"})
+READ_ONLY_PURPOSES = frozenset({"CONTINUITY_OF_CARE", "EMERGENCY_ACCESS"})
 
 # role -> purposes it may ever act under
 ROLE_PURPOSES: dict[str, frozenset[str]] = {
     "R01": frozenset({"SELF_SERVICE"}),
     "R02": frozenset({"SELF_SERVICE"}),
-    "R03": frozenset({"DIRECT_CARE", "CONTINUITY_OF_CARE"}),
+    "R03": frozenset({"DIRECT_CARE", "CONTINUITY_OF_CARE", "EMERGENCY_ACCESS"}),
     "R04": frozenset({"OPERATIONS"}),
     "R05": frozenset({"OPERATIONS", "CONTINUITY_OF_CARE"}),
     "R06": frozenset({"OPERATIONS", "CONTINUITY_OF_CARE"}),
@@ -157,7 +158,8 @@ RULES: dict[str, dict[str, Rule]] = {
         "workflow": (_v("ra"), "REL"),
         "diagnostic": (_v("ra"), "REL"),
         "attestation": (_v("a"), "REL"),
-        "medication": (_v("r"), "REL"),
+        # A treating doctor sends a prescription copy to the patient's pharmacy (DEV-405).
+        "medication": (_v("rw"), "REL"),
         "note": (_v("rwa"), "REL"),
         "comms": (_v("rw"), "REL"),
         "evidence": (_v("r"), "ORG"),

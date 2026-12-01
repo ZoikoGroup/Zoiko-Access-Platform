@@ -86,6 +86,13 @@ def release_problems(conf: Any = settings) -> list[str]:
     if str(getattr(conf, "ZOIKO_TEMPLATE_GATING", "enforce")).strip().lower() != "enforce":
         problems.append("message templates are not enforced (ZOIKO_TEMPLATE_GATING must be "
                         "enforce)")
+    # DEV-416: patient data stays in the countries the business chose (the UK).
+    if "*" in str(getattr(conf, "ZOIKO_DATA_COUNTRIES", "GB")):
+        problems.append("any country is allowed for patient data (ZOIKO_DATA_COUNTRIES)")
+    # DEV-414: clinical acts need a current professional registration.
+    if str(getattr(conf, "ZOIKO_REGISTRATION_CHECK", "enforce")).strip().lower() != "enforce":
+        problems.append("professional registrations are not enforced "
+                        "(ZOIKO_REGISTRATION_CHECK must be enforce)")
     # DEV-387: one caller cannot flood the API.
     if str(getattr(conf, "ZOIKO_RATE_LIMITING", "enforce")).strip().lower() != "enforce":
         problems.append("rate limits are not enforced (ZOIKO_RATE_LIMITING must be enforce)")

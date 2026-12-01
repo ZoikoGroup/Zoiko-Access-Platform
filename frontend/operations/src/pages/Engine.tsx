@@ -110,7 +110,7 @@ function StandardJourneys() {
   }
   if (!data) return null;
   return (
-    <Card title="Standard journeys" sub="Referrals and the waiting list. Once published, each new referral or waiting-list entry starts one by itself, for the doctor who answers referrals (or you). Deadlines come from your own settings, never from a fixed number.">
+    <Card title="Standard journeys" sub="Referrals and the waiting list. Once published, each new referral or waiting-list entry starts one by itself, for the doctor who answers referrals (or you), and it moves on as the referral is seen, accepted or declined, or the person is offered a time, books and attends. Closing it stays with the accountable person. Deadlines come from your own settings, never from a fixed number.">
       {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
       {data.templates.map((t) => {
         const have = data.definitions.find((d) => d.key === t.key && d.status === "published");

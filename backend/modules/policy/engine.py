@@ -138,6 +138,12 @@ def _judge_role(
             actor_public_id=actor, condition="SITE", subject_ref=subject, site=org_held
         ):
             return Reason.RELATIONSHIP_UNVERIFIED
+    elif condition == "REL" and purpose == "EMERGENCY_ACCESS":
+        # Break-glass (DEV-415): instead of a care relationship, an open emergency session for
+        # this doctor and this patient. The purpose is read-only (READ_ONLY_PURPOSES, above).
+        if subject is None or not checker.verified(
+                actor_public_id=actor, condition="EMERGENCY", subject_ref=subject):
+            return Reason.RELATIONSHIP_UNVERIFIED
     elif condition in ("OWN", "REL", "PROXY") and not (
         subject is not None
         and checker.verified(
