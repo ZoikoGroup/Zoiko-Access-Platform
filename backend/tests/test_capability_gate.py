@@ -148,9 +148,10 @@ def test_the_apps_are_told_what_is_switched_off_so_they_can_hide_it(world, p, se
     def off():
         return code_of(p.get("me", subject="pat"))["switched_off"]
 
-    assert off() == ["booking", "messaging", "provider_directory", "referrals", "waiting_list"]
+    assert off() == ["booking", "emergency_access", "messaging", "provider_directory", "referrals",
+                     "waiting_list"]
     set_country(world, p, "GB")
     pack(world, "booking", "messaging")
-    assert off() == ["provider_directory", "referrals", "waiting_list"]
+    assert off() == ["emergency_access", "provider_directory", "referrals", "waiting_list"]
     settings.ZOIKO_PACK_GATING = "report"
     assert off() == []                                  # nothing is refused, so nothing hidden

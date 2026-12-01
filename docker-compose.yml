@@ -82,7 +82,12 @@ services:
     image: axllent/mailpit:v1.20
     ports:
       - "127.0.0.1:8025:8025"    # the inbox web page (the SMTP port stays inside the network)
+    environment:
+      MP_DATABASE: /data/mailpit.db   # keep the mail when the container restarts (was memory only)
+    volumes:
+      - maildata:/data
     restart: unless-stopped
 
 volumes:
   pgdata:
+  maildata:

@@ -108,9 +108,12 @@ def test_the_administrators_two_step_reset_email_can_be_written():
 def web(settings):
     from tests.test_api import Web
 
+    class WebWithPatient(Web):
+        person_ref = ""                         # the patient's person reference, set below
+
     settings.DEBUG = True
     settings.DEV_AUTH_STUB = True
-    w = Web()
+    w = WebWithPatient()
     _, w.person_ref = w.patient("pat")
     w.staff("desk")
     return w

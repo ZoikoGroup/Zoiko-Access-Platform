@@ -123,6 +123,8 @@ IDENTIFIERS: dict[str, Kind] = {
     "grant_ref": _ref("a family or delegation grant (trust ProxyGrant)", in_models=False),
     "assignment_ref": _ref("a role given to a login (trust RoleAssignment)", in_models=False),
     "instance_ref": _ref("a running workflow (orchestration WorkflowInstance)", in_models=False),
+    "access_ref": _ref("an emergency (break-glass) access (trust EmergencyAccess, DEV-415)",
+                       in_models=False),
     # ---------------------------------------------------------------- numbers people read out
     "ref_no": Kind(
         names="a case number staff and patients can read out (DSR-, XCH-, M-0007, hazard codes)",
@@ -213,6 +215,9 @@ FIELDS: dict[str, str] = {
     "id": "id", "public_id": "public_id", "tenant_id": "tenant_id", "cell_id": "cell_id",
     "from_tenant_ref": "tenant_ref", "to_tenant_ref": "tenant_ref", "customer_ref": "tenant_ref",
     "employer_tenant_ref": "tenant_ref", "clinic_tenant_ref": "tenant_ref",
+    "clinic_ref": "tenant_ref", "pharmacy_ref": "tenant_ref",          # DEV-405 nominations
+    "access_ref": "access_ref",                                        # DEV-415
+    "rx_legal_ref": "external_ref",     # a prescription's legal reference (DEV-405)
     "person_ref": "person_ref",
     "organization_ref": "organization_ref", "from_organization_ref": "organization_ref",
     "destination_organization_ref": "organization_ref",
@@ -272,6 +277,7 @@ FIELDS.update(dict.fromkeys((
     "verified_by_ref",                                             # DEV-382
     "dispute_by_ref", "dispute_decided_by_ref",                    # DEV-385
     "clinical_by_ref", "privacy_by_ref",                           # DEV-386
+    "chosen_by_ref",                                               # DEV-405
 ), "actor_ref"))
 
 # Where one field name means different things in different tables: (app_label.Model, field).
