@@ -144,9 +144,12 @@ export function Hazards() {
   const [note, setNote] = useState("");
   const [version, setVersion] = useState(0);
 
+  // A failed reload has its own message: a reload that finishes late (after "Control proposed",
+  // say) must never wipe the refusal of a click made meanwhile (robot 12 caught this on CI).
+  const [loadError, setLoadError] = useState("");
   const load = useCallback(async () => {
-    try { const d = await getHazards(); setRows(d.hazards); setCanDecide(d.can_decide); setError(""); }
-    catch (e) { setError(friendly(e)); setRows([]); }
+    try { const d = await getHazards(); setRows(d.hazards); setCanDecide(d.can_decide); setLoadError(""); }
+    catch (e) { setLoadError(friendly(e)); setRows([]); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -168,7 +171,7 @@ export function Hazards() {
         <p>{t("plat.hazards.waysTheProductCould")} <b>different</b> safety officer reviews it; only then can the remaining risk be accepted (never when it is high).
           {canDecide ? " You can decide." : " You can read; only safety officers decide."} Never put patient details in a note.</p>
       </div></div>
-      {error && <div className="error" role="alert">{error}</div>}
+      {(error || loadError) && <div className="error" role="alert">{error || loadError}</div>}
       {done && <div className="success" role="status">{done}</div>}
       <TraceSummary version={version} />
       <div className="grid">
