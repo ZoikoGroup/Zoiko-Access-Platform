@@ -10,6 +10,10 @@ the ledger and the bills can never disagree for long:
   paid online            Dr online payments            Cr owed by the patient
   paid online, but the bill had changed meanwhile
                          Dr online payments            Cr payments not matched to a bill
+  held money applied to a bill
+                         Dr payments not matched       Cr owed by the patient
+  held money given back (recorded; the clinic returned it elsewhere)
+                         Dr payments not matched       Cr online payments
 
 `document_ref` names what caused an entry (the invoice, the credit note, the payment), so the same
 event can never be posted twice. Nothing is ever changed or deleted: a correction is a new entry.
@@ -20,6 +24,7 @@ the journal, and `reconcile`, which compares the ledger with the bills and says 
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections import defaultdict
 from typing import Any
 
@@ -57,8 +62,8 @@ def _next_number() -> str:
 
 
 def _post(
-    *, kind: str, inv: Invoice, document_ref: str, lines: list[tuple[str, str, int, int]],
-    actor: str, when: dt.datetime,
+    *, kind: str, inv: Invoice | None, document_ref: str, lines: list[tuple[str, str, int, int]],
+    actor: str, when: dt.datetime, organization_ref: str = "", currency: str = "",
 ) -> bool:
     """Write one balanced entry. Lines are (account, person, debit, credit). Returns False when
     this document was already posted for this kind (a harmless repeat). Call inside the
@@ -68,14 +73,17 @@ def _post(
     if debit != credit or debit <= 0:
         raise ValueError(f"an unbalanced ledger entry ({kind}: {debit} against {credit})")
     scope = _scope()
+    org = inv.organization_ref if inv else organization_ref     # an entry with no bill names both
+    money = inv.currency if inv else currency
     if LedgerEntry.objects.filter(kind=kind, document_ref=document_ref, **scope).exists():
         return False
     for _ in range(5):
         try:
             with transaction.atomic():
                 entry = LedgerEntry.objects.create(
-                    organization_ref=inv.organization_ref, number=_next_number(), kind=kind,
-                    invoice_ref=inv.public_id, document_ref=document_ref, currency=inv.currency,
+                    organization_ref=org, number=_next_number(), kind=kind,
+                    invoice_ref=inv.public_id if inv else "", document_ref=document_ref,
+                    currency=money,
                     posted_at=when, actor_ref=actor, **scope)
                 LedgerLine.objects.bulk_create([
                     LedgerLine(entry=entry, account=account, person_ref=person,
@@ -125,6 +133,29 @@ def on_unmatched(inv: Invoice, attempt: PaymentAttempt, actor: str, when: dt.dat
     _post(kind="unmatched", inv=inv, document_ref=attempt.public_id, actor=actor, when=when,
           lines=[(A.CASH_ONLINE, "", attempt.amount_minor, 0),
                  (A.UNAPPLIED, inv.person_ref, 0, attempt.amount_minor)])
+
+
+def held(organization_ref: str, person_ref: str, currency: str) -> int:
+    """Money of this patient's that matched no bill and is still held (never negative)."""
+    row = (_lines(organization_ref)
+           .filter(account=A.UNAPPLIED, person_ref=person_ref, entry__currency=currency)
+           .aggregate(debit=Sum("debit_minor"), credit=Sum("credit_minor")))
+    return max((row["credit"] or 0) - (row["debit"] or 0), 0)
+
+
+def on_applied(inv: Invoice, amount: int, actor: str, when: dt.datetime) -> None:
+    """Held money of the patient's settles this bill (DEV-572 part 2)."""
+    _post(kind="applied", inv=inv, document_ref=inv.public_id, actor=actor, when=when,
+          lines=[(A.UNAPPLIED, inv.person_ref, amount, 0),
+                 (A.PATIENT_RECEIVABLE, inv.person_ref, 0, amount)])
+
+
+def on_refunded(organization_ref: str, person_ref: str, currency: str, amount: int,
+                reference: str, actor: str, when: dt.datetime) -> bool:
+    """Held money was given back by the clinic, elsewhere; `reference` names that payment."""
+    return _post(kind="refunded", inv=None, organization_ref=organization_ref, currency=currency,
+                 document_ref=f"{person_ref}:{reference}", actor=actor, when=when,
+                 lines=[(A.UNAPPLIED, person_ref, amount, 0), (A.CASH_ONLINE, "", 0, amount)])
 
 
 # ------------------------------------------------------------------ reading
@@ -185,16 +216,53 @@ def entry_dict(e: LedgerEntry) -> dict[str, Any]:
     }
 
 
+KINDS = ("issued", "credit_note", "cancelled", "paid", "unmatched", "applied", "refunded")
+_NUMBER = re.compile(r"^LE-\d{6,}$")
+
+
+def _day(value: str, field: str) -> dt.date:
+    try:
+        return dt.date.fromisoformat(value)
+    except ValueError:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[field]) from None
+
+
 def journal(
-    organization_ref: str, invoice_ref: str = "", limit: int = 100,
-) -> list[dict[str, Any]]:
-    """The newest entries first (optionally one bill's), with their lines."""
+    organization_ref: str, invoice_ref: str = "", limit: int = 100, *, person_ref: str = "",
+    kind: str = "", since: str = "", until: str = "", before: str = "",
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Entries in the order they were written, newest first, with their lines. Filter by bill,
+    by patient (an entry with a line for them), by kind and by day (`since` and `until` are
+    dates, both included). `before` is an entry number: only older entries come back. Returns the
+    entries and, when more are waiting, the number to pass as `before` to get them."""
+    if kind and kind not in KINDS:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["kind"])
+    if before and not _NUMBER.match(before):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["before"])
     rows = LedgerEntry.objects.filter(organization_ref=organization_ref, **_scope())
     if invoice_ref:
         rows = rows.filter(invoice_ref=invoice_ref)
+    if person_ref:
+        rows = rows.filter(lines__person_ref=person_ref).distinct()
+    if kind:
+        rows = rows.filter(kind=kind)
+    if since:
+        rows = rows.filter(posted_at__gte=dt.datetime.combine(
+            _day(since, "since"), dt.time.min, tzinfo=dt.timezone.utc))
+    if until:
+        rows = rows.filter(posted_at__lt=dt.datetime.combine(
+            _day(until, "until") + dt.timedelta(days=1), dt.time.min, tzinfo=dt.timezone.utc))
+    if before:
+        rows = rows.filter(number__lt=before)
     size = max(1, min(limit, 500))
-    rows = rows.prefetch_related("lines").order_by("-posted_at", "-number")[:size]
-    return [entry_dict(e) for e in rows]
+    found = list(rows.prefetch_related("lines").order_by("-number")[: size + 1])
+    more = len(found) > size
+    shown = found[:size]
+    numbers = dict(Invoice.objects.filter(
+        public_id__in={e.invoice_ref for e in shown if e.invoice_ref}, **_scope(),
+    ).values_list("public_id", "number"))
+    out = [{**entry_dict(e), "invoice_number": numbers.get(e.invoice_ref, "")} for e in shown]
+    return out, (shown[-1].number if more and shown else None)
 
 
 def _expected(inv: Invoice, credits: list[CreditNote]) -> int:
@@ -280,7 +348,9 @@ def post_history(organization_ref: str, *, actor_public_id: str) -> dict[str, in
         notes = list(CreditNote.objects.filter(invoice=inv, **scope).order_by("created_at"))
         before_payment = sum(c.amount_minor for c in notes
                              if inv.paid_at is None or c.created_at <= inv.paid_at)
-        if inv.paid_at is not None and inv.payment_ref:
+        settled_from_held = LedgerEntry.objects.filter(
+            kind="applied", document_ref=inv.public_id, **scope).exists()
+        if inv.paid_at is not None and inv.payment_ref and not settled_from_held:
             online = inv.payment_ref in succeeded
             written += _post(
                 kind="paid", inv=inv, document_ref=inv.public_id, actor="system",

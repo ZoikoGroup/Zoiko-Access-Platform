@@ -402,7 +402,7 @@ export const getPaymentAttempts = async () =>
 export interface LedgerLine { account: string; name: string; person_ref: string; debit_minor: number; credit_minor: number }
 export interface LedgerEntry {
   public_id: string; number: string; kind: string; invoice_ref: string; document_ref: string; currency: string;
-  posted_at: string; actor_ref: string; by?: string; lines: LedgerLine[];
+  posted_at: string; actor_ref: string; by?: string; invoice_number?: string; lines: LedgerLine[];
 }
 export interface LedgerAccountRow { account: string; name: string; debit_minor: number; credit_minor: number; balance_minor: number }
 export interface LedgerProblem {
@@ -419,10 +419,17 @@ export interface LedgerData {
   can_post_history: boolean;
 }
 export const getLedger = () => v1<LedgerData>("staff/billing/ledger");
-export const getLedgerJournal = async (invoice = "") =>
-  (await v1<{ entries: LedgerEntry[] }>(
-    `staff/billing/ledger/journal?limit=100${invoice ? `&invoice=${encodeURIComponent(invoice)}` : ""}`)).entries;
+export interface LedgerFilter { invoice?: string; person?: string; kind?: string; since?: string; until?: string; before?: string; limit?: number }
+export const getLedgerJournal = async (f: LedgerFilter = {}) => {
+  const q = new URLSearchParams({ limit: String(f.limit ?? 100) });
+  for (const [k, v] of Object.entries(f)) if (k !== "limit" && v) q.set(k, String(v));
+  return v1<{ entries: LedgerEntry[]; next_before: string | null }>(`staff/billing/ledger/journal?${q.toString()}`);
+};
 export const postLedgerHistory = () => post<{ entries_written: number }>("staff/billing/ledger/history");
+export const applyHeldMoney = (invoice: string) =>
+  post<{ invoice: { number: string } }>("staff/billing/ledger/apply", { invoice });
+export const refundHeldMoney = (b: { person: string; currency: string; amount_minor: number; reference: string }) =>
+  post<{ refunded: boolean; held_minor: number }>("staff/billing/ledger/refund", b);
 
 export interface BookingIntent {
   status: string; label: string; final: boolean; next: string[]; source_confirmation: { by: string } | null;

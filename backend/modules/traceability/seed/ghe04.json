@@ -261,7 +261,7 @@
   "group": "Verification",
   "title": "Country support and accessibility/language obligations verified for approved journey.",
   "status": "partly",
-  "evidence": "The accessibility scan passes on every page of the four apps (browser robot 10). There is no language support."
+  "evidence": "The accessibility scan passes on every page of the four apps (browser robot 10). Emails and texts can be sent in a language the patient chooses once its wording is approved (tests/test_message_locales.py); the apps themselves are English only."
  },
  {
   "source": "GHE-04",

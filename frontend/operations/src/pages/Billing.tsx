@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { billingAction, createInvoice, getBillingFees, getInvoice, getInvoices, getPatients, setFee, getPaymentAttempts, type PaymentAttempt } from "../api";
 import type { FeeRow, InvoiceRow, PatientRow } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
+import { InvoiceLedger } from "./Ledger";
 import { t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
@@ -144,6 +145,7 @@ function Row({ inv, canAdmin, onDone }: { inv: InvoiceRow; canAdmin: boolean; on
           {detail.lines.map((l, i) => <small key={i}>{t("ops.billing.lineItem", { qty: l.quantity, name: l.name, price: money(l.unit_minor, inv.currency) })}</small>)}
           {detail.credit_notes.map((c) => <small key={c.number}>{c.number}: {money(c.amount_minor, inv.currency)} ({c.reason})</small>)}
           {detail.history?.map((h) => <small key={h.seq}>{t("ops.billing.historyStep", { seq: h.seq, kind: h.kind, actor: h.actor, at: h.at.slice(0, 16).replace("T", " ") })}</small>)}
+          <InvoiceLedger invoice={inv.public_id} />
         </div>
       )}
     </div>

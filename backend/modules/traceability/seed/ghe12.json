@@ -84,8 +84,8 @@
   "req_id": "WF-T11",
   "group": "Identity",
   "title": "Patient match is ambiguous when result arrives.",
-  "status": "not_built",
-  "evidence": "No patient matching in the engine."
+  "status": "met",
+  "evidence": "tests/test_fhir_intake.py (test_a_report_for_a_patient_in_a_duplicate_check_is_quarantined): a result for a patient in an open duplicate check is held for a person, not delivered."
  },
  {
   "source": "GHE-12",
@@ -220,8 +220,8 @@
   "req_id": "WF-T28",
   "group": "Lifecycle",
   "title": "Original report receives a clinically important correction.",
-  "status": "not_built",
-  "evidence": "No report corrections or source versions."
+  "status": "met",
+  "evidence": "tests/test_fhir_intake.py (test_a_corrected_report_for_a_delivered_result_becomes_a_new_version): a correction to a delivered report becomes a new version of the result."
  },
  {
   "source": "GHE-12",
