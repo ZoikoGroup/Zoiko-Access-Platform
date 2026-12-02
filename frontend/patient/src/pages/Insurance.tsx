@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { t } from "@shared/i18n";
+import { formatDate, t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 import { ApiError, addCoverage, endCoverage, getSharing, setSharing, type CoverageRow, type SharingChoice, checkCover, getCoverChecks, type CoverCheck } from "../api";
 import { Card, Pill } from "../ui";
 
-const RESULT: Record<CoverCheck["result"], { text: string; kind: "ok" | "bad" | "warn" }> = {
-  eligible: { text: "Covered", kind: "ok" },
-  not_eligible: { text: "Not covered", kind: "bad" },
-  unknown: { text: "Could not be confirmed", kind: "warn" },
+const RESULT: Record<CoverCheck["result"], { text: MessageKey; kind: "ok" | "bad" | "warn" }> = {
+  eligible: { text: "insurance.cover.eligible", kind: "ok" },
+  not_eligible: { text: "insurance.cover.notEligible", kind: "bad" },
+  unknown: { text: "insurance.cover.unknown", kind: "warn" },
 };
 
 /** Ask the insurer whether this policy covers a visit. The answer is what the insurer said, not a promise to pay. */
@@ -19,20 +20,20 @@ function CoverCheckPanel({ c }: { c: CoverageRow }) {
     setBusy(true); setError("");
     try { const made = await checkCover(c.id); setChecks([made, ...checks]); }
     catch (e) {
-      setError(e instanceof ApiError && e.status === 429 ? "You have checked a lot in the last hour. Please wait a little."
-        : e instanceof Error ? e.message : "Could not check");
+      setError(e instanceof ApiError && e.status === 429 ? t("insurance.cover.tooMany")
+        : e instanceof Error ? e.message : t("insurance.cover.failed"));
     } finally { setBusy(false); }
   }
   const latest = checks[0];
   return (
     <div className="info">
-      <button className="btn ghost" disabled={busy} onClick={() => void ask()} aria-label={`Check my cover with ${c.insurer}`}>
-        {busy ? "Asking the insurer…" : "Check my cover"}
+      <button className="btn ghost" disabled={busy} onClick={() => void ask()} aria-label={t("insurance.cover.checkWith", { insurer: c.insurer })}>
+        {busy ? t("insurance.cover.asking") : t("insurance.cover.check")}
       </button>
       {latest && (
         <small>
-          <Pill kind={RESULT[latest.result].kind}>{RESULT[latest.result].text}</Pill> {latest.reason_text}{latest.answered_by === "payer_plans" && <small> Your insurer answered from its own plan records{latest.plan ? ` (plan ${latest.plan})` : ""}.</small>}
-          {" "}Checked {new Date(latest.checked_at).toLocaleString()}{latest.fresh ? "" : " (an old answer: check again)"}.
+          <Pill kind={RESULT[latest.result].kind}>{t(RESULT[latest.result].text)}</Pill> {latest.reason_text}{latest.answered_by === "payer_plans" && <small> {latest.plan ? t("insurance.cover.fromPlan", { plan: latest.plan }) : t("insurance.cover.fromPlans")}</small>}
+          {" "}{t("insurance.cover.checkedAt", { when: formatDate(latest.checked_at, { dateStyle: "medium", timeStyle: "short" }) })}{latest.fresh ? "" : ` ${t("insurance.cover.old")}`}
           {" "}{latest.disclaimer}
         </small>
       )}

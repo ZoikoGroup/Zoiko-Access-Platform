@@ -47,6 +47,8 @@ APPEND_ONLY = frozenset({
     "readiness_gatedecision",
     "billing_invoiceevent",
     "billing_creditnote",
+    "billing_ledgerentry",           # the ledger (DEV-572)
+    "billing_ledgerline",
 })
 
 # The one place the app deletes rows (finished plumbing). probe_probe exists only under test

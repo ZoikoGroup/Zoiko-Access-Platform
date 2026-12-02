@@ -3540,6 +3540,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Temporary rules to confirm:** which provider a real customer uses; whether staff and doctors must sign in by provider only (today it is an addition, not a requirement); the 10 minute state lifetime and one minute key cache are our choices; a 30-day "remember me" session is still only for the password form.
 - **Not built:** unlinking a provider from an account; requiring SSO for a customer; multi-factor sign-in; a real key service adapter (a stand-in is included and the plug-in point is tested); automatic rotation (`rotate_field_keys` is still run by a person).
 - **Checked:** `tests/test_keys.py` (providers, wrapped keys, recovery shares, the command, the release check), `tests/test_sso_token.py` (every ID-token check can refuse), `tests/test_sso.py` (the whole flow against a pretend provider: linking, refusals, single-use and expiring state, no secret kept or logged, row-level security) and the platform key page tests in `tests/test_console.py`; typecheck of the five apps.
+- **After the merge (30 Nov 2026):** Superseded in part: keys now come from AWS KMS (DEV-396); the file and wrapped key rings and the platform Keys page were removed. Outside sign-in is kept and now ends in main's two-step check (DEV-380).
 
 ### DEV-524: consent register, age-of-majority review and a patient's control over family access (ADD, GHE-05 / GHE-06)
 
@@ -3556,6 +3557,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Temporary rules to confirm (add to docs/LEAD-NOTE.md questions):** the page reuses the existing `read:coverage` right at clinic level (clinic administrator R13 and clinic staff with that right). The 30 day "ending soon" window is our choice. The first draft listed every patient of the customer; it now lists only the clinic's own.
 - **Not built:** prices, invoices, payments, entitlements, eligibility checks with an insurer, claims, the ledger, and the patient "Bills & Payments" screen. They wait on DEV-011 (first market) and DEV-012 (Zoiko's legal role per service), and the lead's note puts insurers out of the first release.
 - **Checked:** 15 backend tests (what is shown, what must stay hidden, who may look, who may not); typecheck and build; page load and accessibility robots on the staff console.
+- **After the merge (30 Nov 2026):** Kept, beside main's insurance status page (DEV-368), which was ported from this entry.
 
 ### DEV-526: referral journey on the workflow engine (ADD, GHE-12 / GHE-14 WF-16, WF-17)
 
@@ -3564,6 +3566,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Temporary rules to confirm (add to docs/LEAD-NOTE.md questions):** the three deadlines are our choice and are fixed in the released definition; the clinic's own response target (DEV-120) still drives the existing "not answered" flag and the two are not joined yet. It is on for every clinic (it only records, so there is no setting).
 - **Not built:** a per-clinic response deadline in the journey; moving a referral between clinics as a journey step; carrying a referral over a partner connector.
 - **Checked:** new tests in `tests/test_referral_journey.py` (the path through each outcome, repeats, refused decisions, a journey that has ended, no journey for an old referral, timers raising exceptions without closing, another clinic seeing nothing); typecheck and build of the operations app.
+- **After the merge (30 Nov 2026):** Superseded: the referral journey runs as a standard template on main's workflow engine (DEV-394, DEV-211). This engine was removed.
 
 ### DEV-527: waiting-list journey on the workflow engine (ADD, GHE-12 / GHE-14)
 
@@ -3572,6 +3575,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Temporary rules to confirm (add to docs/LEAD-NOTE.md questions):** the 14 day and 3 day deadlines are our choice and fixed in the released definition. It is on for every clinic (it only records, so there is no setting).
 - **Not built:** a per-clinic waiting deadline; showing the journey step to the patient.
 - **Checked:** new tests in `tests/test_waitlist_journey.py` (join, offer, return and re-offer, booked, left by the patient or by staff, repeats and replays, an ended journey, no journey for an old request, the system refused for a person's step, timers raising exceptions without changing the request, another customer seeing nothing, the staff list); typecheck and build of the operations app.
+- **After the merge (30 Nov 2026):** Superseded: the waiting-list journey runs as a standard template on main's workflow engine (DEV-395, DEV-211). This engine was removed.
 
 ### DEV-528: waiting-list priority and each clinic's own offer window (ADD, TEMPORARY rule, table row 6)
 
@@ -3580,6 +3584,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Temporary rules to confirm:** three levels is our own choice, not a clinical triage scale; the reason is free text; the service default stays 24 hours.
 - **Not built:** per-service queues with different rules, priority by clinical urgency from a referral, telling the patient why they were moved.
 - **Checked:** `tests/test_waitlist_rules.py` (offer order, same-level order, reasons and bad levels, patient and other-clinic denial, closed entries, repeats, the event payload, the clinic window and its default).
+- **After the merge (30 Nov 2026):** Superseded in part by DEV-366: a priority needs a coded reason, never free text. The offer window per service (DEV-541) is kept.
 
 ### DEV-529: journey deadlines follow the clinic: response target, offer window and opening hours (ADD, TEMPORARY rule, table rows 7 and 11)
 
@@ -3588,6 +3593,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Temporary rules to confirm:** decide-by is three times the response target; the digest emails and counts elsewhere still count every hour; no per-service hours and no half-day holidays.
 - **Not built:** business hours for the other journeys, compensation steps, calendars shared by several clinics.
 - **Checked:** `tests/test_business_time.py` (no database: weekends, holidays, exact closing time, clock changes, other zones, bad input), `tests/test_deadlines.py` (target, three times, default, copied-at-start, opening hours, the engine refusing bad lengths, the settings screen and its denials).
+- **After the merge (30 Nov 2026):** Superseded: deadlines follow main's opening hours (DEV-367) and workflow timers (DEV-211); the journey deadlines here were removed with this engine.
 
 ### DEV-530: a patient's choice to let a parent or guardian be emailed (ADD, TEMPORARY rule, table rows 2 and 30)
 
@@ -3628,6 +3634,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Temporary rules to confirm:** the 24 hour default grace period, the 14 day warning and the 730 day maximum.
 - **Not built:** emailing the administrator before a key runs out, automatic rotation, usage reports per key.
 - **Checked:** `tests/test_developer_keys.py` (both keys during the grace period, none, ending on time, two rotations, only hashes stored, audit without keys, bad grace periods and expiries, who may and may not, another clinic, revoked and unknown clients, expiry kept after rotation, the staff list).
+- **After the merge (30 Nov 2026):** Superseded: main's partner keys, webhooks and rate limits (DEV-393, DEV-387) replace the developer module, which was removed.
 
 ### DEV-535: a provider-neutral mail sender with delivery receipts, and files on messages (ADD, TEMPORARY rule, table rows 8 and 34)
 
@@ -3637,6 +3644,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Temporary rules to confirm:** the built-in scanner only recognises the standard anti-virus test file, so the product says plainly that files are checked for type and size but NOT for viruses until a real scanner registers itself (`register_scanner`); the three-file, 1 MB and four-type limits; the vendor request shape of the generic `http_api` adapter.
 - **Not built:** a named vendor's adapter, attachments on other kinds of messages (doctor messages, partner messages), a clinician sending a file, removing an attached file, virus scanning in the worker.
 - **Checked:** `tests/test_mail_providers.py` (the three providers, a vendor's own adapter, the web API's request and its refusals, receipts and their signature, order and shapes, the release check) and `tests/test_message_attachments.py` (what is read from the bytes, names, sizes, the scanner, who may open a file, download headers, refusals leaving nothing behind, encryption and fingerprint, events).
+- **After the merge (30 Nov 2026):** Superseded in part: email goes through main's providers and delivery receipts (DEV-354, DEV-400). Files on messages are kept.
 
 ### DEV-536: asking an insurer whether a policy covers something (ADD, TEMPORARY rule, table rows 9 and 26)
 
@@ -3653,6 +3661,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Replaces:** the statement in DEV-213 that nothing in the product deletes anything.
 - **To confirm (TEMPORARY):** the legal periods, and which other kinds may be erased (bookings and the rest are only counted).
 - **Checked:** `tests/test_retention_erase.py` and `tests/test_retention.py`.
+- **After the merge (30 Nov 2026):** Superseded: past a period, data is anonymised in batches two administrators approve (DEV-398); this erase flow and its switch were removed. Pointers to records (DEV-545) use main's batches.
 
 ### DEV-538: a stored disclosure log (ADD, table row 2)
 
@@ -3686,6 +3695,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Rules held:** the secret is stored encrypted (and re-encrypted on key rotation); recovery codes only as hashes; a code works once; wrong codes count toward the same lock as wrong passwords and the password step does not reset that count; the step in between holds a five-minute signed challenge that is not a session; setting up and turning off need the password; an unlinked provider is refused rather than silently linked again.
 - **To confirm (TEMPORARY):** whether any role must use it (today it is each person's choice), and how a patient who loses both phone and codes is identified before a reset (no patient reset exists).
 - **Checked:** `tests/test_second_factor.py`.
+- **After the merge (30 Nov 2026):** Superseded in part: two-step sign-in is main's (DEV-380). Unlinking an outside sign-in is kept.
 
 ### DEV-543: doctors' qualifications and privileges (ADD, TEMPORARY rules, table row 4)
 
@@ -3740,12 +3750,14 @@ These entries were written on the maruthi branch while main used the same number
 - **What was done:** there were two. `modules/jurisdiction` (DEV-128 onward: drafted, checked, approved by two people, signed with Ed25519 on approval and checked on every read, suspended, retired, per customer country) and `modules/packs` (DEV-181: signed documents installed into a cell by a command, for ONE country set on the server, `ZOIKO_COUNTRY`). Partner booking, texts, workflows, data-request deadlines, the emergency number and go-live readiness already read the first; only the booking, messaging and referral gate read the second. The gate now reads the first too: with `ZOIKO_PACKS_ENFORCED=1`, booking needs `booking`, messages `messaging` and referrals `referrals` switched on by a signed, current pack for the customer's own country. `modules/packs`, its `install_pack` command, the platform "Signed packs" page, `ZOIKO_COUNTRY` and `ZOIKO_PACK_PUBLIC_KEYS` are gone; a migration drops its two tables (configuration only, no patient data). The platform Country packs page shows, per country, what is in force and for how many customers.
 - **Lost, stated plainly:** installing a pack signed outside Zoiko (by a separate governance plane) and the cell-wide revocation floor. Suspending or retiring a pack takes its place; neither existed beyond tests.
 - **Checked:** `tests/test_packs_in_use.py` (rewritten against signed packs per country); `tests/test_signed_packs.py` and the signed-packs page tests in `tests/test_console.py` were removed with the module.
+- **After the merge (30 Nov 2026):** Superseded in part: whether a capability is refused follows main's ZOIKO_PACK_GATING (DEV-383); the ZOIKO_PACKS_ENFORCED switch was removed. The one country-pack system stays.
 
 ### DEV-551: diagnostics, clinical AI and record exchange can be switched on by a country pack (CHANGE, TEMPORARY)
 
 - **What was done:** the three capabilities were listed but refused in every pack as "not built". Each now gates a real feature, so a pack may switch it on: `diagnostics` gates sending a lab order; `record_exchange` gates sending a pharmacy or home-care request to a partner and a doctor recording a new clinic record reference; `clinical_ai` gates authorizing, trying in shadow and running any AI permit outside lane A (admin assist). As for booking, messages and referrals (DEV-364), the gate applies only with `ZOIKO_PACKS_ENFORCED=1`, reads the signed pack for the customer's own country, and never gates reading what exists. Results coming back from partners (FHIR) are never refused. Staff Settings shows what the customer's country pack switches on; the platform pack form and the go-live release form list all nine capabilities.
 - **To confirm (TEMPORARY):** whether pharmacy and home-care requests belong under record exchange or a capability of their own.
 - **Checked:** `tests/test_switchable_and_followups.py`, `tests/test_packs.py`.
+- **After the merge (30 Nov 2026):** Kept, under main's gating mode (DEV-383): diagnostics, record exchange, emergency access and clinical AI are checked in the view.
 
 ### DEV-552: a clinic can enforce doctors' privileges (ADD, replaces DEV-357's "not enforced")
 
@@ -3756,6 +3768,7 @@ These entries were written on the maruthi branch while main used the same number
 
 - **What was done:** on a patient's Identity card, staff who may change the patient's record see whether two-step sign-in is on and can turn it off for a patient who lost their phone and recovery codes. Only while the patient's identity is verified (an official document checked by staff and still valid), never for one's own login, only for a patient connected to the clinic. The patient is signed out everywhere and can set it up again; it is audited (`auth.second_factor_reset_patient`). The patient's Two-step card says this help exists.
 - **Checked:** `tests/test_switchable_and_followups.py`.
+- **After the merge (30 Nov 2026):** Removed with this branch's two-step sign-in; main's version (DEV-380) has no patient reset by a clinic.
 
 ### DEV-554: patients by region (ADD)
 
@@ -3772,6 +3785,7 @@ These entries were written on the maruthi branch while main used the same number
 - **What was done:** there were two engines. `modules/workflow` ran the product's own journeys (booking, partner booking, referral, waiting list) as state machines with evidence, timers and exceptions; `modules/orchestration` ran pathways a clinic administrator writes (the universal states in order) with an accountable owner, a health overlay, escalations, a closing check and country-pack gating. The pathways now run on the workflow engine: their definitions are a new tenant-scoped table (`workflow.PathwayDefinition`, with row-level security), and their instances, chained steps, timers and escalations share the journey tables, which gained the columns pathways need. One timer job fires both kinds: a journey's timer raises an exception, a pathway's marks it at risk and opens an escalation (an exception with a named owner). Every rule of DEV-132 to DEV-188 is kept (next state only, typed evidence and refused shortcuts, compare-and-swap, idempotent start and steps, owner-only review and handoff, closing check, replay and hold, clinical switch, country-pack gating). The staff screens and API answers are unchanged. The Exceptions page now also lists pathway escalations, which are settled only on the Workflow engine page by recording who was reached. Audit actions are now `workflow.*` instead of `orchestration.*`.
 - **Lost, stated plainly:** the former module's tables are dropped by the migration; pathways and their history in a development database are not carried over.
 - **Checked:** `tests/test_orchestration.py` and `tests/test_workflow_packs.py` (kept under their names, now on the one engine), `tests/test_workflow_engine.py`, the journey tests.
+- **After the merge (30 Nov 2026):** Reversed by the lead's decision DEV-211: main's orchestration module is the one workflow engine. Handoffs (DEV-566) are kept in the workflow module.
 
 ### DEV-557: a cover check reads a payer's own plans when the insurer is a payer on Zoiko (ADD)
 
@@ -3782,6 +3796,7 @@ These entries were written on the maruthi branch while main used the same number
 
 - **What was done:** a lab, pharmacy or home-care partner can attach up to three files (PDF, PNG, JPEG or text, 1 MB each) when delivering or correcting a result, checked exactly like message attachments (kind read from the bytes, the scanner, the name). They are stored encrypted in Zoiko's platform space with a fingerprint, kept for every version. The treating doctor downloads them with the result; the patient only once they may see the values (a day after the doctor's review, DEV-332). Every download is audited; a file whose bytes no longer match is never served; downloads are never shown inside a page.
 - **Checked:** `tests/test_batch6_batch7.py`.
+- **After the merge (30 Nov 2026):** Superseded: a lab attaches its PDF report (DEV-345). Files on results, and patients downloading them, were removed.
 
 ### DEV-559: a partner developer applies for certification and follows it (ADD, TEMPORARY)
 
@@ -3810,6 +3825,7 @@ These entries were written on the maruthi branch while main used the same number
 - **What was done:** a partner may state the order number and the patient's date of birth on its result. When either disagrees with the request, the result is held: it reaches no doctor and no patient, nobody is notified, and the request stays where it was. Clinic staff see it on the Exceptions page and release it (one person proposes, a different person confirms; it is then filed exactly as sent) or send it back with a reason the partner sees. A partner marks a report preliminary or final (a correction is amended or final) and may withdraw a delivered report with a reason. Only a final or amended report can be reviewed or reach the patient. A review states the version the doctor saw; when a newer one has arrived, it must be read first. A correction that arrives after a review marks the result "corrected after review: review again".
 - **Not built:** a duplicate result while a duplicate-patient case is open is not held separately; an API caller may still review without stating a version (the apps always state it).
 - **Checked:** `tests/test_batch9_batch10.py`.
+- **After the merge (30 Nov 2026):** Superseded in part: preliminary results (DEV-370) and the reviewed version (DEV-373) are main's. Held results, withdrawn reports and review again after a correction are kept.
 
 ### DEV-564: a doctor's registration is checked when they act (ADD, GHE-06 AT04, AT37; GHE-08 AT27; GHE-12 WF-T12, WF-T30)
 
@@ -3853,3 +3869,10 @@ These entries were written on the maruthi branch while main used the same number
 
 - **What was done:** new module `modules/careplan`. A doctor with a care link creates a plan with goals (kept encrypted) and changes the goals only as a new version (a stale version is refused; earlier versions are kept and shown). Tasks have an owner (a named person at the clinic, or the patient) and a due date. Clinic staff and doctors mark any task done or no longer needed; the patient marks only their own task done. Overdue tasks are counted on the staff Dashboard. New Care plans page in the doctor app; the patient sees their plans on My Health Records.
 - **Checked:** `tests/test_batch9_batch10.py`.
+
+### DEV-572: a ledger behind the bills (ADD, roadmap row 27)
+
+- **What was done:** every change to money on a clinic's bills now also posts one balanced, double-entry ledger entry, in the same transaction: a bill issued (owed by the patient, against fees), a credit note, a bill cancelled after it was issued (reversed; a draft posts nothing), a payment taken at the desk or online (each to its own account), and an online payment for a bill that changed while it was being paid, which is kept apart as "not matched to a bill" against the patient, for the clinic to apply or refund, instead of only being noted in the audit. The ledger is append-only in the database (a correction is a new entry) and an entry can be posted only once per document. The staff **Ledger** page (under Billing) shows the checks, who owes what, each account's debits and credits (which must be equal), and the journal. The checks compare the ledger with each bill and each successful payment and name anything that disagrees. Bills issued before the ledger existed are brought in by the clinic administrator with one button (from what each bill records; safe to repeat).
+- **Not built:** claims to payers are not in the ledger yet (they live in the space between customers, not the clinic's own); refunds and applying a held payment to another bill; payouts from the payment provider matched against online payments; tax; more than one currency on a bill.
+- **Checked:** `tests/test_ledger.py`.
+

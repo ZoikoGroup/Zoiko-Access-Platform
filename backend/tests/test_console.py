@@ -56,6 +56,13 @@ class Console:
             trust.assign_role(actor_public_id=rival.public_id,
                               organization_public_id=self.other_org, role_code="R13", by="system")
             self.rival = rival.public_id
+            # The second clinic's own partner engineer: the one who asks for partner operations.
+            # An administrator reads the exceptions page but holds no partner right (main's rules).
+            rival_eng = trust.register_actor(
+                actor_type=trust.ActorType.FACILITY_USER, issuer="idp", subject="rival-eng")
+            trust.assign_role(actor_public_id=rival_eng.public_id,
+                              organization_public_id=self.other_org, role_code="R10", by="system")
+            self.rival_eng = rival_eng.public_id
 
     def get(self, path, subject):
         return self.web.get(path, subject=subject)
@@ -199,7 +206,7 @@ def platform():
 
 
 def test_operations_of_another_clinic_stay_untouched_by_all_of_this(c):
-    rival_op = c.operation("timeout", org=c.other_org, who=(c.rival, "OPERATIONS"))
+    rival_op = c.operation("timeout", org=c.other_org, who=(c.rival_eng, "INTEGRATION"))
     c.work()
     with tenant_transaction(c.ctx):
         assert ExternalOperation.objects.filter(public_id=rival_op["public_id"]).exists()

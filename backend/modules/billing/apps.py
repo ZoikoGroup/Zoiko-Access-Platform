@@ -30,3 +30,6 @@ class BillingConfig(AppConfig):
         from .models import Invoice
 
         person_refs.keep("billing.Invoice", Invoice)
+        from .models import LedgerLine
+
+        person_refs.keep("billing.LedgerLine", LedgerLine)      # the ledger never moves (DEV-572)
