@@ -196,16 +196,16 @@
   "req_id": "T-25",
   "group": "Healthcare interoperability",
   "title": "FHIR resource failing its pinned profile is quarantined without creating clinical state.",
-  "status": "not_built",
-  "evidence": "No FHIR."
+  "status": "met",
+  "evidence": "tests/test_fhir_intake.py (an invalid FHIR resource is quarantined and creates no clinical state), tests/test_fhir_api.py (staff triage the quarantine) and tests/test_fhir_validator.py (the pinned profile)."
  },
  {
   "source": "GHE-13",
   "req_id": "T-26",
   "group": "Healthcare interoperability",
   "title": "HL7 v2 ACK updates transport receipt only, not clinical acceptance.",
-  "status": "not_built",
-  "evidence": "No HL7."
+  "status": "partly",
+  "evidence": "HL7 v2 ORU results are converted to a valid FHIR bundle and an unreadable message is refused clearly (tests/test_hl7.py). Acknowledgement handling, so that an ACK updates only transport receipt, is not built."
  },
  {
   "source": "GHE-13",
@@ -228,16 +228,16 @@
   "req_id": "T-29",
   "group": "Healthcare interoperability",
   "title": "Unknown terminology mapping preserves original coding and requires controlled review.",
-  "status": "not_built",
-  "evidence": "No terminology mapping."
+  "status": "met",
+  "evidence": "tests/test_codemap.py: each local code is listed once, support proposes a SNOMED CT equivalent and a different safety officer approves or rejects it; tests/test_hl7.py: local codes come through as received."
  },
  {
   "source": "GHE-13",
   "req_id": "T-30",
   "group": "Healthcare interoperability",
   "title": "Source amendment/correction supersedes with provenance; original evidence remains traceable.",
-  "status": "not_built",
-  "evidence": "No source amendments."
+  "status": "partly",
+  "evidence": "A corrected report for a delivered result becomes a new version, an amended one before delivery is simply delivered, and a withdrawn one is held for a person (tests/test_fhir_intake.py). Source versions and provenance beyond that are not recorded."
  },
  {
   "source": "GHE-13",
@@ -348,8 +348,8 @@
   "req_id": "T-44",
   "group": "Sandbox and certification",
   "title": "Certification matrix binds partner, region, use case, version and approved contract.",
-  "status": "not_built",
-  "evidence": "No certification matrix."
+  "status": "partly",
+  "evidence": "A certification belongs to one partner and one interface version and a clinic can use the partner only with a signed country pack for its country (tests/test_connector_certification.py, tests/test_partner_pack_gate.py). It is not bound to a use case or a contract."
  },
  {
   "source": "GHE-13",

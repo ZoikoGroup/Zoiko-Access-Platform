@@ -2,17 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 import { t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import {
-  getLedger, getLedgerJournal, getPatients, postLedgerHistory,
+  applyHeldMoney, getInvoices, getLedger, getLedgerJournal, getPatients, postLedgerHistory, refundHeldMoney,
   type LedgerData, type LedgerEntry, type LedgerFilter, type LedgerProblem,
 } from "../api";
 import { cell, saveText } from "../reportCsv";
-import type { PatientRow } from "../types";
+import type { InvoiceRow, PatientRow } from "../types";
 import { Card, Pill, Table } from "../ui";
 
 const money = (minor: number, currency: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency }).format(minor / 100);
 
-const KINDS = ["issued", "credit_note", "cancelled", "paid", "unmatched"] as const;
+const KINDS = ["issued", "credit_note", "cancelled", "paid", "unmatched", "applied", "refunded"] as const;
 const kindText = (kind: string): string =>
   (KINDS as readonly string[]).includes(kind) ? t(`ops.ledger.kind.${kind as (typeof KINDS)[number]}` as MessageKey) : kind;
 
@@ -46,6 +46,67 @@ function EntrySummary({ e }: { e: LedgerEntry }) {
       </summary>
       <EntryLines e={e} />
     </details>
+  );
+}
+
+type Balance = LedgerData["balances"][number];
+
+/** A patient's money that matched no bill: use it for one of their open bills, or record that it was given back. */
+function HeldMoney({ b, bills, canRefund, onDone }: {
+  b: Balance; bills: InvoiceRow[]; canRefund: boolean; onDone: (note: string) => Promise<void>;
+}) {
+  const open = bills.filter((i) => i.person_ref === b.person_ref && i.status === "issued"
+    && i.currency === b.currency && i.balance_minor > 0 && i.balance_minor <= b.unapplied_minor);
+  const [bill, setBill] = useState("");
+  const [amount, setAmount] = useState("");
+  const [reference, setReference] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const who = b.patient_name ?? b.person_ref;
+  const fail = (e: unknown) => setError(e instanceof Error ? e.message : t("common.didNotWork"));
+
+  async function apply(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    try {
+      const done = await applyHeldMoney(bill || open[0].public_id);
+      await onDone(t("ops.ledger.held.applied", { number: done.invoice.number }));
+    } catch (err) { fail(err); } finally { setBusy(false); }
+  }
+  async function giveBack(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    const minor = Math.round(Number(amount) * 100);
+    try {
+      await refundHeldMoney({ person: b.person_ref, currency: b.currency, amount_minor: minor, reference });
+      await onDone(t("ops.ledger.held.refunded", { amount: money(minor, b.currency) }));
+    } catch (err) { fail(err); } finally { setBusy(false); }
+  }
+  return (
+    <div className="appt" style={{ display: "block" }}>
+      <b>{t("ops.ledger.held.title", { name: who, amount: money(b.unapplied_minor, b.currency) })}</b>
+      {error && <div className="error" role="alert">{error}</div>}
+      {open.length === 0 ? <small>{t("ops.ledger.held.noBill")}</small> : (
+        <form className="form-row" onSubmit={(e) => void apply(e)}>
+          <label>{t("ops.ledger.held.pick")}
+            <select value={bill || open[0].public_id} onChange={(e) => setBill(e.target.value)}>
+              {open.map((i) => <option key={i.public_id} value={i.public_id}>{i.number} · {money(i.balance_minor, i.currency)}</option>)}
+            </select>
+          </label>
+          <button className="btn" type="submit" disabled={busy}>{t("ops.ledger.held.apply")}</button>
+        </form>
+      )}
+      {canRefund && (
+        <form className="form-row" onSubmit={(e) => void giveBack(e)} aria-label={t("ops.ledger.held.refundTitle")}>
+          <label>{t("ops.ledger.held.amount")}
+            <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+          </label>
+          <label>{t("ops.ledger.held.reference")}
+            <input value={reference} onChange={(e) => setReference(e.target.value)} minLength={4} maxLength={128} required />
+          </label>
+          <button className="btn ghost" type="submit" disabled={busy}>{t("ops.ledger.held.refund")}</button>
+          <small>{t("ops.ledger.held.refundNote")}</small>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -88,6 +149,7 @@ const MAX_EXPORT_PAGES = 50;                    // 50 pages of 500 entries
 export function Ledger() {
   const [data, setData] = useState<LedgerData | null>(null);
   const [patients, setPatients] = useState<PatientRow[]>([]);
+  const [bills, setBills] = useState<InvoiceRow[]>([]);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [entries, setEntries] = useState<LedgerEntry[] | null>(null);
   const [more, setMore] = useState<string | null>(null);
@@ -107,7 +169,10 @@ export function Ledger() {
       setEntries(j.entries); setMore(j.next_before); setError("");
     } catch (e) { fail(e); }
   }, [filters]);
-  useEffect(() => { void loadSummary(); getPatients().then(setPatients).catch(() => setPatients([])); }, [loadSummary]);
+  const loadBills = useCallback(async () => {
+    try { setBills((await getInvoices()).invoices); } catch { setBills([]); }
+  }, []);
+  useEffect(() => { void loadSummary(); getPatients().then(setPatients).catch(() => setPatients([])); void loadBills(); }, [loadSummary, loadBills]);
   useEffect(() => { void loadJournal(); }, [loadJournal]);
 
   async function bringIn() {
@@ -118,6 +183,10 @@ export function Ledger() {
       setNote(t("ops.ledger.bringInDone", { count: done.entries_written }));
     } catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(""); }
+  }
+  async function afterHeld(message: string) {
+    await loadSummary(); await loadJournal(); await loadBills();
+    setNote(message); setError("");
   }
   async function older() {
     if (!more) return;
@@ -175,6 +244,9 @@ export function Ledger() {
             <Table label={t("ops.ledger.owed.patient")} empty={t("ops.ledger.owed.empty")}
               headers={[t("ops.ledger.owed.patient"), t("ops.ledger.owed.owed"), t("ops.ledger.owed.unmatched")]}
               rows={data.balances.map((b) => [b.patient_name ?? b.person_ref, money(b.owed_minor, b.currency), b.unapplied_minor ? money(b.unapplied_minor, b.currency) : "-"])} />
+            {data.balances.filter((b) => b.unapplied_minor > 0).map((b) => (
+              <HeldMoney key={`${b.person_ref}-${b.currency}`} b={b} bills={bills} canRefund={data.can_post_history} onDone={afterHeld} />
+            ))}
           </Card>
           {data.trial_balance.currencies.map((c) => (
             <Card key={c.currency} title={t("ops.ledger.accounts.title", { currency: c.currency })} sub={t("ops.ledger.accounts.sub")}

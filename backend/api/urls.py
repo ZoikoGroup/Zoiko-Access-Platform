@@ -395,6 +395,8 @@ urlpatterns = [
     path("staff/billing/payments", views.staff_billing_payments),
     path("staff/billing/ledger", ledger.staff_ledger),                     # DEV-572
     path("staff/billing/ledger/journal", ledger.staff_ledger_journal),
+    path("staff/billing/ledger/apply", ledger.staff_ledger_apply),
+    path("staff/billing/ledger/refund", ledger.staff_ledger_refund),
     path("staff/billing/ledger/history", ledger.staff_ledger_history),
     path("staff/connector/circuits", views.staff_connector_circuits),
     path("staff/connector/circuits/<str:connector_key>/reset", views.staff_connector_circuit_reset),

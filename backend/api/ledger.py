@@ -13,7 +13,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from modules.billing import api as billing
 from modules.trust import api as trust
 
-from .support import endpoint
+from .support import endpoint, json_body, text
 from .views import _add_names, _authorize, _staff_only
 
 
@@ -72,4 +72,36 @@ def staff_ledger_history(request: HttpRequest, auth: trust.Authenticated) -> Htt
     _authorize(auth, "write:billing", organization_public_id=org)
     with tenant_transaction():
         done = billing.ledger.post_history(org, actor_public_id=auth.actor_public_id)
+    return JsonResponse(done)
+
+
+@endpoint("POST")
+def staff_ledger_apply(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Settle an issued bill from the same patient's held money: {invoice}. Staff act; the whole
+    amount left to pay is taken, so there is nothing to type."""
+    org = _org(auth)
+    body = json_body(request)
+    decision = _authorize(auth, "write:billing", organization_public_id=org)
+    with tenant_transaction():
+        done = billing.apply_held(invoice_ref=text(body, "invoice"), organization_ref=org,
+                                  actor_public_id=auth.actor_public_id, decision=decision)
+    _add_names(auth, [done], "person_ref")
+    return JsonResponse({"invoice": done})
+
+
+@endpoint("POST")
+def staff_ledger_refund(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Record that held money was given back, elsewhere: {person, currency, amount_minor,
+    reference}. The clinic administrator (R13) only."""
+    org = _org(auth)
+    if "R13" not in auth.roles:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    body = json_body(request)
+    person = text(body, "person")
+    decision = _authorize(auth, "write:billing", organization_public_id=org, subject_ref=person)
+    with tenant_transaction():
+        done = billing.refund_held(
+            organization_ref=org, person_ref=person, currency=text(body, "currency"),
+            amount_minor=body.get("amount_minor"), reference=text(body, "reference"),
+            actor_public_id=auth.actor_public_id, decision=decision)
     return JsonResponse(done)

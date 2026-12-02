@@ -426,6 +426,10 @@ export const getLedgerJournal = async (f: LedgerFilter = {}) => {
   return v1<{ entries: LedgerEntry[]; next_before: string | null }>(`staff/billing/ledger/journal?${q.toString()}`);
 };
 export const postLedgerHistory = () => post<{ entries_written: number }>("staff/billing/ledger/history");
+export const applyHeldMoney = (invoice: string) =>
+  post<{ invoice: { number: string } }>("staff/billing/ledger/apply", { invoice });
+export const refundHeldMoney = (b: { person: string; currency: string; amount_minor: number; reference: string }) =>
+  post<{ refunded: boolean; held_minor: number }>("staff/billing/ledger/refund", b);
 
 export interface BookingIntent {
   status: string; label: string; final: boolean; next: string[]; source_confirmation: { by: string } | null;
