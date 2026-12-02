@@ -5,8 +5,10 @@ import { defineConfig } from "@playwright/test";
 // and the test clinic (python scripts/seed_e2e.py). See e2e/README.md.
 export default defineConfig({
   testDir: "./tests",
-  timeout: 60_000,
-  expect: { timeout: 10_000 },
+  // A busy CI machine sometimes answers in more than 10 seconds: robots 19, 24 and 25 failed on
+  // that alone while passing on a quiet machine. More room costs nothing when a page is quick.
+  timeout: 90_000,
+  expect: { timeout: 20_000 },
   workers: 1,                    // one robot at a time: they share one clinic
   fullyParallel: false,
   // In CI a failed robot is tried once more and, if it then passes, is reported as "flaky", not as
