@@ -20,6 +20,7 @@ the journal, and `reconcile`, which compares the ledger with the bills and says 
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections import defaultdict
 from typing import Any
 
@@ -185,16 +186,53 @@ def entry_dict(e: LedgerEntry) -> dict[str, Any]:
     }
 
 
+KINDS = ("issued", "credit_note", "cancelled", "paid", "unmatched")
+_NUMBER = re.compile(r"^LE-\d{6,}$")
+
+
+def _day(value: str, field: str) -> dt.date:
+    try:
+        return dt.date.fromisoformat(value)
+    except ValueError:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[field]) from None
+
+
 def journal(
-    organization_ref: str, invoice_ref: str = "", limit: int = 100,
-) -> list[dict[str, Any]]:
-    """The newest entries first (optionally one bill's), with their lines."""
+    organization_ref: str, invoice_ref: str = "", limit: int = 100, *, person_ref: str = "",
+    kind: str = "", since: str = "", until: str = "", before: str = "",
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Entries in the order they were written, newest first, with their lines. Filter by bill,
+    by patient (an entry with a line for them), by kind and by day (`since` and `until` are
+    dates, both included). `before` is an entry number: only older entries come back. Returns the
+    entries and, when more are waiting, the number to pass as `before` to get them."""
+    if kind and kind not in KINDS:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["kind"])
+    if before and not _NUMBER.match(before):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["before"])
     rows = LedgerEntry.objects.filter(organization_ref=organization_ref, **_scope())
     if invoice_ref:
         rows = rows.filter(invoice_ref=invoice_ref)
+    if person_ref:
+        rows = rows.filter(lines__person_ref=person_ref).distinct()
+    if kind:
+        rows = rows.filter(kind=kind)
+    if since:
+        rows = rows.filter(posted_at__gte=dt.datetime.combine(
+            _day(since, "since"), dt.time.min, tzinfo=dt.timezone.utc))
+    if until:
+        rows = rows.filter(posted_at__lt=dt.datetime.combine(
+            _day(until, "until") + dt.timedelta(days=1), dt.time.min, tzinfo=dt.timezone.utc))
+    if before:
+        rows = rows.filter(number__lt=before)
     size = max(1, min(limit, 500))
-    rows = rows.prefetch_related("lines").order_by("-posted_at", "-number")[:size]
-    return [entry_dict(e) for e in rows]
+    found = list(rows.prefetch_related("lines").order_by("-number")[: size + 1])
+    more = len(found) > size
+    shown = found[:size]
+    numbers = dict(Invoice.objects.filter(
+        public_id__in={e.invoice_ref for e in shown if e.invoice_ref}, **_scope(),
+    ).values_list("public_id", "number"))
+    out = [{**entry_dict(e), "invoice_number": numbers.get(e.invoice_ref, "")} for e in shown]
+    return out, (shown[-1].number if more and shown else None)
 
 
 def _expected(inv: Invoice, credits: list[CreditNote]) -> int:

@@ -40,17 +40,26 @@ def staff_ledger(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
 
 @endpoint("GET")
 def staff_ledger_journal(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    """?invoice=<id>: one bill's entries; otherwise the newest entries. ?limit= up to 500."""
+    """The journal, newest first. Filters: ?invoice=<id> ?person=<id> ?kind= ?since=YYYY-MM-DD
+    ?until=YYYY-MM-DD; ?limit= up to 500; ?before=LE-000123 for the next older page (the answer's
+    `next_before` is that number, or null at the end)."""
     org = _org(auth)
     _authorize(auth, "read:billing", organization_public_id=org)
-    raw = request.GET.get("limit", "100")
+    q = request.GET
+    raw = q.get("limit", "100")
     limit = int(raw) if raw.isdigit() else 100
+    person = q.get("person", "")[:22]
+    if person:                       # one patient's entries: only a patient this login may read
+        _authorize(auth, "read:billing", organization_public_id=org, subject_ref=person)
     with tenant_transaction():
-        rows = billing.ledger.journal(org, request.GET.get("invoice", "")[:22], limit)
+        rows, more = billing.ledger.journal(
+            org, q.get("invoice", "")[:22], limit, person_ref=person, kind=q.get("kind", ""),
+            since=q.get("since", ""), until=q.get("until", ""), before=q.get("before", ""))
         labels = trust.actor_labels()
     for row in rows:
         row["by"] = "System" if row["actor_ref"] == "system" else labels.get(row["actor_ref"], "")
-    return JsonResponse({"entries": rows})
+    _add_names(auth, [ln for row in rows for ln in row["lines"]], "person_ref")
+    return JsonResponse({"entries": rows, "next_before": more})
 
 
 @endpoint("POST")

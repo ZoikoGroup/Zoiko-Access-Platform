@@ -1,5 +1,6 @@
 """The ledger behind the bills (DEV-572): every change to money posts one balanced entry, the
 ledger can only be added to, and the checks find any bill or payment it disagrees with."""
+import datetime as dt
 import json
 
 import pytest
@@ -154,3 +155,45 @@ def test_a_patient_and_another_clinic_see_nothing(p):
     other = Practice()
     body = json.loads(other.get("staff/billing/ledger", subject="ops").content)
     assert body["balances"] == [] and body["trial_balance"]["currencies"] == []
+
+
+# ------------------------------------------------------------------ finding things in the journal
+def entries_of(p, query="", who="ops"):
+    r = p.get("staff/billing/ledger/journal" + query, subject=who)
+    assert r.status_code == 200, r.content
+    return json.loads(r.content)
+
+
+def test_the_journal_is_read_a_page_at_a_time_newest_first(p):
+    a, b = issue(p, invoice(p)), issue(p, invoice(p))
+    pay(p, a)                                                # three entries: LE-000001 to 3
+    first = entries_of(p, "?limit=2")
+    assert [e["number"] for e in first["entries"]] == ["LE-000003", "LE-000002"]
+    assert first["next_before"] == "LE-000002"
+    rest = entries_of(p, "?limit=2&before=LE-000002")
+    assert [e["number"] for e in rest["entries"]] == ["LE-000001"]
+    assert rest["next_before"] is None
+    assert b["public_id"] and len(entries_of(p)["entries"]) == 3
+
+
+def test_the_journal_can_be_filtered_by_kind_patient_and_day(p):
+    a = issue(p, invoice(p))
+    pay(p, a)
+    assert [e["kind"] for e in entries_of(p, "?kind=paid")["entries"]] == ["paid"]
+    assert len(entries_of(p, f"?person={p.person}")["entries"]) == 2
+    today = dt.datetime.now(dt.timezone.utc).date()
+    day = dt.timedelta(days=1)
+    assert len(entries_of(p, f"?since={today - day}&until={today + day}")["entries"]) == 2
+    assert entries_of(p, f"?until={today - 2 * day}")["entries"] == []
+    assert entries_of(p, f"?since={today + 2 * day}")["entries"] == []
+    line = next(ln for ln in entries_of(p)["entries"][0]["lines"] if ln["person_ref"] == p.person)
+    assert "patient_name" in line                            # the screen shows names, not ids
+    numbers = {e["invoice_number"] for e in entries_of(p)["entries"]}
+    assert numbers == {a["number"]}                          # and bill numbers
+
+
+@pytest.mark.parametrize("query", ["?since=not-a-date", "?until=2026-13-40", "?kind=refund",
+                                   "?before=zzz"])
+def test_a_bad_filter_is_refused(p, query):
+    issue(p, invoice(p))
+    assert p.get("staff/billing/ledger/journal" + query, subject="ops").status_code == 422
