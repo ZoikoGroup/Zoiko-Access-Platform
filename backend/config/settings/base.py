@@ -246,6 +246,12 @@ PACK_SIGNING_KEY = env("ZOIKO_PACK_SIGNING_KEY", "")
 # real, "console" is the development stand-in, "" (the default) sends nothing. Provider values come
 # from the environment and are never logged.
 TEXT_PROVIDER = env("TEXT_PROVIDER", "")
+# Push notifications (A11): "webpush" sends, "console" logs only, "" sends nothing. Zoiko's VAPID
+# key is the raw P-256 private value, base64url; VAPID_SUBJECT is a mailto: or https: contact the
+# push services can use. Without both, the apps do not offer push.
+PUSH_PROVIDER = env("PUSH_PROVIDER", "")
+VAPID_PRIVATE_KEY = env("VAPID_PRIVATE_KEY", "")
+VAPID_SUBJECT = env("VAPID_SUBJECT", "")
 # Virus scanning of uploaded files (DEV-345): "clamav" (with CLAMAV_HOST/PORT) or "" (files wait,
 # never opened). Development uses "pretend" (dev.py).
 ATTACHMENT_SCANNER = env("ATTACHMENT_SCANNER", "")

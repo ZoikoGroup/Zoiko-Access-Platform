@@ -115,6 +115,7 @@ from .people import (
     set_preferred_language,
     start_care_relationship,
     verified_login_email_of_person,
+    own_login_of_person,
 )
 from .profile import get_person_profiles, profile_summary_for, set_person_profile
 from .qualifications import (
@@ -245,7 +246,7 @@ __all__ = [
     "register_patient", "relationship_verified", "request_password_reset", "resend_invitation",
     "EmailChange", "PasswordChange", "preferred_language", "message_languages",
     "set_preferred_language",
-    "verified_login_email_of_person", "clear_display_name",
+    "verified_login_email_of_person", "own_login_of_person", "clear_display_name",
     "display_name_of", "display_names", "NAME_CHECK_BASES", "verified_providers", "verify_name",
     "withdraw_check", "name_check_states",
     "add_qualification", "decide_qualification", "grant_privilege", "privileges_for",

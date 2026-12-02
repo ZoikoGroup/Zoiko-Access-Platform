@@ -110,3 +110,26 @@ class UrgentFailure(CellScopedModel):
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="urgentfail_scope_idx")]
 
+
+
+class PushSubscription(CellScopedModel):
+    """One device (a browser, or the app added to a phone's home screen) where this LOGIN asked to
+    get push notifications (A11). The push address and keys are ENCRYPTED; only a keyed fingerprint
+    of the address is compared, so the same device signing up twice stays one row. Ended, never
+    deleted: when the person turns it off, signs out, or the push service says it is gone."""
+
+    actor_ref = models.CharField(max_length=22)
+    endpoint_digest = models.CharField(max_length=64)
+    target_enc = models.TextField()
+    label = models.CharField(max_length=60, blank=True, default="")
+    ended_at = models.DateTimeField(null=True, blank=True)
+    end_reason = models.CharField(max_length=16, blank=True, default="")   # turned_off, gone
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id", "actor_ref"],
+                                name="pushsub_actor_idx")]
+        constraints = [
+            models.UniqueConstraint(fields=["tenant_id", "endpoint_digest"],
+                                    condition=models.Q(ended_at__isnull=True),
+                                    name="comms_one_live_push_per_device"),
+        ]

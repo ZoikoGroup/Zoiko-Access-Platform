@@ -117,7 +117,7 @@ UNGATED: dict[str, str] = {
         "auth/logout", "auth/providers", "auth/register", "auth/resend-verification",
         "auth/reset-password", "auth/two-step", "auth/two-step/confirm", "auth/two-step/off",
         "auth/two-step/recheck", "auth/two-step/recovery-codes", "auth/two-step/set-up",
-        "auth/verify-email", "my/email-notices", "my/language", "my/phone-check",
+        "auth/verify-email", "my/email-notices", "my/push", "my/language", "my/phone-check",
         "my/phone-check/confirm",
         "my/emergency")},
     **{r: _PUBLIC for r in ("openapi.json", "asyncapi.json", "version")},

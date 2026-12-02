@@ -25,6 +25,8 @@ from foundation.idempotency import run as run_once
 from foundation.lifecycles import booking_lifecycle, referral_lifecycle, referral_timeline
 from foundation.mail import mail_stats
 from foundation.outbox import backlog_stats
+from foundation.push import available as push_available
+from foundation.push import public_key as push_public_key
 from foundation.timeutil import get_zone, utc_now
 from modules.ai import api as ai
 from modules.billing import api as billing
@@ -271,14 +273,18 @@ def services(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
                 }
             )
     _authorize(auth, "read:catalog", organization_public_id=_catalog_org(auth))
+    near = _near(request)
+    within = _within_km(request, near)
     with tenant_transaction():
         orgs = trust.organization_names()
         mode = request.GET.get("mode", "")
         if mode and mode not in ("in_person", "video"):
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["mode"])
         sort = request.GET.get("sort", "name")
-        if sort not in ("name", "soonest"):
+        if sort not in ("name", "soonest", "nearest"):
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["sort"])
+        if sort == "nearest" and near is None:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["near"])
         rows = catalog.list_services(
             query=request.GET.get("q", "")[:100],
             category=request.GET.get("category", "")[:64],
@@ -292,11 +298,82 @@ def services(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
         ]
         if request.GET.get("available"):
             out = [s for s in out if s["next_slot"]]  # only services with a free time
+        if near is not None:
+            distances = catalog.place_distances(near)
+            places = scheduling.open_slot_places()
+            for s in out:
+                # A video visit happens wherever the patient is: it has no nearest site.
+                s["nearest_place"] = (
+                    None if s["mode"] == "video"
+                    else _nearest_place(places.get(s["id"], set()), distances))
+            if within is not None:
+                # Video visits stay; an in-person service stays only if a site with a free time is
+                # known to be that close (a site without a map position cannot be shown as near).
+                out = [s for s in out if s["mode"] == "video" or (
+                    s["nearest_place"] is not None
+                    and s["nearest_place"]["distance_km"] <= within)]
         if sort == "soonest":
             # Free times first, the nearest first; services with none go last, by name.
             out.sort(key=lambda s: (s["next_slot"] is None, s["next_slot"] or "", s["name"]))
+        elif sort == "nearest":
+            # The closest site with a free time first; services with no known distance go last.
+            out.sort(key=lambda s: (
+                s["nearest_place"] is None,
+                s["nearest_place"]["distance_km"] if s["nearest_place"] else 0.0, s["name"]))
         categories = catalog.list_categories()
     return JsonResponse({"services": out, "categories": categories})
+
+
+def _near(request: HttpRequest) -> catalog.Position | None:
+    """Where the patient is, for a nearby search (`near_lat` and `near_lng`, both or neither). It is
+    used only to work out distances in this request: never stored, and request logs keep only the
+    path. Rounded to 2 decimal places (about 1 km), so a precise position is never used."""
+    lat, lng = request.GET.get("near_lat"), request.GET.get("near_lng")
+    if lat is None and lng is None:
+        return None
+    try:
+        values = (float(lat or ""), float(lng or ""))
+    except ValueError:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["near"]) from None
+    position = catalog.clean_position(*values, field="near")
+    assert position is not None
+    return round(position[0], 2), round(position[1], 2)
+
+
+def _within_km(request: HttpRequest, near: catalog.Position | None) -> float | None:
+    """The `within_km` distance limit: more than 0 and at most 500 km, and only with a position."""
+    raw = request.GET.get("within_km")
+    if raw is None:
+        return None
+    try:
+        km = float(raw)
+    except ValueError:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["within_km"]) from None
+    if not 0 < km <= 500:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["within_km"])
+    if near is None:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["near"])
+    return km
+
+
+def _nearest_place(
+    location_refs: set[str], distances: dict[str, dict[str, Any]]
+) -> dict[str, Any] | None:
+    """The closest of these sites that has a map position, or None when none of them has one."""
+    known = [(distances[ref]["distance_km"], distances[ref]["name"], ref)
+             for ref in location_refs if ref in distances]
+    if not known:
+        return None
+    km, name, ref = min(known)
+    return {"id": ref, "name": name, "distance_km": km}
+
+
+def _body_position(body: dict[str, Any]) -> tuple[bool, catalog.Position | None]:
+    """Whether the request sets a site's map position (`latitude` and `longitude`), and the
+    position (None clears it). Both are refused unless both are numbers in range or both null."""
+    if "latitude" not in body and "longitude" not in body:
+        return False, None
+    return True, catalog.clean_position(body.get("latitude"), body.get("longitude"))
 
 
 def _create_service(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
@@ -327,6 +404,7 @@ def locations(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
         body = json_body(request)
         org = text(body, "organization")
         decision = _authorize(auth, "write:catalog", organization_public_id=org)
+        _, position = _body_position(body)
         with tenant_transaction():
             row = catalog.create_location(
                 organization_ref=org,
@@ -334,6 +412,7 @@ def locations(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
                 time_zone=text(body, "time_zone"),
                 address=text(body, "address", False),
                 phone=text(body, "phone", False),
+                position=position,
                 actor_public_id=auth.actor_public_id,
                 decision=decision,
             )
@@ -349,17 +428,21 @@ def locations(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
 def location_contact(
     request: HttpRequest, auth: trust.Authenticated, location_id: str
 ) -> HttpResponse:
-    """Staff change how patients reach a site: its phone number and address."""
+    """Staff change how patients reach a site: its phone number, address and, when `latitude` and
+    `longitude` are sent, its map position (both null clears it)."""
     _staff_only(auth)
     body = json_body(request)
     with tenant_transaction():
         current = catalog.get_location(location_id)
     decision = _authorize(auth, "write:catalog", organization_public_id=current["organization_ref"])
+    change_position, position = _body_position(body)
     with tenant_transaction():
         row = catalog.update_location_contact(
             location_ref=location_id,
             phone=text(body, "phone", False),
             address=text(body, "address", False),
+            change_position=change_position,
+            position=position,
             actor_public_id=auth.actor_public_id,
             decision=decision,
         )
@@ -374,6 +457,8 @@ def _location_json(row: dict[str, Any]) -> dict[str, Any]:
         "phone": row["phone"],
         "time_zone": row["time_zone"],
         "organization": row["organization_ref"],
+        "latitude": row["latitude"],
+        "longitude": row["longitude"],
     }
 
 
@@ -508,12 +593,16 @@ def service_slots(request: HttpRequest, auth: trust.Authenticated, service_id: s
     if request.method == "POST":
         return _add_slots(request, auth, service_id)
     _authorize(auth, "read:catalog", organization_public_id=_catalog_org(auth))
+    near = _near(request)
     with tenant_transaction():
         service = catalog.get_service(service_id)
         slots = scheduling.list_open_slots(service_id)
         names = {s["location_ref"]: catalog.get_location(s["location_ref"])["name"] for s in slots}
         people = trust.actor_labels()
         checked = trust.verified_providers()
+        # How far each site is from the patient, when they shared where they are (not for video).
+        distances = (catalog.place_distances(near)
+                     if near is not None and service["mode"] != "video" else {})
     return JsonResponse(
         {
             "service": {
@@ -529,6 +618,7 @@ def service_slots(request: HttpRequest, auth: trust.Authenticated, service_id: s
                     "local_start": s["local_start"],
                     "local_zone": s["local_zone"],
                     "location": names[s["location_ref"]],
+                    "distance_km": distances.get(s["location_ref"], {}).get("distance_km"),
                     "provider": _provider_json(s, people, checked),
                 }
                 for s in slots
@@ -5454,6 +5544,33 @@ def my_language(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
         chosen = trust.preferred_language(person_public_id=trust.own_person_of(
             auth.actor_public_id)) if trust.own_person_of(auth.actor_public_id) else ""
         return JsonResponse({"language": chosen, "available": trust.message_languages()})
+
+
+@endpoint("GET", "POST")
+def my_push(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Push notifications on a patient's own devices (A11). GET: `{"available", "public_key",
+    "devices": [{"id", "label", "since"}]}`: available is false when this server has no push set
+    up. POST `{"subscription": <PushSubscription JSON>, "label": "Chrome on Android"}` turns push
+    on for this device (the answer adds `this_device`, its id); POST `{"off": "<device id>"}` turns one off. A push only ever says there is
+    an update to sign in for. Patients only."""
+    if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) != "patient":
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    added: dict[str, Any] | None = None
+    with tenant_transaction():
+        if request.method == "POST":
+            body = json_body(request)
+            if "off" in body:
+                comms.push.turn_off(auth.actor_public_id, body.get("off"))
+            elif "subscription" in body:
+                added = comms.push.subscribe(auth.actor_public_id, body.get("subscription"),
+                                             body.get("label", ""))
+            else:
+                raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["subscription"])
+        return JsonResponse({
+            "available": push_available(), "public_key": push_public_key(),
+            "devices": comms.push.devices(auth.actor_public_id),
+            **({"this_device": added["id"]} if added else {}),
+        })
 
 
 @endpoint("GET", "POST")

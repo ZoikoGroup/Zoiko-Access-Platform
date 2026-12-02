@@ -4,7 +4,7 @@ This is the ONLY module other domain modules may import from `modules.comms`.
 Everything else (models, services, domain rules) is private. Enforced by import-linter.
 """
 
-from . import alert_phone
+from . import alert_phone, push
 from .exchange_alerts import (
     alert_critical_result,
     open_urgent_failures,
@@ -30,6 +30,7 @@ from .services import (
 from .subscribers import register_subscribers
 
 __all__ = [
+    "push",
     "alert_phone",
     "alert_critical_result",
     "open_urgent_failures",

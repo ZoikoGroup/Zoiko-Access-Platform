@@ -38,7 +38,18 @@ export interface Service {
   next_slot_local: string | null;
   next_slot_zone: string | null;
   usual_confirmation_hours?: number | null;
+  /** Only when a position was sent: the closest site with a free time (null if none is known). */
+  nearest_place?: { id: string; name: string; distance_km: number } | null;
 }
+
+/** Where the patient is. Kept in memory only, never saved; sent rounded to about 1 km. */
+export interface Near { lat: number; lng: number }
+
+const nearParams = (p: URLSearchParams, near?: Near | null) => {
+  if (!near) return;
+  p.set("near_lat", near.lat.toFixed(2));
+  p.set("near_lng", near.lng.toFixed(2));
+};
 
 export interface Slot {
   id: string;
@@ -47,6 +58,8 @@ export interface Slot {
   local_start: string;
   local_zone: string;
   location: string;
+  /** Only when a position was sent and the site has one on the map. */
+  distance_km?: number | null;
   provider: { id: string; name: string; verified?: boolean } | null;
 }
 
@@ -357,7 +370,9 @@ export interface ServiceFilters {
   category?: string;
   mode?: "" | "in_person" | "video";
   available?: boolean;          // only services that have a free time
-  sort?: "name" | "soonest";
+  sort?: "name" | "soonest" | "nearest";
+  near?: Near | null;           // sort and filter by distance from here
+  withinKm?: number | null;     // with `near`: only in-person services this close (video stays)
 }
 
 export interface CategoryOption { category: string; count: number }
@@ -370,6 +385,8 @@ export async function searchServices(f: ServiceFilters = {}): Promise<{ services
   if (f.mode) p.set("mode", f.mode);
   if (f.available) p.set("available", "1");
   if (f.sort && f.sort !== "name") p.set("sort", f.sort);
+  nearParams(p, f.near);
+  if (f.near && f.withinKm) p.set("within_km", String(f.withinKm));
   const query = p.toString();
   return (await request<{ services: Service[]; categories: CategoryOption[] }>(`services${query ? `?${query}` : ""}`)).body;
 }
@@ -380,8 +397,13 @@ export const getBookingHistory = async (id: string) =>
 
 export const getServices = async (q = "") => (await searchServices({ q })).services;
 
-export const getSlots = async (serviceId: string) =>
-  (await request<{ slots: Slot[] }>(`services/${encodeURIComponent(serviceId)}/slots`)).body.slots;
+export const getSlots = async (serviceId: string, near?: Near | null) => {
+  const p = new URLSearchParams();
+  nearParams(p, near);
+  const query = p.toString();
+  return (await request<{ slots: Slot[] }>(
+    `services/${encodeURIComponent(serviceId)}/slots${query ? `?${query}` : ""}`)).body.slots;
+};
 
 export const getReferrals = async () => (await request<{ referrals: Referral[] }>("referrals")).body.referrals;
 
@@ -831,6 +853,15 @@ export const setQuietHours = async (quiet: QuietHours | null) =>
 export const getEmergencyNumber = async () => (await request<{ number: string | null }>("my/emergency")).body.number;
 
 /** Also send a short text ("there is an update, sign in to see it"), never with care details. */
+/** Push notifications on this patient's own devices (A11): a fixed "update" line, never details. */
+export interface PushDevice { id: string; label: string; since: string }
+export interface PushState { available: boolean; public_key: string; devices: PushDevice[]; this_device?: string }
+export const getPush = async () => (await request<PushState>("my/push")).body;
+export const setPushSubscription = async (subscription: PushSubscriptionJSON, label: string) =>
+  (await request<PushState>("my/push", { method: "POST", body: JSON.stringify({ subscription, label }) })).body;
+export const turnPushOff = async (device: string) =>
+  (await request<PushState>("my/push", { method: "POST", body: JSON.stringify({ off: device }) })).body;
+
 export const setTexts = async (texts: boolean) =>
   (await request<EmailNotices>("my/email-notices", { method: "POST", body: JSON.stringify({ texts }) })).body;
 
