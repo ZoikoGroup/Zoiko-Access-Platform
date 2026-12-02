@@ -3274,8 +3274,48 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **How:**
   - Waiting-list entries now emit both main's events (`waitlist.left`, `waitlist.booked`, `waitlist.returned`) and this branch's `waitlist.closed`, which the journeys follow.
   - Where a screen had dense conflicts between this branch's translation and main's new features, main's file was taken whole: its English is unchanged, and those screens go through the translation catalogue again in a later change. Doctor app: Messages, My patients, Orders & results. Partner app: Requests, Claims. Patient app: Messages, My Tests & Requests. Staff console: Messages, Claims, Engine, Appointments, Family requests, Partner requests, Providers, Referrals, Waiting list. The "Show older" paging on those staff screens goes with them for now.
+  - **Done on 2 December 2026:** each of those screens is again this branch's translated version (with its "Show older" paging), with main's few changes put back on top in the catalogue: message attachments and erased conversations, "Held elsewhere" records, withdrawn partner reports, the partner's preliminary flag, dispensing outcome and identity check, partial claim approval, step histories, workflow actions, the booking stage, prior authorisations, referral stages and journey step, come-of-age pauses, doctors' qualifications, and per-service offer times on the waiting list. The English is word for word main's; the partner app's paged request list (lost in the merge) is back.
   - The partner developer's certification page had lost its `@endpoint` line in the merge (so its login check); it was put back, which the OpenAPI test (at most 20 routes without a login) caught.
 - **Checked:** Django checks, migrations, ruff, mypy, import contracts; all five apps type-check; the OpenAPI, event and consumer-contract snapshots refreshed; the backend tests for every area the merge touched (see the commit).
+
+### DEV-422: UK Core conformance with the official HL7 validator (A9, 2 December 2026)
+
+- **Why:** Zoiko's own FHIR checker (`foundation/fhir.py`) holds only the UK Core rules we are sure of, and said itself that the full profile still had to be confirmed against the published package. Nothing proved that what it lets through is real UK Core.
+- **What:**
+  - `foundation/synthetic.conformance_samples()`: every kind of FHIR message Zoiko sends or accepts (orders, lab reports with each kind of result, lab values, and a report with its values as a Bundle), made by the same code real messages use, with made-up patients only. Each kind has its profile in `CONFORMANCE_PROFILES`: UKCore-ServiceRequest, UKCore-DiagnosticReport-Lab, UKCore-Observation-Lab; a Bundle is checked against base FHIR R4.
+  - `scripts/ukcore_conformance.py`: writes them and runs the official HL7 FHIR validator against the pinned package `fhir.r4.ukcore.stu2#2.0.2`; any error fails it. `--write` only writes the examples.
+  - A new CI job, `ukcore`: Java 21 and the validator 6.3.4 (pinned), on every push.
+  - `tests/test_ukcore_conformance.py`: Zoiko's own checks accept every example, every kind is covered, and no NHS number appears.
+- **Not covered:** terminology. SNOMED CT UK codes need the NHS terminology server, which CI cannot reach, so the validator runs with `-tx n/a`: shapes, cardinality and fixed values are checked, the codes themselves are not.
+- **Checked:** the new tests, ruff and mypy. The validator itself first runs in CI: if it reports an error, that is a real UK Core rule Zoiko's checker misses, and it gets fixed in the checker, not hidden.
+
+### DEV-423: push notifications on a patient's own devices (A11, 2 December 2026)
+
+- **Why:** patients heard about changes only by email, text or inside the app. A push reaches the phone or computer they already use, and costs nothing per message.
+- **What:**
+  - Standard Web Push: the browser, or the app added to a phone's home screen (Android; iPhone and iPad from iOS 16.4 once added to the home screen). `foundation/push.py` encrypts each message for the device (RFC 8291, so Google, Apple or Mozilla in between cannot read it) and signs each request with Zoiko's own key (VAPID, RFC 8292), using the `cryptography` library already in use: no new dependency.
+  - **What a push says:** only the approved text wording "There is an update for you on Zoiko Access. Sign in to see it." (with its translations, under the same approval rule, DEV-386). Never what changed or about whom: a lock screen is as public as a text.
+  - **When:** whenever the patient would get the short email about their own care (appointment confirmed, cancelled, moved, reminder; a message; a reviewed result; a request or claim waiting for their agreement), each of their devices also gets a push. A routine reminder waits out their quiet hours. Only the patient's own login: never guardians, never someone recorded as having died.
+  - **Patient app, Notifications page:** "Turn on alerts on this device", the list of their devices, and "Turn off" for each. Shown only when the server has push set up.
+  - **Storage:** each device in `comms_pushsubscription` (row-level secured; the push address and keys encrypted, the address compared only by a keyed fingerprint), ended and never deleted (turned off, replaced by another login on the same browser, or gone). The queue (`foundation_queuedpush`) holds an encrypted copy that is wiped once sent or given up; up to 5 tries with growing waits; a device the push service says is gone (404/410) is ended in its customer's space by the worker.
+  - Only real push services are accepted as addresses (Google, Mozilla, Apple, Microsoft), https and no port, so a subscription can never make the worker call an address inside Zoiko's network.
+  - Settings: `PUSH_PROVIDER` (`webpush`, `console`, or empty: off), `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`. `foundation.push.new_vapid_key()` makes a key.
+  - API: `GET/POST /api/v1/my/push` (patients only).
+- **Not yet:** pushes for staff and doctors (for example the urgent critical-result alert), which can use the same parts; and a push for the guardian of a child.
+- **Checked:** 17 new tests (`tests/test_push.py`), including decrypting a message as a browser does and verifying the VAPID signature; the email-notice and database-grant tests; OpenAPI, capability gate and consumer contract refreshed; ruff, mypy, import contracts; the patient app type-checks. Not yet tried on a real phone: that needs a server with a VAPID key and https.
+
+### DEV-424: what the official UK Core check found, fixed in Zoiko's own checker (2 December 2026)
+
+- **Why:** the first run of the HL7 validator (DEV-422) found two things Zoiko's own checker let through, both errors against base FHIR R4 and UK Core 2.0.2.
+- **1. "CRIT" is not an interpretation code.** HL7's `v3-ObservationInterpretation` has no `CRIT`; a critical value is `AA`, `HH` or `LL`. Zoiko's HL7 v2 converter wrote `CRIT` as the worst flag of a report, and the sandbox example used it. Now:
+  - with the UK Core profile, a code in HL7's own interpretation system (on a report's `conclusionCode` or a value's `interpretation`) must be one of its R4 codes; a lab's OWN code system is still the lab's business, and is mapped as before;
+  - the converter writes `AA`; the sandbox's critical example uses `AA`.
+- **2. A Bundle entry needs a `fullUrl`.** Base FHIR requires it in a collection, and the references inside resolve against it. Zoiko's checker did the opposite: it refused any entry holding more than `resource`, so a lab sending a correct Bundle would have been held. Now:
+  - an entry may hold `fullUrl` and `resource`; the fullUrl is an https address ending with the entry's own `<type>/<id>`, and all of a Bundle's entries share one base;
+  - with the UK Core profile (the intake always uses it) the fullUrl is required. **A lab sending Bundles without it is now held**: this matches the standard, and there are no live labs yet;
+  - `fhir.collection()` builds a Bundle with fullUrls; the HL7 v2 converter and the examples use it.
+- **Left as warnings, on purpose:** no narrative `text` (Zoiko refuses it: free text could carry personal data); SNOMED CT and UCUM codes not checked (no NHS terminology server in CI); a value's performer and effective time, and a report's `issued` time, are recommended, not required.
+- **Checked:** new tests for both rules; the validator, HL7 v2, intake, sandbox, FHIR API and exchange tests.
 
 ### Note: the whole backend suite, run once on 23 November
 

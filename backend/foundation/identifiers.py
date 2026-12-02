@@ -101,6 +101,8 @@ IDENTIFIERS: dict[str, Kind] = {
     "claim_ref": _ref(
         "a claim to a payer (claim Claim), carried in an event only", in_models=False),
     "email_ref": _ref("a queued email (foundation QueuedEmail)", leaves=False),
+    "subscription_ref": _ref("a device that gets push notifications (comms PushSubscription)",
+                             leaves=False),                                          # A11
     "object_ref": Kind(
         names="any record, by public id, where the table records several kinds of thing "
               "(the audit trail, the outbox)",
@@ -220,6 +222,7 @@ FIELDS: dict[str, str] = {
     "from_tenant_ref": "tenant_ref", "to_tenant_ref": "tenant_ref", "customer_ref": "tenant_ref",
     "employer_tenant_ref": "tenant_ref", "clinic_tenant_ref": "tenant_ref",
     "person_ref": "person_ref",
+    "subscription_ref": "subscription_ref",                         # A11 push notifications
     "organization_ref": "organization_ref", "from_organization_ref": "organization_ref",
     "destination_organization_ref": "organization_ref",
     "supersedes_ref": "note_ref", "superseded_by_ref": "note_ref", "claim_ref": "claim_ref",

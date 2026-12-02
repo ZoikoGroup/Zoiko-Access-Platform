@@ -9,19 +9,19 @@ interface Concern { kind: "bad" | "warn"; text: string; go?: PageId }
 
 function concerns(d: OverviewData): Concern[] {
   const out: Concern[] = [];
-  for (const t of d.tenants) {
-    if (!t.audit.chain_ok) out.push({ kind: "bad", text: `${t.name}: audit log tampering detected at entry #${t.audit.chain_bad_seq}` });
-    if (t.status !== "active") out.push({ kind: "warn", text: `${t.name} is ${t.status}` });
-    if (t.audit.failed_logins >= 5) out.push({ kind: "warn", text: `${t.name}: ${t.audit.failed_logins} failed sign-ins in 24 hours` });
+  for (const tn of d.tenants) {
+    if (!tn.audit.chain_ok) out.push({ kind: "bad", text: t("plat.overview.nameAuditLogTampering", { name: tn.name, chain_bad_seq: tn.audit.chain_bad_seq ?? "" }) });
+    if (tn.status !== "active") out.push({ kind: "warn", text: t("plat.overview.nameIsStatus", { name: tn.name, status: tn.status }) });
+    if (tn.audit.failed_logins >= 5) out.push({ kind: "warn", text: t("plat.overview.nameFailedLoginsFailed", { name: tn.name, failed_logins: tn.audit.failed_logins }) });
   }
   const w = d.work;
-  if (w.high_incidents > 0) out.push({ kind: "bad", text: `${w.high_incidents} SEV-0 or SEV-1 incident${w.high_incidents === 1 ? " is" : "s are"} still open`, go: "incidents" });
-  if (w.open_incidents > w.high_incidents) out.push({ kind: "warn", text: `${w.open_incidents - w.high_incidents} other incident${w.open_incidents - w.high_incidents === 1 ? " is" : "s are"} still open`, go: "incidents" });
-  if (w.suspensions_waiting > 0) out.push({ kind: "warn", text: `${w.suspensions_waiting} suspension or reinstatement request${w.suspensions_waiting === 1 ? " is" : "s are"} waiting for a second person`, go: "settings" });
-  if ((w.missing_control_tests ?? 0) > 0) out.push({ kind: "bad", text: `${w.missing_control_tests} hazard control test${w.missing_control_tests === 1 ? " is" : "s are"} missing from this build`, go: "hazards" });
-  if ((w.unverified_controls ?? 0) > 0) out.push({ kind: "warn", text: `${w.unverified_controls} hazard control${w.unverified_controls === 1 ? " is" : "s are"} waiting for an independent check`, go: "hazards" });
-  if (d.outbox.quarantined > 0) out.push({ kind: "bad", text: `${d.outbox.quarantined} event(s) gave up delivering and need a person` });
-  if (d.mail.failed > 0) out.push({ kind: "bad", text: `${d.mail.failed} email(s) could not be sent and gave up` });
+  if (w.high_incidents > 0) out.push({ kind: "bad", text: `${w.high_incidents} SEV-0 or SEV-1 incident${w.high_incidents === 1 ? " is" : t("plat.overview.sAre")} still open`, go: "incidents" });
+  if (w.open_incidents > w.high_incidents) out.push({ kind: "warn", text: `${w.open_incidents - w.high_incidents} other incident${w.open_incidents - w.high_incidents === 1 ? " is" : t("plat.overview.sAre")} still open`, go: "incidents" });
+  if (w.suspensions_waiting > 0) out.push({ kind: "warn", text: `${w.suspensions_waiting} suspension or reinstatement request${w.suspensions_waiting === 1 ? " is" : t("plat.overview.sAre")} waiting for a second person`, go: "settings" });
+  if ((w.missing_control_tests ?? 0) > 0) out.push({ kind: "bad", text: `${w.missing_control_tests} hazard control test${w.missing_control_tests === 1 ? " is" : t("plat.overview.sAre")} missing from this build`, go: "hazards" });
+  if ((w.unverified_controls ?? 0) > 0) out.push({ kind: "warn", text: `${w.unverified_controls} hazard control${w.unverified_controls === 1 ? " is" : t("plat.overview.sAre")} waiting for an independent check`, go: "hazards" });
+  if (d.outbox.quarantined > 0) out.push({ kind: "bad", text: t("plat.overview.quarantinedEventSGave", { quarantined: d.outbox.quarantined }) });
+  if (d.mail.failed > 0) out.push({ kind: "bad", text: t("plat.overview.failedEmailSCould", { failed: d.mail.failed }) });
   if ((d.outbox.oldest_pending_seconds ?? 0) > 300) {
     out.push({ kind: "warn", text: `Oldest waiting event is ${Math.round((d.outbox.oldest_pending_seconds ?? 0) / 60)} minutes old` });
   }
@@ -44,17 +44,17 @@ export function OverviewPage({ data, api, database, onRefresh, busy, onGo }: {
         </div>
         <span className="spacer" />
         <span className="mono" title={t("plat.overview.whenTheseNumbersWere")}>{new Date(data.generated_at).toLocaleTimeString()}</span>
-        <button className="btn" onClick={onRefresh} disabled={busy}>{busy ? "Refreshing…" : "Refresh"}</button>
+        <button className="btn" onClick={onRefresh} disabled={busy}>{busy ? t("plat.overview.refreshing") : t("plat.app.refresh")}</button>
       </div>
 
       <div className="grid stats">
-        <StatCard icon="organizations" label={t("plat.app.customers")} value={customers.length} note="organizations on the platform" />
-        <StatCard icon="patients" label={t("plat.overview.patients")} value={sum((t) => t.counts.patients)} note="across all customers" />
-        <StatCard icon="appointments" label={t("plat.overview.bookingsWaiting")} value={sum((t) => t.bookings.requested)} note="not yet confirmed" />
+        <StatCard icon="organizations" label={t("plat.app.customers")} value={customers.length} note={t("plat.overview.organizationsOnThePlatform")} />
+        <StatCard icon="patients" label={t("plat.overview.patients")} value={sum((t) => t.counts.patients)} note={t("plat.overview.acrossAllCustomers")} />
+        <StatCard icon="appointments" label={t("plat.overview.bookingsWaiting")} value={sum((t) => t.bookings.requested)} note={t("plat.overview.notYetConfirmed")} />
         <StatCard icon="bolt" label={t("plat.overview.eventsWaiting")} value={data.outbox.pending} note={`${data.outbox.quarantined} stuck`} />
-        <StatCard icon="shield" label={t("plat.overview.needsAttention")} value={issues.length} note={issues.length ? "see the list below" : "all clear"} />
+        <StatCard icon="shield" label={t("plat.overview.needsAttention")} value={issues.length} note={issues.length ? t("plat.overview.seeTheListBelow") : t("plat.overview.allClear")} />
         <StatCard icon="integrations" label={t("plat.overview.latestRelease")} value={data.work.latest_release?.version ?? "none"}
-          note={data.work.latest_release ? `went live ${data.work.latest_release.released_on}` : "nothing recorded yet"} />
+          note={data.work.latest_release ? t("plat.overview.wentLiveReleasedOn", { released_on: data.work.latest_release.released_on }) : t("plat.overview.nothingRecordedYet")} />
       </div>
 
       <div className="grid cols-2">

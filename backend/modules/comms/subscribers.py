@@ -28,6 +28,7 @@ from modules.waitlist import api as waitlist
 from .market import texts_allowed
 from .models import Notification
 from .phone import phone_verified
+from .push import push_to_login
 from .services import email_notices_enabled, next_allowed_send, texts_enabled
 
 CONSUMER = "comms.notifier"
@@ -97,6 +98,7 @@ def _email_the_patient(person_ref: str, kind: str) -> None:
     headline = _EMAIL_HEADLINE.get(kind)
     if headline is None:
         return
+    _push_the_patient(person_ref, kind)
     target = trust.verified_login_email_of_person(person_ref)
     if target is None:
         return
@@ -110,6 +112,17 @@ def _email_the_patient(person_ref: str, kind: str) -> None:
         mail.next_attempt_at = next_allowed_send(actor_ref, utc_now())
         mail.save(update_fields=["next_attempt_at"])
     _text_the_patient(person_ref, actor_ref, kind)
+
+
+def _push_the_patient(person_ref: str, kind: str) -> None:
+    """A push to each device where the patient's OWN login turned push on (A11), with the fixed
+    "update" wording. A routine reminder waits out their quiet hours, like the email."""
+    actor_ref = trust.own_login_of_person(person_ref)
+    if not actor_ref:
+        return
+    not_before = next_allowed_send(actor_ref, utc_now()) if kind in _ROUTINE else None
+    push_to_login(actor_ref, kind=kind, not_before=not_before,
+                  language=trust.preferred_language(person_public_id=person_ref))
 
 
 # Only appointment changes are worth an email to a guardian, and the email says nothing about

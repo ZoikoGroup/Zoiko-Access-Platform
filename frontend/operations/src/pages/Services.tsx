@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import {
-  addSlots, createLocation, createService, updateLocationContact, getDirectory, listLocations, listStaffServices,
+  addSlots, coordinate, createLocation, createService, updateLocationContact, getDirectory, listLocations, listStaffServices,
   listFreeTimes, setServiceStatus, withdrawSlot, withdrawSlots, changeListing, type Staff,
 } from "../api";
 import type { Directory, FreeTime, LocationRow, ServiceRow } from "../types";
@@ -84,8 +84,8 @@ export function Services({ staff }: { staff: Staff | null }) {
   const [busy, setBusy] = useState(false);
 
   const [svc, setSvc] = useState({ name: "", category: "", duration: "30", mode: "in_person", description: "" });
-  const [loc, setLoc] = useState({ name: "", zone: "Asia/Kolkata", address: "", phone: "" });
-  const [editing, setEditing] = useState<{ id: string; phone: string; address: string } | null>(null);
+  const [loc, setLoc] = useState({ name: "", zone: "Asia/Kolkata", address: "", phone: "", lat: "", lng: "" });
+  const [editing, setEditing] = useState<{ id: string; phone: string; address: string; lat: string; lng: string } | null>(null);
   const [slotFor, setSlotFor] = useState("");
   const [slots, setSlots] = useState({ location: "", start: defaultStart(), count: "8", provider: "", days: "1", weekdaysOnly: false });
   const [doctors, setDoctors] = useState<Directory["staff"]>([]);
@@ -133,15 +133,18 @@ export function Services({ staff }: { staff: Staff | null }) {
 
       <div className="grid cols-2">
         <Card title={t("ops.services.locations")} sub={t("ops.services.locationsSub")}>
-          <Table headers={[t("ops.services.colName"), t("ops.services.colTimeZone"), t("ops.services.colAddress"), t("ops.services.colPhone"), ""]} empty={t("ops.services.emptyLocations")}
+          <Table headers={[t("ops.services.colName"), t("ops.services.colTimeZone"), t("ops.services.colAddress"), t("ops.services.colPhone"), t("ops.services.colMap"), ""]} empty={t("ops.services.emptyLocations")}
             rows={locations.map((l) => [l.name, l.time_zone, l.address || "-", l.phone || <Pill key="p" kind="warn">{t("ops.services.noPhone")}</Pill>,
-              <button key="e" className="btn ghost" onClick={() => setEditing({ id: l.id, phone: l.phone, address: l.address })}>{t("ops.services.editContact")}</button>])} />
+              l.latitude != null && l.longitude != null ? `${l.latitude}, ${l.longitude}` : <Pill key="m" kind="warn">{t("ops.services.noMap")}</Pill>,
+              <button key="e" className="btn ghost" onClick={() => setEditing({ id: l.id, phone: l.phone, address: l.address, lat: l.latitude?.toString() ?? "", lng: l.longitude?.toString() ?? "" })}>{t("ops.services.editContact")}</button>])} />
           {editing && (
             <div className="form-row">
               <input aria-label={t("ops.services.phoneAria")} placeholder={t("ops.services.phonePlaceholder")} value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} />
               <input aria-label={t("ops.services.addressAria")} placeholder={t("ops.services.addressAria")} value={editing.address} onChange={(e) => setEditing({ ...editing, address: e.target.value })} />
+              <input aria-label={t("ops.services.latitudeAria")} placeholder={t("ops.services.latitudePlaceholder")} inputMode="decimal" value={editing.lat} onChange={(e) => setEditing({ ...editing, lat: e.target.value })} />
+              <input aria-label={t("ops.services.longitudeAria")} placeholder={t("ops.services.longitudePlaceholder")} inputMode="decimal" value={editing.lng} onChange={(e) => setEditing({ ...editing, lng: e.target.value })} />
               <button className="btn" disabled={busy}
-                onClick={() => void run(() => updateLocationContact(editing.id, editing.phone, editing.address).then(() => setEditing(null)), t("ops.services.contactSaved"))}>{t("ops.settings.save")}</button>
+                onClick={() => void run(() => updateLocationContact(editing.id, editing.phone, editing.address, coordinate(editing.lat), coordinate(editing.lng)).then(() => setEditing(null)), t("ops.services.contactSaved"))}>{t("ops.settings.save")}</button>
               <button className="btn ghost" onClick={() => setEditing(null)}>{t("ops.services.cancel")}</button>
             </div>
           )}
@@ -151,11 +154,14 @@ export function Services({ staff }: { staff: Staff | null }) {
             <datalist id="zones">{ZONES.map((z) => <option key={z} value={z} />)}</datalist>
             <input aria-label={t("ops.services.addressAria")} placeholder={t("ops.services.addressOptionalPlaceholder")} value={loc.address} onChange={(e) => setLoc({ ...loc, address: e.target.value })} />
             <input aria-label={t("ops.services.newLocationPhoneAria")} placeholder={t("ops.services.phoneOptionalPlaceholder")} value={loc.phone} onChange={(e) => setLoc({ ...loc, phone: e.target.value })} />
+            <input aria-label={t("ops.services.latitudeAria")} placeholder={t("ops.services.latitudePlaceholder")} inputMode="decimal" value={loc.lat} onChange={(e) => setLoc({ ...loc, lat: e.target.value })} />
+            <input aria-label={t("ops.services.longitudeAria")} placeholder={t("ops.services.longitudePlaceholder")} inputMode="decimal" value={loc.lng} onChange={(e) => setLoc({ ...loc, lng: e.target.value })} />
             <button className="btn" disabled={busy || !loc.name.trim()}
-              onClick={() => void run(() => createLocation({ organization: org, name: loc.name, time_zone: loc.zone, address: loc.address, phone: loc.phone }).then(() => setLoc({ ...loc, name: "", address: "", phone: "" })), t("ops.services.locationAdded"))}>
+              onClick={() => void run(() => createLocation({ organization: org, name: loc.name, time_zone: loc.zone, address: loc.address, phone: loc.phone, latitude: coordinate(loc.lat), longitude: coordinate(loc.lng) }).then(() => setLoc({ ...loc, name: "", address: "", phone: "", lat: "", lng: "" })), t("ops.services.locationAdded"))}>
               {t("ops.services.addLocation")}
             </button>
           </div>
+          <p className="sub" style={{ margin: "6px 0 0", fontSize: 13, color: "var(--muted)" }}>{t("ops.services.mapHelp")}</p>
         </Card>
 
         <Card title={t("ops.services.addServiceTitle")}>

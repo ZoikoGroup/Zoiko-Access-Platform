@@ -182,6 +182,33 @@ class QueuedText(CellScopedModel):
                    models.Index(fields=["provider_ref"], name="text_provider_idx")]
 
 
+class QueuedPush(CellScopedModel):
+    """A push notification waiting for the worker (A11). Like a text it is built only from an
+    approved wording (foundation/push.py), so it never holds care details. The device's push
+    address and keys are ENCRYPTED here, and wiped (with the body) once it is sent or given up.
+    Plumbing like the mail queue: not row-level secured."""
+
+    kind = models.CharField(max_length=32)
+    subscription_ref = models.CharField(max_length=22)     # comms PushSubscription.public_id
+    target_enc = models.TextField(blank=True, default="")  # endpoint and keys, encrypted
+    title = models.CharField(max_length=60, blank=True, default="")
+    body = models.CharField(max_length=320, blank=True, default="")
+    urgency = models.CharField(max_length=8, default="normal")
+    state = models.CharField(max_length=16, choices=MailState.choices, default=MailState.QUEUED)
+    attempts = models.PositiveIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(default=utc_now)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=64, blank=True, default="")
+    # The push service said the device is gone (404/410): its subscription is ended in the
+    # customer's own space by the next run of comms.push (end_gone_subscriptions).
+    gone = models.BooleanField(default=False)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["state", "next_attempt_at"], name="push_due_idx"),
+                   models.Index(fields=["gone"], name="push_gone_idx")]
+
+
 class EmailAttempt(models.Model):
     """One try at sending one email, written once and never changed (GHE-16 DeliveryAttempt:
     "immutable attempt history"). The queue row keeps only the latest state; this keeps every try,

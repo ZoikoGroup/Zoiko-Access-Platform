@@ -534,6 +534,17 @@ def set_preferred_language(actor_public_id: str, language: object) -> str:
     return code
 
 
+def own_login_of_person(person_public_id: str) -> str:
+    """The active login that IS this patient (never a guardian's), or "" if they have none. For
+    push notifications (A11), which go only to the patient's own devices."""
+    ctx = require_context()
+    found = Person.objects.filter(
+        public_id=person_public_id, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id,
+        linked_actor__status=Status.ACTIVE,
+    ).values_list("linked_actor__public_id", flat=True).first()
+    return found or ""
+
+
 def own_person_of(actor_public_id: str) -> str:
     """The patient record this login IS (its own, not one it acts for), or "" if none."""
     ctx = require_context()

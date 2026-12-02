@@ -74,7 +74,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
       setError(""); setDenied(false);
     } catch (e) {
       setDenied(e instanceof ApiError && e.code === "POLICY_DENIED");
-      setError(e instanceof Error ? e.message : "Could not load");
+      setError(e instanceof Error ? e.message : t("common.couldNotLoad"));
     }
     setHealth(await checkHealth());
     setBusy(false);
@@ -120,7 +120,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
         </div>
         <div className="grid">
           {session.roles.some((r) => r.role === "R11") && <AddCustomer onAdded={refresh} />}
-          <Card title={word ? `${shown.length} of ${data.tenants.length} customers` : `${data.tenants.length} customers`}
+          <Card title={word ? t("plat.app.showncountOfTenantscountCustomers", { shownCount: shown.length, tenantsCount: data.tenants.length }) : `${data.tenants.length} customers`}
             action={<input aria-label={t("plat.app.searchCustomersByName")} placeholder={t("clin.searchByName")} value={customerQuery}
               onChange={(e) => setCustomerQuery(e.target.value)}
               style={{ padding: "7px 10px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)" }} />}>
@@ -143,7 +143,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
       <main className="content" id="main" tabIndex={0}>{error && data && (
         <div className="error" role="alert">
           {error}
-          {asOf && ` The information below is old: it was last updated at ${new Date(asOf).toLocaleTimeString()}.`}
+          {asOf && t("plat.app.theInformationBelowIs", { v: new Date(asOf).toLocaleTimeString() })}
         </div>
       )}{body}</main>
     </div>

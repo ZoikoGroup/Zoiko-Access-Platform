@@ -28,7 +28,7 @@ def test_an_oru_becomes_a_valid_uk_core_bundle_naming_nobody():
     assert report["basedOn"] == [{"reference": "ServiceRequest/abc.def"}]  # our id, FHIR-safe
     assert report["subject"] == {"reference": "Patient/abc.def"}  # a pseudonym, never PID
     assert report["conclusion"] == "Potassium very high; repeat advised."
-    assert report["conclusionCode"][0]["coding"][0]["code"] == "CRIT"  # the worst value
+    assert report["conclusionCode"][0]["coding"][0]["code"] == "AA"  # the worst value: critical
     text = str(b)
     assert "Testperson" not in text and "999999" not in text and "1980" not in text
     hb, k, look = fhir.values_of(b)

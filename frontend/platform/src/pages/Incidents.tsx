@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, acknowledgeIncident, addIncident, assessIncident, assignIncident, getIncidentTimeline, getIncidents, getOnCallStaff, recordHandoff, resolveIncident, type IncidentRow, type OnCallPerson, type TimelineEntry } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
+import { t, translated } from "@shared/i18n";
 function today(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -10,22 +10,22 @@ function today(): string {
 }
 
 // GHE-20's proposed internal scale. It does not replace the legal definition of a notifiable incident.
-const SEVERITY = {
-  sev0: { text: "SEV-0", kind: "bad", means: "Patient safety, a large unlawful disclosure, or a systemic compromise" },
-  sev1: { text: "SEV-1", kind: "bad", means: "A major regional loss or a critical workflow failure" },
-  sev2: { text: "SEV-2", kind: "warn", means: "A partial service degradation" },
-  sev3: { text: "SEV-3", kind: "info", means: "A minor operational issue" },
-  unknown: { text: "Not yet assessed", kind: "warn", means: "Stays open until a safety officer evaluates it" },
-} as const;
+const SEVERITY = translated({
+  sev0: { text: "SEV-0", kind: "bad", means: "plat.incidents.patientSafetyALarge" },
+  sev1: { text: "SEV-1", kind: "bad", means: "plat.incidents.aMajorRegionalLoss" },
+  sev2: { text: "SEV-2", kind: "warn", means: "plat.incidents.aPartialServiceDegradation" },
+  sev3: { text: "SEV-3", kind: "info", means: "plat.incidents.aMinorOperationalIssue" },
+  unknown: { text: "plat.incidents.notYetAssessed", kind: "warn", means: "plat.incidents.staysOpenUntilA" },
+} as const);
 
 const EMPTY_FORM = () => ({ title: "", severity: "sev2", happened_on: today(), details: "", safety_impact: false });
 
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
-  return code === "CONFLICT_VERSION" ? "That incident is already closed."
-    : code === "VALIDATION_FAILED" ? "Check the form: title up to 120 characters, details up to 2000, a severity, a note of up to 1000 characters to close, and a date that is not in the future."
-    : code === "POLICY_DENIED" ? "Your account may not change the incident log."
-    : e instanceof Error ? e.message : "That did not work";
+  return code === "CONFLICT_VERSION" ? t("plat.incidents.thatIncidentIsAlready")
+    : code === "VALIDATION_FAILED" ? t("plat.incidents.checkTheFormTitle")
+    : code === "POLICY_DENIED" ? t("plat.incidents.yourAccountMayNot")
+    : e instanceof Error ? e.message : t("common.didNotWork");
 }
 
 /** The platform's hand-written incident log, on GHE-20's SEV-0 to SEV-3 scale (DEV-118). */
@@ -75,7 +75,7 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
             <div className="notice">{t("plat.incidents.neverWritePatientNames")}</div>
             <form className="add-form" onSubmit={(e) => {
               e.preventDefault();
-              void run(() => addIncident(form), "Incident recorded.", () => setForm(EMPTY_FORM()));
+              void run(() => addIncident(form), t("plat.incidents.incidentRecorded"), () => setForm(EMPTY_FORM()));
             }}>
               <label>{t("plat.incidents.title")}<input value={form.title} maxLength={120} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
               </label>
@@ -95,7 +95,7 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
               {done && <div className="success" role="status">{done}</div>}
               <div>
                 <button className="btn" type="submit" disabled={busy || !form.title.trim() || !form.happened_on}>
-                  {busy ? "Saving…" : "Add to the log"}
+                  {busy ? t("insurance.saving") : t("plat.incidents.addToTheLog")}
                 </button>
               </div>
             </form>
@@ -108,48 +108,48 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
               <div className="info">
                 <b>
                   {r.title} <Pill kind={SEVERITY[r.severity].kind}>{SEVERITY[r.severity].text}</Pill>{" "}
-                  <Pill kind={r.status === "open" ? "warn" : "ok"}>{r.status === "open" ? "Open" : "Closed"}</Pill>
+                  <Pill kind={r.status === "open" ? "warn" : "ok"}>{r.status === "open" ? t("messages.open") : t("messages.closed")}</Pill>
                 </b>
                 <span className="sub">Happened {r.happened_on} - recorded by {r.recorded_by}</span>
                 {r.details && <span className="sub" style={{ whiteSpace: "pre-wrap" }}>{r.details}</span>}
                 {r.status === "resolved" && (
-                  <span style={{ whiteSpace: "pre-wrap" }}>Closed {r.resolved_on} by {r.resolved_by}: {r.resolution}{r.restoration_notice && ` Restoration notice: ${r.restoration_notice}`}</span>
+                  <span style={{ whiteSpace: "pre-wrap" }}>Closed {r.resolved_on} by {r.resolved_by}: {r.resolution}{r.restoration_notice && t("plat.incidents.restorationNoticeRestorationNotice", { restoration_notice: r.restoration_notice })}</span>
                 )}
                 {r.assessment_note && <span className="sub">Assessed by {r.assessed_by}: {r.assessment_note}</span>}
                 <span className="sub">
                   {r.owner ? <>On call: {r.owner} (deputy {r.deputy}).{" "}
                     {r.acknowledged_at ? <Pill kind="ok">acknowledged</Pill> : r.escalated_at ? <Pill kind="bad">{t("plat.incidents.escalatedToTheDeputy")}</Pill> : <Pill kind="warn">{t("plat.incidents.notYetAcknowledged")}</Pill>}</>
-                    : r.status === "open" ? "Nobody is on call for it yet." : ""}
-                  {" "}<button className="btn ghost" onClick={() => void toggleTimeline(r.id)}>{shown?.id === r.id ? "Hide timeline" : "Timeline"}</button>
+                    : r.status === "open" ? t("plat.incidents.nobodyIsOnCall") : ""}
+                  {" "}<button className="btn ghost" onClick={() => void toggleTimeline(r.id)}>{shown?.id === r.id ? "Hide timeline" : t("plat.incidents.timeline")}</button>
                 </span>
                 {shown?.id === r.id && (
                   <ol className="sub">{shown.entries.map((e, i) => <li key={i}>{new Date(e.at).toLocaleString()}: {e.kind} by {e.by}{e.note && ` (${e.note})`}</li>)}</ol>
                 )}
                 {r.status === "open" && r.owner && !r.acknowledged_at && (
-                  <span><button className="btn" disabled={busy} onClick={() => void run(() => acknowledgeIncident(r.id), "Acknowledged.")}>{t("plat.incidents.iHaveIt")}</button></span>
+                  <span><button className="btn" disabled={busy} onClick={() => void run(() => acknowledgeIncident(r.id), t("plat.incidents.acknowledged"))}>{t("plat.incidents.iHaveIt")}</button></span>
                 )}
                 {canWrite && r.status === "open" && (assigning?.id === r.id ? (
                   <span className="form-row">
-                    <select aria-label={`Owner for ${r.title}`} value={assigning.owner} onChange={(e) => setAssigning({ ...assigning, owner: e.target.value })}>
+                    <select aria-label={t("plat.incidents.ownerForTitle", { title: r.title })} value={assigning.owner} onChange={(e) => setAssigning({ ...assigning, owner: e.target.value })}>
                       <option value="">{t("plat.incidents.owner")}</option>{staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
-                    <select aria-label={`Deputy for ${r.title}`} value={assigning.deputy} onChange={(e) => setAssigning({ ...assigning, deputy: e.target.value })}>
+                    <select aria-label={t("plat.incidents.deputyForTitle", { title: r.title })} value={assigning.deputy} onChange={(e) => setAssigning({ ...assigning, deputy: e.target.value })}>
                       <option value="">{t("plat.incidents.deputy")}</option>{staff.filter((p) => p.id !== assigning.owner).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                     <button className="btn" disabled={busy || !assigning.owner || !assigning.deputy}
-                      onClick={() => void run(() => assignIncident(r.id, assigning.owner, assigning.deputy), "On call named.", () => setAssigning(null))}>{t("plat.incidents.nameThem")}</button>
+                      onClick={() => void run(() => assignIncident(r.id, assigning.owner, assigning.deputy), t("plat.incidents.onCallNamed"), () => setAssigning(null))}>{t("plat.incidents.nameThem")}</button>
                     <button className="btn ghost" onClick={() => setAssigning(null)}>{t("appts.cancel")}</button>
                   </span>
                 ) : (
-                  <span><button className="btn ghost" onClick={() => setAssigning({ id: r.id, owner: r.owner_ref, deputy: r.deputy_ref })}>{r.owner ? "Change who is on call" : "Name who is on call"}</button></span>
+                  <span><button className="btn ghost" onClick={() => setAssigning({ id: r.id, owner: r.owner_ref, deputy: r.deputy_ref })}>{r.owner ? t("plat.incidents.changeWhoIsOn") : t("plat.incidents.nameWhoIsOn")}</button></span>
                 ))}
-                {r.safety_impact && <span className="sub"><Pill kind="bad">{t("plat.incidents.safetyImpact")}</Pill>{" "}{r.handoff_note ? `Hand-off recorded by ${r.handoff_by}: ${r.handoff_note}` : "It can be closed only after a safety officer records the hand-off or fallback."}</span>}
+                {r.safety_impact && <span className="sub"><Pill kind="bad">{t("plat.incidents.safetyImpact")}</Pill>{" "}{r.handoff_note ? t("plat.incidents.handOffRecordedBy", { handoff_by: r.handoff_by, handoff_note: r.handoff_note }) : t("plat.incidents.itCanBeClosed2")}</span>}
                 {canAssess && r.status === "open" && r.safety_impact && !r.handoff_note && (handing?.id === r.id ? (
                   <span className="form-row">
-                    <input aria-label={`Hand-off for ${r.title}`} placeholder={t("plat.incidents.whatCoversThisMeanwhile")} maxLength={300}
+                    <input aria-label={t("plat.incidents.handOffForTitle", { title: r.title })} placeholder={t("plat.incidents.whatCoversThisMeanwhile")} maxLength={300}
                       value={handing.note} onChange={(e) => setHanding({ id: r.id, note: e.target.value })} />
                     <button className="btn" disabled={busy || handing.note.trim().length < 3}
-                      onClick={() => void run(() => recordHandoff(r.id, handing.note), "Hand-off recorded.", () => setHanding(null))}>{t("plat.incidents.recordHandOff")}</button>
+                      onClick={() => void run(() => recordHandoff(r.id, handing.note), t("plat.incidents.handOffRecorded"), () => setHanding(null))}>{t("plat.incidents.recordHandOff")}</button>
                     <button className="btn ghost" onClick={() => setHanding(null)}>{t("appts.cancel")}</button>
                   </span>
                 ) : (
@@ -160,14 +160,14 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                 )}
                 {canAssess && r.status === "open" && r.severity === "unknown" && (assessing?.id === r.id ? (
                   <span className="form-row">
-                    <select aria-label={`Level for ${r.title}`} value={assessing.severity}
+                    <select aria-label={t("plat.incidents.levelForTitle", { title: r.title })} value={assessing.severity}
                       onChange={(e) => setAssessing({ ...assessing, severity: e.target.value })}>
                       {(["sev0", "sev1", "sev2", "sev3"] as const).map((k) => <option key={k} value={k}>{SEVERITY[k].text}: {SEVERITY[k].means}</option>)}
                     </select>
-                    <input aria-label={`What you evaluated for ${r.title}`} placeholder={t("plat.incidents.whatDidYouEvaluate")} maxLength={300}
+                    <input aria-label={t("plat.incidents.whatYouEvaluatedFor", { title: r.title })} placeholder={t("plat.incidents.whatDidYouEvaluate")} maxLength={300}
                       value={assessing.note} onChange={(e) => setAssessing({ ...assessing, note: e.target.value })} />
                     <button className="btn" disabled={busy || assessing.note.trim().length < 3}
-                      onClick={() => void run(() => assessIncident(r.id, assessing.severity, assessing.note), "Assessment recorded.", () => setAssessing(null))}>{t("plat.incidents.recordAssessment")}</button>
+                      onClick={() => void run(() => assessIncident(r.id, assessing.severity, assessing.note), t("plat.incidents.assessmentRecorded"), () => setAssessing(null))}>{t("plat.incidents.recordAssessment")}</button>
                     <button className="btn ghost" onClick={() => setAssessing(null)}>{t("appts.cancel")}</button>
                   </span>
                 ) : (
@@ -182,7 +182,7 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                         value={closing.notice} onChange={(e) => setClosing({ ...closing, notice: e.target.value })} />
                     )}
                     <button className="btn" disabled={busy || !closing.note.trim() || ((r.severity === "sev0" || r.severity === "sev1") && closing.notice.trim().length < 10)}
-                      onClick={() => void run(() => resolveIncident(r.id, closing.note, closing.notice), "Incident closed.", () => setClosing(null))}>{t("plat.incidents.closeIt")}</button>
+                      onClick={() => void run(() => resolveIncident(r.id, closing.note, closing.notice), t("plat.incidents.incidentClosed"), () => setClosing(null))}>{t("plat.incidents.closeIt")}</button>
                     <button className="btn ghost" onClick={() => setClosing(null)}>{t("appts.cancel")}</button>
                   </span>
                 ) : (

@@ -322,12 +322,23 @@ export const changeListing = (id: string, action: string, note = "") =>
 export const setServiceStatus = (id: string, status: "active" | "inactive") =>
   post(`services/${encodeURIComponent(id)}/status`, { status });
 
+/** A map coordinate typed by staff: empty is null; anything that is not a number is sent as typed,
+ *  so the server refuses it rather than it being dropped without a word. */
+export const coordinate = (typed: string): number | string | null => {
+  const v = typed.trim();
+  if (v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : v;
+};
+
 export const createLocation = (body: {
   organization: string; name: string; time_zone: string; address: string; phone: string;
+  latitude?: number | string | null; longitude?: number | string | null;
 }) => post("locations", body);
 
-export const updateLocationContact = (id: string, phone: string, address: string) =>
-  post(`locations/${encodeURIComponent(id)}/contact`, { phone, address });
+export const updateLocationContact = (id: string, phone: string, address: string,
+  latitude: number | string | null, longitude: number | string | null) =>
+  post(`locations/${encodeURIComponent(id)}/contact`, { phone, address, latitude, longitude });
 
 export const addSlots = (serviceId: string, body: {
   location: string; first_local: string; count: number; provider?: string;

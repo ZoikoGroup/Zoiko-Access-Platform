@@ -2,31 +2,31 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, createPack, getPackPreflight, getPacksData, packStep, type PackManifest, type PackPreflight, type PackRow, type PacksData } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
+import { t, translated } from "@shared/i18n";
 type PillKind = "ok" | "warn" | "bad" | "info";
-const STATUS: Record<PackRow["status"], { text: string; kind: PillKind }> = {
-  draft: { text: "Draft", kind: "info" }, validated: { text: "Checked", kind: "info" },
-  expert_review: { text: "With the reviewers", kind: "warn" },
-  signed: { text: "Approved on record", kind: "ok" },
-  suspended: { text: "Suspended", kind: "bad" }, retired: { text: "Retired", kind: "info" },
-};
-const CAPABILITIES: [string, string][] = [
-  ["provider_directory", "Find a doctor"], ["booking", "Booking"], ["messaging", "Messages"],
-  ["referrals", "Referrals"], ["waiting_list", "Waiting list"],
-  ["partner_booking", "Bookings confirmed by a partner's system"],
-  ["diagnostics", "Lab orders (diagnostics)"], ["clinical_ai", "Clinical AI (any lane except admin assist)"],
-  ["record_exchange", "Sending records to partners (pharmacy, home care, record references)"],
-  ["emergency_access", "Doctors' emergency (break-glass) access"],
-];
-const EVIDENCE: [string, string][] = [["legal", "Legal"], ["dpia", "Privacy assessment"], ["cyber", "Security review"], ["clinical", "Clinical"]];
-const EVIDENCE_WORDS: Record<string, string> = { PENDING: "Not yet", PROVIDED: "Provided", NOT_APPLICABLE_REVIEW_NEEDED: "Not applicable (review needed)" };
+const STATUS: Record<PackRow["status"], { text: string; kind: PillKind }> = translated({
+  draft: { text: "bills.draft", kind: "info" }, validated: { text: "plat.packs.checked", kind: "info" },
+  expert_review: { text: "plat.packs.withTheReviewers", kind: "warn" },
+  signed: { text: "plat.packs.approvedOnRecord", kind: "ok" },
+  suspended: { text: "clin.note.suspended", kind: "bad" }, retired: { text: "ops.ai.wRetired", kind: "info" },
+});
+const CAPABILITIES: [string, string][] = translated([
+  ["provider_directory", "plat.packs.findADoctor"], ["booking", "plat.packs.booking"], ["messaging", "messages.title"],
+  ["referrals", "clin.nav.referrals"], ["waiting_list", "ops.nav.waitlist"],
+  ["partner_booking", "plat.packs.bookingsConfirmedByA"],
+  ["diagnostics", "plat.packs.labOrdersDiagnostics"], ["clinical_ai", "plat.packs.clinicalAiAnyLane"],
+  ["record_exchange", "plat.packs.sendingRecordsToPartners"],
+  ["emergency_access", "plat.packs.doctorsEmergencyBreakGlass"],
+]);
+const EVIDENCE: [string, string][] = translated([["legal", "part.key.legal"], ["dpia", "plat.packs.privacyAssessment"], ["cyber", "plat.packs.securityReview"], ["clinical", "plat.packs.clinical"]]);
+const EVIDENCE_WORDS: Record<string, string> = translated({ PENDING: "plat.packs.notYet", PROVIDED: "plat.packs.provided", NOT_APPLICABLE_REVIEW_NEEDED: "plat.packs.notApplicableReviewNeeded" });
 
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
-  return code === "CONFLICT_VERSION" ? "That cannot be done in the pack's present state, or the name is already used."
-    : code === "VALIDATION_FAILED" ? "Something is missing or not allowed. Check the fields and the list of what is missing."
-    : code === "POLICY_DENIED" ? "Your account may not do that step (nobody approves their own work, and each approval needs the right kind of staff)."
-    : e instanceof Error ? e.message : "That did not work";
+  return code === "CONFLICT_VERSION" ? t("plat.packs.thatCannotBeDone")
+    : code === "VALIDATION_FAILED" ? t("plat.packs.somethingIsMissingOr")
+    : code === "POLICY_DENIED" ? t("plat.packs.yourAccountMayNot")
+    : e instanceof Error ? e.message : t("common.didNotWork");
 }
 
 const BLANK: PackManifest = {
@@ -43,14 +43,14 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
       </label>
       <label>{t("plat.packs.emergencyNumber")}<input value={m.settings.emergency_number} onChange={(e) => set({ emergency_number: e.target.value })} placeholder="112" /></label>
       <label>{t("plat.packs.defaultLanguage")}<input value={m.settings.default_language} onChange={(e) => set({ default_language: e.target.value })} placeholder={t("plat.packs.enGb")} /></label>
-      <label>{t("plat.packs.timeZone")}<input value={m.settings.time_zone} onChange={(e) => set({ time_zone: e.target.value })} placeholder="Europe/London" /></label>
+      <label>{t("plat.packs.timeZone")}<input value={m.settings.time_zone} onChange={(e) => set({ time_zone: e.target.value })} placeholder={t("plat.packs.europeLondon")} /></label>
       <fieldset><legend>{t("plat.packs.whatThePackSwitches")}</legend>
         {CAPABILITIES.map(([code, text]) => (
           <label key={code} className="check">
             <input type="checkbox" checked={!!m.capabilities[code]} onChange={(e) => onChange({ ...m, capabilities: { ...m.capabilities, [code]: e.target.checked } })} /> {text}
           </label>
         ))}
-        <small>Results coming back from partners are never refused, whatever the pack says.</small>
+        <small>{t("plat.packs.resultsComingBackFrom")}</small>
       </fieldset>
       <fieldset><legend>{t("plat.packs.evidenceTheDocumentsThemselves")}</legend>
         {EVIDENCE.map(([code, text]) => (
@@ -89,24 +89,23 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
         <b>{p.country} · {p.pack_ref} (revision {p.revision}) <Pill kind={STATUS[p.status].kind}>{STATUS[p.status].text}</Pill>{p.expired && <> <Pill kind="bad">{t("plat.packs.reviewDatePassed")}</Pill></>}{p.signature && !p.signature.valid && <> <Pill kind="bad">{t("plat.packs.signatureDoesNotMatch")}</Pill></>}</b>
-        <small>Written by {p.author}. Fingerprint {p.content_hash.slice(0, 12)}.{p.signature?.valid && ` Signed with key ${p.signature.key_id}.`}</small>
-        <small>Data requests: {p.manifest.settings.data_request_days ? `${p.manifest.settings.data_request_days} days` : "no deadline set"}. Emergency number: {p.manifest.settings.emergency_number || "not set"}. Review by {p.manifest.validity.expires_on ?? "not set"}.</small>
+        <small>Written by {p.author}. Fingerprint {p.content_hash.slice(0, 12)}.{p.signature?.valid && t("plat.packs.signedWithKeyKey", { key_id: p.signature.key_id })}</small>
+        <small>Data requests: {p.manifest.settings.data_request_days ? `${p.manifest.settings.data_request_days} days` : t("plat.packs.noDeadlineSet")}. Emergency number: {p.manifest.settings.emergency_number || t("ops.services.noMap")}. Review by {p.manifest.validity.expires_on ?? t("ops.services.noMap")}.</small>
         {p.missing.length > 0 && <small>Still missing: {p.missing.join(", ")}.</small>}
         {Object.keys(p.approvals).length > 0 && <small>Approved by: {Object.entries(p.approvals).map(([r, a]) => `${r} (${a.by})`).join(", ")}.</small>}
         {p.note && <small>Last note: {p.note}</small>}
         {error && <small style={{ color: "var(--bad)" }} role="alert">{error}</small>}
         {["draft", "validated", "expert_review"].includes(p.status) && !preview && (
-          <div><button className="btn ghost" disabled={busy} onClick={() => void look()}>What would signing change?</button></div>
+          <div><button className="btn ghost" disabled={busy} onClick={() => void look()}>{t("plat.packs.whatWouldSigningChange")}</button></div>
         )}
         {preview && (
           <div className="notice" role="status">
-            <b>If this pack were signed now</b> (nothing is changed by looking):
-            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+            <b>{t("plat.packs.ifThisPackWere")}</b> {t("plat.packs.nothingIsChangedBy")}<ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
               <li>Switched on for {preview.country}: {preview.would_enable.length ? preview.would_enable.map((c) => c.replace(/_/g, " ")).join(", ") : "nothing"}.</li>
-              <li>New for {preview.country}: {preview.newly_enabled.length ? preview.newly_enabled.map((c) => c.replace(/_/g, " ")).join(", ") : "nothing new: everything it switches on is already on"}.</li>
+              <li>New for {preview.country}: {preview.newly_enabled.length ? preview.newly_enabled.map((c) => c.replace(/_/g, " ")).join(", ") : t("plat.packs.nothingNewEverythingIt")}.</li>
               {preview.missing.length > 0 && <li>Before it can be signed it still needs: {preview.missing.join(", ")}.</li>}
             </ul>
-            <button className="btn ghost" onClick={() => setPreview(null)}>Close</button>
+            <button className="btn ghost" onClick={() => setPreview(null)}>{t("notes.close")}</button>
           </div>
         )}
       </div>
@@ -124,7 +123,7 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
         {canAttest && p.status === "expert_review" && !p.approvals.clinical && <button className="btn" disabled={busy} onClick={() => void run("approve-clinical")}>{t("plat.packs.approveClinicalSafety")}</button>}
         {reviewer && ["validated", "expert_review", "signed"].includes(p.status) && (
           <>
-            <input aria-label={`Reason for ${p.pack_ref}`} placeholder={t("plat.packs.reasonNeededToSend")} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+            <input aria-label={t("plat.packs.reasonForPackRef", { pack_ref: p.pack_ref })} placeholder={t("plat.packs.reasonNeededToSend")} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
             {p.status !== "signed" && <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("reject", { note })}>{t("plat.packs.sendBack")}</button>}
             {p.status === "signed" && <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("suspend", { note })}>{t("part.team.suspend")}</button>}
           </>
@@ -159,9 +158,9 @@ export function Packs({ canWrite, canAttest }: { canWrite: boolean; canAttest: b
   return (
     <>
       <div className="hero"><div>
-        <h1>Country packs</h1>
-        <p>The recorded rules for one country: data-request deadline, emergency number, language, what is switched on, and what evidence exists. A pack moves from draft to "approved on record" only when it is complete and two different people (support and clinical safety, neither the author) approve the exact content. "Approved on record" is not a licence and does not make anything live: going live needs steps that are not built yet.</p>
-        <p>This is the one country-pack system: everything that depends on a country (booking, messages, referrals when enforced; partner booking, texts, workflows, data-request deadlines, the emergency number and go-live readiness) reads the signed packs here, for each customer's own country.</p>
+        <h1>{t("plat.packs.countryPacks")}</h1>
+        <p>{t("plat.packs.theRecordedRulesFor")}</p>
+        <p>{t("plat.packs.thisIsTheOne")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="grid">
@@ -171,19 +170,19 @@ export function Packs({ canWrite, canAttest }: { canWrite: boolean; canAttest: b
               <label>{t("plat.packs.nameLowercaseWithDashes")}<input value={form.pack_ref} maxLength={64} onChange={(e) => setForm({ ...form, pack_ref: e.target.value })} placeholder={t("plat.packs.gbCareNavigation")} required /></label>
               <label>{t("plat.packs.countryCode2Letters")}<input value={form.country} maxLength={2} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder={t("plat.packs.gb")} required /></label>
               <ManifestFields m={manifest} onChange={setManifest} />
-              <div><button className="btn" type="submit" disabled={busy}>{busy ? "Adding…" : "Start the pack"}</button></div>
+              <div><button className="btn" type="submit" disabled={busy}>{busy ? t("part.adding") : t("plat.packs.startThePack")}</button></div>
             </form>
           </Card>
         )}
         {market && (
-          <Card title="In force now, by country"
-            sub={market.enforced ? "Enforced: booking, messages and referrals are refused for a customer whose country has no signed, current pack switching them on."
-              : "Not enforced on this server (ZOIKO_PACKS_ENFORCED is off): booking, messages and referrals work everywhere. The other country features still follow the packs."}>
-            {market.countries.length === 0 ? <div className="empty">No country has a pack yet.</div> : market.countries.map((c) => (
+          <Card title={t("plat.packs.inForceNowBy")}
+            sub={market.enforced ? t("plat.packs.enforcedBookingMessagesAnd")
+              : t("plat.packs.notEnforcedOnThis")}>
+            {market.countries.length === 0 ? <div className="empty">{t("plat.packs.noCountryHasA")}</div> : market.countries.map((c) => (
               <div key={c.country} className="appt">
                 <div className="info">
-                  <b>{c.country} <Pill kind={c.on.length ? "ok" : "info"}>{c.on.length ? `${c.on.length} switched on` : "Nothing in force"}</Pill></b>
-                  <small>{c.on.length ? c.on.map((x) => x.replace(/_/g, " ")).join(", ") : "No signed, current pack."} · {c.customers} customer{c.customers === 1 ? "" : "s"} in this country</small>
+                  <b>{c.country} <Pill kind={c.on.length ? "ok" : "info"}>{c.on.length ? t("plat.packs.oncountSwitchedOn", { onCount: c.on.length }) : t("plat.packs.nothingInForce")}</Pill></b>
+                  <small>{c.on.length ? c.on.map((x) => x.replace(/_/g, " ")).join(", ") : t("plat.packs.noSignedCurrentPack")} · {c.customers} customer{c.customers === 1 ? "" : "s"} in this country</small>
                 </div>
               </div>
             ))}

@@ -11,10 +11,10 @@ function today(): string {
 
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
-  return code === "CONFLICT_VERSION" ? "That version is already in the log. Entries are never edited: record a new version instead."
-    : code === "VALIDATION_FAILED" ? "Check the form: version up to 40 characters, summary up to 200, details up to 2000, and a date that is not in the future."
-    : code === "POLICY_DENIED" ? "Your account may not add releases."
-    : e instanceof Error ? e.message : "That did not work";
+  return code === "CONFLICT_VERSION" ? t("plat.releases.thatVersionIsAlready")
+    : code === "VALIDATION_FAILED" ? t("plat.releases.checkTheFormVersion")
+    : code === "POLICY_DENIED" ? t("plat.releases.yourAccountMayNot")
+    : e instanceof Error ? e.message : t("common.didNotWork");
 }
 
 /** The platform's hand-written release log: what went live, when, and what changed. It deploys nothing. */
@@ -36,7 +36,7 @@ export function Releases({ canAdd }: { canAdd: boolean }) {
     setBusy(true); setError(""); setDone("");
     try {
       await addRelease(form);
-      setDone(`${form.version.trim()} was added to the log.`);
+      setDone(t("plat.releases.vWasAddedTo", { v: form.version.trim() }));
       setForm({ version: "", summary: "", released_on: today(), details: "" });
       await load();
     } catch (err) { setError(friendly(err)); }
@@ -63,7 +63,7 @@ export function Releases({ canAdd }: { canAdd: boolean }) {
               {error && <div className="error" role="alert">{error}</div>}
               {done && <div className="success" role="status">{done}</div>}
               <div><button className="btn" type="submit" disabled={busy || !form.version.trim() || !form.summary.trim() || !form.released_on}>
-                {busy ? "Saving…" : "Add to the log"}
+                {busy ? t("insurance.saving") : t("plat.incidents.addToTheLog")}
               </button></div>
             </form>
           </Card>

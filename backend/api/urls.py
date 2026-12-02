@@ -353,6 +353,7 @@ urlpatterns = [
     path("services/<str:service_id>/slots", views.service_slots),
     path("my/export", views.my_export),
     path("my/email-notices", views.my_email_notices),
+    path("my/push", views.my_push),
     path("my/language", views.my_language),                   # DEV-410
     path("my/phone-check", views.my_phone_check),
     path("my/phone-check/confirm", views.my_phone_confirm),
