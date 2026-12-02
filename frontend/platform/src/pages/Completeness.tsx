@@ -1,14 +1,15 @@
+import { t, translated } from "@shared/i18n";
 import { useEffect, useState } from "react";
 import { getCompleteness, getPlatformForecast, type CompletenessData, type PlatformForecast } from "../api";
 import { Card, Pill, Table } from "../ui";
 
-const MISSING: Record<string, string> = {
-  country: "no country recorded",
-  signed_pack: "no signed, current pack for its country",
-  region: "a site without a region",
-  opening_hours: "a site without opening hours",
-  roles_outside_table: "roles that do not fit this kind of customer",
-};
+const MISSING: Record<string, string> = translated({
+  country: "plat.completeness.noCountryRecorded",
+  signed_pack: "plat.completeness.noSignedCurrentPack",
+  region: "plat.completeness.aSiteWithoutA",
+  opening_hours: "plat.completeness.aSiteWithoutOpening",
+  roles_outside_table: "plat.completeness.rolesThatDoNot",
+});
 const week = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
 /** What each customer still has to set up (DEV-376), and appointments across every clinic (DEV-375). */
@@ -17,15 +18,15 @@ export function SetupAndForecast() {
   const [ahead, setAhead] = useState<PlatformForecast | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    getCompleteness().then(setSetup).catch((e) => setError(e instanceof Error ? e.message : "Could not load"));
+    getCompleteness().then(setSetup).catch((e) => setError(e instanceof Error ? e.message : t("common.couldNotLoad")));
     getPlatformForecast().then(setAhead).catch(() => undefined);
   }, []);
   return (
     <div className="grid">
-      <Card title="Customers to finish setting up" sub={setup ? `${setup.complete} of ${setup.customers.length} customers have everything set up. Customer names and counts only.` : "Loading…"}>
+      <Card title={t("plat.completeness.customersToFinishSetting")} sub={setup ? t("plat.completeness.completeOfCustomerscountCustomers", { complete: setup.complete, customersCount: setup.customers.length }) : t("common.loading")}>
         {error && <div className="error" role="alert">{error}</div>}
         {setup && (
-          <Table headers={["Customer", "Kind", "Country", "Sites", "Still to do"]} empty="No customer yet."
+          <Table headers={[t("plat.aiPermits.customer"), t("clin.res.kind"), t("plat.settings.country"), t("plat.completeness.sites"), t("plat.completeness.stillToDo")]} empty={t("plat.completeness.noCustomerYet")}
             rows={setup.customers.map((c) => [
               c.name, c.type.replace(/_/g, " "), c.country || "-", String(c.sites),
               c.missing.length === 0 ? <Pill key="ok" kind="ok">complete</Pill>
@@ -34,8 +35,8 @@ export function SetupAndForecast() {
         )}
       </Card>
       {ahead && (
-        <Card title="Appointments across every clinic" sub={`Next four weeks: booked so far, and what to expect (the ${ahead.method}). ${ahead.waiting_now} people waiting on waiting lists now.`}>
-          <Table headers={["Week of", "Booked so far", "Expect about"]} empty="No weeks."
+        <Card title={t("plat.completeness.appointmentsAcrossEveryClinic")} sub={t("plat.completeness.nextFourWeeksBooked", { method: ahead.method, waiting_now: ahead.waiting_now })}>
+          <Table headers={[t("plat.completeness.weekOf"), t("ops.reports.colBookedSoFar"), t("plat.completeness.expectAbout")]} empty={t("plat.completeness.noWeeks")}
             rows={ahead.ahead.map((w) => [week(w.week), String(w.booked), String(w.expected)])} />
         </Card>
       )}

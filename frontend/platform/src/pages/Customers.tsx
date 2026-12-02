@@ -15,10 +15,10 @@ function lastSeen(t: TenantRow): string {
 /** One row per customer. Aggregate numbers only. */
 export function CustomersTable({ rows, detailed }: { rows: TenantRow[]; detailed: boolean }) {
   const headers = detailed
-    ? ["Customer", "Type", "Status", "Self sign-up", "Patients", "Staff", "Sites", "Services",
-       "Bookings (new / confirmed / cancelled)", "Free slots", "Checks (24h)", "Denied (24h)",
-       "Failed sign-ins (24h)", "Audit chain", "Last activity"]
-    : ["Customer", "Status", "Patients", "Bookings waiting", "Failed sign-ins (24h)", "Audit chain"];
+    ? [t("plat.aiPermits.customer"), t("ops.lists.colType"), t("clin.ref.colStatus"), t("plat.customers.selfSignUp"), t("plat.overview.patients"), t("part.thing.staff"), t("plat.completeness.sites"), t("ops.nav.services"),
+       "Bookings (new / confirmed / cancelled)", t("plat.customers.freeSlots"), t("plat.customers.checks24h"), t("plat.customers.denied24h"),
+       "Failed sign-ins (24h)", t("ops.dash.auditChain"), t("plat.customers.lastActivity")]
+    : [t("plat.aiPermits.customer"), t("clin.ref.colStatus"), t("plat.overview.patients"), t("plat.overview.bookingsWaiting"), t("plat.customers.failedSignIns24h"), t("ops.dash.auditChain")];
   const rowsOut = rows.map((t) => {
     const status = <Pill key="s" kind={t.status === "active" ? "ok" : "bad"}>{t.status}</Pill>;
     return detailed

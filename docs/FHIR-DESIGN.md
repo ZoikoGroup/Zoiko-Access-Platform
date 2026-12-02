@@ -65,4 +65,4 @@ partner not certified for the profile is refused.
 
 HL7 v2, imaging, terminology services, and any payer standard stay out until the lead asks for them.
 
-**UK Core release (DEV-342):** the checks follow the published package `fhir.r4.ukcore.stu2` 2.0.2 (lab report and lab value must carry the lab category). Requiring SNOMED CT codes is Zoiko's own stricter rule (DEV-321), not UK Core's.
+**UK Core release (DEV-342):** the checks follow the published package `fhir.r4.ukcore.stu2` 2.0.2 (lab report and lab value must carry the lab category). Requiring SNOMED CT codes is Zoiko's own stricter rule (DEV-321), not UK Core's. **Conformance (DEV-422):** every kind of message Zoiko sends or accepts is checked in CI by the official HL7 FHIR validator against that package (`scripts/ukcore_conformance.py`, codes not checked).

@@ -344,6 +344,8 @@ export interface LocationRow {
   phone: string;
   time_zone: string;
   organization: string;
+  latitude: number | null;      // where it is on a map (both set or both null)
+  longitude: number | null;
 }
 
 export interface WorkflowInstance {

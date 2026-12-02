@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getMatrix, importMatrixSeed, updateRequirement, type MatrixData } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
-const STANDING: Record<string, { text: string; kind: "ok" | "warn" | "bad" }> = {
-  met: { text: "Met", kind: "ok" }, partly: { text: "Partly", kind: "warn" }, not_built: { text: "Not built", kind: "bad" },
-};
+import { t, translated } from "@shared/i18n";
+const STANDING: Record<string, { text: string; kind: "ok" | "warn" | "bad" }> = translated({
+  met: { text: "plat.matrix.met", kind: "ok" }, partly: { text: "plat.matrix.partly", kind: "warn" }, not_built: { text: "plat.matrix.notBuilt", kind: "bad" },
+});
 
 type Requirement = MatrixData["requirements"][number];
 
@@ -22,9 +22,9 @@ function Row({ r, canWrite, onDone }: { r: Requirement; canWrite: boolean; onDon
     try { await updateRequirement(r.public_id, status, evidence); setEditing(false); await onDone(); }
     catch (err) {
       const code = err instanceof ApiError ? err.code : "";
-      setError(code === "VALIDATION_FAILED" ? "To mark it “met”, the evidence must name an automated test, such as tests/test_booking.py. Evidence can be up to 1000 characters."
-        : code === "POLICY_DENIED" ? "Your account may not change requirements."
-        : err instanceof Error ? err.message : "That did not work");
+      setError(code === "VALIDATION_FAILED" ? t("plat.matrix.toMarkItMet")
+        : code === "POLICY_DENIED" ? t("plat.matrix.yourAccountMayNot")
+        : err instanceof Error ? err.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
   return (
@@ -35,24 +35,22 @@ function Row({ r, canWrite, onDone }: { r: Requirement; canWrite: boolean; onDon
         {r.evidence && <small>{r.evidence}</small>}
       </div>
       {canWrite && !editing && (
-        <button className="btn ghost" onClick={() => { setStatus(r.status); setEvidence(r.evidence); setEditing(true); }}>
-          Update<span className="sr-only"> {r.source} {r.req_id}</span>
+        <button className="btn ghost" onClick={() => { setStatus(r.status); setEvidence(r.evidence); setEditing(true); }}>{t("plat.matrix.update")}<span className="sr-only"> {r.source} {r.req_id}</span>
         </button>
       )}
       {editing && (
         <form className="add-form" style={{ flexBasis: "100%" }} onSubmit={(e) => void save(e)}>
           <label>Standing of {r.source} {r.req_id}
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="met">Met</option><option value="partly">Partly</option><option value="not_built">Not built</option>
+              <option value="met">{t("plat.matrix.met")}</option><option value="partly">{t("plat.matrix.partly")}</option><option value="not_built">{t("plat.matrix.notBuilt")}</option>
             </select>
           </label>
-          <label>Evidence
-            <textarea value={evidence} maxLength={1000} onChange={(e) => setEvidence(e.target.value)} />
+          <label>{t("ops.services.evidenceLabel")}<textarea value={evidence} maxLength={1000} onChange={(e) => setEvidence(e.target.value)} />
           </label>
           {error && <div className="error" role="alert">{error}</div>}
           <div className="row">
-            <button className="btn" type="submit" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
-            <button type="button" className="btn ghost" onClick={() => { setEditing(false); setError(""); }}>Close</button>
+            <button className="btn" type="submit" disabled={busy}>{busy ? t("insurance.saving") : t("profile.save")}</button>
+            <button type="button" className="btn ghost" onClick={() => { setEditing(false); setError(""); }}>{t("notes.close")}</button>
           </div>
         </form>
       )}
@@ -70,7 +68,7 @@ export function Matrix({ canWrite }: { canWrite: boolean }) {
   const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     try { setData(await getMatrix(source, status)); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, [source, status]);
   useEffect(() => { void load(); }, [load]);
 
@@ -78,9 +76,9 @@ export function Matrix({ canWrite }: { canWrite: boolean }) {
     setBusy(true); setError(""); setDone("");
     try {
       const c = await importMatrixSeed();
-      setDone(`Loaded: ${c.added} added, ${c.changed} changed, ${c.unchanged} already there.`);
+      setDone(t("plat.matrix.loadedAddedAddedChanged", { added: c.added, changed: c.changed, unchanged: c.unchanged }));
       await load();
-    } catch (e) { setError(e instanceof ApiError && e.code === "POLICY_DENIED" ? "Your account may not load requirements." : e instanceof Error ? e.message : "That did not work"); }
+    } catch (e) { setError(e instanceof ApiError && e.code === "POLICY_DENIED" ? t("plat.matrix.yourAccountMayNot2") : e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(false); }
   }
   const sources = data ? Object.keys(data.summary) : [];

@@ -6738,7 +6738,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Staff change how patients reach a site: its phone number and address."
+    "summary": "Staff change how patients reach a site: its phone number, address and, when `latitude` and     `longitude` are sent, its map position (both null clears it)."
    }
   },
   "/me": {
@@ -7793,6 +7793,94 @@
      }
     ],
     "summary": "The patient's own prescriptions: the medicine and where it went, never the dose text."
+   }
+  },
+  "/my/push": {
+   "get": {
+    "operationId": "get_my_push",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Push notifications on a patient's own devices (A11). GET: `{\"available\", \"public_key\",     \"devices\": [{\"id\", \"label\", \"since\"}]}`: available is false when this server has no push set     up. POST `{\""
+   },
+   "post": {
+    "operationId": "post_my_push",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Push notifications on a patient's own devices (A11). GET: `{\"available\", \"public_key\",     \"devices\": [{\"id\", \"label\", \"since\"}]}`: available is false when this server has no push set     up. POST `{\""
    }
   },
   "/my/references": {

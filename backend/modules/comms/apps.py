@@ -41,6 +41,11 @@ class CommsConfig(AppConfig):
 
         periodic.register("comms.texts", 30.0, lambda: send_due_texts())
 
+        # Every 30 seconds: push notifications that are due, then end devices that are gone (A11).
+        from .push import send_and_tidy
+
+        periodic.register("comms.push", 30.0, send_and_tidy)
+
         # A patient-record merge (DEV-365): these rows move to the surviving record.
         from foundation import person_refs
 

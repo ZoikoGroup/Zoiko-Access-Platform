@@ -2,21 +2,21 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getPartnerChecks, recordPartnerCheck, type PartnerCheckName, type PartnerCheckRow } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
-const NAMES: { id: PartnerCheckName; label: string; hint: string }[] = [
-  { id: "identity", label: "Identity", hint: "Who is this partner, and who signs for them?" },
-  { id: "legal", label: "Signed contract", hint: "Is the contract signed by both sides? Note where it is kept." },
-  { id: "security", label: "Security questionnaire", hint: "Did they complete Zoiko's security questionnaire, and was it reviewed?" },
-  { id: "sandbox_test", label: "Passed sandbox test", hint: "Did their system pass a test run with a sandbox key (synthetic data only)?" },
-];
+import { t, translated } from "@shared/i18n";
+const NAMES: { id: PartnerCheckName; label: string; hint: string }[] = translated([
+  { id: "identity", label: "part.key.identity", hint: "plat.partnerChecks.whoIsThisPartner" },
+  { id: "legal", label: "plat.partnerChecks.signedContract", hint: "plat.partnerChecks.isTheContractSigned" },
+  { id: "security", label: "plat.partnerChecks.securityQuestionnaire", hint: "plat.partnerChecks.didTheyCompleteZoiko" },
+  { id: "sandbox_test", label: "plat.partnerChecks.passedSandboxTest", hint: "plat.partnerChecks.didTheirSystemPass" },
+]);
 
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
-  return code === "VALIDATION_FAILED" ? "Write a note of 3 to 300 characters saying what you looked at."
-    : code === "CONFLICT_VERSION" ? "That partner already has its secret (or was revoked). Refresh the page."
-    : code === "POLICY_DENIED" ? "Your account may not record checks."
-    : code === "NOT_FOUND" ? "That partner no longer exists. Refresh the page."
-    : e instanceof Error ? e.message : "That did not work";
+  return code === "VALIDATION_FAILED" ? t("plat.partnerChecks.writeANoteOf")
+    : code === "CONFLICT_VERSION" ? t("plat.partnerChecks.thatPartnerAlreadyHas")
+    : code === "POLICY_DENIED" ? t("plat.partnerChecks.yourAccountMayNot")
+    : code === "NOT_FOUND" ? t("plat.partnerChecks.thatPartnerNoLonger")
+    : e instanceof Error ? e.message : t("common.didNotWork");
 }
 
 function PartnerBlock({ row, canWrite, onDone }: { row: PartnerCheckRow; canWrite: boolean; onDone: () => Promise<void> }) {
@@ -41,7 +41,7 @@ function PartnerBlock({ row, canWrite, onDone }: { row: PartnerCheckRow; canWrit
           <span style={{ minWidth: 80 }}><b>{n.label}</b> {row.checks[n.id] ? <Pill kind="ok">{t("plat.partnerChecks.recorded")}</Pill> : <Pill kind="warn">{t("appts.waiting")}</Pill>}</span>
           {!row.checks[n.id] && canWrite && (
             <>
-              <input aria-label={`${n.label} check note for ${row.label}`} placeholder={n.hint} maxLength={300}
+              <input aria-label={t("plat.partnerChecks.labelCheckNoteFor", { label: n.label, label2: row.label })} placeholder={n.hint} maxLength={300}
                 value={notes[n.id] ?? ""} onChange={(ev) => { const v = ev.target.value; setNotes((all) => ({ ...all, [n.id]: v })); }} />
               <button className="btn ghost" disabled={busy !== ""} onClick={() => void save(n.id)}>Record {n.label.toLowerCase()} check</button>
             </>

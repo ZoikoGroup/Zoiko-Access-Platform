@@ -2,23 +2,23 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getPurposes, proposePurpose, purposeStep, type PurposeRow } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
-const CLASS = {
-  administrative: "Administrative: booking, messages, paperwork",
-  clinical_support: "Clinical support: informs a person, decides nothing",
-  regulated: "Regulated: may be a medical device (needs a legal manufacturer)",
-} as const;
-const STATUS = {
-  draft: { text: "Proposed", kind: "warn" }, approved: { text: "Approved", kind: "ok" },
-  superseded: { text: "Replaced", kind: "info" }, retired: { text: "Withdrawn", kind: "bad" },
-} as const;
+import { t, translated } from "@shared/i18n";
+const CLASS = translated({
+  administrative: "plat.purposes.administrativeBookingMessagesPaperwork",
+  clinical_support: "plat.purposes.clinicalSupportInformsA",
+  regulated: "plat.purposes.regulatedMayBeA",
+} as const);
+const STATUS = translated({
+  draft: { text: "ops.ai.wProposed", kind: "warn" }, approved: { text: "claims.approved", kind: "ok" },
+  superseded: { text: "plat.purposes.replaced", kind: "info" }, retired: { text: "claims.withdrawn", kind: "bad" },
+} as const);
 
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
-  return code === "VALIDATION_FAILED" ? "Check the form: a statement of 20 to 500 characters, a class, who it is for, and for a regulated one a legal manufacturer before approval."
-    : code === "POLICY_DENIED" ? "You cannot do that: only a safety officer approves or withdraws, and nobody approves their own statement."
-    : code === "CONFLICT_VERSION" ? "That statement has already moved on. Refresh the page."
-    : e instanceof Error ? e.message : "That did not work";
+  return code === "VALIDATION_FAILED" ? t("plat.purposes.checkTheFormA")
+    : code === "POLICY_DENIED" ? t("plat.purposes.youCannotDoThat")
+    : code === "CONFLICT_VERSION" ? t("plat.purposes.thatStatementHasAlready")
+    : e instanceof Error ? e.message : t("common.didNotWork");
 }
 
 /** What each capability is for. A capability with no approved statement cannot go live in a release. */
@@ -53,7 +53,7 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
       <div className="grid">
         {canPropose && (
           <Card title={t("plat.purposes.proposeAStatement")}>
-            <form className="profile-form" onSubmit={(e) => { e.preventDefault(); void run(() => proposePurpose(form), "Proposed. A safety officer now needs to approve it.", () => setForm({ ...form, statement: "" })); }}>
+            <form className="profile-form" onSubmit={(e) => { e.preventDefault(); void run(() => proposePurpose(form), t("plat.purposes.proposedASafetyOfficer"), () => setForm({ ...form, statement: "" })); }}>
               <label>{t("plat.purposes.capability")}<select value={form.capability} onChange={(e) => setForm({ ...form, capability: e.target.value })} required>
                   <option value="">{t("plat.purposes.chooseOne")}</option>{caps.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
@@ -79,16 +79,16 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
               <b>{r.capability} <small>version {r.version}</small> <Pill kind={STATUS[r.status].kind}>{STATUS[r.status].text}</Pill> <Pill kind={r.classification === "regulated" ? "bad" : "info"}>{r.classification.replace("_", " ")}</Pill>{r.reclassifies && <> <Pill kind="warn">{t("plat.purposes.changesTheClass")}</Pill></>}</b>
               <span style={{ whiteSpace: "pre-wrap" }}>{r.statement}</span>
               {r.status === "draft" && r.reclassifies && <span className="sub">This changes what the capability is classed as, so two different safety officers must review it. Reviews so far: {r.reviews} of {r.reviews_needed}.</span>}
-              <span className="sub">For {r.intended_users}.{r.legal_manufacturer ? ` Legal manufacturer: ${r.legal_manufacturer}.` : ""}{r.note ? ` Withdrawn: ${r.note}` : ""}</span>
+              <span className="sub">For {r.intended_users}.{r.legal_manufacturer ? t("plat.purposes.legalManufacturerLegalManufacturer", { legal_manufacturer: r.legal_manufacturer }) : ""}{r.note ? t("plat.purposes.withdrawnNote", { note: r.note }) : ""}</span>
               {canDecide && (r.status === "draft" || r.status === "approved") && (reason?.id === r.public_id ? (
                 <span className="form-row">
-                  <input aria-label={`Why withdraw ${r.capability} version ${r.version}`} placeholder={t("plat.purposes.why3To300")} maxLength={300} value={reason.value} onChange={(e) => setReason({ id: r.public_id, value: e.target.value })} />
-                  <button className="btn" disabled={busy || reason.value.trim().length < 3} onClick={() => void run(() => purposeStep(r.public_id, "retire", reason.value), "Withdrawn.", () => setReason(null))}>{t("plat.purposes.withdrawIt")}</button>
+                  <input aria-label={t("plat.purposes.whyWithdrawCapabilityVersion", { capability: r.capability, version: r.version })} placeholder={t("plat.purposes.why3To300")} maxLength={300} value={reason.value} onChange={(e) => setReason({ id: r.public_id, value: e.target.value })} />
+                  <button className="btn" disabled={busy || reason.value.trim().length < 3} onClick={() => void run(() => purposeStep(r.public_id, "retire", reason.value), t("plat.purposes.withdrawn"), () => setReason(null))}>{t("plat.purposes.withdrawIt")}</button>
                   <button className="btn ghost" onClick={() => setReason(null)}>{t("appts.cancel")}</button>
                 </span>
               ) : (
                 <span className="form-row">
-                  {r.status === "draft" && <button className="btn" disabled={busy} onClick={() => void run(() => purposeStep(r.public_id, "approve"), "Approved.")}>{r.reclassifies ? "Review" : "Approve"} {r.capability} version {r.version}</button>}
+                  {r.status === "draft" && <button className="btn" disabled={busy} onClick={() => void run(() => purposeStep(r.public_id, "approve"), t("plat.purposes.approved"))}>{r.reclassifies ? t("plat.purposes.review") : t("part.claim.approve")} {r.capability} version {r.version}</button>}
                   <button className="btn ghost" onClick={() => setReason({ id: r.public_id, value: "" })}>{t("plat.purposes.withdraw")}</button>
                 </span>
               ))}

@@ -5,42 +5,42 @@ import {
 } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
-const STATUS = {
-  OPEN: { text: "Open", kind: "info" },
-  VERIFIED: { text: "Verified", kind: "ok" },
-  REJECTED: { text: "Rejected", kind: "bad" },
-  ACCEPTED: { text: "Risk accepted", kind: "ok" },
-  RETIRED: { text: "Retired", kind: "warn" },
-} as const;
+import { t, translated } from "@shared/i18n";
+const STATUS = translated({
+  OPEN: { text: "messages.open", kind: "info" },
+  VERIFIED: { text: "ops.identity.verifiedPill", kind: "ok" },
+  REJECTED: { text: "plat.codeMaps.rejected", kind: "bad" },
+  ACCEPTED: { text: "plat.hazards.riskAccepted", kind: "ok" },
+  RETIRED: { text: "ops.ai.wRetired", kind: "warn" },
+} as const);
 const SCALE = ["1", "2", "3", "4", "5"];
 const SEVERITY_WORDS = ["", "negligible", "minor", "serious", "critical", "catastrophic"];
 const PROBABILITY_WORDS = ["", "rare", "unlikely", "possible", "likely", "frequent"];
 
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
-  return code === "POLICY_DENIED" ? "You cannot do that: the person who assessed a hazard may not review or accept it, and only safety officers decide."
-    : code === "CONFLICT_VERSION" ? "That hazard is not in a state where this step is allowed."
-    : code === "VALIDATION_FAILED" ? "Check the form: severity and probability from 1 to 5, a remaining risk, a few words on how you judged it, and a note where one is required. A HIGH remaining risk cannot be accepted: reduce it and assess again. Accepting also needs at least one verified risk control and none still waiting. A control must name a test that exists, like tests/test_two_step.py::test_name."
-    : e instanceof Error ? e.message : "That did not work";
+  return code === "POLICY_DENIED" ? t("plat.hazards.youCannotDoThat")
+    : code === "CONFLICT_VERSION" ? t("plat.hazards.thatHazardIsNot")
+    : code === "VALIDATION_FAILED" ? t("plat.hazards.checkTheFormSeverity")
+    : e instanceof Error ? e.message : t("common.didNotWork");
 }
 
-const KINDS = {
-  preventive: "Stops the harm happening",
-  detection: "Detects the failure",
-  fallback: "A safe fallback",
-  monitoring: "A signal someone watches",
-} as const;
-const CONTROL_STATE = {
-  proposed: { text: "Waiting for a check", kind: "warn" },
-  verified: { text: "Verified", kind: "ok" },
-  withdrawn: { text: "Withdrawn", kind: "info" },
-} as const;
-const TEST_STATE = {
-  found: { text: "test found", kind: "ok" },
+const KINDS = translated({
+  preventive: "plat.hazards.stopsTheHarmHappening",
+  detection: "plat.hazards.detectsTheFailure",
+  fallback: "plat.hazards.aSafeFallback",
+  monitoring: "plat.hazards.aSignalSomeoneWatches",
+} as const);
+const CONTROL_STATE = translated({
+  proposed: { text: "plat.hazards.waitingForACheck", kind: "warn" },
+  verified: { text: "ops.identity.verifiedPill", kind: "ok" },
+  withdrawn: { text: "claims.withdrawn", kind: "info" },
+} as const);
+const TEST_STATE = translated({
+  found: { text: "plat.hazards.testFound", kind: "ok" },
   missing: { text: "TEST MISSING", kind: "bad" },
-  not_shipped: { text: "tests not in this install", kind: "info" },
-} as const;
+  not_shipped: { text: "plat.hazards.testsNotInThis", kind: "info" },
+} as const);
 
 /** The risk controls of one hazard, each tied to the automated test that proves it (DEV-382). One
  *  safety officer proposes, a DIFFERENT one verifies; changing the controls of a signed-off hazard
@@ -64,7 +64,7 @@ function Controls({ hazard, canDecide, version, onChanged }: {
     finally { setBusy(false); }
   }
   const signedOff = hazard.status === "VERIFIED" || hazard.status === "ACCEPTED";
-  const reopens = signedOff ? " The hazard is open again for a new review." : "";
+  const reopens = signedOff ? t("plat.hazards.theHazardIsOpen") : "";
   return (
     <>
       <h3 style={{ fontSize: 14, margin: "14px 0 6px" }}>{t("plat.hazards.riskControlsAndTheir")}</h3>
@@ -77,11 +77,11 @@ function Controls({ hazard, canDecide, version, onChanged }: {
               <small>{c.description}</small>
               <small>Where: {c.implementation} · Test: <code>{c.test_ref}</code> <Pill kind={TEST_STATE[c.test].kind}>{TEST_STATE[c.test].text}</Pill></small>
               <small>Proposed by {c.proposed_by || "—"}{c.verified_by ? ` · verified by ${c.verified_by} on build ${c.verified_build || "?"}: ${c.evidence_note}` : ""}
-                {c.state === "withdrawn" ? ` · withdrawn by ${c.withdrawn_by}: ${c.withdrawn_reason}` : ""}</small>
+                {c.state === "withdrawn" ? t("plat.hazards.withdrawnByWithdrawnBy", { withdrawn_by: c.withdrawn_by, withdrawn_reason: c.withdrawn_reason }) : ""}</small>
             </div>
             {canDecide && c.state !== "withdrawn" && (
               <div className="form-row">
-                <input aria-label={`Note for ${c.control_no}`} placeholder={c.state === "proposed" ? "What you checked (to verify), or why (to withdraw)" : "Why it is withdrawn"}
+                <input aria-label={t("plat.hazards.noteForControlNo", { control_no: c.control_no })} placeholder={c.state === "proposed" ? t("plat.hazards.whatYouCheckedTo") : t("plat.hazards.whyItIsWithdrawn")}
                   maxLength={300} value={text[c.id] ?? ""} onChange={(e) => setText({ ...text, [c.id]: e.target.value })} />
                 {c.state === "proposed" && (
                   <button className="btn" disabled={busy || (text[c.id] ?? "").trim().length < 5}
@@ -105,7 +105,7 @@ function Controls({ hazard, canDecide, version, onChanged }: {
             value={form.test_ref} onChange={(e) => setForm({ ...form, test_ref: e.target.value })} />
           <button className="btn" disabled={busy || form.description.trim().length < 10 || form.implementation.trim().length < 3 || !form.test_ref.trim()}
             onClick={() => void run(async () => { await proposeHazardControl(hazard.id, form); setForm({ ...form, description: "", implementation: "", test_ref: "" }); },
-              `Control proposed. A different safety officer must verify it.${reopens}`)}>{t("plat.hazards.proposeControl")}</button>
+              t("plat.hazards.controlProposedADifferent", { reopens }))}>{t("plat.hazards.proposeControl")}</button>
         </div>
       )}
       {error && <div className="error" role="alert">{error}</div>}
@@ -169,13 +169,13 @@ export function Hazards() {
       <div className="hero"><div>
         <h1>{t("plat.hazards.hazards")}</h1>
         <p>{t("plat.hazards.waysTheProductCould")} <b>different</b> safety officer reviews it; only then can the remaining risk be accepted (never when it is high).
-          {canDecide ? " You can decide." : " You can read; only safety officers decide."} Never put patient details in a note.</p>
+          {canDecide ? t("plat.hazards.youCanDecide") : t("plat.hazards.youCanReadOnly")} Never put patient details in a note.</p>
       </div></div>
       {(error || loadError) && <div className="error" role="alert">{error || loadError}</div>}
       {done && <div className="success" role="status">{done}</div>}
       <TraceSummary version={version} />
       <div className="grid">
-        <Card title={`${library === "product" ? "Product hazards (H01 to H20)" : "AI hazards (HAI-01 to HAI-16)"}: ${shown.length}`}
+        <Card title={`${library === "product" ? t("plat.hazards.productHazardsH01To") : t("plat.hazards.aiHazardsHai01")}: ${shown.length}`}
           sub={`${count("OPEN")} open, ${count("VERIFIED")} verified, ${count("ACCEPTED")} accepted, ${count("REJECTED")} rejected, ${count("RETIRED")} retired`}>
           <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
             <button className={`btn ${library === "product" ? "" : "ghost"}`} aria-pressed={library === "product"} onClick={() => { setLibrary("product"); setOpen(""); }}>{t("plat.hazards.productHazards")}</button>
@@ -188,9 +188,9 @@ export function Hazards() {
                 <small>{h.title}</small>
                 <small>{h.assessed
                   ? `Severity ${h.severity} (${SEVERITY_WORDS[h.severity]}), probability ${h.probability} (${PROBABILITY_WORDS[h.probability]}), remaining risk ${h.residual_risk}. Assessed by ${h.assessed_by}${h.reviewer ? `, reviewed by ${h.reviewer}` : ""}.`
-                  : "Not assessed yet."}</small>
+                  : t("plat.hazards.notAssessedYet")}</small>
               </div>
-              <button className="btn ghost" aria-label={`Open ${h.ref_no}`} onClick={() => setOpen(open === h.id ? "" : h.id)}>{open === h.id ? "Close" : "Open"}</button>
+              <button className="btn ghost" aria-label={t("plat.hazards.openRefNo", { ref_no: h.ref_no })} onClick={() => setOpen(open === h.id ? "" : h.id)}>{open === h.id ? t("notes.close") : t("messages.open")}</button>
             </div>
           ))}
         </Card>
@@ -209,21 +209,21 @@ export function Hazards() {
                   <input aria-label={t("plat.hazards.howYouJudgedIt")} placeholder={t("plat.hazards.howYouJudgedIt2")} maxLength={300} value={form.basis_method} onChange={(e) => setForm({ ...form, basis_method: e.target.value })} />
                   <input aria-label={t("plat.hazards.theHazardousSituation")} placeholder={t("plat.hazards.theSituationOptionalNo")} maxLength={500} value={form.hazardous_situation} onChange={(e) => setForm({ ...form, hazardous_situation: e.target.value })} />
                   <button className="btn" disabled={busy || form.basis_method.trim().length < 5}
-                    onClick={() => void run(() => assessHazard(chosen.id, { severity: Number(form.severity), probability: Number(form.probability), residual_risk: form.residual_risk, basis_method: form.basis_method, hazardous_situation: form.hazardous_situation }), "Assessment saved. It now needs a different safety officer to review it.")}>{t("plat.hazards.saveAssessment")}</button>
+                    onClick={() => void run(() => assessHazard(chosen.id, { severity: Number(form.severity), probability: Number(form.probability), residual_risk: form.residual_risk, basis_method: form.basis_method, hazardous_situation: form.hazardous_situation }), t("plat.hazards.assessmentSavedItNow"))}>{t("plat.hazards.saveAssessment")}</button>
                 </div>
                 <h3 style={{ fontSize: 14, margin: "14px 0 6px" }}>{t("plat.hazards.reviewAcceptOrRetire")}</h3>
                 <div className="form-row">
                   <input aria-label={t("clin.note.note")} placeholder={t("plat.hazards.noteNeededToReject")} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
                   {chosen.status === "OPEN" && chosen.assessed && (
                     <>
-                      <button className="btn" disabled={busy} onClick={() => void run(() => reviewHazard(chosen.id, "verified", note), "Verified.")}>{t("plat.hazards.verifyIndependentReview")}</button>
-                      <button className="btn ghost" disabled={busy || !note.trim()} onClick={() => void run(() => reviewHazard(chosen.id, "rejected", note), "Rejected: the assessor can fix it and assess again.")}>{t("plat.codeMaps.reject")}</button>
+                      <button className="btn" disabled={busy} onClick={() => void run(() => reviewHazard(chosen.id, "verified", note), t("plat.hazards.verified"))}>{t("plat.hazards.verifyIndependentReview")}</button>
+                      <button className="btn ghost" disabled={busy || !note.trim()} onClick={() => void run(() => reviewHazard(chosen.id, "rejected", note), t("plat.hazards.rejectedTheAssessorCan"))}>{t("plat.codeMaps.reject")}</button>
                     </>
                   )}
                   {chosen.status === "VERIFIED" && (
-                    <button className="btn" disabled={busy} onClick={() => void run(() => acceptHazard(chosen.id, note), "Remaining risk accepted.")}>{t("plat.hazards.acceptTheRemainingRisk")}</button>
+                    <button className="btn" disabled={busy} onClick={() => void run(() => acceptHazard(chosen.id, note), t("plat.hazards.remainingRiskAccepted"))}>{t("plat.hazards.acceptTheRemainingRisk")}</button>
                   )}
-                  <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run(() => retireHazard(chosen.id, note), "Retired.")}>{t("plat.hazards.retire")}</button>
+                  <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run(() => retireHazard(chosen.id, note), t("plat.hazards.retired"))}>{t("plat.hazards.retire")}</button>
                 </div>
               </>
             )}

@@ -42,7 +42,7 @@ _INTERPRETATION = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpret
 _RESULT = {
     "normal": ("N", "final", "All values within the reference range."),
     "abnormal": ("A", "final", "Haemoglobin below the reference range."),
-    "critical": ("CRIT", "final", "Potassium far above the reference range."),
+    "critical": ("AA", "final", "Potassium far above the reference range."),
     "corrected": ("N", "corrected", "Corrected: the earlier value came from another sample."),
 }
 
@@ -111,3 +111,56 @@ def check(resource: Any) -> dict[str, Any]:
         "result": "held" if issues else "accepted",
         "issues": [{"path": i.path, "code": i.code, "text": i.text} for i in issues],
     }
+
+
+# ------------------------------------------------------------------ UK Core conformance (A9)
+# The official profiles each kind of message is checked against with the HL7 FHIR validator
+# (scripts/ukcore_conformance.py), from the pinned package fhir.UK_CORE_PACKAGE. A Bundle has no
+# UK Core profile of its own: it is checked against base FHIR R4, its entries against theirs.
+_UKCORE = "https://fhir.hl7.org.uk/StructureDefinition/"
+CONFORMANCE_PROFILES = {
+    "ServiceRequest": _UKCORE + "UKCore-ServiceRequest",
+    "DiagnosticReport": _UKCORE + "UKCore-DiagnosticReport-Lab",
+    "Observation": _UKCORE + "UKCore-Observation-Lab",
+    "Bundle": None,
+}
+
+
+def _value(oid: str, subject: str, value: float, flag: str, low: float, high: float,
+           unit: str = "g/L") -> dict[str, Any]:
+    return {
+        "resourceType": "Observation",
+        "id": oid,
+        "category": [fhir.LAB_VALUE_CATEGORY],
+        "status": "final",
+        "code": {"coding": [{"system": fhir.SNOMED, "code": "26604007"}], "text": "Haemoglobin"},
+        "subject": {"reference": subject},
+        "valueQuantity": {"value": value, "unit": unit, "system": "http://unitsofmeasure.org",
+                          "code": unit},
+        "referenceRange": [{"low": {"value": low, "unit": unit, "system": "http://unitsofmeasure.org",
+                                    "code": unit},
+                            "high": {"value": high, "unit": unit, "system": "http://unitsofmeasure.org",
+                                     "code": unit}}],
+        "interpretation": [{"coding": [{"system": _INTERPRETATION, "code": flag}]}],
+    }
+
+
+def conformance_samples() -> list[tuple[str, dict[str, Any]]]:
+    """Every kind of FHIR message Zoiko sends or accepts, as (name, resource), built with the code
+    real messages use. Each passes Zoiko's own UK Core checks; the conformance script then checks
+    them against the published UK Core package, so a rule Zoiko got wrong shows up."""
+    out: list[tuple[str, dict[str, Any]]] = []
+    for p in PATIENTS:
+        out.append((f"order-{p['scenario']}", example_order(p)))
+        if p["scenario"] != "held":                      # the held one is meant to fail
+            out.append((f"report-{p['scenario']}", example_report(p)))
+    alpha = PATIENTS[0]
+    subject = f"Patient/{_order_ref(alpha)}"
+    values = [_value("synthetic-001-v1", subject, 128, "N", 115, 165),
+              _value("synthetic-001-v2", subject, 98, "L", 115, 165)]
+    out += [(f"value-{v['id'][-2:]}", v) for v in values]
+    report = {**example_report(alpha), "id": "synthetic-001-report-values",
+              "result": [{"reference": f"Observation/{v['id']}"} for v in values]}
+    out.append(("bundle-report-with-values",
+                {**fhir.collection(report, values), "id": "synthetic-001-bundle"}))
+    return out

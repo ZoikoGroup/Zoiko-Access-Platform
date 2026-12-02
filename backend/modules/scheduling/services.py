@@ -257,6 +257,23 @@ def _open_slots(service_ref: str, now: dt.datetime) -> QuerySet[Slot]:
     )
 
 
+def open_slot_places(clock: Clock | None = None) -> dict[str, set[str]]:
+    """For every service, the sites where it has at least one free future time:
+    {service public id: {location public id, ...}}. Used to find a service's nearest site."""
+    taken = Booking.objects.filter(slot=OuterRef("pk"), status__in=ACTIVE_BOOKING)
+    rows = (
+        Slot.objects.filter(status=SlotStatus.OPEN, starts_at__gt=utc_now(clock), **_scope())
+        .annotate(is_taken=Exists(taken))
+        .filter(is_taken=False)
+        .values_list("service_ref", "location_ref")
+        .distinct()
+    )
+    places: dict[str, set[str]] = {}
+    for service_ref, location_ref in rows:
+        places.setdefault(service_ref, set()).add(location_ref)
+    return places
+
+
 def open_slots_with_doctor(
     *, limit: int = 1000, clock: Clock | None = None
 ) -> list[dict[str, Any]]:

@@ -1,20 +1,23 @@
 import { useEffect, useState } from "react";
-import { getIncoming, getOrderSystem, incomingStep, setOrderSystem, type OrderSystem, getRequestHistory } from "../api";
+import { getIncomingPage, getOrderSystem, getRequestHistory, incomingStep, setOrderSystem, type OrderSystem } from "../api";
 import { ValuesEditor, toValues, type ValueRow } from "./ResultValues";
 import { ReportPdf } from "./ReportPdf";
 import { StepHistory } from "@shared/StepHistory";
 import type { Incoming, IncomingState } from "../types";
 import { Card, Pill } from "../ui";
+import { t } from "@shared/i18n";
+import { OlderButton, usePagedLoad } from "@shared/paging";
+import type { MessageKey } from "@shared/locales/en";
 import { Gate, useLoad } from "../useLoad";
 
-const KIND: Record<string, string> = {
-  lab_order: "Laboratory or imaging order", pharmacy_request: "Pharmacy request", homecare_referral: "Home-care referral",
+const KIND: Record<string, MessageKey> = {
+  lab_order: "clin.res.kindLab", pharmacy_request: "clin.res.kindPharmacy", homecare_referral: "clin.res.kindHomecare",
 };
-const STATE: Record<IncomingState, { text: string; kind: "ok" | "warn" | "info" | "bad" }> = {
-  requested: { text: "New", kind: "warn" }, accepted: { text: "Accepted", kind: "info" },
-  declined: { text: "Declined", kind: "bad" }, in_progress: { text: "In progress", kind: "info" },
-  result_available: { text: "Delivered", kind: "ok" }, reviewed: { text: "Delivered and reviewed", kind: "ok" },
-  cancelled: { text: "Cancelled by the clinic", kind: "info" },
+const STATE: Record<IncomingState, { text: MessageKey; kind: "ok" | "warn" | "info" | "bad" }> = {
+  requested: { text: "part.req.new", kind: "warn" }, accepted: { text: "referrals.accepted", kind: "info" },
+  declined: { text: "referrals.declined", kind: "bad" }, in_progress: { text: "req.inProgress", kind: "info" },
+  result_available: { text: "part.req.delivered", kind: "ok" }, reviewed: { text: "part.req.deliveredReviewed", kind: "ok" },
+  cancelled: { text: "part.req.cancelled", kind: "info" },
 };
 
 function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
@@ -25,7 +28,7 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
   const [correcting, setCorrecting] = useState(false);
   const [rows, setRows] = useState<ValueRow[]>([]);
   const [correction, setCorrection] = useState("corrected");
-  const [preliminary, setPreliminary] = useState(false);   // main's DEV-370 flag
+  const [preliminary, setPreliminary] = useState(false);   // DEV-370
   const [orderRef, setOrderRef] = useState("");
   const [birth, setBirth] = useState("");
   const [fulfilment, setFulfilment] = useState("dispensed");
@@ -41,93 +44,93 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
       onChanged();
     } catch (err) {
       const code = (err as { code?: string }).code;
-      setError(code === "VALIDATION_FAILED" ? (step === "decline" ? "Give a reason (3 to 200 characters)." : "Give the reference of your result (3 to 40 letters, digits or . _ : -).")
-        : code === "CONFLICT_VERSION" ? "That step is not possible now: the request has moved on."
-        : code === "POLICY_DENIED" ? "Your role does not handle this kind of request."
-        : err instanceof Error ? err.message : "That did not work");
+      setError(code === "VALIDATION_FAILED" ? (step === "decline" ? t("part.req.giveReason") : t("part.req.giveRef"))
+        : code === "CONFLICT_VERSION" ? t("part.req.movedOn")
+        : code === "POLICY_DENIED" ? t("part.req.notYourKind")
+        : err instanceof Error ? err.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
   const state = STATE[r.state];
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
-        <b>{r.label} <Pill kind={state.kind}>{state.text}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">urgent</Pill></>}{r.on_hold && <> <Pill kind="warn">on hold</Pill></>}</b>
-        <small>{KIND[r.kind]} from {r.from} · order {r.token} · {r.ref_no}</small>
-        {r.state === "declined" && r.decision_note && <small>Your reason: {r.decision_note}</small>}
-        {r.result_ref && <small>Your result reference: {r.result_ref}{(r.result_version ?? 0) > 1 ? ` · version ${r.result_version} (${r.result_correction})` : ""}</small>}
-        {r.identity && <small>Patient (shared with their agreement, for this request only): <b>{r.identity.name}</b>{r.identity.birth_date ? `, born ${r.identity.birth_date}` : ""}. Do not keep or use it for anything else.</small>}
-        {!r.identity && r.consent !== "declined" && r.consent !== "withdrawn" && <small>Waiting for the patient to agree to tell you who they are. You cannot accept or start until they do.</small>}
-        {(r.consent === "withdrawn" || r.consent === "declined") && <small>The patient did not agree, or took their agreement back. Nothing about them is shown.</small>}
-        {r.on_hold && <small>This request is on hold for now. Nothing is needed from you until it is released.</small>}
+        <b>{r.label} <Pill kind={state.kind}>{t(state.text)}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">{t("clin.res.urgent")}</Pill></>}{r.on_hold && <> <Pill kind="warn">{t("part.req.onHold")}</Pill></>}</b>
+        <small>{t("part.req.meta", { kind: KIND[r.kind] ? t(KIND[r.kind]) : r.kind, from: r.from, token: r.token, no: r.ref_no })}</small>
+        {r.state === "declined" && r.decision_note && <small>{t("part.claim.yourReason", { reason: r.decision_note })}</small>}
+        {r.result_ref && <small>{t("part.req.yourResultRef", { ref: r.result_ref })}{(r.result_version ?? 0) > 1 ? ` · ${t("part.req.version", { n: r.result_version ?? 0, what: r.result_correction ?? "" })}` : ""}</small>}
+        {r.identity && <small>{t("part.req.patientShared")} <b>{r.identity.name}</b>{r.identity.birth_date ? `, ${t("part.req.born", { date: r.identity.birth_date })}` : ""}. {t("part.req.doNotKeep")}</small>}
+        {!r.identity && r.consent !== "declined" && r.consent !== "withdrawn" && <small>{t("part.req.waitingAgree")}</small>}
+        {(r.consent === "withdrawn" || r.consent === "declined") && <small>{t("part.req.didNotAgree")}</small>}
+        {r.on_hold && <small>{t("part.req.onHoldText")}</small>}
         {error && <div className="error" role="alert">{error}</div>}
       </div>
       {r.state === "requested" && !r.on_hold && r.consent === "granted" && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button className="btn" disabled={busy} onClick={() => void run("accept")}>Accept</button>
-          <input className="field" aria-label={`Reason for declining ${r.token}`} placeholder="Reason, if you decline" value={note} onChange={(e) => setNote(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
-          <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("decline")}>Decline</button>
+          <button className="btn" disabled={busy} onClick={() => void run("accept")}>{t("clin.ref.accept")}</button>
+          <input className="field" aria-label={t("part.claim.reasonFor", { no: r.token })} placeholder={t("part.req.reasonPh")} value={note} onChange={(e) => setNote(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+          <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("decline")}>{t("clin.ref.decline")}</button>
         </div>
       )}
-      {r.state === "accepted" && !r.on_hold && r.consent === "granted" && <div><button className="btn" disabled={busy} onClick={() => void run("start")}>Start work</button></div>}
+      {r.state === "accepted" && !r.on_hold && r.consent === "granted" && <div><button className="btn" disabled={busy} onClick={() => void run("start")}>{t("part.req.start")}</button></div>}
       {r.state === "in_progress" && !r.on_hold && r.consent === "granted" && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input className="field" aria-label={`Result reference for ${r.token}`} placeholder="Your reference for the result" value={result} onChange={(e) => setResult(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
-          <label style={{ flexBasis: "100%" }}>Short summary of the result (optional, up to 2000 characters)
+          <input className="field" aria-label={t("part.req.resultRefFor", { token: r.token })} placeholder={t("part.req.resultRefPh")} value={result} onChange={(e) => setResult(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+          <label style={{ flexBasis: "100%" }}>{t("part.req.summary")}
             <textarea className="field" rows={4} maxLength={2000} value={summary} onChange={(e) => setSummary(e.target.value)} style={{ width: "100%" }} />
           </label>
-          <label>Rating{" "}
-            <select value={flag} onChange={(e) => setFlag(e.target.value)} aria-label={`Rating for ${r.token}`}>
-              <option value="normal">Normal</option><option value="abnormal">Abnormal</option><option value="critical">Critical</option>
+          <label>{t("part.req.rating")}{" "}
+            <select value={flag} onChange={(e) => setFlag(e.target.value)} aria-label={t("part.req.ratingFor", { token: r.token })}>
+              <option value="normal">{t("part.val.normal")}</option><option value="abnormal">{t("part.val.abnormal")}</option><option value="critical">{t("part.val.critical")}</option>
             </select>
           </label>
-          <ValuesEditor rows={rows} onChange={setRows} label={`Measured values for ${r.token}`} />
-          <label><input type="checkbox" checked={preliminary} onChange={(e) => setPreliminary(e.target.checked)} /> Preliminary: not final yet (it cannot be reviewed until you send the final one)</label>
+          <ValuesEditor rows={rows} onChange={setRows} label={t("req.valuesFor", { label: r.token })} />
+          <label><input type="checkbox" checked={preliminary} onChange={(e) => setPreliminary(e.target.checked)} /> {t("part.req.preliminary")}</label>
           {r.kind === "pharmacy_request" && (
-            <label>What you did<select value={fulfilment} onChange={(e) => setFulfilment(e.target.value)} aria-label={`Dispensing for ${r.token}`}>
-              <option value="dispensed">Dispensed</option><option value="partly_dispensed">Partly dispensed</option><option value="not_dispensed">Could not dispense</option></select></label>
+            <label>{t("part.req.whatYouDid")}<select value={fulfilment} onChange={(e) => setFulfilment(e.target.value)} aria-label={t("part.req.dispensingFor", { token: r.token })}>
+              <option value="dispensed">{t("part.req.dispensed")}</option><option value="partly_dispensed">{t("part.req.partlyDispensed")}</option><option value="not_dispensed">{t("part.req.notDispensed")}</option></select></label>
           )}
-          <label>Order number on your result (optional check)<input value={orderRef} onChange={(e) => setOrderRef(e.target.value)} placeholder={r.token} /></label>
-          <label>Patient's date of birth on your result (optional check)<input type="date" value={birth} onChange={(e) => setBirth(e.target.value)} /></label>
-          <small style={{ flexBasis: "100%" }}>If either does not match the request, your result is held for the clinic to check and nobody is told.</small>
-          <small style={{ flexBasis: "100%" }}>Only the ordering clinic's treating doctor can read the summary and the values. A critical rating stands out to them. Do not put the patient's name in them.</small>
-          <button className="btn" disabled={busy || result.trim().length < 3} onClick={() => void run("deliver")}>Mark the result as available</button>
+          <label>{t("part.req.orderCheck")}<input value={orderRef} onChange={(e) => setOrderRef(e.target.value)} placeholder={r.token} /></label>
+          <label>{t("part.req.birthCheck")}<input type="date" value={birth} onChange={(e) => setBirth(e.target.value)} /></label>
+          <small style={{ flexBasis: "100%" }}>{t("part.req.mismatchHeld")}</small>
+          <small style={{ flexBasis: "100%" }}>{t("part.req.onlyDoctor")}</small>
+          <button className="btn" disabled={busy || result.trim().length < 3} onClick={() => void run("deliver")}>{t("part.req.markAvailable")}</button>
         </div>
       )}
       {(r.state === "result_available" || r.state === "reviewed") && <ReportPdf requestId={r.id} token={r.token} />}
       {r.last_held && r.last_held.status !== "released" && (
-        <div className="notice" role="status">{r.last_held.status === "rejected" ? `The clinic sent your result back: ${r.last_held.note}. Check it and send it again.` : "Your result did not match the request and is held for the clinic to check."}</div>
+        <div className="notice" role="status">{r.last_held.status === "rejected" ? t("part.req.sentBack", { note: r.last_held.note }) : t("part.req.heldMismatch")}</div>
       )}
-      {r.result_preliminary && <small>You sent this as preliminary: send a correction when the final result is ready.</small>}
+      {r.result_preliminary && <small>{t("part.req.sentPreliminary")}</small>}
       {(r.state === "result_available" || r.state === "reviewed") && !correcting && !r.withdrawn && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button className="btn ghost" onClick={() => { setCorrecting(true); setResult(r.result_ref); }}>Send a correction</button>
-          <input className="field" aria-label={`Reason to withdraw ${r.token}`} placeholder="Reason, if you withdraw the report" value={note} onChange={(e) => setNote(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
-          <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("withdraw")}>Withdraw the report</button>
+          <button className="btn ghost" onClick={() => { setCorrecting(true); setResult(r.result_ref); }}>{t("part.req.sendCorrection")}</button>
+          <input className="field" aria-label={t("part.req.withdrawReasonFor", { token: r.token })} placeholder={t("part.req.withdrawReasonPh")} value={note} onChange={(e) => setNote(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+          <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("withdraw")}>{t("part.req.withdraw")}</button>
         </div>
       )}
-      {r.withdrawn && <small>You withdrew this report.</small>}
+      {r.withdrawn && <small>{t("part.req.youWithdrew")}</small>}
       {(r.state === "result_available" || r.state === "reviewed") && correcting && (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} role="region" aria-label={`Correction for ${r.token}`}>
-          <label>What changed{" "}
-            <select value={correction} onChange={(e) => setCorrection(e.target.value)} aria-label={`Kind of correction for ${r.token}`}>
-              <option value="corrected">Corrected (the result was wrong)</option>
-              <option value="amended">Amended (changed after more work)</option>
-              <option value="appended">Added to (more information)</option>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} role="region" aria-label={t("part.req.correctionFor", { token: r.token })}>
+          <label>{t("part.req.whatChanged")}{" "}
+            <select value={correction} onChange={(e) => setCorrection(e.target.value)} aria-label={t("part.req.kindFor", { token: r.token })}>
+              <option value="corrected">{t("part.req.corrected")}</option>
+              <option value="amended">{t("part.req.amended")}</option>
+              <option value="appended">{t("part.req.appended")}</option>
             </select>
           </label>
-          <input className="field" aria-label={`New result reference for ${r.token}`} placeholder="Your reference for the new version" value={result} onChange={(e) => setResult(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
-          <label style={{ flexBasis: "100%" }}>The full new summary (it replaces the old one, which stays on record)
+          <input className="field" aria-label={t("part.req.newRefFor", { token: r.token })} placeholder={t("part.req.newRefPh")} value={result} onChange={(e) => setResult(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+          <label style={{ flexBasis: "100%" }}>{t("part.req.newSummary")}
             <textarea className="field" rows={4} maxLength={2000} value={summary} onChange={(e) => setSummary(e.target.value)} style={{ width: "100%" }} />
           </label>
-          <label>Rating{" "}
-            <select value={flag} onChange={(e) => setFlag(e.target.value)} aria-label={`New rating for ${r.token}`}>
-              <option value="normal">Normal</option><option value="abnormal">Abnormal</option><option value="critical">Critical</option>
+          <label>{t("part.req.rating")}{" "}
+            <select value={flag} onChange={(e) => setFlag(e.target.value)} aria-label={t("part.req.newRatingFor", { token: r.token })}>
+              <option value="normal">{t("part.val.normal")}</option><option value="abnormal">{t("part.val.abnormal")}</option><option value="critical">{t("part.val.critical")}</option>
             </select>
           </label>
-          <ValuesEditor rows={rows} onChange={setRows} label={`New measured values for ${r.token}`} />
-          <small style={{ flexBasis: "100%" }}>The doctor is asked to review the result again. The earlier version, with its values, is kept exactly as you sent it.</small>
-          <button className="btn" disabled={busy || result.trim().length < 3} onClick={() => void run("correct")}>Send the correction</button>
-          <button className="btn ghost" disabled={busy} onClick={() => setCorrecting(false)}>Cancel</button>
+          <ValuesEditor rows={rows} onChange={setRows} label={t("part.req.newValuesFor", { token: r.token })} />
+          <small style={{ flexBasis: "100%" }}>{t("part.req.reviewAgain")}</small>
+          <button className="btn" disabled={busy || result.trim().length < 3} onClick={() => void run("correct")}>{t("part.req.sendTheCorrection")}</button>
+          <button className="btn ghost" disabled={busy} onClick={() => setCorrecting(false)}>{t("appts.cancel")}</button>
         </div>
       )}
       <StepHistory label={r.ref_no} load={() => getRequestHistory(r.id)} />
@@ -141,18 +144,24 @@ export function Requests() {
 }
 
 function RequestsInner({ onChanged }: { onChanged: () => void }) {
-  const list = useLoad(getIncoming, 30_000);
+  const first = useLoad(() => getIncomingPage(), 30_000);
+  const list = usePagedLoad(first, (c) => getIncomingPage(c), (p) => p.requests, (r) => r.id);
   return (
     <>
       <div className="hero"><div>
-        <h1>Incoming requests</h1>
-        <p>Requests clinics have sent you. You are told an order number, what is asked and how urgent it is: never who the patient is. A result stays with you: you only say that it is available and give your own reference for it.</p>
+        <h1>{t("part.nav.requests")}</h1>
+        <p>{t("part.req.lead")}</p>
       </div></div>
       <OrderSystemCard />
       <div className="grid">
-        <Card title="Requests">
-          <Gate result={list}>
-            {(rows) => rows.length === 0 ? <div className="empty">No requests yet.</div> : rows.map((r) => <Row key={r.id} r={r} onChanged={onChanged} />)}
+        <Card title={t("part.req.requests")}>
+          <Gate result={list.result}>
+            {(rows) => (
+              <>
+                {rows.length === 0 ? <div className="empty">{t("part.req.none")}</div> : rows.map((r) => <Row key={r.id} r={r} onChanged={onChanged} />)}
+                <OlderButton hasMore={list.hasMore} busy={list.busy} error={list.error} label={t("common.showOlderRequests")} onMore={list.more} />
+              </>
+            )}
           </Gate>
         </Card>
       </div>
@@ -165,22 +174,22 @@ function RequestsInner({ onChanged }: { onChanged: () => void }) {
 export function OrderSystemCard() {
   const [data, setData] = useState<OrderSystem | null>(null);
   const [error, setError] = useState("");
-  const load = () => getOrderSystem().then(setData).catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load"));
+  const load = () => getOrderSystem().then(setData).catch((e: unknown) => setError(e instanceof Error ? e.message : t("common.couldNotLoad")));
   useEffect(() => { void load(); }, []);
   async function choose(system: string) {
     setError("");
     try { setData(await setOrderSystem(system)); }
-    catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
   }
   return (
     <div className="card" style={{ marginBottom: 12 }}>
-      <label>Receive coded orders in{" "}
-        <select aria-label="Order system" value={data?.system ?? ""} onChange={(e) => void choose(e.target.value)}>
-          <option value="">This app only</option>
-          {(data?.choices ?? []).map((c) => <option key={c.key} value={c.key}>{c.key}{c.simulated ? " (pretend, development only)" : ""}</option>)}
+      <label>{t("part.req.receiveIn")}{" "}
+        <select aria-label={t("part.req.orderSystem")} value={data?.system ?? ""} onChange={(e) => void choose(e.target.value)}>
+          <option value="">{t("part.req.appOnly")}</option>
+          {(data?.choices ?? []).map((c) => <option key={c.key} value={c.key}>{c.key}{c.simulated ? ` ${t("part.req.pretend")}` : ""}</option>)}
         </select>
       </label>
-      <small style={{ display: "block" }}>An order is sent to your system only when it has a SNOMED CT code and the patient has agreed. It never carries the patient's name.</small>
+      <small style={{ display: "block" }}>{t("part.req.orderNote")}</small>
       {error && <div className="error" role="alert">{error}</div>}
     </div>
   );

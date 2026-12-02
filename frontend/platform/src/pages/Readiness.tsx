@@ -2,36 +2,36 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, createRelease, getNamedPeople, getOnCallStaff, getReleasesReadiness, namePerson, namedStep, overrideBudget, releaseStep, type NamedPeople, type OnCallPerson, type ReleaseReadiness } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
+import { t, translated } from "@shared/i18n";
 type PillKind = "ok" | "warn" | "bad" | "info";
-const DECISION: Record<string, { text: string; kind: PillKind }> = {
-  no_go: { text: "Not ready", kind: "bad" }, g3_ready: { text: "Ready for production (G3)", kind: "warn" },
-  g4_authorized: { text: "Authorised for the country (G4)", kind: "ok" },
-};
-const STATUS: Record<string, { text: string; kind: PillKind }> = {
-  signed: { text: "Signed", kind: "ok" }, missing: { text: "Missing", kind: "info" },
-  expired: { text: "Expired", kind: "warn" }, vetoed: { text: "Vetoed", kind: "bad" },
-};
-const WORDS: Record<string, string> = {
-  signed_build: "Signed build and supply chain", security_signoff: "Security sign-off",
-  privacy_signoff: "Privacy sign-off", requirements_coverage: "Requirements covered by tests",
-  recovery_exercised: "Recovery exercised", operations_staffed: "Operations staffed",
-  legal_authority: "Legal authority for the country", clinical_partner: "Clinical partner in place",
-  clinical_safety_signoff: "Clinical safety sign-off", operating_entity: "Operating entity",
-  country_pack: "Signed country pack (checked by the system)",
-  hazard_register: "Every hazard accepted or retired (checked by the system)",
-  open_incidents: "No serious or unassessed incident open (checked by the system)",
-  intended_purpose: "Every capability has an approved intended purpose (checked by the system)",
-  clinical_safety_matrix: "No clinical-safety requirement is marked not built (checked by the system)",
-  error_budget: "The 30-day error budget is not used up (checked by the system)",
-  zoiko_two_step: "Zoiko staff must use two-step sign-in (checked by the system)",
-  cto_signoff: "Signed by the CTO", clinical_lead_signoff: "Signed by the Clinical safety lead",
-  key_recovery: "Two people hold a sealed copy of the master key (checked by the system)",
-};
-const TITLES: Record<string, string> = {
-  key_recovery: "Holds a sealed copy of the master key", cto: "CTO (signs releases)",
-  clinical_safety_lead: "Clinical safety lead (signs releases)",
-};
+const DECISION: Record<string, { text: string; kind: PillKind }> = translated({
+  no_go: { text: "plat.readiness.notReady", kind: "bad" }, g3_ready: { text: "plat.readiness.readyForProductionG3", kind: "warn" },
+  g4_authorized: { text: "plat.readiness.authorisedForTheCountry", kind: "ok" },
+});
+const STATUS: Record<string, { text: string; kind: PillKind }> = translated({
+  signed: { text: "clin.note.signed", kind: "ok" }, missing: { text: "plat.readiness.missing", kind: "info" },
+  expired: { text: "insurance.expired", kind: "warn" }, vetoed: { text: "plat.readiness.vetoed", kind: "bad" },
+});
+const WORDS: Record<string, string> = translated({
+  signed_build: "plat.readiness.signedBuildAndSupply", security_signoff: "plat.readiness.securitySignOff",
+  privacy_signoff: "plat.readiness.privacySignOff", requirements_coverage: "plat.readiness.requirementsCoveredByTests",
+  recovery_exercised: "plat.readiness.recoveryExercised", operations_staffed: "plat.readiness.operationsStaffed",
+  legal_authority: "plat.readiness.legalAuthorityForThe", clinical_partner: "plat.readiness.clinicalPartnerInPlace",
+  clinical_safety_signoff: "plat.readiness.clinicalSafetySignOff", operating_entity: "plat.readiness.operatingEntity",
+  country_pack: "plat.readiness.signedCountryPackChecked",
+  hazard_register: "plat.readiness.everyHazardAcceptedOr",
+  open_incidents: "plat.readiness.noSeriousOrUnassessed",
+  intended_purpose: "plat.readiness.everyCapabilityHasAn",
+  clinical_safety_matrix: "plat.readiness.noClinicalSafetyRequirement",
+  error_budget: "plat.readiness.the30DayError",
+  zoiko_two_step: "plat.readiness.zoikoStaffMustUse",
+  cto_signoff: "plat.readiness.signedByTheCto", clinical_lead_signoff: "plat.readiness.signedByTheClinical",
+  key_recovery: "plat.readiness.twoPeopleHoldA",
+});
+const TITLES: Record<string, string> = translated({
+  key_recovery: "plat.readiness.holdsASealedCopy", cto: "plat.readiness.ctoSignsReleases",
+  clinical_safety_lead: "plat.readiness.clinicalSafetyLeadSigns",
+});
 
 /** Who holds the master key's recovery copies and who signs releases (decided 27 Nov 2026). */
 function NamedPeopleCard() {
@@ -51,19 +51,19 @@ function NamedPeopleCard() {
   if (!data) return null;
   const live = data.named.filter((n) => n.status !== "withdrawn");
   return (
-    <Card title={t("plat.readiness.namedPeople")} sub={`Master key recovery copies confirmed: ${data.key_holders_confirmed} of ${data.key_holders_needed} needed. Every production release is signed by the CTO and the Clinical safety lead. A name counts only after that person confirms it.`}>
+    <Card title={t("plat.readiness.namedPeople")} sub={t("plat.readiness.masterKeyRecoveryCopies", { key_holders_confirmed: data.key_holders_confirmed, key_holders_needed: data.key_holders_needed })}>
       {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
       {live.length === 0 && <div className="empty">{t("plat.readiness.nobodyHasBeenNamed")}</div>}
       {live.map((n) => (
         <div key={n.public_id} className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
           <div className="info">
-            <b>{n.holder_name}: {TITLES[n.title]} <Pill kind={n.status === "confirmed" ? "ok" : "warn"}>{n.status === "confirmed" ? "Confirmed" : "Waiting for them to confirm"}</Pill></b>
-            <small>Named by {n.appointed_by_name}.{n.title === "key_recovery" ? ` Key ${n.key_id}, sealed at ${n.envelope_code}.` : ""}</small>
+            <b>{n.holder_name}: {TITLES[n.title]} <Pill kind={n.status === "confirmed" ? "ok" : "warn"}>{n.status === "confirmed" ? t("notices.kind.confirmed") : t("plat.readiness.waitingForThemTo")}</Pill></b>
+            <small>Named by {n.appointed_by_name}.{n.title === "key_recovery" ? t("plat.readiness.keyKeyIdSealed", { key_id: n.key_id, envelope_code: n.envelope_code }) : ""}</small>
           </div>
           <div className="form-row">
             {n.holder === data.me && n.status !== "confirmed" && (
               <button className="btn" disabled={busy} onClick={() => void run(() => namedStep(n.public_id, "confirm"))}>
-                {n.title === "key_recovery" ? "I hold the sealed copy" : "I accept"}
+                {n.title === "key_recovery" ? t("plat.readiness.iHoldTheSealed") : t("plat.readiness.iAccept")}
               </button>
             )}
             {(data.can_name || n.holder === data.me) && (
@@ -95,10 +95,10 @@ const CAPABILITIES = ["provider_directory", "booking", "messaging", "referrals",
 
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
-  return code === "POLICY_DENIED" ? "Your account may not do that. Each requirement needs the right kind of officer, never the person who made the release, and nobody signs two."
-    : code === "CONFLICT_VERSION" ? "That cannot be done: the name is taken, or the requirement has been vetoed (a veto stands: make a new release)."
-    : code === "VALIDATION_FAILED" ? "Check the fields: a real artefact id and an expiry date within the next year."
-    : e instanceof Error ? e.message : "That did not work";
+  return code === "POLICY_DENIED" ? t("plat.readiness.yourAccountMayNot")
+    : code === "CONFLICT_VERSION" ? t("plat.readiness.thatCannotBeDone")
+    : code === "VALIDATION_FAILED" ? t("plat.readiness.checkTheFieldsA")
+    : e instanceof Error ? e.message : t("common.didNotWork");
 }
 
 function Requirement({ rel, q, canSign, canVeto, onDone }: {
@@ -123,7 +123,7 @@ function Requirement({ rel, q, canSign, canVeto, onDone }: {
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
         <b>{q.gate} · {WORDS[q.requirement] ?? q.requirement} <Pill kind={STATUS[q.status].kind}>{STATUS[q.status].text}</Pill></b>
-        {q.status === "signed" && <small>{system ? `Covered by ${q.reference}.` : `Signed by ${q.signer} (${q.role}), artefact ${q.reference}, valid to ${q.expires_on}.`}</small>}
+        {q.status === "signed" && <small>{system ? t("plat.readiness.coveredByReference", { reference: q.reference }) : t("plat.readiness.signedBySignerRole", { signer: q.signer, role: q.role, reference: q.reference, expires_on: q.expires_on ?? "" })}</small>}
         {q.status === "expired" && <small>Expired {q.expires_on}: it no longer counts.</small>}
         {q.status === "vetoed" && <small>Vetoed. {q.note}</small>}
         {q.requirement === "error_budget" && q.status === "signed" && q.signer && <small>Overridden by clinical safety until {q.expires_on}: {q.note}</small>}
@@ -135,14 +135,14 @@ function Requirement({ rel, q, canSign, canVeto, onDone }: {
         <div className="form-row">
           {canSign && q.status !== "signed" && (
             <>
-              <input aria-label={`Artefact id for ${WORDS[q.requirement]}`} placeholder={t("plat.readiness.artefactId")} value={ref} maxLength={64} onChange={(e) => setRef(e.target.value)} />
-              <input aria-label={`Valid until for ${WORDS[q.requirement]}`} type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />
+              <input aria-label={t("plat.readiness.artefactIdForV", { v: WORDS[q.requirement] })} placeholder={t("plat.readiness.artefactId")} value={ref} maxLength={64} onChange={(e) => setRef(e.target.value)} />
+              <input aria-label={t("plat.readiness.validUntilForV", { v: WORDS[q.requirement] })} type="date" value={expires} onChange={(e) => setExpires(e.target.value)} />
               <button className="btn" disabled={busy || !ref || !expires} onClick={() => void run("sign")}>{t("plat.readiness.sign")}</button>
             </>
           )}
           {canVeto && (
             <>
-              <input aria-label={`Reason to veto ${WORDS[q.requirement]}`} placeholder={t("plat.readiness.reasonToVeto")} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+              <input aria-label={t("plat.readiness.reasonToVetoV", { v: WORDS[q.requirement] })} placeholder={t("plat.readiness.reasonToVeto")} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
               <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("veto")}>{t("plat.readiness.veto")}</button>
             </>
           )}
@@ -188,7 +188,7 @@ function ReleaseCard({ r, canWrite, canAttest, onDone }: { r: ReleaseReadiness; 
         {r.recorded_decision !== r.decision && <small>The recorded decision is "{DECISION[r.recorded_decision].text}"; it will be updated when someone presses "Record the decision now".</small>}
       </div>
       <div className="form-row">
-        <button className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide the requirements" : "Show the requirements"}</button>
+        <button className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t("plat.readiness.hideTheRequirements") : t("plat.readiness.showTheRequirements")}</button>
         {(canWrite || canAttest) && <button className="btn ghost" onClick={() => void releaseStep(r.public_id, "evaluate", {}).then(onDone)}>{t("plat.readiness.recordTheDecisionNow")}</button>}
       </div>
       {open && r.requirements.map((q) => (

@@ -46,6 +46,24 @@ UK_CORE_PROFILES = {
     "ServiceRequest": "https://fhir.hl7.org.uk/StructureDefinition/UKCore-ServiceRequest",
     "DiagnosticReport": "https://fhir.hl7.org.uk/StructureDefinition/UKCore-DiagnosticReport",
 }
+# Interpretation flags (DEV-424, found by the official validator): a code in HL7's own system must
+# be one of its codes in FHIR R4 (4.0.1). "CRIT" is not one: a critical value is AA, HH or LL.
+INTERPRETATION_SYSTEM = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation"
+INTERPRETATION_CODES = frozenset({
+    "N", "A", "AA", "H", "HH", "HU", "H>", "L", "LL", "LU", "L<",      # normality
+    "<", ">", "AC", "IE", "QCF", "TOX",                                 # exceptions
+    "B", "D", "U", "W",                                                 # change
+    "CAR", "Carrier",                                                   # genetic
+    "I", "MS", "NCL", "NS", "R", "SDD", "S", "SYN-R", "SYN-S", "VS",   # susceptibility
+    "EX", "HX", "LX", "EXP", "UNE",                                     # expectation, limits
+    "IND", "E", "NEG", "ND", "POS",                                     # detection
+    "NR", "RR", "WR",                                                   # reactivity
+})
+# A Bundle entry's fullUrl (DEV-424): base FHIR requires one in a collection, and the relative
+# references inside resolve against it, so it ends with the entry's own <type>/<id>.
+FULL_URL_BASE = "https://zoiko.invalid/fhir"         # for Bundles Zoiko itself builds
+_FULL_URL = re.compile(r"^https://[A-Za-z0-9.-]{1,200}(/[A-Za-z0-9._~-]{1,100}){0,8}"
+                       r"/(DiagnosticReport|Observation)/[A-Za-z0-9\-.]{1,64}$")
 _SCTID = re.compile(r"^[1-9][0-9]{5,17}$")
 MAX_BYTES = 256 * 1024
 MAX_DEPTH = 8
@@ -310,6 +328,15 @@ def _uk_core(out: list[Issue], kind: str, r: dict[str, Any]) -> None:
             names = " or ".join(code for _, code in wants)
             _issue(out, "category", "required",
                    f"UK Core needs category {names} ({UK_CORE_PACKAGE})")
+    flags = [("conclusionCode", r.get("conclusionCode")),
+             ("interpretation", r.get("interpretation"))]
+    for where, concepts in flags:
+        for i, concept in enumerate(concepts if isinstance(concepts, list) else []):
+            for j, c in enumerate(_codings(concept)):
+                if c.get("system") == INTERPRETATION_SYSTEM and \
+                        c.get("code") not in INTERPRETATION_CODES:
+                    _issue(out, f"{where}[{i}].coding[{j}].code", "value",
+                           "not a code of v3-ObservationInterpretation (critical is AA, HH or LL)")
     places = [("code", r.get("code"))]
     if kind == "DiagnosticReport":
         places += [
@@ -624,18 +651,32 @@ def _bundle(bundle: dict[str, Any], profile: str | None) -> list[Issue]:
         _issue(out, "entry", "format", f"1 to {MAX_VALUES + 1} entries")
         return out
     resources: list[Any] = []
+    bases: set[str] = set()
     for i, e in enumerate(entries):
-        if not isinstance(e, dict) or set(e) != {"resource"}:
-            _issue(out, f"entry[{i}]", "format", "an entry holds `resource` only")
+        if not isinstance(e, dict) or "resource" not in e or not set(e) <= {"fullUrl", "resource"}:
+            _issue(out, f"entry[{i}]", "format", "an entry holds `fullUrl` and `resource` only")
             continue
         r = e["resource"]
         kind = r.get("resourceType") if isinstance(r, dict) else None
         if kind not in ("DiagnosticReport", "Observation"):
             _issue(out, f"entry[{i}].resource", "value", "a DiagnosticReport or an Observation")
             continue
+        full = e.get("fullUrl")
+        if full is None:
+            if profile == UK_CORE:            # base FHIR: required in a collection (DEV-424)
+                _issue(out, f"entry[{i}].fullUrl", "required",
+                       "each entry needs a fullUrl ending with its <type>/<id>")
+        elif not (isinstance(full, str) and _FULL_URL.match(full)
+                  and full.endswith(f"/{kind}/{r.get('id')}")):
+            _issue(out, f"entry[{i}].fullUrl", "format",
+                   "an https address ending with the entry's own <type>/<id>")
+        else:
+            bases.add(full[: -len(f"/{kind}/{r.get('id')}")])
         out += [Issue(f"entry[{i}].{p.path}".rstrip("."), p.code, p.text)
                 for p in validate(r, profile)]
         resources.append(r)
+    if len(bases) > 1:
+        _issue(out, "entry", "value", "every fullUrl shares one base, so references resolve")
     reports = [r for r in resources if r.get("resourceType") == "DiagnosticReport"]
     if len(reports) != 1:
         _issue(out, "entry", "value", "exactly one DiagnosticReport")
@@ -655,6 +696,16 @@ def _bundle(bundle: dict[str, Any], profile: str | None) -> list[Issue]:
     if any(o.get("subject") != subject for o in observations.values()):
         _issue(out, "entry", "value", "every value is about the report's own subject")
     return out
+
+
+def collection(report: dict[str, Any], observations: list[dict[str, Any]],
+               base: str = FULL_URL_BASE) -> dict[str, Any]:
+    """A report with its values as a Bundle of type collection, each entry with its fullUrl."""
+    def entry(r: dict[str, Any]) -> dict[str, Any]:
+        return {"fullUrl": f"{base}/{r['resourceType']}/{r['id']}", "resource": r}
+
+    return {"resourceType": "Bundle", "type": "collection",
+            "entry": [entry(report), *[entry(o) for o in observations]]}
 
 
 def report_of(resource: dict[str, Any]) -> dict[str, Any]:

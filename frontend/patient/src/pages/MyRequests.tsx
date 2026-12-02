@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { answerMyRequest, disputeMyResult, getMyRequestsPage, getMyTrend, getMyValues, type DisputeReason, type MyRequest, type MyValue, type TrendPoint } from "../api";
 import { Card, Pill, type PillKind } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
 /** A small line of the numeric points, with the normal range shaded when the lab gave one. */
 function Sparkline({ points }: { points: TrendPoint[] }) {
@@ -13,7 +15,7 @@ function Sparkline({ points }: { points: TrendPoint[] }) {
   const x = (i: number) => pad + (i * (w - 2 * pad)) / (nums.length - 1);
   const y = (v: number) => h - pad - ((v - min) * (h - 2 * pad)) / span;
   return (
-    <svg width={w} height={h} role="img" aria-label="Trend line" style={{ display: "block", margin: "4px 0" }}>
+    <svg width={w} height={h} role="img" aria-label={t("req.trendLine")} style={{ display: "block", margin: "4px 0" }}>
       {low != null && high != null && <rect x={pad} width={w - 2 * pad} y={y(high)} height={Math.max(1, y(low) - y(high))} fill="currentColor" opacity={0.08} />}
       <polyline fill="none" stroke="currentColor" strokeWidth={2} points={nums.map((p, i) => `${x(i)},${y(p.value)}`).join(" ")} />
       {nums.map((p, i) => <circle key={p.request} cx={x(i)} cy={y(p.value)} r={3} fill="currentColor" />)}
@@ -21,35 +23,35 @@ function Sparkline({ points }: { points: TrendPoint[] }) {
   );
 }
 
-const KIND: Record<MyRequest["kind"], string> = {
-  lab_order: "Test or scan", pharmacy_request: "Pharmacy", homecare_referral: "Home care",
+const KIND: Record<MyRequest["kind"], MessageKey> = {
+  lab_order: "req.kindLab", pharmacy_request: "req.kindPharmacy", homecare_referral: "req.kindHomecare",
 };
 
 // Plain words for where each request stands. A ready result is never described as read by a doctor.
 function words(r: MyRequest): { text: string; kind: PillKind; hint: string } {
   switch (r.state) {
-    case "requested": return { text: "Sent", kind: "info", hint: `Sent to ${r.partner}. Waiting for them to accept it.` };
-    case "accepted": return { text: "Accepted", kind: "info", hint: `${r.partner} has accepted it.` };
-    case "in_progress": return { text: "In progress", kind: "info", hint: `${r.partner} is working on it.` };
-    case "declined": return { text: "Not possible", kind: "bad", hint: `${r.partner} could not do this. Your clinic will get in touch with you.` };
-    case "result_available": return { text: "Result ready", kind: "warn", hint: "The result is ready. Your doctor has not reviewed it yet, so please do not take it as medical advice. Your clinic will tell you when they have." };
-    case "reviewed": return { text: "Reviewed by your doctor", kind: "ok", hint: "Your doctor has reviewed the result." };
-    case "cancelled": return { text: "Cancelled", kind: "info", hint: "Your clinic cancelled this request." };
+    case "requested": return { text: t("req.sent"), kind: "info", hint: t("req.sentHint", { partner: r.partner }) };
+    case "accepted": return { text: t("req.accepted"), kind: "info", hint: t("req.acceptedHint", { partner: r.partner }) };
+    case "in_progress": return { text: t("req.inProgress"), kind: "info", hint: t("req.inProgressHint", { partner: r.partner }) };
+    case "declined": return { text: t("req.notPossible"), kind: "bad", hint: t("req.notPossibleHint", { partner: r.partner }) };
+    case "result_available": return { text: t("req.resultReady"), kind: "warn", hint: t("req.resultReadyHint") };
+    case "reviewed": return { text: t("req.reviewed"), kind: "ok", hint: t("req.reviewedHint") };
+    case "cancelled": return { text: t("req.cancelled"), kind: "info", hint: t("req.cancelledHint") };
   }
 }
 
 const OPEN = ["requested", "accepted", "in_progress"];
 
 // Why a result is held from you (DEV-385), in plain words.
-const HELD: Record<string, string> = {
-  identity_check: "This result is on hold while your clinic checks that your records are not mixed up with someone else's. You will see it once that is done.",
-  dispute: "You told us something is wrong with this result. It is on hold until your doctor has looked into it.",
-  not_theirs: "Your clinic agreed this result is not yours. It has been removed from your record and they are having it corrected.",
+const HELD: Record<string, MessageKey> = {
+  identity_check: "req.heldIdentity",
+  dispute: "req.heldDispute",
+  not_theirs: "req.heldNotTheirs",
 };
-const REASONS: { code: DisputeReason; text: string }[] = [
-  { code: "not_me", text: "This result is not mine" },
-  { code: "wrong_test", text: "I did not have this test" },
-  { code: "wrong_values", text: "The values look wrong" },
+const REASONS: { code: DisputeReason; text: MessageKey }[] = [
+  { code: "not_me", text: "req.notMine" },
+  { code: "wrong_test", text: "req.wrongTest" },
+  { code: "wrong_values", text: "req.wrongValues" },
 ];
 
 /** "Something wrong with this result?": a reason from a list (no free text), sent to the clinic. */
@@ -58,18 +60,18 @@ function Dispute({ id, onDone }: { id: string; onDone: () => void }) {
   const [reason, setReason] = useState<DisputeReason>("not_me");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (!open) return <span><button className="btn ghost" onClick={() => setOpen(true)}>Something wrong with this result?</button></span>;
+  if (!open) return <span><button className="btn ghost" onClick={() => setOpen(true)}>{t("req.somethingWrong")}</button></span>;
   return (
     <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-      <select aria-label="What is wrong" value={reason} onChange={(e) => setReason(e.target.value as DisputeReason)}>
-        {REASONS.map((x) => <option key={x.code} value={x.code}>{x.text}</option>)}
+      <select aria-label={t("req.whatIsWrong")} value={reason} onChange={(e) => setReason(e.target.value as DisputeReason)}>
+        {REASONS.map((x) => <option key={x.code} value={x.code}>{t(x.text)}</option>)}
       </select>
       <button className="btn" disabled={busy} onClick={() => {
         setBusy(true); setError("");
         disputeMyResult(id, reason).then(() => { setOpen(false); onDone(); })
           .catch((e: Error) => setError(e.message)).finally(() => setBusy(false));
-      }}>Tell my clinic</button>
-      <button className="btn ghost" onClick={() => setOpen(false)}>Cancel</button>
+      }}>{t("req.tellClinic")}</button>
+      <button className="btn ghost" onClick={() => setOpen(false)}>{t("appts.cancel")}</button>
       {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
     </span>
   );
@@ -85,7 +87,7 @@ export function MyRequests() {
   async function showValues(id: string) {
     setBusy(id); setError("");
     try { const got = await getMyValues(id); setValues({ ...values, [id]: got.values }); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load the values"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("req.couldNotLoadValues")); }
     finally { setBusy(""); }
   }
   async function openTrend(requestId: string, v: MyValue) {
@@ -95,18 +97,18 @@ export function MyRequests() {
       const points = await getMyTrend(requestId, key);
       setTrend({ requestId, name: v.name, points });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load the trend");
+      setError(e instanceof Error ? e.message : t("req.couldNotLoadTrend"));
     } finally {
       setTrendBusy(false);
     }
   }
   const [more, setMore] = useState<string | null>(null);
   const load = () => getMyRequestsPage().then((p) => { setRows(p.requests); setMore(p.next_cursor ?? null); })
-    .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load"));
+    .catch((e: unknown) => setError(e instanceof Error ? e.message : t("common.couldNotLoad")));
   async function older() {
     if (!more) return;
     try { const p = await getMyRequestsPage(more); setRows([...(rows ?? []), ...p.requests]); setMore(p.next_cursor ?? null); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load older requests"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("req.couldNotLoadOlder")); }
   }
   useEffect(() => { void load(); }, []);
   async function answer(id: string, step: "agree" | "decline" | "withdraw") {
@@ -114,78 +116,78 @@ export function MyRequests() {
     try { await answerMyRequest(id, step); await load(); }
     catch (e) {
       const code = (e as { code?: string }).code;
-      setError(code === "VALIDATION_FAILED" ? "Please add your name to your details first, then try again."
-        : e instanceof Error ? e.message : "That did not work");
+      setError(code === "VALIDATION_FAILED" ? t("req.addName")
+        : e instanceof Error ? e.message : t("common.didNotWork"));
     } finally { setBusy(""); }
   }
   return (
     <>
       <div className="hero"><div>
-        <h1>My Tests &amp; Requests</h1>
-        <p>When your clinic asks a laboratory, pharmacy or home-care service to do something for you, it appears here with how far it has got. Your clinic goes through results with you; a day after your doctor has reviewed a result, you can also see its measured values here.</p>
+        <h1>{t("req.title")}</h1>
+        <p>{t("req.lead")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="grid">
-        <Card title={`Requests (${rows?.length ?? 0})`}>
-          {rows === null ? <div className="empty">Loading…</div> : rows.length === 0
-            ? <div className="empty">Nothing has been requested for you.</div>
+        <Card title={t("req.requests", { n: rows?.length ?? 0 })}>
+          {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0
+            ? <div className="empty">{t("req.none")}</div>
             : rows.map((r) => {
               const w = words(r);
               return (
                 <div className="appt" key={r.id}>
                   <div className="info">
                     <b>{r.label}</b>
-                    <small>{KIND[r.kind]} · {r.partner} · asked on {r.created_at.slice(0, 10)}</small>
+                    <small>{t("req.meta", { kind: t(KIND[r.kind]), partner: r.partner, date: r.created_at.slice(0, 10) })}</small>
                     <small>{w.hint}</small>
-                    {r.held && <small role="status"><Pill kind={r.held === "not_theirs" ? "info" : "warn"}>On hold</Pill> {HELD[r.held]}</small>}
-                    {r.dispute === "confirmed" && !r.held && <small>Your clinic looked into what you reported and confirmed this result is yours.</small>}
+                    {r.held && <small role="status"><Pill kind={r.held === "not_theirs" ? "info" : "warn"}>{t("req.onHold")}</Pill> {HELD[r.held] ? t(HELD[r.held]) : ""}</small>}
+                    {r.dispute === "confirmed" && !r.held && <small>{t("req.confirmedYours")}</small>}
                     {r.consent === "pending" && OPEN.includes(r.state) && (
                       <small>
-                        <b>Your agreement is needed.</b> {r.partner} can only do this if you agree to tell them your name and date of birth for this one request. They are told nothing else, and you can take it back at any time. If you say no, the request is cancelled.
+                        <b>{t("req.agreementNeeded")}</b> {t("req.agreementText", { partner: r.partner })}
                       </small>
                     )}
                     {r.consent === "granted" && r.consent_expires_at && (
-                      <small>You agreed to share your name and date of birth for this request until {r.consent_expires_at.slice(0, 10)}.</small>
+                      <small>{t("req.agreedUntil", { date: r.consent_expires_at.slice(0, 10) })}</small>
                     )}
-                    {r.consent === "expired" && OPEN.includes(r.state) && <small>Your agreement has ended. Agree again if you still want this done.</small>}
-                    {r.consent === "declined" && <small>You said no, so nothing was shared.</small>}
-                    {r.consent === "withdrawn" && <small>You took your agreement back and what was shared has been removed.</small>}
+                    {r.consent === "expired" && OPEN.includes(r.state) && <small>{t("req.agreementEnded")}</small>}
+                    {r.consent === "declined" && <small>{t("req.saidNo")}</small>}
+                    {r.consent === "withdrawn" && <small>{t("req.tookBack")}</small>}
                     {(r.consent === "pending" || r.consent === "expired") && OPEN.includes(r.state) && (
                       <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        <button className="btn" disabled={busy === r.id} onClick={() => void answer(r.id, "agree")}>I agree to share my name and date of birth</button>
-                        {r.consent === "pending" && <button className="btn ghost" disabled={busy === r.id} onClick={() => void answer(r.id, "decline")}>No, cancel this request</button>}
+                        <button className="btn" disabled={busy === r.id} onClick={() => void answer(r.id, "agree")}>{t("req.agree")}</button>
+                        {r.consent === "pending" && <button className="btn ghost" disabled={busy === r.id} onClick={() => void answer(r.id, "decline")}>{t("req.decline")}</button>}
                       </span>
                     )}
                     {r.consent === "granted" && (
-                      <span><button className="btn ghost" disabled={busy === r.id} onClick={() => void answer(r.id, "withdraw")}>Take my agreement back</button></span>
+                      <span><button className="btn ghost" disabled={busy === r.id} onClick={() => void answer(r.id, "withdraw")}>{t("req.withdraw")}</button></span>
                     )}
                     {r.result_at && !r.held && r.dispute !== "not_theirs" && (
                       <Dispute id={r.id} onDone={() => void load()} />
                     )}
                     {r.values_ready && !values[r.id] && (
-                      <span><button className="btn ghost" disabled={busy === r.id} onClick={() => void showValues(r.id)}>See the measured values</button></span>
+                      <span><button className="btn ghost" disabled={busy === r.id} onClick={() => void showValues(r.id)}>{t("req.seeValues")}</button></span>
                     )}
                     {values[r.id] && (
-                      <div role="region" aria-label={`Measured values for ${r.label}`}>
+                      <div role="region" aria-label={t("req.valuesFor", { label: r.label })}>
                         <table style={{ width: "100%", fontSize: 13 }}>
-                          <thead><tr><th align="left">Test</th><th align="right">Value</th><th align="left">Unit</th><th align="left">Usual range</th><th align="right">Action</th></tr></thead>
+                          <thead><tr><th align="left">{t("req.test")}</th><th align="right">{t("req.value")}</th><th align="left">{t("req.unit")}</th><th align="left">{t("req.usualRange")}</th><th align="right">{t("req.action")}</th></tr></thead>
                           <tbody>
                             {values[r.id].map((v, i) => (
                               <tr key={i}>
                                 <td>{v.name}</td>
                                 <td align="right"><b>{String(v.value)}</b>{v.flag && v.flag !== "normal" ? ` (${v.flag})` : ""}</td>
                                 <td>{v.unit ?? ""}</td>
-                                <td>{v.low != null || v.high != null ? `${v.low ?? ""} to ${v.high ?? ""}` : ""}</td>
+                                <td>{v.low != null || v.high != null ? t("req.range", { low: v.low ?? "", high: v.high ?? "" }) : ""}</td>
                                 <td align="right">
                                   {typeof v.value === "number" && (
                                     <button
                                       className="btn ghost"
                                       style={{ padding: "0 6px", fontSize: 12 }}
-                                      title="See how this value changed over time"
+                                      title={t("req.trendTitle")}
                                       disabled={trendBusy}
                                       onClick={() => void openTrend(r.id, v)}
                                     >
-                                      Trend
+                                      {t("req.trend")}
                                     </button>
                                   )}
                                 </td>
@@ -194,8 +196,8 @@ export function MyRequests() {
                           </tbody>
                         </table>
                         {trend && trend.requestId === r.id && (
-                          <div role="region" aria-label={`${trend.name} over time`} style={{ marginTop: 10, padding: 10, border: "1px solid var(--line)", borderRadius: 8 }}>
-                            <b>{trend.name} over time ({trend.points.length} result{trend.points.length === 1 ? "" : "s"})</b>
+                          <div role="region" aria-label={t("req.overTime", { name: trend.name })} style={{ marginTop: 10, padding: 10, border: "1px solid var(--line)", borderRadius: 8 }}>
+                            <b>{t(trend.points.length === 1 ? "req.overTimeOne" : "req.overTimeMany", { name: trend.name, n: trend.points.length })}</b>
                             <Sparkline points={trend.points} />
                             <table style={{ width: "100%", fontSize: 12, marginTop: 4 }}>
                               <tbody>
@@ -209,20 +211,20 @@ export function MyRequests() {
                               </tbody>
                             </table>
                             <div style={{ marginTop: 6 }}>
-                              <button className="btn ghost" onClick={() => setTrend(null)}>Hide trend</button>
+                              <button className="btn ghost" onClick={() => setTrend(null)}>{t("req.hideTrend")}</button>
                             </div>
                           </div>
                         )}
-                        <small style={{ display: "block", marginTop: 6 }}>Your doctor has reviewed these. If something worries you, contact your clinic. Opening them is recorded in your privacy log.</small>
+                        <small style={{ display: "block", marginTop: 6 }}>{t("req.valuesNote")}</small>
                       </div>
                     )}
                   </div>
-                  {r.urgency === "urgent" && <Pill kind="warn">Urgent</Pill>}
+                  {r.urgency === "urgent" && <Pill kind="warn">{t("req.urgent")}</Pill>}
                   <Pill kind={w.kind}>{w.text}</Pill>
                 </div>
               );
             })}
-          {more && <div style={{ marginTop: 8 }}><button className="btn ghost" onClick={() => void older()}>Show older requests</button></div>}
+          {more && <div style={{ marginTop: 8 }}><button className="btn ghost" onClick={() => void older()}>{t("req.showOlder")}</button></div>}
         </Card>
       </div>
     </>

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import math
 import re
 from typing import Any
 
@@ -60,6 +61,45 @@ def clean_phone(value: str) -> str:
     return cleaned
 
 
+Position = tuple[float, float]
+
+
+def clean_position(latitude: object, longitude: object, field: str = "position") -> Position | None:
+    """A map position: both numbers within range, or both empty (no position). Anything else, such
+    as only one of the two, text, or a value off the globe, is refused under `field`."""
+    if latitude is None and longitude is None:
+        return None
+    ok = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (latitude, longitude))
+    if not ok:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[field])
+    lat, lng = float(latitude), float(longitude)  # type: ignore[arg-type]
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[field])
+    return round(lat, 5), round(lng, 5)
+
+
+def distance_km(a: Position, b: Position) -> float:
+    """Straight-line distance over the earth's surface (haversine), in kilometres."""
+    lat1, lng1, lat2, lng2 = map(math.radians, (*a, *b))
+    h = (math.sin((lat2 - lat1) / 2) ** 2
+         + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2)
+    return 6371.0088 * 2 * math.asin(min(1.0, math.sqrt(h)))
+
+
+def place_distances(near: Position) -> dict[str, dict[str, Any]]:
+    """Every active site of the bound tenant that has a map position, with its distance from
+    `near`: {location public id: {"name", "distance_km"}}. Sites without a position are left out."""
+    ctx = require_context()
+    rows = Location.objects.filter(
+        cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, status=Status.ACTIVE,
+        latitude__isnull=False, longitude__isnull=False)
+    return {
+        r.public_id: {"name": r.name, "distance_km": round(
+            distance_km(near, (float(r.latitude), float(r.longitude))), 1)}  # type: ignore[arg-type]
+        for r in rows
+    }
+
+
 def create_location(
     *,
     organization_ref: str,
@@ -69,9 +109,12 @@ def create_location(
     decision: policy.Decision,
     address: str = "",
     phone: str = "",
+    position: Position | None = None,
 ) -> dict[str, Any]:
     _receipt(decision, actor_public_id, organization_ref)
     phone = clean_phone(phone)
+    if position is not None:
+        position = clean_position(*position)
     if not name.strip():
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["name"])
     try:
@@ -79,12 +122,14 @@ def create_location(
     except TimeError:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["time_zone"]) from None
     _active_org(organization_ref)
+    lat, lng = position if position is not None else (None, None)
     with transaction.atomic():
         try:
             with transaction.atomic():
                 row = Location.objects.create(
                     organization_ref=organization_ref, name=name.strip(),
                     address=address.strip()[:300], phone=phone, time_zone=time_zone,
+                    latitude=lat, longitude=lng,
                 )
         except IntegrityError:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION) from None
@@ -94,16 +139,23 @@ def create_location(
 
 def update_location_contact(
     *, location_ref: str, phone: str, address: str, actor_public_id: str,
-    decision: policy.Decision,
+    decision: policy.Decision, change_position: bool = False, position: Position | None = None,
 ) -> dict[str, Any]:
-    """Change how patients reach an existing site: its phone number and address."""
+    """Change how patients reach an existing site: its phone number and address, and, when
+    `change_position` is set, its map position (None clears it)."""
+    if change_position and position is not None:
+        position = clean_position(*position)
     with transaction.atomic():
         row = _own(Location, location_ref)
         _receipt(decision, actor_public_id, row.organization_ref)
         row.phone = clean_phone(phone)
         row.address = address.strip()[:300]
+        fields = ["phone", "address", "entity_version", "updated_at"]
+        if change_position:
+            row.latitude, row.longitude = position if position is not None else (None, None)
+            fields += ["latitude", "longitude"]
         row.entity_version += 1
-        row.save(update_fields=["phone", "address", "entity_version", "updated_at"])
+        row.save(update_fields=fields)
         _audit(actor_public_id, "location.contact", "location", row.public_id)
         return location_dict(row)
 
@@ -254,6 +306,8 @@ def location_dict(row: Location) -> dict[str, Any]:
         "public_id": row.public_id, "organization_ref": row.organization_ref, "name": row.name,
         "address": row.address, "phone": row.phone, "time_zone": row.time_zone,
         "status": row.status,
+        "latitude": float(row.latitude) if row.latitude is not None else None,
+        "longitude": float(row.longitude) if row.longitude is not None else None,
     }
 
 

@@ -2,19 +2,19 @@ import { useCallback, useEffect, useState } from "react";
 import { getTemplates, signTemplate, type MessageTemplate, type TemplatesData } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
+import { t, translated } from "@shared/i18n";
 // Message templates (DEV-386, GHE-16 WF-15): every email and text Zoiko sends is fixed wording with
 // named gaps. A version is sent only after a safety officer (clinical) AND a different person for
 // privacy approve it; until then messages built from it are held, and go the moment it is approved.
 
-const CLASS: Record<string, string> = {
-  security: "Security notice", service: "Service update", clinical_alert: "Clinical alert", admin: "Staff admin",
-};
-const MODE: Record<string, string> = {
-  enforce: "Enforced: messages from an unapproved version are held until it is approved.",
-  report: "Report only (development): sent anyway, and logged.",
-  off: "Off: not checked.",
-};
+const CLASS: Record<string, string> = translated({
+  security: "plat.templates.securityNotice", service: "plat.templates.serviceUpdate", clinical_alert: "plat.templates.clinicalAlert", admin: "plat.templates.staffAdmin",
+});
+const MODE: Record<string, string> = translated({
+  enforce: "plat.templates.enforcedMessagesFromAn",
+  report: "plat.templates.reportOnlyDevelopmentSent",
+  off: "plat.egress.offNotChecked",
+});
 
 /** Line-by-line: what was approved before, and what it says now. */
 function Diff({ before, now }: { before: string; now: string }) {
@@ -36,23 +36,23 @@ function Row({ tpl, mayAs, onSigned }: { tpl: MessageTemplate; mayAs: string[]; 
     setBusy(true); setError("");
     try {
       const r = await signTemplate(tpl.channel, tpl.key, as);
-      onSigned(r.approved ? `${tpl.key} approved${r.released ? `: ${r.released} held message(s) sent` : ""}.` : `${tpl.key}: your sign-off is recorded. It needs the other one.`);
+      onSigned(r.approved ? `${tpl.key} approved${r.released ? `: ${r.released} held message(s) sent` : ""}.` : t("plat.templates.keyYourSignOff", { key: tpl.key }));
     } catch (e) {
       const code = (e as { code?: string }).code;
-      setError(code === "POLICY_DENIED" ? "You cannot give both sign-offs, and only your own role's part."
-        : code === "CONFLICT_VERSION" ? "That sign-off was already given. Reload." : e instanceof Error ? e.message : "That did not work");
+      setError(code === "POLICY_DENIED" ? t("plat.templates.youCannotGiveBoth")
+        : code === "CONFLICT_VERSION" ? t("plat.templates.thatSignOffWas") : e instanceof Error ? e.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
         <b><code>{tpl.key}</code> · {tpl.channel} · {CLASS[tpl.class] ?? tpl.class}{" "}
-          <Pill kind={tpl.approved ? "ok" : "warn"}>{tpl.approved ? "Approved" : "Not approved"}</Pill>
+          <Pill kind={tpl.approved ? "ok" : "warn"}>{tpl.approved ? t("claims.approved") : t("plat.templates.notApproved")}</Pill>
           {tpl.held > 0 && <> <Pill kind="bad">{tpl.held} held</Pill></>}</b>
         <small>Version {tpl.version} · gaps: {tpl.variables.length ? tpl.variables.join(", ") : "none"} · health information: {tpl.exposure}
-          {tpl.clinical_by ? ` · clinical: ${tpl.clinical_by}` : ""}{tpl.privacy_by ? ` · privacy: ${tpl.privacy_by}` : ""}</small>
+          {tpl.clinical_by ? t("plat.templates.clinicalClinicalBy", { clinical_by: tpl.clinical_by }) : ""}{tpl.privacy_by ? t("plat.templates.privacyPrivacyBy", { privacy_by: tpl.privacy_by }) : ""}</small>
       </div>
-      <div><button className="btn ghost" onClick={() => setOpen(!open)}>{open ? "Hide the wording" : "Read the wording"}</button></div>
+      <div><button className="btn ghost" onClick={() => setOpen(!open)}>{open ? t("plat.templates.hideTheWording") : t("plat.templates.readTheWording")}</button></div>
       {open && (
         <>
           <pre style={{ whiteSpace: "pre-wrap", fontSize: 13, background: "var(--bg)", padding: 10, borderRadius: 8 }}>{tpl.wording}</pre>
@@ -77,7 +77,7 @@ export function Templates() {
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const load = useCallback(async () => {
-    try { setData(await getTemplates()); } catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    try { setData(await getTemplates()); } catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   const waiting = (data?.templates ?? []).filter((tpl) => !tpl.approved).length;
