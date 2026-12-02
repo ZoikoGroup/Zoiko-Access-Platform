@@ -26,12 +26,12 @@ function HealthOverview({ goTo }: { goTo: (page: PageId) => void }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => { getMyHealth().then(setData).catch(() => setFailed(true)); }, []);
   return (
-    <Card title="My Health Overview" action={<button className="btn ghost" onClick={() => goTo("records")}>Open my records</button>}>
-      {failed ? <div className="error" role="alert">Your records could not be loaded. Try again in a moment.</div>
-        : data === null ? <div className="empty">Loading…</div> : (
+    <Card title={t("dashboard.health.title")} action={<button className="btn ghost" onClick={() => goTo("records")}>{t("dashboard.health.open")}</button>}>
+      {failed ? <div className="error" role="alert">{t("dashboard.health.failed")}</div>
+        : data === null ? <div className="empty">{t("common.loading")}</div> : (
           <div className="info">
-            <b>{data.counts.notes} visit note{data.counts.notes === 1 ? "" : "s"} · {data.counts.results} result{data.counts.results === 1 ? "" : "s"} · {data.counts.references} record{data.counts.references === 1 ? "" : "s"} held by clinics</b>
-            <small style={{ display: "block", marginTop: 6 }}>{data.counts.values_ready > 0 ? `${data.counts.values_ready} result${data.counts.values_ready === 1 ? " has" : "s have"} values you can see.` : "No result values to see yet."}</small>
+            <b>{t("dashboard.health.counts", { notes: data.counts.notes, results: data.counts.results, references: data.counts.references })}</b>
+            <small style={{ display: "block", marginTop: 6 }}>{data.counts.values_ready > 0 ? t("dashboard.health.valuesReady", { count: data.counts.values_ready }) : t("dashboard.health.noValues")}</small>
           </div>
         )}
     </Card>
@@ -75,7 +75,7 @@ export function Dashboard({ name, me, bookings, notices, referrals, goTo }: {
         </button>
         <button className="tile" onClick={() => goTo("records")}>
           <span className="icon"><Icon name="services" size={22} /></span>
-          <span><b>{t("dashboard.tile.records")}</b><small>See which clinics hold your records</small></span>
+          <span><b>{t("dashboard.tile.records")}</b><small>{t("dashboard.tile.recordsWhere")}</small></span>
         </button>
         <button className="tile" onClick={() => goTo("referrals")}>
           <span className="icon"><Icon name="referrals" size={22} /></span>
@@ -143,8 +143,8 @@ export function Dashboard({ name, me, bookings, notices, referrals, goTo }: {
               </div>
             ))}
           </Card>
-          <Card title="Bills & Payments" action={<button className="btn ghost" onClick={() => goTo("bills")}>View bills</button>}>
-            <div className="empty">See your bills from the clinic, and pay them here where online payment is switched on.</div>
+          <Card title={t("dashboard.bills.title")} action={<button className="btn ghost" onClick={() => goTo("bills")}>{t("dashboard.bills.view")}</button>}>
+            <div className="empty">{t("dashboard.bills.note")}</div>
           </Card>
         </div>
       </div>

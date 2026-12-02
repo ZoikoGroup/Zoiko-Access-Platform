@@ -256,6 +256,7 @@ FIELDS: dict[str, str] = {
     "member_ref": "member_ref", "member_id": "member_ref", "member_ref_enc": "member_ref",
     "coverage_ref": "coverage_ref", "source_ref": "external_ref",
     "record_ref": "object_ref", "recipient_ref": "recipient_ref",
+    "invoice_ref": "object_ref", "document_ref": "object_ref",      # the ledger (DEV-572)
     "customer_a_ref": "tenant_ref", "customer_b_ref": "tenant_ref",
     "applicant_tenant_ref": "tenant_ref",                           # DEV-373
     "person_a_ref": "person_ref", "person_b_ref": "person_ref",

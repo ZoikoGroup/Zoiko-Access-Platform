@@ -203,6 +203,13 @@ def verify_since_checkpoint() -> ChainReport:
         return report
 
 
+def chain_length() -> int:
+    """How many events this customer's chain holds (their numbers run 1, 2, 3, ...). The fast
+    check counts only what it newly checked; screens show this total."""
+    newest = _chain(require_context()).order_by("-chain_seq").values_list("chain_seq", flat=True)
+    return int(newest.first() or 0)
+
+
 def full_check(clock: Clock | None = None) -> ChainReport:
     """The whole chain of the current tenant, from the first event (the worker, daily). The result
     is kept on the checkpoint, and a pass moves the proven point to the end."""

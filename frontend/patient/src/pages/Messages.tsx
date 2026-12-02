@@ -77,7 +77,7 @@ function Conversation({ id, onChanged }: { id: string; onChanged: () => Promise<
 
   if (!view) return <Card title={t("messages.conversation")}>{error ? <div className="error">{error}</div> : <div className="empty">{t("common.loading")}</div>}</Card>;
   return (
-    <Card title={view.erased ? t("messages.erased") : view.subject} sub={view.status === "closed" ? t("messages.closedByClinic") : t("messages.open")}>
+    <Card title={view.erased ? t("messages.erasedTitle") : view.subject} sub={view.status === "closed" ? t("messages.closedByClinic") : t("messages.open")}>
       {view.messages.map((m) => (
         <div key={m.id} className="appt" style={{ alignItems: "flex-start" }}>
           <div className="info">
@@ -140,7 +140,7 @@ export function Messages({ onChanged }: { onChanged: () => Promise<void> }) {
             : threads.map((th) => (
               <div className="appt" key={th.id}>
                 <div className="info">
-                  <b>{th.erased ? t("messages.erased") : th.subject || t("messages.noSubject")}</b>
+                  <b>{th.erased ? t("messages.erasedTitle") : th.subject || t("messages.noSubject")}</b>
                   <small>{t("messages.lastActivity", { when: when(th.last_message_at) })}</small>
                 </div>
                 {(th.unread_for_me ?? th.unread) > 0 && <Pill kind="warn">{t("messages.newCount", { count: th.unread_for_me ?? th.unread })}</Pill>}

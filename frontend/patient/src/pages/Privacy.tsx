@@ -48,7 +48,7 @@ export function Privacy() {
 
   useEffect(() => {
     getAccessLog().then(setEntries).catch((e) => setError(e instanceof Error ? e.message : t("common.couldNotLoad")));
-    getDisclosures().then(setSent).catch((e) => setError(e instanceof Error ? e.message : "Could not load"));
+    getDisclosures().then(setSent).catch((e) => setError(e instanceof Error ? e.message : t("common.couldNotLoad")));
   }, []);
 
   return (
@@ -80,18 +80,18 @@ export function Privacy() {
             </div>
           ))}
         </Card>
-        <Card title={`Where my information was sent${sent ? ` (${sent.length})` : ""}`}
-          sub="Each time your information went to another organization: a referral to another service, a request to a partner, a claim to an insurer. It shows who received it and what it was for, never the details themselves.">
-          {sent === null ? <div className="empty">Loading…</div> : sent.length === 0 ? (
-            <div className="empty">Nothing has been sent to another organization.</div>
+        <Card title={sent ? t("privacy.sentTitleCount", { count: sent.length }) : t("privacy.sentTitle")}
+          sub={t("privacy.sentLead")}>
+          {sent === null ? <div className="empty">{t("common.loading")}</div> : sent.length === 0 ? (
+            <div className="empty">{t("privacy.sentNone")}</div>
           ) : sent.map((d) => (
             <div className="appt" key={`${d.kind}-${d.id}`}>
               <div className="info">
-                <b>{d.to || "Another organization"}</b>
+                <b>{d.to || t("privacy.sentUnknown")}</b>
                 <small>{d.what}</small>
                 <small>{when(d.at)}</small>
               </div>
-              <Pill kind={d.shared ? "ok" : "info"}>{d.shared ? "They can see the details" : "Details not shared"}</Pill>
+              <Pill kind={d.shared ? "ok" : "info"}>{d.shared ? t("privacy.sentShared") : t("privacy.sentNotShared")}</Pill>
             </div>
           ))}
         </Card>

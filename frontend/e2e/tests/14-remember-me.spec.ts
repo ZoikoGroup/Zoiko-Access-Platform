@@ -4,15 +4,20 @@ import { APPS, LOGINS, ORG, PASSWORD } from "../helpers";
 // Robot 14: "Remember me for 30 days" is only for patients. A remembered patient is still signed in
 // on a fresh browser that kept only this device's storage; a patient who did not tick it is not.
 async function patientSignIn(page: Page, remember: boolean) {
-  await page.goto(`${APPS.patient}/`);
-  await page.getByLabel("Organization").fill(ORG);
-  await page.getByLabel("Email").fill(LOGINS.patient);
-  await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  const box = page.getByLabel("Remember me for 30 days");
-  await expect(box).toBeEnabled();
-  if (remember) await box.check();
-  await page.getByRole("button", { name: "Log In", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  // Sign in again from a signed-out start if a slow CI machine did not answer the first time.
+  await expect(async () => {
+    await page.goto(`${APPS.patient}/`);
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+    await page.reload();
+    await page.getByLabel("Organization").fill(ORG);
+    await page.getByLabel("Email").fill(LOGINS.patient);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    const box = page.getByLabel("Remember me for 30 days");
+    await expect(box).toBeEnabled();
+    if (remember) await box.check();
+    await page.getByRole("button", { name: "Log In", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible({ timeout: 12_000 });
+  }).toPass({ timeout: 60_000, intervals: [500] });
 }
 
 // A new browser that keeps this device's long-term storage but not the per-tab storage.

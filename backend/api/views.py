@@ -1107,14 +1107,17 @@ def _evidence_block(auth: trust.Authenticated, org: str | None) -> dict[str, Any
         events = [
             {**e, "actor": labels.get(e["actor"], e["actor"])} for e in evidence.recent_events()
         ]
-        report = evidence.verify_chain()
+        # The fast check every screen uses (DEV-414): the proven point, then only newer events.
+        # The whole chain is checked daily by the worker; a failure there shows here too.
+        report = evidence.verify_since_checkpoint()
+        length = evidence.chain_length()
     return {
         "evidence": True,
         "decisions": decisions,
         "events": events,
         "chain": {
             "ok": report.ok,
-            "checked": report.checked,
+            "checked": length,
             "problem": report.problem,
             "bad_seq": report.first_bad_seq,
         },

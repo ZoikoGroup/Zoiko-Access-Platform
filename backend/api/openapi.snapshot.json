@@ -15414,6 +15414,130 @@
     "summary": "issue | pay {payment_ref} | void {reason} | credit {amount_minor, reason}."
    }
   },
+  "/staff/billing/ledger": {
+   "get": {
+    "operationId": "get_staff_ledger",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The checks, the trial balance and what each patient owes or has paid that matched no bill."
+   }
+  },
+  "/staff/billing/ledger/history": {
+   "post": {
+    "operationId": "post_staff_ledger_history",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Bring bills issued before the ledger existed into it (the clinic administrator only).     Safe to repeat: what is already in the ledger is skipped."
+   }
+  },
+  "/staff/billing/ledger/journal": {
+   "get": {
+    "operationId": "get_staff_ledger_journal",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "?invoice=<id>: one bill's entries; otherwise the newest entries. ?limit= up to 500."
+   }
+  },
   "/staff/billing/payments": {
    "get": {
     "operationId": "get_staff_billing_payments",
