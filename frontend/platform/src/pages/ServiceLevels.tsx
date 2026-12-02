@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { getErrorBudget, getSlo, type Budget, type ErrorBudget, type SloReport, type Indicator } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
+import { t, translated } from "@shared/i18n";
 function pct(v: number | null): string {
-  return v === null ? "no requests yet" : `${(v * 100).toFixed(2)}%`;
+  return v === null ? t("plat.serviceLevels.noRequestsYet") : `${(v * 100).toFixed(2)}%`;
 }
 
 function Verdict({ i }: { i: Indicator }) {
@@ -12,12 +12,12 @@ function Verdict({ i }: { i: Indicator }) {
   return i.meeting ? <Pill kind="ok">{t("plat.serviceLevels.meetingTheTarget")}</Pill> : <Pill kind="bad">{t("plat.serviceLevels.missingTheTarget")}</Pill>;
 }
 
-const BUDGET_STATE: Record<Budget["state"], { text: string; kind: "ok" | "warn" | "bad" | "info" }> = {
-  healthy: { text: "Healthy", kind: "ok" },
-  warning: { text: "Three quarters used", kind: "warn" },
-  exhausted: { text: "Used up: releases held", kind: "bad" },
-  not_enough_traffic: { text: "Not enough traffic to judge", kind: "info" },
-};
+const BUDGET_STATE: Record<Budget["state"], { text: string; kind: "ok" | "warn" | "bad" | "info" }> = translated({
+  healthy: { text: "plat.serviceLevels.healthy", kind: "ok" },
+  warning: { text: "plat.serviceLevels.threeQuartersUsed", kind: "warn" },
+  exhausted: { text: "plat.serviceLevels.usedUpReleasesHeld", kind: "bad" },
+  not_enough_traffic: { text: "plat.serviceLevels.notEnoughTrafficTo", kind: "info" },
+});
 
 /** The 30-day error budget, burn rates, and each alert with its runbook (DEV-388). */
 function BudgetCard() {
@@ -31,9 +31,9 @@ function BudgetCard() {
     </div></div>
   );
   return (
-    <Card title={`Error budget: last ${b.window_days} days`} sub={t("plat.serviceLevels.allWebProcessesKept")}>
-      {row("Availability", b.budgets.availability)}
-      {row("Speed", b.budgets.latency)}
+    <Card title={t("plat.serviceLevels.errorBudgetLastWindow", { window_days: b.window_days })} sub={t("plat.serviceLevels.allWebProcessesKept")}>
+      {row(t("plat.serviceLevels.availability"), b.budgets.availability)}
+      {row(t("plat.serviceLevels.speed"), b.budgets.latency)}
       <p><small>Burn rate, last hour: {b.burn.last_hour.availability}x (errors), {b.burn.last_hour.latency}x (slow). Last 6 hours: {b.burn.last_6_hours.availability}x, {b.burn.last_6_hours.latency}x.</small></p>
       {b.alerts.length === 0 ? <p><Pill kind="ok">{t("plat.serviceLevels.noAlerts")}</Pill></p> : b.alerts.map((a) => (
         <div key={a.alert} className="error" role="alert"><b>{a.alert}</b>{t("plat.serviceLevels.follow")} <code>{a.runbook}</code></div>
@@ -47,7 +47,7 @@ function BudgetCard() {
               <Pill kind={b.rate_limits.active_throttles > 0 ? "warn" : "ok"}>
                 {b.rate_limits.active_throttles > 0
                   ? `${b.rate_limits.active_throttles} throttled`
-                  : "None throttled"}
+                  : t("plat.serviceLevels.noneThrottled")}
               </Pill>
             </b>
             <small>
@@ -70,7 +70,7 @@ export function ServiceLevels() {
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     try { setData(await getSlo()); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, []);
   useEffect(() => {
     void load();
@@ -88,7 +88,7 @@ export function ServiceLevels() {
       {data && (
         <div className="grid">
           {data.windows.map((w) => (
-            <Card key={w.window_minutes} title={`Last ${w.window_minutes} minutes`} sub={`${w.requests} request${w.requests === 1 ? "" : "s"}`}>
+            <Card key={w.window_minutes} title={t("plat.serviceLevels.lastWindowMinutesMinutes", { window_minutes: w.window_minutes })} sub={`${w.requests} request${w.requests === 1 ? "" : "s"}`}>
               <div className="appt"><div className="info">
                 <b>{t("plat.serviceLevels.availability")} <Verdict i={w.availability} /></b>
                 <small>{pct(w.availability.value)} of requests succeeded (target {pct(w.availability.target)}). Error budget burning at {w.availability.burn_rate ?? "-"}x the allowed rate.</small>
@@ -109,8 +109,8 @@ export function ServiceLevels() {
           </Card>
           <Card title={t("plat.serviceLevels.textMessages")} sub={t("plat.serviceLevels.countsOnlyNoNumber")}>
             <div className="appt"><div className="info">
-              <b>Provider: {data.texts.provider} <Pill kind={data.texts.breaker === "open" ? "bad" : "ok"}>{data.texts.breaker === "open" ? "paused after repeated failures" : "sending normally"}</Pill></b>
-              <small>{data.texts.breaker === "open" && data.texts.open_until ? `Paused until ${data.texts.open_until.slice(11, 16)} UTC; texts wait and keep their tries. ` : ""}Failures in a row: {data.texts.failures_in_a_row}. Paused {data.texts.times_opened} time{data.texts.times_opened === 1 ? "" : "s"} so far.</small>
+              <b>Provider: {data.texts.provider} <Pill kind={data.texts.breaker === "open" ? "bad" : "ok"}>{data.texts.breaker === "open" ? t("plat.serviceLevels.pausedAfterRepeatedFailures") : t("plat.serviceLevels.sendingNormally")}</Pill></b>
+              <small>{data.texts.breaker === "open" && data.texts.open_until ? t("plat.serviceLevels.pausedUntilVUtc", { v: data.texts.open_until.slice(11, 16) }) : ""}Failures in a row: {data.texts.failures_in_a_row}. Paused {data.texts.times_opened} time{data.texts.times_opened === 1 ? "" : "s"} so far.</small>
               <small>Waiting {data.texts.queue.queued ?? 0}, sent {data.texts.queue.sent ?? 0}, given up {data.texts.queue.failed ?? 0}. Receipts: delivered {data.texts.receipts.delivered ?? 0}, undelivered {data.texts.receipts.undelivered ?? 0}, failed {data.texts.receipts.failed ?? 0}.</small>
             </div></div>
           </Card>

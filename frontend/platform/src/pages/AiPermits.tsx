@@ -21,14 +21,14 @@ export function AiPermits() {
   const load = useCallback(async () => {
     if (!customer) { setRows(null); return; }
     try { setRows(await getCustomerAiPermits(customer)); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, [customer]);
   useEffect(() => { void load(); }, [load]);
 
   async function sign(id: string) {
     setBusy(true); setError("");
     try { await signCustomerAiPermit(customer, id); await load(); }
-    catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(false); }
   }
 

@@ -2,21 +2,21 @@ import { useCallback, useEffect, useState } from "react";
 import { decideEgress, getEgress, proposeEgress, type EgressData, type EgressPermit } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
+import { t, translated } from "@shared/i18n";
 // Outgoing addresses (DEV-384): a clinic's data leaves the cell only for a host Zoiko approved for
 // that clinic. Clinics ask by registering a webhook address; Zoiko staff approve, refuse or revoke.
 
-const STATE: Record<EgressPermit["state"], { text: string; kind: "ok" | "warn" | "bad" | "info" }> = {
-  proposed: { text: "Waiting for approval", kind: "warn" },
-  approved: { text: "Approved", kind: "ok" },
-  refused: { text: "Refused", kind: "bad" },
-  revoked: { text: "Revoked", kind: "info" },
-};
-const MODE: Record<string, string> = {
-  enforce: "Enforced: nothing goes to an address that is not approved.",
-  report: "Report only (development): sends anyway and logs what would be refused.",
-  off: "Off: not checked.",
-};
+const STATE: Record<EgressPermit["state"], { text: string; kind: "ok" | "warn" | "bad" | "info" }> = translated({
+  proposed: { text: "plat.egress.waitingForApproval", kind: "warn" },
+  approved: { text: "claims.approved", kind: "ok" },
+  refused: { text: "ops.settings.supportStateRefused", kind: "bad" },
+  revoked: { text: "part.code.revoked", kind: "info" },
+});
+const MODE: Record<string, string> = translated({
+  enforce: "plat.egress.enforcedNothingGoesTo",
+  report: "plat.egress.reportOnlyDevelopmentSends",
+  off: "plat.egress.offNotChecked",
+});
 
 export function Egress() {
   const [data, setData] = useState<EgressData | null>(null);
@@ -27,7 +27,7 @@ export function Egress() {
   const [form, setForm] = useState({ customer: "", host: "", purpose: "connector" });
 
   const load = useCallback(async () => {
-    try { setData(await getEgress()); } catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    try { setData(await getEgress()); } catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -36,10 +36,10 @@ export function Egress() {
     try { await work(); setDone(message); await load(); }
     catch (e) {
       const code = (e as { code?: string }).code;
-      setError(code === "POLICY_DENIED" ? "You cannot approve an address you proposed yourself: ask a colleague."
-        : code === "VALIDATION_FAILED" ? "Give an exact host name like lab.example.com (no wildcards, no IP numbers), and a reason to refuse or revoke."
-        : code === "CONFLICT_VERSION" ? "It has already been decided. Reload."
-        : e instanceof Error ? e.message : "That did not work");
+      setError(code === "POLICY_DENIED" ? t("plat.egress.youCannotApproveAn")
+        : code === "VALIDATION_FAILED" ? t("plat.egress.giveAnExactHost")
+        : code === "CONFLICT_VERSION" ? t("plat.egress.itHasAlreadyBeen")
+        : e instanceof Error ? e.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
 
@@ -57,12 +57,12 @@ export function Egress() {
           <div key={x.id} className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
             <div className="info">
               <b><code>{x.host}</code> · {x.customer_name || x.customer} <Pill kind={STATE[x.state].kind}>{STATE[x.state].text}</Pill></b>
-              <small>{x.purpose === "webhook" ? "The clinic's own webhook receiver" : "A partner system"} · asked by {x.proposed_by} on {x.asked_at.slice(0, 10)}
+              <small>{x.purpose === "webhook" ? t("plat.egress.theClinicSOwn") : t("plat.egress.aPartnerSystem")} · asked by {x.proposed_by} on {x.asked_at.slice(0, 10)}
                 {x.decided_by ? ` · ${x.state} by ${x.decided_by}${x.reason ? `: ${x.reason}` : ""}` : ""}</small>
             </div>
             {data.can_decide && (x.state === "proposed" || x.state === "approved") && (
               <div className="form-row">
-                <input aria-label={`Reason for ${x.host}`} placeholder={t("plat.egress.reasonNeededToRefuse")} maxLength={300}
+                <input aria-label={t("plat.egress.reasonForHost", { host: x.host })} placeholder={t("plat.egress.reasonNeededToRefuse")} maxLength={300}
                   value={reason[x.id] ?? ""} onChange={(e) => setReason({ ...reason, [x.id]: e.target.value })} />
                 {x.state === "proposed" && <>
                   <button className="btn" disabled={busy} onClick={() => void run(() => decideEgress(x.id, "approve", ""), `${x.host} approved.`)}>{t("part.claim.approve")}</button>
@@ -71,7 +71,7 @@ export function Egress() {
                 </>}
                 {x.state === "approved" && (
                   <button className="btn ghost" disabled={busy || (reason[x.id] ?? "").trim().length < 3}
-                    onClick={() => void run(() => decideEgress(x.id, "revoke", reason[x.id] ?? ""), `${x.host} revoked: nothing more is sent there.`)}>{t("part.code.revoke")}</button>
+                    onClick={() => void run(() => decideEgress(x.id, "revoke", reason[x.id] ?? ""), t("plat.egress.hostRevokedNothingMore", { host: x.host }))}>{t("part.code.revoke")}</button>
                 )}
               </div>
             )}
@@ -91,7 +91,7 @@ export function Egress() {
               <option value="webhook">{t("plat.egress.clinicWebhookReceiver")}</option>
             </select>
             <button className="btn" disabled={busy || !form.customer || !form.host.trim()}
-              onClick={() => void run(async () => { await proposeEgress(form.customer, form.host.trim(), form.purpose); setForm({ ...form, host: "" }); }, "Proposed. A colleague must approve it.")}>{t("plat.egress.propose")}</button>
+              onClick={() => void run(async () => { await proposeEgress(form.customer, form.host.trim(), form.purpose); setForm({ ...form, host: "" }); }, t("plat.egress.proposedAColleagueMust"))}>{t("plat.egress.propose")}</button>
           </div>
         </Card>
       )}

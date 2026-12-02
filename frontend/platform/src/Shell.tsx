@@ -3,7 +3,7 @@ import type { Health } from "./types";
 import { QuickSearch } from "./QuickSearch";
 import { Icon, Logo } from "./ui";
 
-import { t } from "@shared/i18n";
+import { t, translated } from "@shared/i18n";
 export function Topbar({ displayName = "", tenantName, login, roles, onSignOut, onGo }: {
   displayName?: string; tenantName: string; login: string; roles: string[]; onSignOut: () => void;
   onGo: (page: PageId, customerQuery?: string) => void;
@@ -18,14 +18,14 @@ export function Topbar({ displayName = "", tenantName, login, roles, onSignOut, 
         </div>
       </div>
       <QuickSearch pages={NAV.filter((n) => n.live)} onPage={(id) => onGo(id as PageId)}
-        fallback={{ icon: "organizations", label: (t) => `Find customer “${t}”`, onChoose: (t) => onGo("customers", t) }} />
+        fallback={{ icon: "organizations", label: (q) => t("plat.shell.findCustomerT", { t: q }), onChoose: (q) => onGo("customers", q) }} />
       <span className="spacer" />
       <span className="chip" title={t("clin.orgGroup")}><Icon name="organizations" size={16} />{tenantName}</span>
       <div className="user">
         <div className="avatar">{(displayName || login).slice(0, 2).toUpperCase()}</div>
         <div>
           <b title={displayName ? login : undefined}>{displayName || login}</b>
-          <small>{roles.join(", ") || "no role"}</small>
+          <small>{roles.join(", ") || t("shell.noRole")}</small>
         </div>
       </div>
       <button className="btn ghost" onClick={onSignOut}>{t("common.signOut")}</button>
@@ -33,7 +33,7 @@ export function Topbar({ displayName = "", tenantName, login, roles, onSignOut, 
   );
 }
 
-const HEALTH_TEXT: Record<Health, string> = { ok: "Operational", down: "Unreachable", checking: "Checking" };
+const HEALTH_TEXT: Record<Health, string> = translated({ ok: "shell.healthOk", down: "shell.healthDown", checking: "shell.healthChecking" });
 
 export function Sidebar({ page, onPage, cell, api, database }: {
   page: PageId; onPage: (id: PageId) => void; cell: string; api: Health; database: Health;

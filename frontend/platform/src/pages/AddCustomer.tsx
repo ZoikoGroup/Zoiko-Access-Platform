@@ -18,15 +18,15 @@ export function AddCustomer({ onAdded }: { onAdded: () => Promise<void> }) {
     setBusy(true); setError(""); setDone("");
     try {
       const made = await addCustomer({ customer, site, admin_email: email, kind });
-      setDone(`${made.customer.name} was added. An invitation was emailed to its first user, who chooses their own password.`);
+      setDone(t("plat.addCustomer.nameWasAddedAn", { name: made.customer.name }));
       setCustomer(""); setSite(""); setEmail("");
       await onAdded();
     } catch (err) {
       const code = err instanceof ApiError ? err.code : "";
-      setError(code === "CONFLICT_VERSION" ? "A customer with that name already exists."
-        : code === "VALIDATION_FAILED" ? "Check the three fields: names need 2 to 120 characters and the email must be a real address."
-        : code === "POLICY_DENIED" ? "Your account may not add customers."
-        : err instanceof Error ? err.message : "Could not add the customer");
+      setError(code === "CONFLICT_VERSION" ? t("plat.addCustomer.aCustomerWithThat")
+        : code === "VALIDATION_FAILED" ? t("plat.addCustomer.checkTheThreeFields")
+        : code === "POLICY_DENIED" ? t("plat.addCustomer.yourAccountMayNot")
+        : err instanceof Error ? err.message : t("plat.addCustomer.couldNotAddThe"));
     } finally { setBusy(false); }
   }
 
@@ -52,7 +52,7 @@ export function AddCustomer({ onAdded }: { onAdded: () => Promise<void> }) {
         {error && <div className="error" role="alert">{error}</div>}
         {done && <div className="success" role="status">{done}</div>}
         <div><button className="btn" type="submit" disabled={busy || !customer.trim() || !site.trim() || !email.trim()}>
-          {busy ? "Adding…" : "Add customer"}
+          {busy ? t("part.adding") : t("plat.addCustomer.addCustomer")}
         </button></div>
       </form>
     </Card>

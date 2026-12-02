@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { getDeliveryAttempts, type AttemptCustomer } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
-const STATE: Record<string, { text: string; kind: "ok" | "warn" | "bad" | "info" }> = {
-  pending: { text: "Waiting to be sent", kind: "info" },
-  retrying: { text: "Will be tried again", kind: "warn" },
-  dead_letter: { text: "Gave up: needs the customer", kind: "bad" },
-  delivered: { text: "Delivered", kind: "ok" },
-};
+import { t, translated } from "@shared/i18n";
+const STATE: Record<string, { text: string; kind: "ok" | "warn" | "bad" | "info" }> = translated({
+  pending: { text: "plat.deliveryAttempts.waitingToBeSent", kind: "info" },
+  retrying: { text: "plat.deliveryAttempts.willBeTriedAgain", kind: "warn" },
+  dead_letter: { text: "plat.deliveryAttempts.gaveUpNeedsThe", kind: "bad" },
+  delivered: { text: "part.req.delivered", kind: "ok" },
+});
 
 /** Regional support's view of delivery attempts (GHE-13 T-54, DEV-328): status only, never a message. */
 export function DeliveryAttempts() {
@@ -17,7 +17,7 @@ export function DeliveryAttempts() {
   const load = useCallback(async () => {
     setError("");
     try { setRows(await getDeliveryAttempts()); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   return (
@@ -30,12 +30,12 @@ export function DeliveryAttempts() {
           <div className="info">
             <b>{c.name} {c.status !== "active" && <Pill kind="warn">{c.status}</Pill>}</b>
             <small>
-              {Object.entries(c.counts).filter(([, n]) => n > 0).map(([s, n]) => `${STATE[s]?.text ?? s}: ${n}`).join(" · ") || "No messages sent"}
-              {c.fhir_held > 0 ? ` · FHIR messages held for their staff: ${c.fhir_held}` : ""}
+              {Object.entries(c.counts).filter(([, n]) => n > 0).map(([s, n]) => `${STATE[s]?.text ?? s}: ${n}`).join(" · ") || t("plat.deliveryAttempts.noMessagesSent")}
+              {c.fhir_held > 0 ? t("plat.deliveryAttempts.fhirMessagesHeldFor", { fhir_held: c.fhir_held }) : ""}
             </small>
           </div>
           {c.attempts.length > 0 && (
-            <table aria-label={`Open delivery attempts for ${c.name}`} style={{ width: "100%", fontSize: 13 }}>
+            <table aria-label={t("plat.deliveryAttempts.openDeliveryAttemptsFor", { name: c.name })} style={{ width: "100%", fontSize: 13 }}>
               <thead><tr><th align="left">{t("part.hook.event")}</th><th align="left">{t("plat.deliveryAttempts.state")}</th><th align="right">{t("part.hook.tries")}</th><th align="right">{t("plat.deliveryAttempts.lastAnswer")}</th><th align="left">{t("plat.deliveryAttempts.nextTry")}</th></tr></thead>
               <tbody>
                 {c.attempts.map((a) => (

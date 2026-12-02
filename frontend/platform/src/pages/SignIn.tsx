@@ -4,17 +4,17 @@ import { AuthShell, PasswordField, RememberRow, SsoButtons } from "../AuthShell"
 import { finishSecondStep, getSession, setSession, signIn, signOutEverywhere, twoStepApi, type LoginReply, type Session } from "../api";
 import { RequiredSetUp, SecondStepForm } from "@shared/TwoStep";
 
-import { t } from "@shared/i18n";
+import { t, translated } from "@shared/i18n";
 // Where each kind of person belongs.
-const OTHER_APPS: Record<string, { name: string; url: string }> = {
-  partner: { name: "the partner app", url: "http://localhost:5177/" },
-  payer: { name: "the partner app", url: "http://localhost:5177/" },
-  employer: { name: "the partner app", url: "http://localhost:5177/" },
-  developer: { name: "the partner app", url: "http://localhost:5177/" },
-  patient: { name: "the patient app", url: "http://localhost:5174/" },
-  operations: { name: "the staff console", url: "http://localhost:5173/" },
-  clinician: { name: "the doctor app", url: "http://localhost:5176/" },
-};
+const OTHER_APPS: Record<string, { name: string; url: string }> = translated({
+  partner: { name: "clin.in.partnerApp", url: "http://localhost:5177/" },
+  payer: { name: "clin.in.partnerApp", url: "http://localhost:5177/" },
+  employer: { name: "clin.in.partnerApp", url: "http://localhost:5177/" },
+  developer: { name: "clin.in.partnerApp", url: "http://localhost:5177/" },
+  patient: { name: "clin.in.patientApp", url: "http://localhost:5174/" },
+  operations: { name: "clin.in.staffConsole", url: "http://localhost:5173/" },
+  clinician: { name: "part.in.doctorApp", url: "http://localhost:5176/" },
+});
 
 export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   const [organization, setOrganization] = useState("");
@@ -59,7 +59,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       setTicket("");
       arrive(reply);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed");
+      setError(err instanceof Error ? err.message : t("clin.in.failed"));
     } finally { setBusy(false); }
   }
 
@@ -77,16 +77,16 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       }
       arrive(reply);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed");
+      setError(err instanceof Error ? err.message : t("clin.in.failed"));
       setPassword("");
     } finally { setBusy(false); }
   }
 
   if (settingUp) {
     return (
-    <AuthShell headline="Keep every customer's care" accent="running safely."
-      subtitle="Customers, incidents, releases and safety work for Zoiko staff."
-      points={["See the health of every customer at a glance", "Spot tampering or backlogs early", "Never see a patient's information"]}>
+    <AuthShell headline={t("plat.signIn.keepEveryCustomerS")} accent={t("plat.signIn.runningSafely")}
+      subtitle={t("plat.signIn.customersIncidentsReleasesAnd")}
+      points={[t("plat.signIn.seeTheHealthOf"), t("plat.signIn.spotTamperingOrBacklogs"), t("plat.signIn.neverSeeAPatient")]}>
         <RequiredSetUp api={twoStepApi}
           onDone={() => { const now = getSession(); setSettingUp(false); if (now) onSignedIn(now); }}
           onCancel={() => { void signOutEverywhere(); setSettingUp(false); }} />
@@ -95,9 +95,9 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   }
   if (ticket) {
     return (
-    <AuthShell headline="Keep every customer's care" accent="running safely."
-      subtitle="Customers, incidents, releases and safety work for Zoiko staff."
-      points={["See the health of every customer at a glance", "Spot tampering or backlogs early", "Never see a patient's information"]}>
+    <AuthShell headline={t("plat.signIn.keepEveryCustomerS")} accent={t("plat.signIn.runningSafely")}
+      subtitle={t("plat.signIn.customersIncidentsReleasesAnd")}
+      points={[t("plat.signIn.seeTheHealthOf"), t("plat.signIn.spotTamperingOrBacklogs"), t("plat.signIn.neverSeeAPatient")]}>
         <div className="auth-card">
           <h2>{t("auth.twoStepTitle")}</h2>
           <p className="lead">{t("auth.twoStepLead")}</p>
@@ -109,16 +109,16 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   }
   const other = elsewhere ? OTHER_APPS[elsewhere] : undefined;
   return (
-    <AuthShell headline="Keep every customer's care" accent="running safely."
-      subtitle="Customers, incidents, releases and safety work for Zoiko staff."
-      points={["See the health of every customer at a glance", "Spot tampering or backlogs early", "Never see a patient's information"]}>
+    <AuthShell headline={t("plat.signIn.keepEveryCustomerS")} accent={t("plat.signIn.runningSafely")}
+      subtitle={t("plat.signIn.customersIncidentsReleasesAnd")}
+      points={[t("plat.signIn.seeTheHealthOf"), t("plat.signIn.spotTamperingOrBacklogs"), t("plat.signIn.neverSeeAPatient")]}>
       <div className="auth-card">
         <h2>{t("plat.signIn.platformSignIn")}</h2>
         <p className="lead">{t("plat.signIn.forZoikoSupportAnd")}</p>
 
         <SsoButtons organization={organization} onError={setError}
           onReply={(r) => attempt(organization, "", "", r as Awaited<ReturnType<typeof signIn>>)} />
-        <div className="divider">or use your Zoiko login</div>
+        <div className="divider">{t("plat.signIn.orUseYourZoiko")}</div>
 
         <form onSubmit={(e) => void submit(e)}>
           <label htmlFor="org">{t("common.organization")}</label>
@@ -138,7 +138,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
             </div>
           )}
           <button className="btn wide" type="submit" disabled={busy || !organization || !login || !password}>
-            {busy ? "Signing in…" : "Log In"}
+            {busy ? t("clin.in.signingIn") : t("clin.in.logIn")}
           </button>
         </form>
         <p className="switch">{t("plat.signIn.everyViewInThis")}</p>

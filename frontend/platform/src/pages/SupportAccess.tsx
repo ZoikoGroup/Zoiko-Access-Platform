@@ -2,19 +2,19 @@ import { useCallback, useEffect, useState } from "react";
 import { askSupportAccess, endSupportAccess, getSupportAccess, lookSupportAccess, twoStepApi, type SupportAccessData, type SupportAccessRow } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
+import { t, translated } from "@shared/i18n";
 // Short-term support access (DEV-381): Zoiko support asks a customer for a few minutes of access to
 // setup and status views (never patients). The customer's administrator approves it; every look is
 // recorded on the customer's own audit log.
 
-const STATE: Record<SupportAccessRow["state"], { text: string; kind: "ok" | "warn" | "bad" | "info" }> = {
-  requested: { text: "Waiting for the customer", kind: "info" },
-  lapsed: { text: "Not answered in time", kind: "warn" },
-  active: { text: "Active", kind: "ok" },
-  expired: { text: "Time is up", kind: "info" },
-  refused: { text: "Refused by the customer", kind: "bad" },
-  ended: { text: "Ended", kind: "info" },
-};
+const STATE: Record<SupportAccessRow["state"], { text: string; kind: "ok" | "warn" | "bad" | "info" }> = translated({
+  requested: { text: "plat.supportAccess.waitingForTheCustomer", kind: "info" },
+  lapsed: { text: "ops.settings.supportStateLapsed", kind: "warn" },
+  active: { text: "clin.note.active", kind: "ok" },
+  expired: { text: "ops.settings.supportStateExpired", kind: "info" },
+  refused: { text: "plat.supportAccess.refusedByTheCustomer", kind: "bad" },
+  ended: { text: "ops.settings.supportStateEnded", kind: "info" },
+});
 
 function minutesLeft(row: SupportAccessRow, now: number): string {
   if (row.state !== "active" || !row.ends_at) return "";
@@ -82,7 +82,7 @@ function Ask({ data, onAsked }: { data: SupportAccessData; onAsked: () => void }
       await askSupportAccess({ customer, ticket: ticket.trim(), reason: reason.trim(), scopes, minutes });
       setTicket(""); setReason(""); setScopes([]);
       onAsked();
-    } catch (err) { setError(err instanceof Error ? err.message : "That did not work"); }
+    } catch (err) { setError(err instanceof Error ? err.message : t("common.didNotWork")); }
     finally { setBusy(false); }
   }
   return (
@@ -114,7 +114,7 @@ function Ask({ data, onAsked }: { data: SupportAccessData; onAsked: () => void }
         </label>
         {error && <div className="error" role="alert">{error}</div>}
         <div><button className="btn" type="submit" disabled={busy || !customer || !ticket.trim() || reason.trim().length < 10 || !scopes.length}>
-          {busy ? "Asking…" : "Ask for access"}</button></div>
+          {busy ? t("plat.supportAccess.asking") : t("plat.supportAccess.askForAccess")}</button></div>
       </form>
     </Card>
   );
@@ -135,7 +135,7 @@ export function SupportAccess() {
       setTwoStepOff(false);
       setData(await getSupportAccess()); setError("");
     }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, []);
   useEffect(() => {
     void load();
@@ -146,12 +146,12 @@ export function SupportAccess() {
   async function look(row: SupportAccessRow, scope: string) {
     setError("");
     try { const r = await lookSupportAccess(row.customer.id, row.id, scope); setOpen({ row, scope, view: r.view }); void load(); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not open it"); setOpen(null); void load(); }
+    catch (e) { setError(e instanceof Error ? e.message : t("clin.rx.couldNotOpen")); setOpen(null); void load(); }
   }
   async function end(row: SupportAccessRow) {
     setError("");
     try { await endSupportAccess(row.customer.id, row.id); setOpen(null); void load(); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not end it"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("plat.supportAccess.couldNotEndIt")); }
   }
 
   return (
@@ -173,7 +173,7 @@ export function SupportAccess() {
                   <Pill kind={STATE[r.state].kind}>{STATE[r.state].text}</Pill>{" "}
                   {minutesLeft(r, now) && <Pill kind="warn">{minutesLeft(r, now)}</Pill>}
                   <small>{r.minutes} minutes · {r.scopes.join(", ")} · asked {show(r.asked_at)}
-                    {r.decided_by ? ` · decided by ${r.decided_by}` : ""} · {r.uses} look{r.uses === 1 ? "" : "s"}</small>
+                    {r.decided_by ? t("plat.supportAccess.decidedByDecidedBy", { decided_by: r.decided_by }) : ""} · {r.uses} look{r.uses === 1 ? "" : "s"}</small>
                   <small>{r.reason}</small>
                 </div>
                 {(r.state === "active" || r.state === "requested") && (
@@ -182,7 +182,7 @@ export function SupportAccess() {
                       <button key={s} className="btn" type="button" onClick={() => void look(r, s)}>Open {s}</button>
                     ))}
                     <button className="btn ghost" type="button" onClick={() => void end(r)}>
-                      {r.state === "active" ? "End now" : "Withdraw"}</button>
+                      {r.state === "active" ? t("ops.settings.endNow") : t("rights.withdraw")}</button>
                   </div>
                 )}
               </div>

@@ -6,22 +6,22 @@ import {
 import type { TenantRow } from "../types";
 import { Card, Pill } from "../ui";
 
-import { t } from "@shared/i18n";
+import { t, translated } from "@shared/i18n";
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
-  return code === "POLICY_DENIED" ? "You cannot do that: the person who asked cannot approve their own request, and only support staff can decide."
-    : code === "CONFLICT_VERSION" ? "That no longer fits: a request is already waiting for this customer, it was already decided, or the customer is no longer in the right state. Refresh the page."
-    : code === "NOT_FOUND" ? "That customer or request no longer exists. Refresh the page."
-    : code === "VALIDATION_FAILED" ? "Check the text: a reason of up to 500 characters is needed (a note up to 300), with no line breaks in the reason. If the customer still has open referrals or partner requests, a continuity plan of at least 20 characters is needed too."
-    : e instanceof Error ? e.message : "That did not work";
+  return code === "POLICY_DENIED" ? t("plat.suspensions.youCannotDoThat")
+    : code === "CONFLICT_VERSION" ? t("plat.suspensions.thatNoLongerFits")
+    : code === "NOT_FOUND" ? t("plat.suspensions.thatCustomerOrRequest")
+    : code === "VALIDATION_FAILED" ? t("plat.suspensions.checkTheTextA")
+    : e instanceof Error ? e.message : t("common.didNotWork");
 }
 
-const STATUS = {
-  pending: { text: "Waiting for a second person", kind: "warn" },
-  applied: { text: "Approved and applied", kind: "ok" },
-  rejected: { text: "Rejected", kind: "bad" },
-  cancelled: { text: "Taken back", kind: "info" },
-} as const;
+const STATUS = translated({
+  pending: { text: "plat.suspensions.waitingForASecond", kind: "warn" },
+  applied: { text: "plat.suspensions.approvedAndApplied", kind: "ok" },
+  rejected: { text: "plat.codeMaps.rejected", kind: "bad" },
+  cancelled: { text: "plat.suspensions.takenBack2", kind: "info" },
+} as const);
 
 /** Suspending or reinstating a customer takes two different support people: one asks, another approves. */
 export function Suspensions({ tenants, canWrite, onChanged }: {
@@ -62,13 +62,13 @@ export function Suspensions({ tenants, canWrite, onChanged }: {
         return (
           <div key={row.id} className="appt">
             <div className="info">
-              <b>{row.name} <Pill kind={suspended ? "bad" : "ok"}>{suspended ? "Suspended" : row.status === "active" ? "Active" : row.status}</Pill></b>
+              <b>{row.name} <Pill kind={suspended ? "bad" : "ok"}>{suspended ? t("clin.note.suspended") : row.status === "active" ? t("clin.note.active") : row.status}</Pill></b>
               {waiting ? (
                 <>
-                  <span>{waiting.kind === "suspend" ? "Suspension" : "Reinstatement"} requested by {waiting.requested_by}: {waiting.reason}</span>
+                  <span>{waiting.kind === "suspend" ? t("plat.suspensions.suspension") : t("plat.suspensions.reinstatement")} requested by {waiting.requested_by}: {waiting.reason}</span>
                   {waiting.open_items > 0 && <span className="sub">{waiting.open_items} referral(s) or partner request(s) still open. Continuity plan: {waiting.continuity_plan}</span>}
                   {canWrite && waiting.mine && (
-                    <span><button className="btn ghost" disabled={busy} onClick={() => void run(() => cancelSuspension(waiting.id), "Request taken back.")}>{t("plat.suspensions.takeMyRequestBack")}</button>
+                    <span><button className="btn ghost" disabled={busy} onClick={() => void run(() => cancelSuspension(waiting.id), t("plat.suspensions.requestTakenBack"))}>{t("plat.suspensions.takeMyRequestBack")}</button>
                       {" "}<span className="sub">{t("plat.suspensions.anotherSupportPersonHas")}</span></span>
                   )}
                   {canWrite && !waiting.mine && (open ? (
@@ -76,9 +76,9 @@ export function Suspensions({ tenants, canWrite, onChanged }: {
                       <input aria-label={t("plat.suspensions.noteOptional")} placeholder={t("plat.suspensions.noteOptional")} maxLength={300}
                         value={text.value} onChange={(e) => setText({ id: row.id, value: e.target.value })} />
                       <button className="btn" disabled={busy}
-                        onClick={() => void run(() => approveSuspension(waiting.id), waiting.kind === "suspend" ? "Customer suspended." : "Customer reinstated.")}>{t("plat.suspensions.approveAndApply")}</button>
+                        onClick={() => void run(() => approveSuspension(waiting.id), waiting.kind === "suspend" ? t("plat.suspensions.customerSuspended") : t("plat.suspensions.customerReinstated"))}>{t("plat.suspensions.approveAndApply")}</button>
                       <button className="btn ghost" disabled={busy}
-                        onClick={() => void run(() => rejectSuspension(waiting.id, text.value), "Request rejected.")}>{t("plat.codeMaps.reject")}</button>
+                        onClick={() => void run(() => rejectSuspension(waiting.id, text.value), t("plat.suspensions.requestRejected"))}>{t("plat.codeMaps.reject")}</button>
                       <button className="btn ghost" onClick={() => setText(null)}>{t("appts.cancel")}</button>
                     </span>
                   ) : <span><button className="btn" onClick={() => setText({ id: row.id, value: "" })}>{t("plat.suspensions.reviewThisRequest")}</button></span>)}
@@ -92,12 +92,12 @@ export function Suspensions({ tenants, canWrite, onChanged }: {
                       placeholder={t("plat.suspensions.continuityPlanWhoLooks")} />
                   )}
                   <button className="btn" disabled={busy || !text.value.trim()}
-                    onClick={() => void run(() => requestSuspension(row.id, suspended ? "reinstate" : "suspend", text.value, suspended ? "" : plan), "Request sent. A second person must approve it.", )}>{t("plat.suspensions.sendRequest")}</button>
+                    onClick={() => void run(() => requestSuspension(row.id, suspended ? "reinstate" : "suspend", text.value, suspended ? "" : plan), t("plat.suspensions.requestSentASecond"), )}>{t("plat.suspensions.sendRequest")}</button>
                   <button className="btn ghost" onClick={() => setText(null)}>{t("appts.cancel")}</button>
                 </span>
               ) : (
                 <span><button className="btn ghost" onClick={() => { setText({ id: row.id, value: "" }); setError(""); setDone(""); }}>
-                  {suspended ? "Ask to reinstate" : "Ask to suspend"}
+                  {suspended ? t("plat.suspensions.askToReinstate") : t("plat.suspensions.askToSuspend")}
                 </button></span>
               ))}
             </div>
@@ -111,8 +111,8 @@ export function Suspensions({ tenants, canWrite, onChanged }: {
             <div key={r.id} className="appt" style={{ padding: "6px 0" }}>
               <div className="info">
                 <b>{r.customer_name} <Pill kind={STATUS[r.status].kind}>{STATUS[r.status].text}</Pill></b>
-                <span className="sub">{r.kind === "suspend" ? "Suspension" : "Reinstatement"} asked by {r.requested_by}: {r.reason}
-                  {r.decided_by ? ` - ${r.status === "cancelled" ? "taken back" : "decided"} by ${r.decided_by}` : ""}
+                <span className="sub">{r.kind === "suspend" ? t("plat.suspensions.suspension") : t("plat.suspensions.reinstatement")} asked by {r.requested_by}: {r.reason}
+                  {r.decided_by ? ` - ${r.status === "cancelled" ? t("plat.suspensions.takenBack") : "decided"} by ${r.decided_by}` : ""}
                   {r.decision_note ? ` (${r.decision_note})` : ""}</span>
               </div>
             </div>

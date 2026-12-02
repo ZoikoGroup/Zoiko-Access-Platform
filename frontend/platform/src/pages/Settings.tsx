@@ -7,10 +7,10 @@ import { Suspensions } from "./Suspensions";
 import { t } from "@shared/i18n";
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
-  return code === "POLICY_DENIED" ? "Your account may not change customer settings."
-    : code === "NOT_FOUND" ? "That customer no longer exists. Refresh the page."
-    : code === "VALIDATION_FAILED" ? "That setting cannot be changed for this customer."
-    : e instanceof Error ? e.message : "That did not work";
+  return code === "POLICY_DENIED" ? t("plat.settings.yourAccountMayNot")
+    : code === "NOT_FOUND" ? t("plat.settings.thatCustomerNoLonger")
+    : code === "VALIDATION_FAILED" ? t("plat.settings.thatSettingCannotBe")
+    : e instanceof Error ? e.message : t("common.didNotWork");
 }
 
 /** Platform settings. Today there is one: whether patients may create their own account at a customer. */
@@ -29,7 +29,7 @@ export function Settings({ tenants, canWrite, onChanged }: {
     setBusy(true); setError(""); setDone("");
     try {
       await setCustomerCountry(c.id, code);
-      setDone(code ? `${c.name}: country is now ${code}.` : `${c.name}: country cleared.`);
+      setDone(code ? t("plat.settings.nameCountryIsNow", { name: c.name, code }) : t("plat.settings.nameCountryCleared", { name: c.name }));
       await onChanged();
     } catch (e) { setError(friendly(e)); }
     finally { setBusy(false); }
@@ -61,18 +61,18 @@ export function Settings({ tenants, canWrite, onChanged }: {
           {customers.length === 0 ? <div className="empty">{t("plat.customers.noCustomersYet")}</div> : customers.map((row) => (
             <div key={row.id} className="appt">
               <div className="info">
-                <b>{row.name} <Pill kind={row.self_registration ? "warn" : "ok"}>{row.self_registration ? "Open" : "Closed"}</Pill></b>
+                <b>{row.name} <Pill kind={row.self_registration ? "warn" : "ok"}>{row.self_registration ? t("messages.open") : t("messages.closed")}</Pill></b>
                 <span className="sub">{row.type.replace("_", " ")} - {row.status}</span>
                 {canWrite && (asking === row.id ? (
                   <span className="form-row">
-                    <span>{row.self_registration ? "Close sign-up so only invited people can join?" : "Let anyone create a patient account here?"}</span>
-                    <button className="btn" disabled={busy} onClick={() => void change(row, !row.self_registration)}>Yes, {row.self_registration ? "close it" : "open it"}</button>
+                    <span>{row.self_registration ? t("plat.settings.closeSignUpSo") : t("plat.settings.letAnyoneCreateA")}</span>
+                    <button className="btn" disabled={busy} onClick={() => void change(row, !row.self_registration)}>Yes, {row.self_registration ? t("plat.settings.closeIt") : t("plat.settings.openIt")}</button>
                     <button className="btn ghost" disabled={busy} onClick={() => setAsking("")}>{t("appts.cancel")}</button>
                   </span>
                 ) : (
                   <span>
                     <button className="btn ghost" disabled={busy} onClick={() => { setAsking(row.id); setError(""); setDone(""); }}>
-                      {row.self_registration ? "Close sign-up" : "Open sign-up"}
+                      {row.self_registration ? t("plat.settings.closeSignUp") : t("plat.settings.openSignUp")}
                     </button>
                   </span>
                 ))}
@@ -85,7 +85,7 @@ export function Settings({ tenants, canWrite, onChanged }: {
           {customers.length === 0 ? <div className="empty">{t("plat.customers.noCustomersYet")}</div> : customers.map((row) => (
             <div key={row.id} className="appt">
               <div className="info">
-                <b>{row.name} <Pill kind={row.country ? "ok" : "info"}>{row.country || "Not set"}</Pill></b>
+                <b>{row.name} <Pill kind={row.country ? "ok" : "info"}>{row.country || t("plat.settings.notSet")}</Pill></b>
                 {row.capabilities && (
                   <span className="sub">
                     On: {row.capabilities.on.length ? row.capabilities.on.join(", ") : "none"} · Off: {row.capabilities.off.length ? row.capabilities.off.join(", ") : "none"}
@@ -93,7 +93,7 @@ export function Settings({ tenants, canWrite, onChanged }: {
                 )}
                 {canWrite && (
                   <span className="form-row">
-                    <input aria-label={`Country code for ${row.name}`} maxLength={2} value={codes[row.id] ?? row.country ?? ""}
+                    <input aria-label={t("plat.settings.countryCodeForName", { name: row.name })} maxLength={2} value={codes[row.id] ?? row.country ?? ""}
                       onChange={(e) => setCodes({ ...codes, [row.id]: e.target.value })} placeholder={t("plat.packs.gb")} style={{ width: 80 }} />
                     <button className="btn ghost" disabled={busy} onClick={() => void saveCountry(row)}>{t("plat.settings.saveCountry")}</button>
                   </span>

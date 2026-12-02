@@ -65,3 +65,19 @@ export function formatDate(iso: string, options?: Intl.DateTimeFormatOptions): s
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
   return new Intl.NumberFormat(current, options).format(value);
 }
+
+/** A lookup table written with catalogue keys, read as words in the chosen language. A table at the
+ *  top of a file is built before the language is chosen, so it holds keys and this turns each into
+ *  words when it is READ: `const STATE = translated({ open: { text: "plat.x.open", kind: "ok" } })`
+ *  then `STATE.open.text` is the wording. Any string that is not a catalogue key (a code, a colour
+ *  name) comes back unchanged; nested objects and arrays are read the same way. */
+export function translated<T extends object>(table: T): T {
+  return new Proxy(table, {
+    get(target, prop, receiver) {
+      const value: unknown = Reflect.get(target, prop, receiver);
+      if (typeof value === "string" && value in en) return t(value as MessageKey);
+      if (value !== null && typeof value === "object") return translated(value);
+      return value;
+    },
+  });
+}
