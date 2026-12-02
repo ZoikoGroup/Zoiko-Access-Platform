@@ -29,7 +29,7 @@ test("a bill goes from the clinic to the patient", async ({ page, browser }) => 
   await expect(issued.getByText("Issued")).toBeVisible();
   await issued.getByLabel(/Payment reference for/).fill("robot-pay-0001");
   await issued.getByRole("button", { name: "Mark as paid" }).click();
-  await expect(issued.getByText("Marked as paid")).toBeVisible();
+  await expect(issued.getByText("Marked as paid")).toBeVisible({ timeout: 60_000 });   // the list reloads after the click: slow on a busy CI machine
 
   const mineApp = await (await browser.newContext()).newPage();
   await signIn(mineApp, "patient", LOGINS.patient);

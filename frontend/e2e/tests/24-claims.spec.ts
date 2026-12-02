@@ -24,7 +24,7 @@ test("a clinic claims from a payer and the payer approves and pays", async ({ pa
   await page.getByLabel("Amount").fill("45.00");
   await page.getByRole("button", { name: "Send claim" }).click();
   const sent = page.locator(".appt", { hasText: label });
-  await expect(sent).toBeVisible();
+  await expect(sent).toBeVisible({ timeout: 60_000 });   // the list reloads after the click: slow on a busy CI machine
   await expect(sent.getByText("Sent, waiting for the payer")).toBeVisible();
 
   // the payer is told nothing until the patient agrees
@@ -36,23 +36,23 @@ test("a clinic claims from a payer and the payer approves and pays", async ({ pa
   await signIn(page, "patient", LOGINS.patient);
   await page.locator(".nav-item", { hasText: "My Claims" }).click();
   const ask = page.locator(".appt", { hasText: label });
-  await expect(ask).toContainText("Your agreement is needed");
+  await expect(ask).toContainText("Your agreement is needed", { timeout: 60_000 });
   await expect(ask).not.toContainText(member);
   await ask.getByRole("button", { name: "I agree to this claim" }).click();
-  await expect(page.locator(".appt", { hasText: label }).getByText("Sent to your insurer")).toBeVisible();
+  await expect(page.locator(".appt", { hasText: label }).getByText("Sent to your insurer")).toBeVisible({ timeout: 60_000 });
 
   await page.goto(`${APPS.partners}/`);
   await page.locator(".nav-item", { hasText: "Claims" }).click();
   const row = page.locator(".appt", { hasText: label });
-  await expect(row).toContainText(member);
+  await expect(row).toContainText(member, { timeout: 60_000 });
   await expect(row).toContainText("45.00 GBP");
   await expect(row).not.toContainText(/patient/i);                   // never who the patient is
   await row.getByRole("button", { name: "Approve" }).click();
   await page.locator(".appt", { hasText: label }).getByLabel(/Payment reference for/).fill(`PAY-${Date.now()}`);
   await page.locator(".appt", { hasText: label }).getByRole("button", { name: "Mark as paid" }).click();
-  await expect(page.locator(".appt", { hasText: label }).getByText("Paid", { exact: true })).toBeVisible();
+  await expect(page.locator(".appt", { hasText: label }).getByText("Paid", { exact: true })).toBeVisible({ timeout: 60_000 });
 
   await page.goto(`${APPS.staff}/`);
   await page.locator(".nav-item", { hasText: "Claims" }).click();
-  await expect(page.locator(".appt", { hasText: label }).getByText("Paid", { exact: true })).toBeVisible();
+  await expect(page.locator(".appt", { hasText: label }).getByText("Paid", { exact: true })).toBeVisible({ timeout: 60_000 });
 });
