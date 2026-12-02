@@ -132,7 +132,7 @@ def test_the_ledger_can_only_be_added_to(p):
 def test_a_bill_from_before_the_ledger_is_found_and_brought_in_once(p):
     inv = issue(p, invoice(p))
     pay(p, inv)
-    for table in ("billing_ledgerline", "billing_ledgerentry"):  # as if the ledger did not exist yet
+    for table in ("billing_ledgerline", "billing_ledgerentry"):  # as if there had been no ledger
         with transaction.atomic(), connection.cursor() as cur:    # one table per transaction
             cur.execute("SET CONSTRAINTS ALL IMMEDIATE")          # no checks left pending
             cur.execute(f"ALTER TABLE {table} DISABLE TRIGGER {table}_no_change")
