@@ -2,12 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 import { billingAction, createInvoice, getBillingFees, getInvoice, getInvoices, getPatients, setFee, getPaymentAttempts, type PaymentAttempt } from "../api";
 import type { FeeRow, InvoiceRow, PatientRow } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
-const STATUS: Record<InvoiceRow["status"], { text: string; kind: PillKind }> = {
-  draft: { text: "Draft", kind: "info" }, issued: { text: "Issued", kind: "warn" },
-  paid: { text: "Marked as paid", kind: "ok" }, void: { text: "Cancelled", kind: "bad" },
+const STATUS: Record<InvoiceRow["status"], { textKey: MessageKey; kind: PillKind }> = {
+  draft: { textKey: "ops.billing.statusDraft", kind: "info" }, issued: { textKey: "ops.billing.statusIssued", kind: "warn" },
+  paid: { textKey: "ops.billing.statusPaid", kind: "ok" }, void: { textKey: "ops.billing.statusVoid", kind: "bad" },
 };
-const REASONS = [["error", "A mistake"], ["service_not_given", "Service not given"], ["duplicate", "A duplicate"], ["goodwill", "Goodwill"], ["other", "Other"]];
+const REASONS: [string, MessageKey][] = [
+  ["error", "ops.billing.reasonError"], ["service_not_given", "ops.billing.reasonServiceNotGiven"],
+  ["duplicate", "ops.billing.reasonDuplicate"], ["goodwill", "ops.billing.reasonGoodwill"], ["other", "ops.billing.reasonOther"],
+];
 
 const money = (minor: number, currency: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency }).format(minor / 100);
@@ -19,28 +24,28 @@ function Fees({ canSet, onChanged }: { canSet: boolean; onChanged: () => Promise
   const [currency, setCurrency] = useState("GBP");
   const [error, setError] = useState("");
   const load = useCallback(async () => {
-    try { setRows((await getBillingFees()).fees); } catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    try { setRows((await getBillingFees()).fees); } catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   async function save(ref: string) {
     setError("");
     const major = Number(amounts[ref]);
-    if (!Number.isFinite(major) || major < 0) { setError("Enter an amount such as 45.00."); return; }
+    if (!Number.isFinite(major) || major < 0) { setError(t("ops.billing.enterAmount")); return; }
     try { await setFee(ref, currency, Math.round(major * 100)); setAmounts({ ...amounts, [ref]: "" }); await load(); await onChanged(); }
-    catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
   }
   return (
-    <Card title="Prices" sub="What each service costs. An invoice takes the price in force when it is made; changing a price never changes an invoice already made. Only a clinic administrator sets prices.">
+    <Card title={t("ops.billing.pricesTitle")} sub={t("ops.billing.pricesSub")}>
       {error && <div className="error" role="alert">{error}</div>}
-      {canSet && <label>Currency (3 letters)<input value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} style={{ width: 80 }} /></label>}
-      {rows === null ? <div className="empty">Loading…</div> : rows.length === 0 ? <div className="empty">No services yet.</div> : rows.map((r) => (
+      {canSet && <label>{t("ops.billing.currencyLabel")}<input value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} style={{ width: 80 }} /></label>}
+      {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("ops.billing.noServicesYet")}</div> : rows.map((r) => (
         <div key={r.service_ref} className="appt"><div className="info">
           <b>{r.name}</b>
-          <small>{r.current ? `${money(r.current.amount_minor, r.current.currency)} from ${r.current.effective_from}.` : "No price set: it cannot be invoiced."}{r.upcoming ? ` Changes to ${money(r.upcoming.amount_minor, r.upcoming.currency)} on ${r.upcoming.effective_from}.` : ""}</small>
+          <small>{r.current ? t("ops.billing.priceFrom", { price: money(r.current.amount_minor, r.current.currency), date: r.current.effective_from }) : t("ops.billing.noPriceSet")}{r.upcoming ? t("ops.billing.changesToOn", { price: money(r.upcoming.amount_minor, r.upcoming.currency), date: r.upcoming.effective_from }) : ""}</small>
           {canSet && (
             <span className="form-row">
-              <input aria-label={`New price for ${r.name}`} inputMode="decimal" placeholder="45.00" value={amounts[r.service_ref] ?? ""} onChange={(e) => setAmounts({ ...amounts, [r.service_ref]: e.target.value })} style={{ width: 110 }} />
-              <button className="btn ghost" disabled={!amounts[r.service_ref]} onClick={() => void save(r.service_ref)}>Set price</button>
+              <input aria-label={t("ops.billing.newPriceAria", { name: r.name })} inputMode="decimal" placeholder={t("ops.billing.pricePlaceholder")} value={amounts[r.service_ref] ?? ""} onChange={(e) => setAmounts({ ...amounts, [r.service_ref]: e.target.value })} style={{ width: 110 }} />
+              <button className="btn ghost" disabled={!amounts[r.service_ref]} onClick={() => void save(r.service_ref)}>{t("ops.billing.setPrice")}</button>
             </span>
           )}
         </div></div>
@@ -62,21 +67,21 @@ function NewInvoice({ fees, onDone }: { fees: FeeRow[]; onDone: () => Promise<vo
     e.preventDefault();
     setBusy(true); setError("");
     try { await createInvoice(person, [{ service, quantity: Number(qty) }]); await onDone(); }
-    catch (err) { setError(err instanceof Error ? err.message : "That did not work"); }
+    catch (err) { setError(err instanceof Error ? err.message : t("common.didNotWork")); }
     finally { setBusy(false); }
   }
   return (
-    <Card title="New invoice" sub="Priced from the price list. It starts as a draft. Only patients of this clinic can be billed.">
+    <Card title={t("ops.billing.newInvoiceTitle")} sub={t("ops.billing.newInvoiceSub")}>
       <form className="profile-form" onSubmit={(e) => void make(e)}>
-        <label>Patient<select value={person} onChange={(e) => setPerson(e.target.value)} required>
-          <option value="">Choose…</option>{patients.map((p) => <option key={p.id} value={p.id}>{p.patient_name ?? p.id}</option>)}
+        <label>{t("ops.lists.colPatient")}<select value={person} onChange={(e) => setPerson(e.target.value)} required>
+          <option value="">{t("ops.family.choose")}</option>{patients.map((p) => <option key={p.id} value={p.id}>{p.patient_name ?? p.id}</option>)}
         </select></label>
-        <label>Service<select value={service} onChange={(e) => setService(e.target.value)} required>
-          <option value="">Choose…</option>{priced.map((f) => <option key={f.service_ref} value={f.service_ref}>{f.name}</option>)}
+        <label>{t("ops.services.colService")}<select value={service} onChange={(e) => setService(e.target.value)} required>
+          <option value="">{t("ops.family.choose")}</option>{priced.map((f) => <option key={f.service_ref} value={f.service_ref}>{f.name}</option>)}
         </select></label>
-        <label>Quantity<input type="number" min={1} max={20} value={qty} onChange={(e) => setQty(e.target.value)} /></label>
+        <label>{t("ops.billing.quantity")}<input type="number" min={1} max={20} value={qty} onChange={(e) => setQty(e.target.value)} /></label>
         {error && <div className="error" role="alert">{error}</div>}
-        <div><button className="btn" type="submit" disabled={busy || !person || !service}>Make the invoice</button></div>
+        <div><button className="btn" type="submit" disabled={busy || !person || !service}>{t("ops.billing.makeInvoice")}</button></div>
       </form>
     </Card>
   );
@@ -96,7 +101,7 @@ function Row({ inv, canAdmin, onDone }: { inv: InvoiceRow; canAdmin: boolean; on
       await billingAction(inv.public_id, action, action === "pay" ? { payment_ref: ref }
         : action === "void" ? { reason } : action === "credit" ? { amount_minor: Math.round(Number(amount) * 100), reason } : {});
       setRef(""); setAmount(""); setDetail(null); await onDone();
-    } catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
+    } catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(false); }
   }
   async function toggle() {
@@ -107,38 +112,38 @@ function Row({ inv, canAdmin, onDone }: { inv: InvoiceRow; canAdmin: boolean; on
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
-        <b>{inv.number} <Pill kind={s.kind}>{s.text}</Pill> {inv.patient_name ?? ""}</b>
-        <small>{money(inv.total_minor, inv.currency)}{inv.credited_minor > 0 ? `, credited ${money(inv.credited_minor, inv.currency)}, balance ${money(inv.balance_minor, inv.currency)}` : ""}. Due {inv.due_on ?? "n/a"}.{inv.payment_ref ? ` Payment ref ${inv.payment_ref}.` : ""}</small>
+        <b>{inv.number} <Pill kind={s.kind}>{t(s.textKey)}</Pill> {inv.patient_name ?? ""}</b>
+        <small>{money(inv.total_minor, inv.currency)}{inv.credited_minor > 0 ? t("ops.billing.creditedBalance", { credited: money(inv.credited_minor, inv.currency), balance: money(inv.balance_minor, inv.currency) }) : ""}{t("ops.billing.duePrefix", { due: inv.due_on ?? t("ops.billing.dueNa") })}{inv.payment_ref ? t("ops.billing.paymentRefDetail", { ref: inv.payment_ref }) : ""}</small>
         {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
       </div>
       <div className="form-row">
-        {inv.status === "draft" && <button className="btn" disabled={busy} onClick={() => void run("issue")}>Issue</button>}
+        {inv.status === "draft" && <button className="btn" disabled={busy} onClick={() => void run("issue")}>{t("ops.billing.issue")}</button>}
         {inv.status === "issued" && (
           <>
-            <input aria-label={`Payment reference for ${inv.number}`} placeholder="Payment reference" value={ref} maxLength={64} onChange={(e) => setRef(e.target.value)} />
-            <button className="btn" disabled={busy || ref.length < 4} onClick={() => void run("pay")}>Mark as paid</button>
+            <input aria-label={t("ops.billing.paymentRefAria", { num: inv.number })} placeholder={t("ops.billing.paymentRefPlaceholder")} value={ref} maxLength={64} onChange={(e) => setRef(e.target.value)} />
+            <button className="btn" disabled={busy || ref.length < 4} onClick={() => void run("pay")}>{t("ops.billing.markAsPaid")}</button>
           </>
         )}
         {canAdmin && inv.status !== "void" && (
-          <select aria-label={`Reason for ${inv.number}`} value={reason} onChange={(e) => setReason(e.target.value)}>
-            {REASONS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+          <select aria-label={t("ops.billing.reasonForAria", { num: inv.number })} value={reason} onChange={(e) => setReason(e.target.value)}>
+            {REASONS.map(([v, key]) => <option key={v} value={v}>{t(key)}</option>)}
           </select>
         )}
-        {canAdmin && inv.status !== "void" && inv.credited_minor === 0 && <button className="btn ghost" disabled={busy} onClick={() => void run("void")}>Cancel invoice</button>}
+        {canAdmin && inv.status !== "void" && inv.credited_minor === 0 && <button className="btn ghost" disabled={busy} onClick={() => void run("void")}>{t("ops.billing.cancelInvoice")}</button>}
         {canAdmin && (inv.status === "issued" || inv.status === "paid") && (
           <>
-            <input aria-label={`Credit amount for ${inv.number}`} inputMode="decimal" placeholder="Credit, e.g. 10.00" value={amount} onChange={(e) => setAmount(e.target.value)} style={{ width: 130 }} />
-            <button className="btn ghost" disabled={busy || !amount} onClick={() => void run("credit")}>Credit note</button>
+            <input aria-label={t("ops.billing.creditAmountAria", { num: inv.number })} inputMode="decimal" placeholder={t("ops.billing.creditPlaceholder")} value={amount} onChange={(e) => setAmount(e.target.value)} style={{ width: 130 }} />
+            <button className="btn ghost" disabled={busy || !amount} onClick={() => void run("credit")}>{t("ops.billing.creditNote")}</button>
           </>
         )}
-        <button className="btn ghost" aria-expanded={open} onClick={() => void toggle()}>{open ? "Hide the history" : "Show the history"}</button>
+        <button className="btn ghost" aria-expanded={open} onClick={() => void toggle()}>{open ? t("ops.engine.hideHistory") : t("ops.engine.showHistory")}</button>
       </div>
       {open && detail && (
         <div className="info">
-          <small>{detail.chain_ok ? "The history checks out." : "The history does NOT check out."}</small>
-          {detail.lines.map((l, i) => <small key={i}>{l.quantity} x {l.name} at {money(l.unit_minor, inv.currency)}</small>)}
+          <small>{detail.chain_ok ? t("ops.engine.historyChecksOut") : t("ops.billing.historyDoesNotCheckOut")}</small>
+          {detail.lines.map((l, i) => <small key={i}>{t("ops.billing.lineItem", { qty: l.quantity, name: l.name, price: money(l.unit_minor, inv.currency) })}</small>)}
           {detail.credit_notes.map((c) => <small key={c.number}>{c.number}: {money(c.amount_minor, inv.currency)} ({c.reason})</small>)}
-          {detail.history?.map((h) => <small key={h.seq}>{h.seq}. {h.kind} by {h.actor}, {h.at.slice(0, 16).replace("T", " ")}</small>)}
+          {detail.history?.map((h) => <small key={h.seq}>{t("ops.billing.historyStep", { seq: h.seq, kind: h.kind, actor: h.actor, at: h.at.slice(0, 16).replace("T", " ") })}</small>)}
         </div>
       )}
     </div>
@@ -187,13 +192,13 @@ export function Billing() {
   async function older() {
     if (!more) return;
     try { const i = await getInvoices(more); setInvoices([...(invoices ?? []), ...i.invoices]); setMore(i.next_cursor ?? null); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load older invoices"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("ops.billing.couldNotLoadOlder")); }
   }
   const load = useCallback(async () => {
     try {
       const f = await getBillingFees(); setFees(f.fees); setCanSet(f.can_set);
       const i = await getInvoices(); setInvoices(i.invoices); setCanAdmin(i.can_admin); setMore(i.next_cursor ?? null); setError("");
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not load billing"); }
+    } catch (e) { setError(e instanceof Error ? e.message : t("ops.billing.couldNotLoad")); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   return (
@@ -206,10 +211,10 @@ export function Billing() {
       <div className="grid">
         <Fees canSet={canSet} onChanged={load} />
         <NewInvoice fees={fees} onDone={load} />
-        <Card title={`Invoices (${invoices?.length ?? 0}${more ? " shown" : ""})`}>
-          {invoices === null ? <div className="empty">Loading…</div> : invoices.length === 0
-            ? <div className="empty">No invoice yet.</div> : invoices.map((i) => <Row key={i.public_id} inv={i} canAdmin={canAdmin} onDone={load} />)}
-          {more && <div style={{ marginTop: 8 }}><button className="btn ghost" onClick={() => void older()}>Show older invoices</button></div>}
+        <Card title={t("ops.billing.invoicesTitle", { count: invoices?.length ?? 0, shown: more ? t("ops.billing.shownSuffix") : "" })}>
+          {invoices === null ? <div className="empty">{t("common.loading")}</div> : invoices.length === 0
+            ? <div className="empty">{t("ops.billing.noInvoiceYet")}</div> : invoices.map((i) => <Row key={i.public_id} inv={i} canAdmin={canAdmin} onDone={load} />)}
+          {more && <div style={{ marginTop: 8 }}><button className="btn ghost" onClick={() => void older()}>{t("ops.billing.showOlderInvoices")}</button></div>}
         </Card>
         <Attempts />
       </div>

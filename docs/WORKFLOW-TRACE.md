@@ -1,10 +1,10 @@
 # Workflow engine: the specification's 60 acceptance tests, checked against what is built
 
-Written 2026-11-11 by the developer, from GHE-12 section 12. Each row is a judgement made by reading the test and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The specification's own tests have **not** been run as written (they need partners, country packs and a regional setup that do not exist). This is the developer's reading and has not been reviewed by anyone else.
+Updated 2026-12-01 (originally written 2026-11-11 by the developer, from GHE-12 section 12). Each row is a judgement made by reading the test and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The specification's own tests have **not** been run as written (they need partners, country packs and a regional setup that do not exist). This is the developer's reading and has not been reviewed by anyone else.
 
-**Totals: 29 met, 18 partly, 13 not built (of 60).**
+**Totals: 31 met, 19 partly, 10 not built (of 60).**
 
-Most of the "not built" rows need things the engine cannot invent: partners that return results, country packs applied at run time, patient matching, regions and failover, and the release gate. They are listed so a reviewer can see exactly where the line is.
+Most of the "not built" rows need things the engine cannot invent: external regulator/identity lookups, cross-cell failover, and real lab transport adapters. They are listed so a reviewer can see exactly where the line is.
 
 | Test | Type | What the specification tests | Status | Why, and where it is tested |
 |---|---|---|---|---|
@@ -19,7 +19,7 @@ Most of the "not built" rows need things the engine cannot invent: partners that
 | WF-T09 | Identity | A workflow callback supplies a different cell_id or tenant_id. | Met | Tenant and cell come from the login or the partner key, never the body; a body naming another cell, organisation or tenant changes nothing (test_orchestration.py). |
 | WF-T10 | Identity | Revoked delegation sends an otherwise valid step request. | Partly | A person whose role was ended is refused a step they could take a moment earlier, and nothing moves; an administrator can still move it (DEV-188, test_orchestration.py). Every request is checked against the roles held now, not when the workflow started. There is no delegation concept (nobody acts on someone else's behalf), so a revoked delegation as such is not modelled. |
 | WF-T11 | Identity | Patient match is ambiguous when result arrives. | Not built | No patient matching in the engine. |
-| WF-T12 | Identity | Provider credential expires between request and review. | Not built | Review attestations are references; no provider credential is checked. |
+| WF-T12 | Identity | Provider credential expires between request and review. | Partly | Expiring professional registrations (`DEV-417`, `test_registrations.py`) block result review, note signing and prescriptions once expired under `ZOIKO_REGISTRATION_CHECK=enforce`; generic workflow steps do not check provider credentials directly. |
 | WF-T13 | Lifecycle | Same CreateWorkflow request is retried with same key and body. | Met | test_orchestration.py: starting a workflow with an idempotency key twice gives one instance and the same answer (the second marked as replayed). |
 | WF-T14 | Lifecycle | Same key reused with differing payload. | Met | test_orchestration.py: the same key with a different request is a conflict and creates nothing; the same idempotency key with a different target is also a conflict. |
 | WF-T15 | Lifecycle | Concurrent transitions use stale expected_version. | Met | test_orchestration.py: a stale expected version is a conflict and changes nothing. Tested one after the other, not truly in parallel. |
@@ -29,13 +29,13 @@ Most of the "not built" rows need things the engine cannot invent: partners that
 | WF-T19 | Lifecycle | Provider confirms work began but has not produced result. | Met | test_orchestration.py: each step needs its own evidence kind and cannot be skipped. |
 | WF-T20 | Lifecycle | Signed result correlation does not match patient/order. | Not built | No result correlation to a patient or order. |
 | WF-T21 | Lifecycle | Verified result and valid review attestation match version. | Partly | test_orchestration.py: a review step passes once with the right evidence kind. The attestation itself and its source version are not verified. |
-| WF-T22 | Lifecycle | Signed review arrives with wrong source version. | Not built | No source versions on results. |
+| WF-T22 | Lifecycle | Signed review arrives with wrong source version. | Met | `exchange` review requires naming the exact current result `version` (`DEV-373`, `test_exchange.py`); reviewing any prior version returns `409`. |
 | WF-T23 | Lifecycle | Patient opened report in app but clinician has not reviewed. | Met | test_orchestration.py: viewed, downloaded and read receipts are refused as evidence. |
 | WF-T24 | Lifecycle | Follow-up email was delivered without receiving provider acceptance. | Met | test_orchestration.py: email sent and notification delivered are refused as evidence. |
 | WF-T25 | Lifecycle | All journey-specific closure predicates and evidence pass. | Met | test_orchestration.py: the full path closes once with a closure digest and an intact history. |
 | WF-T26 | Lifecycle | A required safety obligation remains unowned. | Partly | test_orchestration.py: an open exception or an escalation waiting for a person blocks closing. A general 'unowned safety obligation' is not modelled. |
 | WF-T27 | Lifecycle | A pending partner action exists when cancellation occurs. | Not built | No partner actions to reconcile on cancellation. |
-| WF-T28 | Lifecycle | Original report receives a clinically important correction. | Not built | No report corrections or source versions. |
+| WF-T28 | Lifecycle | Original report receives a clinically important correction. | Met | Corrected/amended reports record a new result version, preserve `earlier` versions and reopen clinician review (`DEV-373`, `test_exchange.py`, `test_fhir_intake.py`). |
 | WF-T29 | Evidence | Partner callback originates from unapproved endpoint/key. | Partly | Partner messages with a bad signature are refused (DEV-131) and a valid one from a disallowed kind is held; they never advance a workflow, because nothing connects them yet. |
 | WF-T30 | Evidence | Attestation by valid but wrong-scope clinician arrives. | Not built | No attester scope or relationship check. |
 | WF-T31 | Evidence | Audit event source-time precedes processing-time due to delayed delivery. | Met | Each piece of evidence may carry when it happened at its source; it is kept apart from when the step was processed, so a late delivery keeps its true time while the order of steps stays ours, and the history marks it as late. A source time in the future or without an offset is refused (test_orchestration.py, DEV-225). |

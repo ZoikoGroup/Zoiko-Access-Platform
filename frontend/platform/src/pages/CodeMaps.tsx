@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { codeMapStep, getCodeMaps, type CodeMapping } from "../api";
 import { Card, Pill } from "../ui";
 
+import { t } from "@shared/i18n";
 type PillKind = "ok" | "warn" | "bad" | "info";
 const STATE: Record<CodeMapping["state"], { text: string; kind: PillKind }> = {
   unmapped: { text: "Needs review", kind: "warn" },
@@ -13,14 +14,14 @@ const REASONS: [string, string][] = [
   ["no_equivalent", "No SNOMED CT equivalent"], ["wrong_match", "The proposed match is wrong"], ["other", "Other"],
 ];
 
-function Row({ m, me, canPropose, canDecide, onDone }: { m: CodeMapping; me: string; canPropose: boolean; canDecide: boolean; onDone: () => Promise<void> }) {
+function Row({ m, me, canPropose, canDecide, onDone }: { m: CodeMapping; me: string; canPropose: boolean; canDecide: boolean; onDone: (released?: number) => Promise<void> }) {
   const [target, setTarget] = useState("");
   const [reason, setReason] = useState("no_equivalent");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function act(step: "propose" | "approve" | "reject") {
     setBusy(true); setError("");
-    try { await codeMapStep(m.id, step, step === "propose" ? { target_code: target.trim() } : step === "reject" ? { reason } : {}); await onDone(); }
+    try { const res = await codeMapStep(m.id, step, step === "propose" ? { target_code: target.trim() } : step === "reject" ? { reason } : {}); await onDone(res.released); }
     catch (e) {
       const code = (e as { code?: string }).code;
       setError(code === "VALIDATION_FAILED" ? "That is not a valid SNOMED CT concept id." : code === "POLICY_DENIED" ? "Someone else must decide this." : e instanceof Error ? e.message : "That did not work");
@@ -38,20 +39,20 @@ function Row({ m, me, canPropose, canDecide, onDone }: { m: CodeMapping; me: str
       </div>
       {canPropose && (m.state === "unmapped" || m.state === "rejected") && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input className="field" aria-label={`SNOMED CT concept for ${m.source_code}`} placeholder="SNOMED CT concept id" value={target} onChange={(e) => setTarget(e.target.value)} />
-          <button className="btn" disabled={busy || target.trim().length < 6} onClick={() => void act("propose")}>Propose this match</button>
+          <input className="field" aria-label={`SNOMED CT concept for ${m.source_code}`} placeholder={t("plat.codeMaps.snomedCtConceptId")} value={target} onChange={(e) => setTarget(e.target.value)} />
+          <button className="btn" disabled={busy || target.trim().length < 6} onClick={() => void act("propose")}>{t("plat.codeMaps.proposeThisMatch")}</button>
         </div>
       )}
       {canDecide && (m.state === "proposed" || m.state === "unmapped") && !mine && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          {m.state === "proposed" && <button className="btn" disabled={busy} onClick={() => void act("approve")}>Approve</button>}
+          {m.state === "proposed" && <button className="btn" disabled={busy} onClick={() => void act("approve")}>{t("part.claim.approve")}</button>}
           <select aria-label={`Reason for rejecting ${m.source_code}`} value={reason} onChange={(e) => setReason(e.target.value)}>
             {REASONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
-          <button className="btn ghost" disabled={busy} onClick={() => void act("reject")}>Reject</button>
+          <button className="btn ghost" disabled={busy} onClick={() => void act("reject")}>{t("plat.codeMaps.reject")}</button>
         </div>
       )}
-      {canDecide && mine && m.state === "proposed" && <small>You proposed this; another safety officer must decide.</small>}
+      {canDecide && mine && m.state === "proposed" && <small>{t("plat.codeMaps.youProposedThisAnother")}</small>}
     </div>
   );
 }
@@ -61,8 +62,14 @@ function Row({ m, me, canPropose, canDecide, onDone }: { m: CodeMapping; me: str
 export function CodeMaps() {
   const [data, setData] = useState<{ mappings: CodeMapping[]; me: string; can_propose: boolean; can_decide: boolean } | null>(null);
   const [error, setError] = useState("");
-  const load = useCallback(async () => {
-    try { setData(await getCodeMaps()); setError(""); }
+  const [done, setDone] = useState("");
+  const load = useCallback(async (released?: number) => {
+    try {
+      setData(await getCodeMaps()); setError("");
+      if (released && released > 0) {
+        setDone(released === 1 ? t("plat.codeMaps.releasedOne") : t("plat.codeMaps.releasedMany").replace("{n}", String(released)));
+      }
+    }
     catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -70,14 +77,15 @@ export function CodeMaps() {
   return (
     <>
       <div className="hero"><div>
-        <h1>Code mapping</h1>
+        <h1>{t("plat.codeMaps.codeMapping")}</h1>
         <p>Local codes that partners sent next to SNOMED CT. Regional support proposes what each one means; a different person, the clinical safety officer, approves or rejects it. Until then the code is never guessed, and every message is kept as it arrived. {waiting > 0 ? `${waiting} waiting.` : ""}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
+      {done && <div className="success" role="status">{done}</div>}
       <div className="grid">
         <Card title={`Codes (${data?.mappings.length ?? 0})`}>
-          {data === null ? <div className="empty">Loading…</div> : data.mappings.length === 0
-            ? <div className="empty">No local codes have arrived yet.</div>
+          {data === null ? <div className="empty">{t("common.loading")}</div> : data.mappings.length === 0
+            ? <div className="empty">{t("plat.codeMaps.noLocalCodesHave")}</div>
             : data.mappings.map((m) => <Row key={m.id} m={m} me={data.me} canPropose={data.can_propose} canDecide={data.can_decide} onDone={load} />)}
         </Card>
       </div>

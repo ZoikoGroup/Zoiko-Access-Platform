@@ -38,7 +38,7 @@ from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 
 from .models import Actor, ActorType, Credential, Organization, Person, Status, Tenant
-from .people import create_person, link_person_to_actor
+from .people import create_person, link_person_to_actor, preferred_language
 from .services import active_roles, assign_role, organization_names, register_actor
 
 if TYPE_CHECKING:
@@ -513,7 +513,8 @@ def change_password(
         cred.save()
         _audit(actor_public_id, "auth.change_password", AuditOutcome.ALLOWED)
         if cred.email and cred.email_verified_at is not None:
-            queue_email(kind="password_changed", to_address=cred.email)   # approved wording
+            queue_email(kind="password_changed", to_address=cred.email,   # approved wording
+                        language=preferred_language(actor=cred.actor))
         token = issue_token(       # this session keeps its proved second step (DEV-380)
             tenant_public_id=Tenant.objects.get(id=ctx.tenant_id).public_id,
             actor_public_id=actor_public_id, epoch=cred.session_epoch, now=now,

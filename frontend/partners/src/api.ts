@@ -1,5 +1,6 @@
 import type { Step } from "@shared/StepHistory";
 // The only file that talks to the backend. Pages call these functions, never fetch().
+import { pagePath } from "@shared/paging";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
 import { friendlyEmailError } from "@shared/EmailCard";
@@ -158,6 +159,8 @@ export const addHook = async (label: string, url: string, topics: string[]) =>
 export const hookStep = async (id: string, step: "verify" | "pause" | "resume" | "revoke" | "rotate-secret") =>
   (await v1<{ endpoint: Hook }>(`staff/integrations/webhooks/${encodeURIComponent(id)}/${step}`, { method: "POST", body: "{}" })).endpoint;
 export const getDeliveries = async () => (await v1<{ deliveries: Delivery[] }>("staff/integrations/deliveries")).deliveries;
+export const getDeliveriesPage = (cursor?: string | null) =>
+  v1<{ deliveries: Delivery[]; next_cursor?: string | null }>(pagePath("staff/integrations/deliveries", cursor));
 
 export const getIncoming = async () => (await v1<{ requests: Incoming[] }>("exchange/incoming")).requests;
 export const incomingStep = async (id: string, step: "accept" | "decline" | "start" | "deliver" | "correct" | "withdraw", extra: Record<string, unknown> = {}) =>
@@ -256,6 +259,8 @@ export async function clearDisplayName(): Promise<void> {
 }
 
 export const getClaims = async () => (await v1<{ claims: Claim[] }>("claims/incoming")).claims;
+export const getClaimsPage = (cursor?: string | null) =>
+  v1<{ claims: Claim[]; next_cursor?: string | null }>(pagePath("claims/incoming", cursor));
 export const getClaimHistory = async (id: string) =>
   (await v1<{ history: Step[] }>(`claims/${encodeURIComponent(id)}/history`)).history;
 export const getRequestHistory = async (id: string) =>
@@ -294,6 +299,53 @@ export interface SandboxPatient {
 export interface SandboxCheck { result: "accepted" | "held"; issues: { path: string; code: string; text: string }[] }
 export const getSandbox = async () => (await v1<{ patients: SandboxPatient[] }>("portal/sandbox")).patients;
 export const checkSandboxMessage = (raw: string) => v1<SandboxCheck>("portal/sandbox/check", { method: "POST", body: raw });
+
+export interface SandboxOrder {
+  id: string;
+  ref_no: string;
+  kind: string;
+  from: string;
+  token: string;
+  label: string;
+  urgency: string;
+  state: string;
+  decision_note: string;
+  result_ref: string;
+  result_flag?: string;
+  consent: string;
+  identity: { name: string; birth_date: string } | null;
+  created_at: string;
+  accepted_at: string | null;
+  result_at: string | null;
+}
+
+export interface CreateSandboxOrderParams {
+  patient?: string;
+  kind?: string;
+  test_code?: string;
+  urgency?: string;
+}
+
+export const getSandboxOrders = async () =>
+  (await v1<{ orders: SandboxOrder[] }>("portal/sandbox/orders")).orders;
+
+export const createSandboxOrder = async (params: CreateSandboxOrderParams) =>
+  await v1<{ order: SandboxOrder; fhir_order: Record<string, unknown> }>("portal/sandbox/orders", {
+    method: "POST",
+    body: JSON.stringify(params),
+  });
+
+export const simulateSandboxReview = async (orderId: string) =>
+  (await v1<{ order: SandboxOrder }>(`portal/sandbox/orders/${encodeURIComponent(orderId)}/review`, {
+    method: "POST",
+    body: "{}",
+  })).order;
+
+export const simulateSandboxCancel = async (orderId: string) =>
+  (await v1<{ order: SandboxOrder }>(`portal/sandbox/orders/${encodeURIComponent(orderId)}/cancel`, {
+    method: "POST",
+    body: "{}",
+  })).order;
 
 // One measured value of a result (DEV-330): a number or a short text, with unit, normal range, flag.
 export interface ResultValue { name: string; value: number | string; unit?: string; low?: number | null; high?: number | null; flag?: string; code?: string }

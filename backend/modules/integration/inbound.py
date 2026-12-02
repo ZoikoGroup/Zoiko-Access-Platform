@@ -151,7 +151,9 @@ def create_client(
     ctx = require_context()
     tenant_public = trust.tenant_public_id(ctx.tenant_id)
     with transaction.atomic():
-        live = PartnerClient.objects.filter(**_scope()).exclude(state=ClientState.REVOKED)
+        live = PartnerClient.objects.filter(
+            environment=str(environment), **_scope()
+        ).exclude(state=ClientState.REVOKED)
         if live.count() >= MAX_CLIENTS:
             raise ZoikoError(ErrorCode.RATE_LIMITED)
         row = PartnerClient(label=name, key_id=f"pc.{tenant_public}.{secrets.token_hex(4)}",
@@ -270,8 +272,11 @@ def issue_client_secret(
         if any(name not in (row.validation or {}) for name in CHECKS):
             raise ZoikoError(ErrorCode.POLICY_DENIED)
         # DEV-401: the first partners are a laboratory and a pharmacy; other kinds wait.
+        # Sandbox keys (DEV-404) are isolated from live clinic queues, so any kind may test.
         live = tuple(getattr(settings, "PARTNER_LIVE_KINDS", ()))
-        if any(not t.startswith(live) for t in (row.allowed_types or [])):
+        if row.environment == "live" and any(
+            not t.startswith(live) for t in (row.allowed_types or [])
+        ):
             raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["partner_kind"])
         secret = f"pcsec_{secrets.token_urlsafe(32)}"
         row.secret_enc = encrypt(secret, tenant_id=row.tenant_id,
@@ -338,6 +343,8 @@ def receive(*, raw_body: bytes, signature: str, delivery_id: str, clock: Clock |
             raise ZoikoError(ErrorCode.UNAUTHENTICATED) from None
         if not hmac.compare_digest(sign(secret, stamp, delivery_id, raw_body), given):
             raise ZoikoError(ErrorCode.UNAUTHENTICATED)
+        if getattr(client, "environment", "live") != "live":  # sandbox keys cannot hit live queues
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["environment"])
         if "events:send" not in scopes_of(client):             # a read-only key (DEV-393)
             raise ZoikoError(ErrorCode.POLICY_DENIED)
         return _accept(client, raw_body, delivery_id, now)

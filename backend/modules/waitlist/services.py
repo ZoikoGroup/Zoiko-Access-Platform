@@ -121,6 +121,7 @@ def leave(
         entry.entity_version += 1
         entry.save(update_fields=["state", "closed_reason", "entity_version", "updated_at"])
         _audit(actor_public_id, "waitlist.leave", entry.public_id)
+        _closed(entry)
         _event("waitlist.left.v1", entry, actor_ref=actor_public_id)
         return entry_dict(entry)
 
@@ -262,7 +263,16 @@ def offer_open_times(service_ref: str, *, clock: Clock | None = None) -> int:
         return len(queue)
 
 
-def close_for_booking(person_ref: str, service_ref: str) -> int:
+def _closed(entry: WaitEntry, booking_ref: str = "") -> None:
+    """The entry closed, and why (DEV-407: the waiting-list journey follows it). References only."""
+    payload = {"entry_ref": entry.public_id, "state": entry.state, "reason": entry.closed_reason}
+    if booking_ref:
+        payload["booking_ref"] = booking_ref
+    emit(event_type="waitlist.closed.v1", aggregate_type="waitlist",
+         aggregate_ref=entry.public_id, payload=payload)
+
+
+def close_for_booking(person_ref: str, service_ref: str, booking_ref: str = "") -> int:
     """The patient booked this service: their open entry is done."""
     with transaction.atomic():
         entries = list(WaitEntry.objects.select_for_update().filter(
@@ -273,6 +283,7 @@ def close_for_booking(person_ref: str, service_ref: str) -> int:
             entry.entity_version += 1
             entry.save(update_fields=["state", "closed_reason", "entity_version", "updated_at"])
             _audit("system", "waitlist.booked", entry.public_id)
+            _closed(entry, booking_ref)
             _event("waitlist.booked.v1", entry)
         return len(entries)
 
@@ -289,6 +300,7 @@ def close_for_death(person_ref: str) -> int:
             entry.entity_version += 1
             entry.save(update_fields=["state", "closed_reason", "entity_version", "updated_at"])
             _audit("system", "waitlist.closed_patient_died", entry.public_id)
+            _closed(entry)
         return len(entries)
 
 

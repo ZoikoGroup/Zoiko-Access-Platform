@@ -6,6 +6,7 @@ import {
 import type { TenantRow } from "../types";
 import { Card, Pill } from "../ui";
 
+import { t } from "@shared/i18n";
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
   return code === "POLICY_DENIED" ? "You cannot do that: the person who asked cannot approve their own request, and only support staff can decide."
@@ -26,7 +27,7 @@ const STATUS = {
 export function Suspensions({ tenants, canWrite, onChanged }: {
   tenants: TenantRow[]; canWrite: boolean; onChanged: () => Promise<void>;
 }) {
-  const customers = tenants.filter((t) => t.type !== "platform");
+  const customers = tenants.filter((c) => c.type !== "platform");
   const [rows, setRows] = useState<SuspensionRow[] | null>(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
@@ -50,56 +51,52 @@ export function Suspensions({ tenants, canWrite, onChanged }: {
   const history = rows?.filter((r) => r.status !== "pending").slice(0, 10) ?? [];
 
   return (
-    <Card title="Suspend or reinstate a customer"
-      sub="Takes two different support people: one asks, with a reason, and another approves. Nothing changes until then. A suspended customer cannot sign in and its open sessions stop working at once. Every step is written to the audit log.">
+    <Card title={t("plat.suspensions.suspendOrReinstateA")}
+      sub={t("plat.suspensions.takesTwoDifferentSupport")}>
       {error && <div className="error" role="alert">{error}</div>}
       {done && <div className="success" role="status">{done}</div>}
-      {customers.length === 0 ? <div className="empty">No customers yet.</div> : customers.map((t) => {
-        const waiting = waitingFor(t.id);
-        const suspended = t.status === "suspended";
-        const open = text?.id === t.id;
+      {customers.length === 0 ? <div className="empty">{t("plat.customers.noCustomersYet")}</div> : customers.map((row) => {
+        const waiting = waitingFor(row.id);
+        const suspended = row.status === "suspended";
+        const open = text?.id === row.id;
         return (
-          <div key={t.id} className="appt">
+          <div key={row.id} className="appt">
             <div className="info">
-              <b>{t.name} <Pill kind={suspended ? "bad" : "ok"}>{suspended ? "Suspended" : t.status === "active" ? "Active" : t.status}</Pill></b>
+              <b>{row.name} <Pill kind={suspended ? "bad" : "ok"}>{suspended ? "Suspended" : row.status === "active" ? "Active" : row.status}</Pill></b>
               {waiting ? (
                 <>
                   <span>{waiting.kind === "suspend" ? "Suspension" : "Reinstatement"} requested by {waiting.requested_by}: {waiting.reason}</span>
                   {waiting.open_items > 0 && <span className="sub">{waiting.open_items} referral(s) or partner request(s) still open. Continuity plan: {waiting.continuity_plan}</span>}
                   {canWrite && waiting.mine && (
-                    <span><button className="btn ghost" disabled={busy} onClick={() => void run(() => cancelSuspension(waiting.id), "Request taken back.")}>Take my request back</button>
-                      {" "}<span className="sub">Another support person has to decide it.</span></span>
+                    <span><button className="btn ghost" disabled={busy} onClick={() => void run(() => cancelSuspension(waiting.id), "Request taken back.")}>{t("plat.suspensions.takeMyRequestBack")}</button>
+                      {" "}<span className="sub">{t("plat.suspensions.anotherSupportPersonHas")}</span></span>
                   )}
                   {canWrite && !waiting.mine && (open ? (
                     <span className="form-row">
-                      <input aria-label="Note (optional)" placeholder="Note (optional)" maxLength={300}
-                        value={text.value} onChange={(e) => setText({ id: t.id, value: e.target.value })} />
+                      <input aria-label={t("plat.suspensions.noteOptional")} placeholder={t("plat.suspensions.noteOptional")} maxLength={300}
+                        value={text.value} onChange={(e) => setText({ id: row.id, value: e.target.value })} />
                       <button className="btn" disabled={busy}
-                        onClick={() => void run(() => approveSuspension(waiting.id), waiting.kind === "suspend" ? "Customer suspended." : "Customer reinstated.")}>
-                        Approve and apply
-                      </button>
+                        onClick={() => void run(() => approveSuspension(waiting.id), waiting.kind === "suspend" ? "Customer suspended." : "Customer reinstated.")}>{t("plat.suspensions.approveAndApply")}</button>
                       <button className="btn ghost" disabled={busy}
-                        onClick={() => void run(() => rejectSuspension(waiting.id, text.value), "Request rejected.")}>Reject</button>
-                      <button className="btn ghost" onClick={() => setText(null)}>Cancel</button>
+                        onClick={() => void run(() => rejectSuspension(waiting.id, text.value), "Request rejected.")}>{t("plat.codeMaps.reject")}</button>
+                      <button className="btn ghost" onClick={() => setText(null)}>{t("appts.cancel")}</button>
                     </span>
-                  ) : <span><button className="btn" onClick={() => setText({ id: t.id, value: "" })}>Review this request</button></span>)}
+                  ) : <span><button className="btn" onClick={() => setText({ id: row.id, value: "" })}>{t("plat.suspensions.reviewThisRequest")}</button></span>)}
                 </>
               ) : canWrite && (open ? (
                 <span className="form-row">
-                  <input aria-label="Reason" placeholder="Reason (no patient details)" maxLength={500}
-                    value={text.value} onChange={(e) => setText({ id: t.id, value: e.target.value })} />
+                  <input aria-label={t("clin.ref.reason")} placeholder={t("plat.suspensions.reasonNoPatientDetails")} maxLength={500}
+                    value={text.value} onChange={(e) => setText({ id: row.id, value: e.target.value })} />
                   {!suspended && (
-                    <textarea aria-label="Continuity plan" rows={2} maxLength={1000} value={plan} onChange={(e) => setPlan(e.target.value)}
-                      placeholder="Continuity plan: who looks after patients with open referrals or partner requests (needed when there are any)" />
+                    <textarea aria-label={t("plat.suspensions.continuityPlan")} rows={2} maxLength={1000} value={plan} onChange={(e) => setPlan(e.target.value)}
+                      placeholder={t("plat.suspensions.continuityPlanWhoLooks")} />
                   )}
                   <button className="btn" disabled={busy || !text.value.trim()}
-                    onClick={() => void run(() => requestSuspension(t.id, suspended ? "reinstate" : "suspend", text.value, suspended ? "" : plan), "Request sent. A second person must approve it.", )}>
-                    Send request
-                  </button>
-                  <button className="btn ghost" onClick={() => setText(null)}>Cancel</button>
+                    onClick={() => void run(() => requestSuspension(row.id, suspended ? "reinstate" : "suspend", text.value, suspended ? "" : plan), "Request sent. A second person must approve it.", )}>{t("plat.suspensions.sendRequest")}</button>
+                  <button className="btn ghost" onClick={() => setText(null)}>{t("appts.cancel")}</button>
                 </span>
               ) : (
-                <span><button className="btn ghost" onClick={() => { setText({ id: t.id, value: "" }); setError(""); setDone(""); }}>
+                <span><button className="btn ghost" onClick={() => { setText({ id: row.id, value: "" }); setError(""); setDone(""); }}>
                   {suspended ? "Ask to reinstate" : "Ask to suspend"}
                 </button></span>
               ))}
@@ -109,7 +106,7 @@ export function Suspensions({ tenants, canWrite, onChanged }: {
       })}
       {history.length > 0 && (
         <>
-          <h3 style={{ marginTop: 16 }}>Recent decisions</h3>
+          <h3 style={{ marginTop: 16 }}>{t("plat.suspensions.recentDecisions")}</h3>
           {history.map((r) => (
             <div key={r.id} className="appt" style={{ padding: "6px 0" }}>
               <div className="info">
@@ -122,7 +119,7 @@ export function Suspensions({ tenants, canWrite, onChanged }: {
           ))}
         </>
       )}
-      {!canWrite && <div className="notice">Your role can look at these requests but not make or decide them.</div>}
+      {!canWrite && <div className="notice">{t("plat.suspensions.yourRoleCanLook")}</div>}
     </Card>
   );
 }

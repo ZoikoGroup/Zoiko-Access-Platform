@@ -1,15 +1,16 @@
 import type { NavItem } from "../nav";
 import { Card, Pill } from "../ui";
 
+import { t } from "@shared/i18n";
 export function Planned({ item }: { item: NavItem }) {
   return (
     <>
       <div className="hero"><div>
         <h1>{item.label}</h1>
-        <p>This screen is part of the design but has nothing real behind it yet, so it shows no made-up data.</p>
+        <p>{t("clin.plannedLead")}</p>
       </div></div>
       <div className="grid">
-        <Card title={<>{item.label} <Pill kind="warn">not built yet</Pill></>}>
+        <Card title={<>{item.label} <Pill kind="warn">{t("planned.notBuilt")}</Pill></>}>
           <div className="empty">{item.waitsFor}</div>
         </Card>
       </div>

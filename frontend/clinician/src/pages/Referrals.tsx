@@ -3,13 +3,16 @@ import { decideReferral, getAnswerInboxPage, getPatients, getReferralsPage, getS
 import type { Referral } from "../types";
 import { Gate, useLoad, type Loaded } from "../useLoad";
 import { Card, Patient, Pill, Table, shortId, type PillKind } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
-const STATE: Record<string, { text: string; kind: PillKind }> = {
-  issued: { text: "Sent, waiting for the clinic", kind: "warn" },
-  accepted: { text: "Accepted", kind: "ok" },
-  needs_info: { text: "Clinic needs more information", kind: "info" },
-  declined: { text: "Declined", kind: "bad" },
+const STATE: Record<string, { text: MessageKey; kind: PillKind }> = {
+  issued: { text: "clin.ref.issued", kind: "warn" },
+  accepted: { text: "referrals.accepted", kind: "ok" },
+  needs_info: { text: "clin.ref.needsInfo", kind: "info" },
+  declined: { text: "referrals.declined", kind: "bad" },
 };
+const stateText = (s: string) => (STATE[s] ? t(STATE[s].text) : s);
 
 function NewReferral({ onSent }: { onSent: () => void }) {
   const patients = useLoad(getPatients, 120_000);
@@ -27,46 +30,46 @@ function NewReferral({ onSent }: { onSent: () => void }) {
     setBusy(true); setError(""); setDone("");
     try {
       const made = await sendReferral({ patient, service, reason, urgency });
-      setDone(`Sent to ${made.referral.service.name} at ${made.referral.organization.name}.`);
+      setDone(t("clin.ref.sentTo", { service: made.referral.service.name, org: made.referral.organization.name }));
       setReason(""); setPatient(""); setService("");
       onSent();
     } catch (err) {
       const code = err instanceof Error && "code" in err ? (err as { code?: string }).code : "";
       setError(code === "CONFLICT_VERSION"
-        ? "This patient already has an open referral to that service."
-        : err instanceof Error ? err.message : "Could not send the referral");
+        ? t("clin.ref.alreadyOpen")
+        : err instanceof Error ? err.message : t("clin.ref.couldNotSend"));
     } finally { setBusy(false); }
   }
 
   return (
-    <Card title="Refer a patient" sub="Send one of your patients to another service. The clinic that runs it will accept, ask for more, or decline.">
+    <Card title={t("clin.ref.referTitle")} sub={t("clin.ref.referSub")}>
       <form className="ref-form" onSubmit={(e) => void submit(e)}>
-        <label>Patient
+        <label>{t("clin.colPatient")}
           <select value={patient} onChange={(e) => setPatient(e.target.value)} required>
-            <option value="">Choose one of your patients</option>
+            <option value="">{t("clin.ref.chooseYourPatient")}</option>
             {(patients.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.patient_name ?? shortId(p.id)}</option>)}
           </select>
         </label>
-        <label>Send to
+        <label>{t("clin.ref.sendTo")}
           <select value={service} onChange={(e) => setService(e.target.value)} required>
-            <option value="">Choose a service</option>
+            <option value="">{t("clin.ref.chooseService")}</option>
             {(services.data ?? []).map((s) => <option key={s.id} value={s.id}>{s.name} - {s.organization.name}</option>)}
           </select>
         </label>
-        <label>How urgent
+        <label>{t("clin.ref.howUrgent")}
           <select value={urgency} onChange={(e) => setUrgency(e.target.value)}>
-            <option value="routine">Routine</option>
-            <option value="urgent">Urgent</option>
+            <option value="routine">{t("clin.rx.routine")}</option>
+            <option value="urgent">{t("req.urgent")}</option>
           </select>
         </label>
-        <label>Reason for the referral
+        <label>{t("clin.ref.reasonFor")}
           <textarea value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} required
-            placeholder="What the receiving doctor needs to know" />
+            placeholder={t("clin.ref.reasonPh")} />
         </label>
         {error && <div className="error" role="alert">{error}</div>}
         {done && <div className="success" role="status">{done}</div>}
         <div><button className="btn" type="submit" disabled={busy || !patient || !service || !reason.trim()}>
-          {busy ? "Sending…" : "Send referral"}
+          {busy ? t("appts.sending") : t("clin.ref.send")}
         </button></div>
       </form>
     </Card>
@@ -83,27 +86,27 @@ function Answer({ id, onDone }: { id: string; onDone: () => void }) {
   async function send(outcome: Outcome) {
     setBusy(true); setError("");
     try { await decideReferral(id, outcome, reason); onDone(); }
-    catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(false); }
   }
   if (!choice) {
     return (
       <span>
-        <button className="btn" disabled={busy} onClick={() => void send("accepted")}>Accept</button>{" "}
-        <button className="btn ghost" onClick={() => setChoice("needs_info")}>Ask for more</button>{" "}
-        <button className="btn ghost" onClick={() => setChoice("declined")}>Decline</button>
+        <button className="btn" disabled={busy} onClick={() => void send("accepted")}>{t("clin.ref.accept")}</button>{" "}
+        <button className="btn ghost" onClick={() => setChoice("needs_info")}>{t("clin.ref.askMore")}</button>{" "}
+        <button className="btn ghost" onClick={() => setChoice("declined")}>{t("clin.ref.decline")}</button>
         {error && <small style={{ color: "var(--bad)", display: "block" }}>{error}</small>}
       </span>
     );
   }
   return (
     <span>
-      <input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} aria-label="Reason"
-        placeholder={choice === "declined" ? "Why you cannot accept" : "What you need to know"} />{" "}
+      <input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} aria-label={t("clin.ref.reason")}
+        placeholder={choice === "declined" ? t("clin.ref.whyNot") : t("clin.ref.whatNeed")} />{" "}
       <button className="btn" disabled={busy || !reason.trim()} onClick={() => void send(choice)}>
-        {choice === "declined" ? "Decline" : "Send question"}
+        {choice === "declined" ? t("clin.ref.decline") : t("clin.ref.sendQuestion")}
       </button>{" "}
-      <button className="btn ghost" onClick={() => setChoice("")}>Back</button>
+      <button className="btn ghost" onClick={() => setChoice("")}>{t("common.back")}</button>
       {error && <small style={{ color: "var(--bad)", display: "block" }}>{error}</small>}
     </span>
   );
@@ -119,7 +122,7 @@ function useOlder(load: (cursor?: string | null) => Promise<ReferralPage>) {
   async function more() {
     if (!next) return;
     try { const p = await load(next); setOlder([...older, ...p.referrals]); setCursor(p.next_cursor ?? null); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load older referrals"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("clin.ref.couldNotLoadOlder")); }
   }
   const merge = (rows: Referral[]) => {
     const seen = new Set(rows.map((r) => r.id));
@@ -132,7 +135,7 @@ function useOlder(load: (cursor?: string | null) => Promise<ReferralPage>) {
 function OlderButton({ list }: { list: { more: () => Promise<void>; hasMore: boolean; error: string } }) {
   return (
     <>
-      {list.hasMore && <div style={{ marginTop: 8 }}><button className="btn ghost" onClick={() => void list.more()}>Show older referrals</button></div>}
+      {list.hasMore && <div style={{ marginTop: 8 }}><button className="btn ghost" onClick={() => void list.more()}>{t("clin.ref.showOlder")}</button></div>}
       {list.error && <div className="error" role="alert">{list.error}</div>}
     </>
   );
@@ -143,18 +146,18 @@ function AnswerList({ onAnswered }: { onAnswered: () => void }) {
   return (
     <Gate result={list.result}>
       {(rows) => (
-        <Card title={`Referrals for you to answer (${rows.length})`}
-          sub="You are named to answer these. Accepting means you take the patient on; declining leaves the patient with the doctor who sent them.">
-          <Table headers={["Patient", "For", "From", "Urgency", "Reason", "Status", "Your answer"]}
-            empty="No referrals are waiting for you."
+        <Card title={t("clin.ref.toAnswer", { n: rows.length })}
+          sub={t("clin.ref.toAnswerSub")}>
+          <Table headers={[t("clin.colPatient"), t("clin.ref.colFor"), t("clin.ref.colFrom"), t("clin.rx.urgency"), t("clin.ref.reason"), t("clin.ref.colStatus"), t("clin.ref.colAnswer")]}
+            empty={t("clin.ref.noneWaiting")}
             rows={rows.map((r) => [
               <Patient key="p" name={r.patient_name} id={r.patient} />,
               `${r.service.name} - ${r.organization.name}`,
               r.responsible?.name || "",
               <Pill key="u" kind={r.urgency === "urgent" ? "bad" : "info"}>{r.urgency}</Pill>,
               r.reason,
-              <span key="s"><Pill kind={STATE[r.state]?.kind ?? "info"}>{STATE[r.state]?.text ?? r.state}</Pill>
-                {r.escalated && <small style={{ display: "block", color: "var(--bad)" }}>Waiting for over 24 hours</small>}</span>,
+              <span key="s"><Pill kind={STATE[r.state]?.kind ?? "info"}>{stateText(r.state)}</Pill>
+                {r.escalated && <small style={{ display: "block", color: "var(--bad)" }}>{t("clin.ref.over24")}</small>}</span>,
               r.state === "accepted" || r.state === "declined"
                 ? <span key="a">{r.decision_reason}</span>
                 : <Answer key="a" id={r.id} onDone={onAnswered} />,
@@ -171,14 +174,14 @@ function SentList() {
   return (
     <Gate result={list.result}>
       {(rows) => (
-        <Card title={`Your referrals (${rows.length})`}>
-          <Table headers={["Patient", "Sent to", "Urgency", "Status", "Clinic's note", "Sent"]}
-            empty="You have not referred anyone yet."
+        <Card title={t("clin.ref.yours", { n: rows.length })}>
+          <Table headers={[t("clin.colPatient"), t("clin.ref.colSentTo"), t("clin.rx.urgency"), t("clin.ref.colStatus"), t("clin.ref.colNote"), t("clin.ref.colSent")]}
+            empty={t("clin.ref.noneSent")}
             rows={rows.map((r) => [
               <Patient key="p" name={r.patient_name} id={r.patient} />,
               `${r.service.name} - ${r.organization.name}`,
               <Pill key="u" kind={r.urgency === "urgent" ? "bad" : "info"}>{r.urgency}</Pill>,
-              <Pill key="s" kind={STATE[r.state]?.kind ?? "info"}>{STATE[r.state]?.text ?? r.state}</Pill>,
+              <Pill key="s" kind={STATE[r.state]?.kind ?? "info"}>{stateText(r.state)}</Pill>,
               r.decision_reason || "",
               r.created_at.slice(0, 10),
             ])} />
@@ -194,8 +197,8 @@ export function Referrals() {
   return (
     <>
       <div className="hero"><div>
-        <h1>Referrals</h1>
-        <p>Send a patient to another service and follow what the clinic decides. The patient sees each step in the app. Patients show by name once their details are entered.</p>
+        <h1>{t("clin.nav.referrals")}</h1>
+        <p>{t("clin.ref.lead")}</p>
       </div></div>
       <div className="grid">
         <AnswerList key={`a${version}`} onAnswered={() => setVersion((v) => v + 1)} />

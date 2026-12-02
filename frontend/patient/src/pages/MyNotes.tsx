@@ -1,21 +1,25 @@
 import { useEffect, useState } from "react";
 import { t } from "@shared/i18n";
-import { ApiError, downloadMyNoteAttachment, getMyNote, getMyNotes, type MyNote } from "../api";
+import { OlderButton, usePagedList } from "@shared/paging";
+import { ApiError, downloadMyNoteAttachment, getMyNote, getMyNotesPage, type MyNote } from "../api";
 import { Card, Pill } from "../ui";
+
+const getNoteRows = (p: { notes: MyNote[] }) => p.notes;
+const noteKey = (n: MyNote) => n.id;
 
 // Clinical wording: a translation of these entries needs an approved medical translator (DEV-402).
 export function MyNotes() {
-  const [rows, setRows] = useState<MyNote[] | null>(null);
+  const { rows, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(getMyNotesPage, getNoteRows, noteKey);
   const [open, setOpen] = useState<MyNote | null>(null);
   const [error, setError] = useState("");
   const [off, setOff] = useState(false);
   useEffect(() => {
-    getMyNotes().then((d) => { setRows(d.notes); if (d.enabled === false) setOff(true); }).catch((e: unknown) => {
+    getMyNotesPage().then((d) => { applyFirst(d); if (d.enabled === false) setOff(true); }).catch((e: unknown) => {
       if (e instanceof ApiError && e.code === "NOT_FOUND") setOff(true);
       else setError(e instanceof Error ? e.message : t("common.couldNotLoad"));
-      setRows([]);
+      applyFirst({ notes: [], next_cursor: null });
     });
-  }, []);
+  }, [applyFirst]);
   async function show(id: string) {
     setError("");
     try { setOpen(await getMyNote(id)); }
@@ -50,6 +54,7 @@ export function MyNotes() {
                 )}
               </div>
             ))}
+          <OlderButton hasMore={hasMore} busy={busy} error={moreError} label={t("common.showOlderNotes")} onMore={loadOlder} />
         </Card>
         {open && (
           <Card title={t("notes.visitOn", { date: open.note_date })}>

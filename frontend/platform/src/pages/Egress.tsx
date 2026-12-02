@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { decideEgress, getEgress, proposeEgress, type EgressData, type EgressPermit } from "../api";
 import { Card, Pill } from "../ui";
 
+import { t } from "@shared/i18n";
 // Outgoing addresses (DEV-384): a clinic's data leaves the cell only for a host Zoiko approved for
 // that clinic. Clinics ask by registering a webhook address; Zoiko staff approve, refuse or revoke.
 
@@ -45,15 +46,14 @@ export function Egress() {
   return (
     <>
       <div className="hero"><div>
-        <h1>Outgoing addresses</h1>
-        <p>A clinic's webhooks, and later its partner connections, go only to a host Zoiko has approved for that clinic.
-          Clinics ask by registering an address. Nobody approves an address they proposed themselves.</p>
+        <h1>{t("plat.egress.outgoingAddresses")}</h1>
+        <p>{t("plat.egress.aClinicSWebhooks")}</p>
         {data && <p><Pill kind={data.mode === "enforce" ? "ok" : "warn"}>{data.mode}</Pill> {MODE[data.mode] ?? ""}</p>}
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       {done && <div className="success" role="status">{done}</div>}
-      <Card title="Addresses" sub="Waiting ones first.">
-        {!data ? <p>Loading…</p> : data.permits.length === 0 ? <p>No address has been asked for yet.</p> : data.permits.map((x) => (
+      <Card title={t("plat.egress.addresses")} sub={t("plat.egress.waitingOnesFirst")}>
+        {!data ? <p>{t("common.loading")}</p> : data.permits.length === 0 ? <p>{t("plat.egress.noAddressHasBeen")}</p> : data.permits.map((x) => (
           <div key={x.id} className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
             <div className="info">
               <b><code>{x.host}</code> · {x.customer_name || x.customer} <Pill kind={STATE[x.state].kind}>{STATE[x.state].text}</Pill></b>
@@ -62,16 +62,16 @@ export function Egress() {
             </div>
             {data.can_decide && (x.state === "proposed" || x.state === "approved") && (
               <div className="form-row">
-                <input aria-label={`Reason for ${x.host}`} placeholder="Reason (needed to refuse or revoke)" maxLength={300}
+                <input aria-label={`Reason for ${x.host}`} placeholder={t("plat.egress.reasonNeededToRefuse")} maxLength={300}
                   value={reason[x.id] ?? ""} onChange={(e) => setReason({ ...reason, [x.id]: e.target.value })} />
                 {x.state === "proposed" && <>
-                  <button className="btn" disabled={busy} onClick={() => void run(() => decideEgress(x.id, "approve", ""), `${x.host} approved.`)}>Approve</button>
+                  <button className="btn" disabled={busy} onClick={() => void run(() => decideEgress(x.id, "approve", ""), `${x.host} approved.`)}>{t("part.claim.approve")}</button>
                   <button className="btn ghost" disabled={busy || (reason[x.id] ?? "").trim().length < 3}
-                    onClick={() => void run(() => decideEgress(x.id, "refuse", reason[x.id] ?? ""), `${x.host} refused.`)}>Refuse</button>
+                    onClick={() => void run(() => decideEgress(x.id, "refuse", reason[x.id] ?? ""), `${x.host} refused.`)}>{t("plat.egress.refuse")}</button>
                 </>}
                 {x.state === "approved" && (
                   <button className="btn ghost" disabled={busy || (reason[x.id] ?? "").trim().length < 3}
-                    onClick={() => void run(() => decideEgress(x.id, "revoke", reason[x.id] ?? ""), `${x.host} revoked: nothing more is sent there.`)}>Revoke</button>
+                    onClick={() => void run(() => decideEgress(x.id, "revoke", reason[x.id] ?? ""), `${x.host} revoked: nothing more is sent there.`)}>{t("part.code.revoke")}</button>
                 )}
               </div>
             )}
@@ -79,19 +79,19 @@ export function Egress() {
         ))}
       </Card>
       {data?.can_decide && (
-        <Card title="Propose an address" sub="For a partner system a connector will call. A colleague must approve it.">
+        <Card title={t("plat.egress.proposeAnAddress")} sub={t("plat.egress.forAPartnerSystem")}>
           <div className="form-row">
-            <select aria-label="Customer" value={form.customer} onChange={(e) => setForm({ ...form, customer: e.target.value })}>
-              <option value="">Customer…</option>
+            <select aria-label={t("plat.aiPermits.customer")} value={form.customer} onChange={(e) => setForm({ ...form, customer: e.target.value })}>
+              <option value="">{t("plat.egress.customer")}</option>
               {data.customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-            <input aria-label="Host name" placeholder="lab.example.com" value={form.host} onChange={(e) => setForm({ ...form, host: e.target.value })} />
-            <select aria-label="Purpose" value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.target.value })}>
-              <option value="connector">Partner system</option>
-              <option value="webhook">Clinic webhook receiver</option>
+            <input aria-label={t("plat.egress.hostName")} placeholder="lab.example.com" value={form.host} onChange={(e) => setForm({ ...form, host: e.target.value })} />
+            <select aria-label={t("plat.egress.purpose")} value={form.purpose} onChange={(e) => setForm({ ...form, purpose: e.target.value })}>
+              <option value="connector">{t("plat.egress.partnerSystem")}</option>
+              <option value="webhook">{t("plat.egress.clinicWebhookReceiver")}</option>
             </select>
             <button className="btn" disabled={busy || !form.customer || !form.host.trim()}
-              onClick={() => void run(async () => { await proposeEgress(form.customer, form.host.trim(), form.purpose); setForm({ ...form, host: "" }); }, "Proposed. A colleague must approve it.")}>Propose</button>
+              onClick={() => void run(async () => { await proposeEgress(form.customer, form.host.trim(), form.purpose); setForm({ ...form, host: "" }); }, "Proposed. A colleague must approve it.")}>{t("plat.egress.propose")}</button>
           </div>
         </Card>
       )}

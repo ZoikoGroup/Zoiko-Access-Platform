@@ -1,3 +1,4 @@
+import { pagePath } from "@shared/paging";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi } from "@shared/twoStepApi";
 import type { BookingHistoryData } from "@shared/BookingHistory";
@@ -181,7 +182,7 @@ export interface Notice {
 }
 
 export class ApiError extends Error {
-  constructor(message: string, readonly code: string, readonly status: number) {
+  constructor(message: string, readonly code: string, readonly status: number, readonly fields: string[] = []) {
     super(message);
   }
 }
@@ -301,9 +302,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<{ body:
   if (!(res.headers.get("Content-Type") ?? "").includes("json")) {
     throw new ApiError("The server sent something that is not JSON (is the backend reachable?)", "BAD_RESPONSE", res.status);
   }
-  const body = (await res.json()) as T & { title?: string; code?: string };
+  const body = (await res.json()) as T & { title?: string; code?: string; fields?: string[] };
   if (!res.ok) {
-    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code ?? "ERROR", res.status);
+    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code ?? "ERROR", res.status, body.fields ?? []);
   }
   return { body, replayed: res.headers.get("Idempotent-Replayed") === "true" };
 }
@@ -565,6 +566,8 @@ export async function withdrawFamily(id: string): Promise<void> {
 }
 
 export const getThreads = async () => (await request<{ threads: MessageThread[] }>("messages/threads")).body.threads;
+export const getThreadsPage = async (cursor?: string | null) =>
+  (await request<{ threads: MessageThread[]; next_cursor?: string | null }>(pagePath("messages/threads", cursor))).body;
 export const getThread = async (id: string) =>
   (await request<{ thread: ThreadView }>(`messages/threads/${encodeURIComponent(id)}`)).body.thread;
 
@@ -707,6 +710,12 @@ export const getMyTrend = async (id: string, key: string) =>
   (await request<{ points: TrendPoint[] }>(`exchange/mine/${encodeURIComponent(id)}/trend?key=${encodeURIComponent(key)}`)).body.points;
 export const answerMyRequest = async (id: string, step: "agree" | "decline" | "withdraw") =>
   (await request<{ request: MyRequest }>(`exchange/mine/${encodeURIComponent(id)}/${step}`, { method: "POST", body: "{}" })).body.request;
+
+// The language of your own emails and texts (DEV-410). "" means not chosen: English.
+export interface MessageLanguage { code: string; name: string }
+export const getMessageLanguage = async () => (await request<{ language: string; available: MessageLanguage[] }>("my/language")).body;
+export const setMessageLanguage = async (language: string) =>
+  (await request<{ language: string; available: MessageLanguage[] }>("my/language", { method: "POST", body: JSON.stringify({ language }) })).body;
 export interface MyMedication {
   code: string;
   name: string;
@@ -734,6 +743,8 @@ export interface MyNote {
   addenda?: { id: string; added_at: string; body: string }[];
 }
 export const getMyNotes = async () => (await request<{ notes: MyNote[]; enabled?: boolean }>("my/notes")).body;
+export const getMyNotesPage = async (cursor?: string | null) =>
+  (await request<{ notes: MyNote[]; enabled?: boolean; next_cursor?: string | null }>(pagePath("my/notes", cursor))).body;
 export const getMyNote = async (id: string) => (await request<{ note: MyNote }>(`my/notes/${encodeURIComponent(id)}`)).body.note;
 
 export async function downloadMyNoteAttachment(noteId: string, a: MyNoteAttachment): Promise<void> {
@@ -767,6 +778,8 @@ export const getMyCareHandoffs = async () => (await request<{ handoffs: MyHandof
 export const getMyEmergencyAccess = async () =>
   (await request<{ uses: { doctor: string; reason: string; started_at: string; reviewed: boolean }[] }>("my/emergency-access")).body.uses;
 export const getMyClaims = async () => (await request<{ claims: MyClaim[] }>("claims/mine")).body.claims;
+export const getMyClaimsPage = async (cursor?: string | null) =>
+  (await request<{ claims: MyClaim[]; next_cursor?: string | null }>(pagePath("claims/mine", cursor))).body;
 export const answerMyClaim = async (id: string, step: "agree" | "decline" | "withdraw") =>
   (await request<{ claim: MyClaim }>(`claims/mine/${encodeURIComponent(id)}/${step}`, { method: "POST", body: "{}" })).body.claim;
 export interface MyProgramme { id: string; employer: string; linked_at: string | null }

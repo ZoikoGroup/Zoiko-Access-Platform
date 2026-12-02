@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { addPartner, listInboundEvents, listPartners, partnerStep } from "../api";
+import { t } from "@shared/i18n";
+import { OlderButton, usePagedList } from "@shared/paging";
+import type { MessageKey } from "@shared/locales/en";
+import { addPartner, listInboundEventsPage, listPartners, partnerStep } from "../api";
 import type { InboundEvent, PartnerClient } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
 
-const CLIENT_STATE: Record<PartnerClient["state"], { text: string; kind: PillKind }> = {
-  pending: { text: "Waiting for Zoiko's checks", kind: "warn" },
-  active: { text: "Allowed to send", kind: "ok" }, suspended: { text: "Suspended", kind: "info" },
-  revoked: { text: "Revoked", kind: "bad" },
+const CLIENT_STATE: Record<PartnerClient["state"], { textKey: MessageKey; kind: PillKind }> = {
+  pending: { textKey: "ops.partners.statePending", kind: "warn" },
+  active: { textKey: "ops.partners.stateActive", kind: "ok" }, suspended: { textKey: "ops.partners.stateSuspended", kind: "info" },
+  revoked: { textKey: "ops.integ.epRevoked", kind: "bad" },
 };
-const REASON: Record<string, string> = {
-  schema: "The message was not the expected shape", unsupported_event: "That kind of message is not allowed for this partner",
+const REASON: Record<string, MessageKey> = {
+  schema: "ops.partners.reasonSchema", unsupported_event: "ops.partners.reasonUnsupported",
 };
 
 function PartnerRow({ c, onDone }: { c: PartnerClient; onDone: () => Promise<void> }) {
@@ -22,30 +25,35 @@ function PartnerRow({ c, onDone }: { c: PartnerClient; onDone: () => Promise<voi
       const done = await partnerStep(c.public_id, step);
       setSecret(step === "rotate-secret" || step === "issue-secret" ? done.secret ?? "" : "");
       await onDone();
-    } catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
+    } catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(false); }
   }
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
-        <b>{c.label} <Pill kind={CLIENT_STATE[c.state].kind}>{CLIENT_STATE[c.state].text}</Pill></b>
-        <small>Key {c.key_id}. May send: {c.allowed_types.join(" ")}. Up to {c.rate_per_minute} a minute. {c.last_used_at ? `Last heard from ${c.last_used_at.slice(0, 16).replace("T", " ")}.` : "Never used."}</small>
-        {c.state === "pending" && <small>Zoiko records an identity, a legal and a security check before a secret exists. Done so far: {Object.entries(c.checks).filter(([, done]) => done).map(([name]) => name).join(", ") || "none"}.</small>}
-        {secret && <small role="status">New secret (shown once, copy it now): <b>{secret}</b></small>}
+        <b>{c.label} <Pill kind={CLIENT_STATE[c.state].kind}>{t(CLIENT_STATE[c.state].textKey)}</Pill></b>
+        <small>{t("ops.partners.metaLine", {
+          keyId: c.key_id,
+          types: c.allowed_types.join(" "),
+          rate: c.rate_per_minute,
+          used: c.last_used_at ? t("ops.partners.lastHeard", { at: c.last_used_at.slice(0, 16).replace("T", " ") }) : t("ops.partners.neverUsed"),
+        })}</small>
+        {c.state === "pending" && <small>{t("ops.partners.pendingChecks", { checks: Object.entries(c.checks).filter(([, done]) => done).map(([name]) => name).join(", ") || t("ops.lists.none") })}</small>}
+        {secret && <small role="status">{t("ops.integ.newSecretCopied")}<b>{secret}</b></small>}
         {error && <small style={{ color: "var(--bad)" }} role="alert">{error}</small>}
       </div>
       {c.state === "pending" && (
         <div className="form-row">
-          <button className="btn" disabled={busy || !c.checks.identity || !c.checks.legal || !c.checks.security || !c.checks.sandbox_test} onClick={() => void run("issue-secret")}>Get the secret</button>
-          <button className="btn ghost" disabled={busy} onClick={() => void run("revoke")}>Revoke</button>
+          <button className="btn" disabled={busy || !c.checks.identity || !c.checks.legal || !c.checks.security || !c.checks.sandbox_test} onClick={() => void run("issue-secret")}>{t("ops.partners.getSecret")}</button>
+          <button className="btn ghost" disabled={busy} onClick={() => void run("revoke")}>{t("ops.integ.revoke")}</button>
         </div>
       )}
       {c.state !== "revoked" && c.state !== "pending" && (
         <div className="form-row">
-          {c.state === "active" ? <button className="btn ghost" disabled={busy} onClick={() => void run("suspend")}>Suspend</button>
-            : <button className="btn ghost" disabled={busy} onClick={() => void run("resume")}>Resume</button>}
-          <button className="btn ghost" disabled={busy} onClick={() => void run("rotate-secret")}>New secret</button>
-          <button className="btn ghost" disabled={busy} onClick={() => void run("revoke")}>Revoke</button>
+          {c.state === "active" ? <button className="btn ghost" disabled={busy} onClick={() => void run("suspend")}>{t("ops.partners.suspend")}</button>
+            : <button className="btn ghost" disabled={busy} onClick={() => void run("resume")}>{t("ops.family.resume")}</button>}
+          <button className="btn ghost" disabled={busy} onClick={() => void run("rotate-secret")}>{t("ops.integ.newSecretBtn")}</button>
+          <button className="btn ghost" disabled={busy} onClick={() => void run("revoke")}>{t("ops.integ.revoke")}</button>
         </div>
       )}
     </div>
@@ -66,55 +74,63 @@ function NewPartner({ onDone }: { onDone: () => Promise<void> }) {
       setCreated(made.key_id);
       setLabel("");
       await onDone();
-    } catch (err) { setError(err instanceof Error ? err.message : "That did not work"); }
+    } catch (err) { setError(err instanceof Error ? err.message : t("common.didNotWork")); }
     finally { setBusy(false); }
   }
   return (
-    <Card title="Let a partner send us messages" sub="The partner signs each message with a secret only they and you hold, issued after Zoiko's checks. A message is checked before anything in it is read, and it never changes a booking or a record by itself. Each kind they may send must start with &quot;partner.&quot;.">
+    <Card title={t("ops.partners.newPartnerTitle")} sub={t("ops.partners.newPartnerSub")}>
       <form className="profile-form" onSubmit={(ev) => void save(ev)}>
-        <label>Partner's name<input value={label} maxLength={80} onChange={(ev) => setLabel(ev.target.value)} required /></label>
-        <label>Kinds of message allowed (separate with spaces)
-          <input value={types} onChange={(ev) => setTypes(ev.target.value)} placeholder="partner.lab." required />
+        <label>{t("ops.partners.partnerName")}<input value={label} maxLength={80} onChange={(ev) => setLabel(ev.target.value)} required /></label>
+        <label>{t("ops.partners.kindsAllowed")}
+          <input value={types} onChange={(ev) => setTypes(ev.target.value)} placeholder={t("ops.partners.kindsPlaceholder")} required />
         </label>
         {error && <div className="error" role="alert">{error}</div>}
-        {created && <div className="success" role="status">Added with key <b>{created}</b>. It has no secret yet: Zoiko records its identity, legal and security checks first, then you can get the secret here. It is shown once.</div>}
-        <div><button className="btn" type="submit" disabled={busy}>{busy ? "Adding…" : "Add the partner"}</button></div>
+        {created && <div className="success" role="status">{t("ops.partners.addedBefore")}<b>{created}</b>{t("ops.partners.addedAfter")}</div>}
+        <div><button className="btn" type="submit" disabled={busy}>{busy ? t("ops.integ.addingBtn") : t("ops.partners.addPartnerBtn")}</button></div>
       </form>
     </Card>
   );
 }
 
+const getEvents = (p: { events: InboundEvent[] }) => p.events;
+const eventKey = (e: InboundEvent) => e.public_id;
+
 /** Partners that may send signed messages to this clinic, and what arrived. Administrators only. */
 export function Partners() {
   const [clients, setClients] = useState<PartnerClient[] | null>(null);
-  const [events, setEvents] = useState<InboundEvent[]>([]);
+  const { rows: eventRows, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(listInboundEventsPage, getEvents, eventKey);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
-    try { setClients(await listPartners()); setEvents(await listInboundEvents()); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load the partners"); }
-  }, []);
+    try {
+      const [c, ev] = await Promise.all([listPartners(), listInboundEventsPage()]);
+      setClients(c); applyFirst(ev); setError("");
+    }
+    catch (e) { setError(e instanceof Error ? e.message : t("ops.partners.couldNotLoad")); }
+  }, [applyFirst]);
   useEffect(() => {
     void load();
     const timer = setInterval(() => void load(), 15_000);
     return () => clearInterval(timer);
   }, [load]);
+  const events = eventRows ?? [];
   const held = events.filter((e) => e.state === "quarantined").length;
   return (
     <>
       {error && <div className="error" role="alert">{error}</div>}
       <NewPartner onDone={load} />
-      <Card title={`${clients?.length ?? 0} partner${clients?.length === 1 ? "" : "s"}`}>
-        {clients === null ? <div className="empty">Loading…</div> : clients.length === 0
-          ? <div className="empty">No partner has been added.</div>
+      <Card title={t((clients?.length ?? 0) === 1 ? "ops.partners.countOne" : "ops.partners.countMany", { count: clients?.length ?? 0 })}>
+        {clients === null ? <div className="empty">{t("common.loading")}</div> : clients.length === 0
+          ? <div className="empty">{t("ops.partners.emptyPartners")}</div>
           : clients.map((c) => <PartnerRow key={c.public_id} c={c} onDone={load} />)}
       </Card>
-      <Card title={`Messages received${held ? ` (${held} held)` : ""}`} sub="Messages are only recorded here. Nothing acts on them yet.">
-        {events.length === 0 ? <div className="empty">Nothing received yet.</div> : events.map((e) => (
+      <Card title={t("ops.partners.messagesReceivedTitle", { held: held ? t("ops.partners.heldCount", { count: held }) : "" })} sub={t("ops.partners.messagesReceivedSub")}>
+        {events.length === 0 ? <div className="empty">{t("ops.partners.emptyReceived")}</div> : events.map((e) => (
           <div key={e.public_id} className="appt"><div className="info">
-            <b>{e.event_type || "(unreadable)"} <Pill kind={e.state === "received" ? "ok" : "warn"}>{e.state === "received" ? "Received" : "Held"}</Pill></b>
-            <small>From {e.client_label}. {e.created_at.slice(0, 16).replace("T", " ")}.{e.reason ? ` ${REASON[e.reason] ?? e.reason}.` : ""}</small>
+            <b>{e.event_type || t("ops.partners.unreadable")} <Pill kind={e.state === "received" ? "ok" : "warn"}>{e.state === "received" ? t("ops.integ.delDelivered") : t("ops.partners.heldPill")}</Pill></b>
+            <small>{t("ops.partners.fromLine", { label: e.client_label, at: e.created_at.slice(0, 16).replace("T", " "), reason: e.reason ? ` ${REASON[e.reason] ? t(REASON[e.reason]) : e.reason}.` : "" })}</small>
           </div></div>
         ))}
+        <OlderButton hasMore={hasMore} busy={busy} error={moreError} label={t("common.showOlderEvents")} onMore={loadOlder} />
       </Card>
     </>
   );

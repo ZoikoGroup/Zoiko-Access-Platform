@@ -1,6 +1,7 @@
 import type { NewQualification, Privilege, Qualification } from "@shared/Qualifications";
 import type { AttachmentPayload, AttachmentRef } from "@shared/Attachments";
 // The only file that talks to the backend. Pages call these functions, never fetch().
+import { pagePath } from "@shared/paging";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
 import { friendlyEmailError } from "@shared/EmailCard";
@@ -9,7 +10,7 @@ import { friendlyPasswordError } from "@shared/ChangePassword";
 import type { Diagnosis, Medication, NoteAttachment, Appointment, Health, Note, PartnerRequest, ResultSummary, PatientRow, Referral, ServiceOption, Thread, ThreadView } from "./types";
 
 export class ApiError extends Error {
-  constructor(message: string, readonly code?: string) {
+  constructor(message: string, readonly code?: string, readonly fields: string[] = []) {
     super(message);
   }
 }
@@ -121,7 +122,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
       return v1<T>(path, init, true);
     }
     if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
-    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code);
+    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code, sent.fields ?? []);
   }
   return body;
 }
@@ -142,6 +143,8 @@ export const getServices = async () => (await v1<{ services: ServiceOption[] }>(
 export const sendReferral = (body: { patient: string; service: string; reason: string; urgency: string }) =>
   v1<{ referral: Referral }>("clinician/referrals", { method: "POST", body: JSON.stringify(body) });
 export const getThreads = async () => (await v1<{ threads: Thread[] }>("clinician/messages")).threads;
+export const getThreadsPage = (cursor?: string | null) =>
+  v1<{ threads: Thread[]; next_cursor?: string | null }>(pagePath("clinician/messages", cursor));
 export const getThread = async (id: string) =>
   (await v1<{ thread: ThreadView }>(`messages/threads/${encodeURIComponent(id)}`)).thread;
 export const replyToThread = (id: string, body: string, key: string, attachments?: AttachmentPayload[]) =>
@@ -177,6 +180,8 @@ export const getMyCredentials = () =>
 export const addQualification = (q: NewQualification) =>
   v1<unknown>("clinician/qualifications", { method: "POST", body: JSON.stringify(q) });
 export const getPartnerRequests = async () => (await v1<{ requests: PartnerRequest[] }>("exchange/requests")).requests;
+export const getPartnerRequestsPage = (cursor?: string | null) =>
+  v1<{ requests: PartnerRequest[]; next_cursor?: string | null }>(pagePath("exchange/requests", cursor));
 /** Mark a result reviewed, naming the version the doctor read: any other version is refused (DEV-373). */
 export const reviewPartnerResult = (id: string, version: number) =>
   v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ version }) });
@@ -399,6 +404,7 @@ export interface PartnerChoice { id: string; name: string }
 export const getPartners = async () => (await v1<{ partners: PartnerChoice[] }>("exchange/partners")).partners;
 export const placeOrder = async (o: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string; order_code?: string }) =>
   (await v1<{ request: PartnerRequest }>("exchange/requests", { method: "POST", body: JSON.stringify(o) })).request;
+
 
 // The lab's summary of a delivered result (encrypted at rest; opening it is recorded).
 export const getResultSummary = async (id: string) =>

@@ -14,6 +14,7 @@ from .definitions import (
 )
 from .engine import (
     advance,
+    advance_automatically,
     fire_all_tenants,
     fire_due_timers,
     history,
@@ -26,10 +27,12 @@ from .engine import (
     set_overlay,
     start,
     start_automatically,
+    subjects_moved_on,
 )
 
 __all__ = [
-    "advance", "create_definition", "create_from_template",
+    "advance", "advance_automatically", "subjects_moved_on",
+    "create_definition", "create_from_template",
     "edit_definition", "fire_all_tenants", "fire_due_timers",
     "history", "list_definitions", "list_escalations", "list_instances", "new_version",
     "ownerless_count",

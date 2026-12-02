@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ApiError, addCustomer } from "../api";
 import { Card } from "../ui";
 
+import { t } from "@shared/i18n";
 /** Support adds a customer. The administrator is only told by email: nothing about them is shown here. */
 export function AddCustomer({ onAdded }: { onAdded: () => Promise<void> }) {
   const [customer, setCustomer] = useState("");
@@ -30,27 +31,23 @@ export function AddCustomer({ onAdded }: { onAdded: () => Promise<void> }) {
   }
 
   return (
-    <Card title="Add a customer" sub="Creates the organization, its first site and its first administrator, then emails the administrator an invitation.">
+    <Card title={t("plat.addCustomer.addACustomer")} sub={t("plat.addCustomer.createsTheOrganizationIts")}>
       <form className="add-form" onSubmit={(e) => void submit(e)}>
-        <label>Kind of customer
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="provider">Clinic or hospital (administrator)</option>
-            <option value="lab">Laboratory or imaging partner</option>
-            <option value="pharmacy">Pharmacy partner</option>
-            <option value="homecare">Home-care partner</option>
-            <option value="payer">Payer or insurer</option>
-            <option value="employer">Employer sponsor</option>
-            <option value="developer">Integration partner developer</option>
+        <label>{t("plat.addCustomer.kindOfCustomer")}<select value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="provider">{t("plat.addCustomer.clinicOrHospitalAdministrator")}</option>
+            <option value="lab">{t("plat.addCustomer.laboratoryOrImagingPartner")}</option>
+            <option value="pharmacy">{t("plat.addCustomer.pharmacyPartner")}</option>
+            <option value="homecare">{t("plat.addCustomer.homeCarePartner")}</option>
+            <option value="payer">{t("plat.addCustomer.payerOrInsurer")}</option>
+            <option value="employer">{t("plat.addCustomer.employerSponsor")}</option>
+            <option value="developer">{t("plat.addCustomer.integrationPartnerDeveloper")}</option>
           </select>
         </label>
-        <label>Customer name (what they type at sign-in)
-          <input value={customer} maxLength={120} onChange={(e) => setCustomer(e.target.value)} required />
+        <label>{t("plat.addCustomer.customerNameWhatThey")}<input value={customer} maxLength={120} onChange={(e) => setCustomer(e.target.value)} required />
         </label>
-        <label>First site (clinic or hospital)
-          <input value={site} maxLength={120} onChange={(e) => setSite(e.target.value)} required />
+        <label>{t("plat.addCustomer.firstSiteClinicOr")}<input value={site} maxLength={120} onChange={(e) => setSite(e.target.value)} required />
         </label>
-        <label>First user's email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="off" />
+        <label>{t("plat.addCustomer.firstUserSEmail")}<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="off" />
         </label>
         {error && <div className="error" role="alert">{error}</div>}
         {done && <div className="success" role="status">{done}</div>}

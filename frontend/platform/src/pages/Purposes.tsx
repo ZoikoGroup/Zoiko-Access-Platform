@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, getPurposes, proposePurpose, purposeStep, type PurposeRow } from "../api";
 import { Card, Pill } from "../ui";
 
+import { t } from "@shared/i18n";
 const CLASS = {
   administrative: "Administrative: booking, messages, paperwork",
   clinical_support: "Clinical support: informs a person, decides nothing",
@@ -46,52 +47,49 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
   return (
     <>
       <div className="hero"><div>
-        <h1>Intended purposes</h1>
-        <p>A written statement of what each capability is for. A capability with no approved statement cannot go live in a release, and there is no default class: someone must choose one. Approval needs a safety officer who did not write it.</p>
+        <h1>{t("plat.purposes.intendedPurposes")}</h1>
+        <p>{t("plat.purposes.aWrittenStatementOf")}</p>
       </div></div>
       <div className="grid">
         {canPropose && (
-          <Card title="Propose a statement">
+          <Card title={t("plat.purposes.proposeAStatement")}>
             <form className="profile-form" onSubmit={(e) => { e.preventDefault(); void run(() => proposePurpose(form), "Proposed. A safety officer now needs to approve it.", () => setForm({ ...form, statement: "" })); }}>
-              <label>Capability
-                <select value={form.capability} onChange={(e) => setForm({ ...form, capability: e.target.value })} required>
-                  <option value="">Choose one</option>{caps.map((c) => <option key={c} value={c}>{c}</option>)}
+              <label>{t("plat.purposes.capability")}<select value={form.capability} onChange={(e) => setForm({ ...form, capability: e.target.value })} required>
+                  <option value="">{t("plat.purposes.chooseOne")}</option>{caps.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </label>
-              <label>Class
-                <select value={form.classification} onChange={(e) => setForm({ ...form, classification: e.target.value })} required>
-                  <option value="">Choose one</option>
+              <label>{t("plat.purposes.class")}<select value={form.classification} onChange={(e) => setForm({ ...form, classification: e.target.value })} required>
+                  <option value="">{t("plat.purposes.chooseOne")}</option>
                   {(Object.keys(CLASS) as (keyof typeof CLASS)[]).map((k) => <option key={k} value={k}>{CLASS[k]}</option>)}
                 </select>
               </label>
-              <label>What it is for (20 to 500 characters)
-                <textarea rows={3} maxLength={500} value={form.statement} onChange={(e) => setForm({ ...form, statement: e.target.value })} required />
+              <label>{t("plat.purposes.whatItIsFor")}<textarea rows={3} maxLength={500} value={form.statement} onChange={(e) => setForm({ ...form, statement: e.target.value })} required />
               </label>
-              <label>Who uses it<input maxLength={200} value={form.intended_users} onChange={(e) => setForm({ ...form, intended_users: e.target.value })} required /></label>
-              <label>Legal manufacturer (needed to approve a regulated one)<input maxLength={120} value={form.legal_manufacturer} onChange={(e) => setForm({ ...form, legal_manufacturer: e.target.value })} /></label>
-              <div><button className="btn" type="submit" disabled={busy}>Propose</button></div>
+              <label>{t("plat.purposes.whoUsesIt")}<input maxLength={200} value={form.intended_users} onChange={(e) => setForm({ ...form, intended_users: e.target.value })} required /></label>
+              <label>{t("plat.purposes.legalManufacturerNeededTo")}<input maxLength={120} value={form.legal_manufacturer} onChange={(e) => setForm({ ...form, legal_manufacturer: e.target.value })} /></label>
+              <div><button className="btn" type="submit" disabled={busy}>{t("plat.egress.propose")}</button></div>
             </form>
           </Card>
         )}
-        <Card title="Statements">
+        <Card title={t("plat.purposes.statements")}>
           {error && <div className="error" role="alert">{error}</div>}
           {done && <div className="success" role="status">{done}</div>}
-          {rows === null ? <div className="empty">Loading…</div> : rows.length === 0 ? <div className="empty">Nothing proposed yet. Until a statement is approved, no capability can go live.</div> : rows.map((r) => (
+          {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("plat.purposes.nothingProposedYetUntil")}</div> : rows.map((r) => (
             <div key={r.public_id} className="appt"><div className="info">
-              <b>{r.capability} <small>version {r.version}</small> <Pill kind={STATUS[r.status].kind}>{STATUS[r.status].text}</Pill> <Pill kind={r.classification === "regulated" ? "bad" : "info"}>{r.classification.replace("_", " ")}</Pill>{r.reclassifies && <> <Pill kind="warn">changes the class</Pill></>}</b>
+              <b>{r.capability} <small>version {r.version}</small> <Pill kind={STATUS[r.status].kind}>{STATUS[r.status].text}</Pill> <Pill kind={r.classification === "regulated" ? "bad" : "info"}>{r.classification.replace("_", " ")}</Pill>{r.reclassifies && <> <Pill kind="warn">{t("plat.purposes.changesTheClass")}</Pill></>}</b>
               <span style={{ whiteSpace: "pre-wrap" }}>{r.statement}</span>
               {r.status === "draft" && r.reclassifies && <span className="sub">This changes what the capability is classed as, so two different safety officers must review it. Reviews so far: {r.reviews} of {r.reviews_needed}.</span>}
               <span className="sub">For {r.intended_users}.{r.legal_manufacturer ? ` Legal manufacturer: ${r.legal_manufacturer}.` : ""}{r.note ? ` Withdrawn: ${r.note}` : ""}</span>
               {canDecide && (r.status === "draft" || r.status === "approved") && (reason?.id === r.public_id ? (
                 <span className="form-row">
-                  <input aria-label={`Why withdraw ${r.capability} version ${r.version}`} placeholder="Why? (3 to 300 characters)" maxLength={300} value={reason.value} onChange={(e) => setReason({ id: r.public_id, value: e.target.value })} />
-                  <button className="btn" disabled={busy || reason.value.trim().length < 3} onClick={() => void run(() => purposeStep(r.public_id, "retire", reason.value), "Withdrawn.", () => setReason(null))}>Withdraw it</button>
-                  <button className="btn ghost" onClick={() => setReason(null)}>Cancel</button>
+                  <input aria-label={`Why withdraw ${r.capability} version ${r.version}`} placeholder={t("plat.purposes.why3To300")} maxLength={300} value={reason.value} onChange={(e) => setReason({ id: r.public_id, value: e.target.value })} />
+                  <button className="btn" disabled={busy || reason.value.trim().length < 3} onClick={() => void run(() => purposeStep(r.public_id, "retire", reason.value), "Withdrawn.", () => setReason(null))}>{t("plat.purposes.withdrawIt")}</button>
+                  <button className="btn ghost" onClick={() => setReason(null)}>{t("appts.cancel")}</button>
                 </span>
               ) : (
                 <span className="form-row">
                   {r.status === "draft" && <button className="btn" disabled={busy} onClick={() => void run(() => purposeStep(r.public_id, "approve"), "Approved.")}>{r.reclassifies ? "Review" : "Approve"} {r.capability} version {r.version}</button>}
-                  <button className="btn ghost" onClick={() => setReason({ id: r.public_id, value: "" })}>Withdraw…</button>
+                  <button className="btn ghost" onClick={() => setReason({ id: r.public_id, value: "" })}>{t("plat.purposes.withdraw")}</button>
                 </span>
               ))}
             </div></div>

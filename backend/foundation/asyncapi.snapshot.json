@@ -281,6 +281,14 @@
     }
    }
   },
+  "waitlist_closed_v1": {
+   "address": "waitlist.closed.v1",
+   "messages": {
+    "waitlist_closed_v1": {
+     "$ref": "#/components/messages/waitlist_closed_v1"
+    }
+   }
+  },
   "waitlist_joined_v1": {
    "address": "waitlist.joined.v1",
    "messages": {
@@ -1248,6 +1256,35 @@
     },
     "x-schema-hash": "7ab7c17908cfb1fe"
    },
+   "waitlist_closed_v1": {
+    "contentType": "application/json",
+    "name": "waitlist.closed.v1",
+    "payload": {
+     "additionalProperties": false,
+     "properties": {
+      "booking_ref": {
+       "type": "string"
+      },
+      "entry_ref": {
+       "type": "string"
+      },
+      "reason": {
+       "type": "string"
+      },
+      "state": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "entry_ref",
+      "state",
+      "reason"
+     ],
+     "type": "object",
+     "x-aggregate": "waitlist"
+    },
+    "x-schema-hash": "84bcae4dbc55d780"
+   },
    "waitlist_joined_v1": {
     "contentType": "application/json",
     "name": "waitlist.joined.v1",
@@ -1642,6 +1679,13 @@
     "$ref": "#/channels/waitlist_booked_v1"
    },
    "summary": "Zoiko publishes waitlist.booked.v1"
+  },
+  "publish_waitlist_closed_v1": {
+   "action": "send",
+   "channel": {
+    "$ref": "#/channels/waitlist_closed_v1"
+   },
+   "summary": "Zoiko publishes waitlist.closed.v1"
   },
   "publish_waitlist_joined_v1": {
    "action": "send",
