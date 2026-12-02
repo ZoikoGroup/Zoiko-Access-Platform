@@ -1202,7 +1202,7 @@ def test_a_critical_fhir_report_emails_the_person_who_ordered_it(world):
     sender = _fhir_partner(world)
     give_email(clinic, clinic.desk, "desk@clinic.test")
     request_id = accepted(clinic, lab)
-    raw = _report(request_id, flag="CRIT", text="Potassium 6.8 mmol/L.")
+    raw = _report(request_id, flag="AA", text="Potassium 6.8 mmol/L.")
     assert send_fhir(sender, raw, "fhir-e2e-0003").json()["quarantined"] is False
     assert send_fhir(sender, raw, "fhir-e2e-0003").status_code == 202  # the same delivery again
     sent = mails("critical_result")
@@ -1288,8 +1288,7 @@ def _obs_x(oid, value, unit="g/L", low=115, high=165, flag="N", subject="Patient
 
 def _bundle_of(report, *observations):
     report = {**report, "result": [{"reference": f"Observation/{o['id']}"} for o in observations]}
-    return {"resourceType": "Bundle", "type": "collection",
-            "entry": [{"resource": report}, *[{"resource": o} for o in observations]]}
+    return fhir.collection(report, list(observations), base="https://lab.example/fhir")
 
 
 # ------------------------------------------------ measured values of a result (DEV-330)
@@ -1828,7 +1827,7 @@ def test_a_preliminary_critical_value_still_alerts_at_once(world):
     sender = _fhir_partner(world)
     give_email(clinic, clinic.desk, "desk@clinic.test")
     request_id = accepted(clinic, lab)
-    raw = _report(request_id, status="preliminary", flag="CRIT", text="Potassium 6.8 mmol/L.")
+    raw = _report(request_id, status="preliminary", flag="AA", text="Potassium 6.8 mmol/L.")
     assert send_fhir(sender, raw, "fhir-pre-0005").json()["quarantined"] is False
     assert len(mails("critical_result")) == 1
 

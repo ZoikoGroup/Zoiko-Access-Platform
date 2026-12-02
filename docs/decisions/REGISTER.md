@@ -3304,6 +3304,19 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Not yet:** pushes for staff and doctors (for example the urgent critical-result alert), which can use the same parts; and a push for the guardian of a child.
 - **Checked:** 17 new tests (`tests/test_push.py`), including decrypting a message as a browser does and verifying the VAPID signature; the email-notice and database-grant tests; OpenAPI, capability gate and consumer contract refreshed; ruff, mypy, import contracts; the patient app type-checks. Not yet tried on a real phone: that needs a server with a VAPID key and https.
 
+### DEV-424: what the official UK Core check found, fixed in Zoiko's own checker (2 December 2026)
+
+- **Why:** the first run of the HL7 validator (DEV-422) found two things Zoiko's own checker let through, both errors against base FHIR R4 and UK Core 2.0.2.
+- **1. "CRIT" is not an interpretation code.** HL7's `v3-ObservationInterpretation` has no `CRIT`; a critical value is `AA`, `HH` or `LL`. Zoiko's HL7 v2 converter wrote `CRIT` as the worst flag of a report, and the sandbox example used it. Now:
+  - with the UK Core profile, a code in HL7's own interpretation system (on a report's `conclusionCode` or a value's `interpretation`) must be one of its R4 codes; a lab's OWN code system is still the lab's business, and is mapped as before;
+  - the converter writes `AA`; the sandbox's critical example uses `AA`.
+- **2. A Bundle entry needs a `fullUrl`.** Base FHIR requires it in a collection, and the references inside resolve against it. Zoiko's checker did the opposite: it refused any entry holding more than `resource`, so a lab sending a correct Bundle would have been held. Now:
+  - an entry may hold `fullUrl` and `resource`; the fullUrl is an https address ending with the entry's own `<type>/<id>`, and all of a Bundle's entries share one base;
+  - with the UK Core profile (the intake always uses it) the fullUrl is required. **A lab sending Bundles without it is now held**: this matches the standard, and there are no live labs yet;
+  - `fhir.collection()` builds a Bundle with fullUrls; the HL7 v2 converter and the examples use it.
+- **Left as warnings, on purpose:** no narrative `text` (Zoiko refuses it: free text could carry personal data); SNOMED CT and UCUM codes not checked (no NHS terminology server in CI); a value's performer and effective time, and a report's `issued` time, are recommended, not required.
+- **Checked:** new tests for both rules; the validator, HL7 v2, intake, sandbox, FHIR API and exchange tests.
+
 ### Note: the whole backend suite, run once on 23 November
 
 3,097 passed, 2 skipped, 4 failed (3 hours). The 4 failures were the API and event snapshot checks, because code was changed while the run was going (the merge events of DEV-365 and the endpoints of DEV-366 to DEV-368 were added after it started). Run again on the final code, the event catalogue and OpenAPI tests pass (31 passed, then the snapshot refreshed for the last new endpoint: 7 passed).

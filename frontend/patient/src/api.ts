@@ -400,9 +400,9 @@ export const getServices = async (q = "") => (await searchServices({ q })).servi
 export const getSlots = async (serviceId: string, near?: Near | null) => {
   const p = new URLSearchParams();
   nearParams(p, near);
-  const query = p.toString();
+  // Always "?…" (empty when not near anywhere): one plain path, so the API contract can read it.
   return (await request<{ slots: Slot[] }>(
-    `services/${encodeURIComponent(serviceId)}/slots${query ? `?${query}` : ""}`)).body.slots;
+    `services/${encodeURIComponent(serviceId)}/slots?${p.toString()}`)).body.slots;
 };
 
 export const getReferrals = async () => (await request<{ referrals: Referral[] }>("referrals")).body.referrals;

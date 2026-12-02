@@ -305,8 +305,7 @@ def _obs(oid, value, unit="g/L", low=115, high=165, flag="N", subject="Patient/p
 
 def _bundle_of(report, *observations):
     report = {**report, "result": [{"reference": f"Observation/{o['id']}"} for o in observations]}
-    return {"resourceType": "Bundle", "type": "collection",
-            "entry": [{"resource": report}, *[{"resource": o} for o in observations]]}
+    return fhir.collection(report, list(observations), base="https://lab.example/fhir")
 
 
 # ------------------------------------------------------------------ result values (DEV-330)
@@ -340,6 +339,40 @@ def test_a_bundle_must_hold_one_report_and_exactly_the_values_it_lists():
                    "entry": [{"resource": _REPORT}, {"resource": _REPORT}]}
     assert fhir.validate(two_reports)
     assert fhir.validate({**_bundle_of(_REPORT, o), "type": "transaction"})
+
+
+# ------------------------------------------------------------------ found by the HL7 validator
+def test_an_interpretation_code_must_be_a_real_one():  # DEV-424: CRIT is no code; AA, HH, LL are
+    crit = {**_REPORT, "conclusionCode": [{"coding": [{
+        "system": fhir.INTERPRETATION_SYSTEM, "code": "CRIT"}]}]}
+    assert ("conclusionCode[0].coding[0].code", "value") in [
+        (i.path, i.code) for i in fhir.validate(crit, profile=fhir.UK_CORE)]
+    for code in ("AA", "HH", "LL", "N"):
+        ok = {**_REPORT, "conclusionCode": [{"coding": [{
+            "system": fhir.INTERPRETATION_SYSTEM, "code": code}]}]}
+        assert fhir.validate(ok, profile=fhir.UK_CORE) == [], code
+    assert fhir.validate(_obs("o1", 9, flag="CRIT"), profile=fhir.UK_CORE)
+    local = {**_REPORT,
+             "conclusionCode": [{"coding": [{"system": "urn:lab:flags", "code": "CRIT"}]}]}
+    assert fhir.validate(local, profile=fhir.UK_CORE) == []          # a lab's own system: theirs
+
+
+def test_each_bundle_entry_has_a_full_url_ending_with_its_own_id():  # DEV-424
+    b = _bundle_of(_REPORT, _obs("o1", 128))
+    assert b["entry"][1]["fullUrl"] == "https://lab.example/fhir/Observation/o1"
+    assert fhir.validate(b, profile=fhir.UK_CORE) == []
+    bare = {**b, "entry": [{"resource": e["resource"]} for e in b["entry"]]}
+    assert ("entry[0].fullUrl", "required") in [
+        (i.path, i.code) for i in fhir.validate(bare, profile=fhir.UK_CORE)]
+    assert fhir.validate(bare) == []                    # without the UK Core profile: optional
+    wrong = {**b, "entry": [b["entry"][0], {**b["entry"][1],
+                                            "fullUrl": "https://lab.example/fhir/Observation/o2"}]}
+    assert ("entry[1].fullUrl", "format") in [(i.path, i.code) for i in fhir.validate(wrong)]
+    plain = {**b, "entry": [b["entry"][0], {**b["entry"][1], "fullUrl": "http://x/Observation/o1"}]}
+    assert ("entry[1].fullUrl", "format") in [(i.path, i.code) for i in fhir.validate(plain)]
+    mixed = {**b, "entry": [b["entry"][0], {**b["entry"][1],
+                                            "fullUrl": "https://other.example/Observation/o1"}]}
+    assert ("entry", "value") in [(i.path, i.code) for i in fhir.validate(mixed)]
 
 
 def test_a_value_is_a_number_or_a_short_text_and_nothing_else():

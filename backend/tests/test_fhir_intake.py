@@ -300,7 +300,7 @@ def test_valid_diagnostic_report_advances_exchange_to_result_available(
                 "coding": [
                     {
                         "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
-                        "code": "CRIT",
+                        "code": "AA",
                     }
                 ]
             }

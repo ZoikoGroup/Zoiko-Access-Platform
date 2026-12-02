@@ -229,7 +229,7 @@
   "GET /programme/mine",
   "GET /referrals",
   "GET /rights",
-  "GET /services/{x}/slots${query ",
+  "GET /services/{x}/slots",
   "GET /waitlist",
   "POST /access/consent",
   "POST /access/delegates/{x}/{x}",

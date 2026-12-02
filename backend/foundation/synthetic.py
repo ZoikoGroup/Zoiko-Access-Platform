@@ -42,7 +42,7 @@ _INTERPRETATION = "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpret
 _RESULT = {
     "normal": ("N", "final", "All values within the reference range."),
     "abnormal": ("A", "final", "Haemoglobin below the reference range."),
-    "critical": ("CRIT", "final", "Potassium far above the reference range."),
+    "critical": ("AA", "final", "Potassium far above the reference range."),
     "corrected": ("N", "corrected", "Corrected: the earlier value came from another sample."),
 }
 
@@ -161,7 +161,6 @@ def conformance_samples() -> list[tuple[str, dict[str, Any]]]:
     out += [(f"value-{v['id'][-2:]}", v) for v in values]
     report = {**example_report(alpha), "id": "synthetic-001-report-values",
               "result": [{"reference": f"Observation/{v['id']}"} for v in values]}
-    out.append(("bundle-report-with-values", {
-        "resourceType": "Bundle", "id": "synthetic-001-bundle", "type": "collection",
-        "entry": [{"resource": report}, *[{"resource": v} for v in values]]}))
+    out.append(("bundle-report-with-values",
+                {**fhir.collection(report, values), "id": "synthetic-001-bundle"}))
     return out

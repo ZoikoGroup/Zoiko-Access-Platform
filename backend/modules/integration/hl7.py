@@ -194,9 +194,8 @@ def to_fhir(text: str) -> dict[str, Any]:
         observations.append(obs)
     report["conclusionCode"] = [{"coding": [{
         "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
-        "code": ("N", "A", "CRIT")[worst]}]}]
+        "code": ("N", "A", "AA")[worst]}]}]           # AA: critical (CRIT is no code, DEV-424)
     if not observations:
         return report
     report["result"] = [{"reference": f"Observation/{o['id']}"} for o in observations]
-    return {"resourceType": "Bundle", "type": "collection",
-            "entry": [{"resource": report}, *[{"resource": o} for o in observations]]}
+    return fhir.collection(report, observations)
