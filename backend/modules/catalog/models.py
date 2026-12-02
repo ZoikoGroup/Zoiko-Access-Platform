@@ -35,6 +35,9 @@ class Location(CellScopedModel):
     phone = models.CharField(max_length=24, blank=True, default="")   # how patients call the site
     time_zone = models.CharField(max_length=64)           # IANA name, e.g. Asia/Kolkata
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
+    # Where the site is on a map, so patients can find the nearest one. Both set or both empty.
+    latitude = models.DecimalField(max_digits=8, decimal_places=5, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=8, decimal_places=5, null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         indexes = [

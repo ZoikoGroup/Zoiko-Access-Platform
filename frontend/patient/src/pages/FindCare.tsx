@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, createBooking, getSlots, joinWaitlist, searchServices, type Booking, type CategoryOption, type Me, type Service, type ServiceFilters, type ProfileRow, type Slot, type WaitEntry } from "../api";
+import { ApiError, createBooking, getSlots, joinWaitlist, searchServices, type Booking, type CategoryOption, type Me, type Near, type Service, type ServiceFilters, type ProfileRow, type Slot, type WaitEntry } from "../api";
 import type { PageId } from "../App";
 import { dayKey, dayLabel, timeLabel, whenLabel } from "../format";
 import { Card, Pill, VerifiedMark } from "../ui";
@@ -15,6 +15,9 @@ function usuallyText(h: number): string {
 }
 
 const FIRST_DAYS = 5;       // days of free times shown at first; the rest behind "Show more days"
+const WITHIN_KM = [5, 10, 25, 50];   // the distance limits a patient can pick
+
+const kmLabel = (km: number) => t("find.km", { km: km < 10 ? km.toFixed(1) : String(Math.round(km)) });
 
 export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery = "", initialService = "" }: {
   initialQuery?: string; initialService?: string;
@@ -44,17 +47,41 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
   const [available, setAvailable] = useState(false);
   const [sort, setSort] = useState<NonNullable<ServiceFilters["sort"]>>("name");
   const [categories, setCategories] = useState<CategoryOption[]>([]);
+  // Where the patient is, only after they ask for it. Held in memory: never stored.
+  const [near, setNear] = useState<Near | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locateError, setLocateError] = useState("");
+  const [withinKm, setWithinKm] = useState<number | null>(null);
 
   const [applied, setApplied] = useState(initialQuery);        // the search text that was actually submitted
 
   const loadServices = useCallback(async () => {
     try {
-      const found = await searchServices({ q: applied, category, mode, available, sort });
+      const found = await searchServices({ q: applied, category, mode, available, sort, near, withinKm });
       setServices(found.services);
       setCategories(found.categories);
       setError("");
     } catch (e) { setError(e instanceof Error ? e.message : t("find.couldNotLoadServices")); }
-  }, [applied, category, mode, available, sort]);
+  }, [applied, category, mode, available, sort, near, withinKm]);
+
+  function locate() {
+    if (!("geolocation" in navigator)) { setLocateError(t("find.locationUnsupported")); return; }
+    setLocating(true); setLocateError("");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setNear({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setSort("nearest");
+        setLocating(false);
+      },
+      () => { setLocateError(t("find.locationDenied")); setLocating(false); },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 },
+    );
+  }
+
+  function forgetLocation() {
+    setNear(null); setWithinKm(null);
+    if (sort === "nearest") setSort("name");
+  }
 
   // Reload when a filter changes or a search is submitted (typing alone waits for the button).
   useEffect(() => { void loadServices(); }, [loadServices]);
@@ -79,7 +106,7 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
 
   async function choose(s: Service) {
     setService(s); setSlot(null); setSlots(null); setDone(null); setError(""); setDays(FIRST_DAYS);
-    try { setSlots(await getSlots(s.id)); }
+    try { setSlots(await getSlots(s.id, near)); }
     catch (e) { setError(e instanceof Error ? e.message : t("appts.couldNotLoadTimes")); }
   }
 
@@ -99,12 +126,12 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
       const booking = await createBooking(slot.id, person || undefined);
       setDone(booking); setSlot(null);
       await onBooked();
-      setSlots(await getSlots(service.id));
+      setSlots(await getSlots(service.id, near));
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setError(t("find.justTaken"));
         setSlot(null);
-        setSlots(await getSlots(service.id));
+        setSlots(await getSlots(service.id, near));
       } else if (e instanceof ApiError && e.status === 403) {
         setError(t("find.notAllowed"));
       } else {
@@ -148,18 +175,36 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
           <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
             <option value="name">{t("find.name")}</option>
             <option value="soonest">{t("find.soonest")}</option>
+            {near && <option value="nearest">{t("find.nearest")}</option>}
           </select>
         </label>
+        {near && (
+          <label>{t("find.within")}
+            <select value={withinKm ?? ""} onChange={(e) => setWithinKm(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">{t("find.anyDistance")}</option>
+              {WITHIN_KM.map((km) => <option key={km} value={km}>{t("find.km", { km })}</option>)}
+            </select>
+          </label>
+        )}
         <label className="check">
           <input type="checkbox" checked={available} onChange={(e) => setAvailable(e.target.checked)} />
           {t("find.onlyFree")}
         </label>
-        {(category || mode || available || sort !== "name" || query || applied) && (
-          <button className="btn ghost" onClick={() => { setCategory(""); setMode(""); setAvailable(false); setSort("name"); setQuery(""); setApplied(""); }}>
+        {near ? (
+          <span><Pill kind="info">{t("find.nearYou")}</Pill>{" "}
+            <button className="linklike" style={{ marginTop: 0 }} onClick={forgetLocation}>{t("find.forgetLocation")}</button></span>
+        ) : (
+          <button className="btn ghost" disabled={locating} onClick={locate} title={t("find.locationPrivacy")}>
+            {locating ? t("find.locating") : t("find.useMyLocation")}
+          </button>
+        )}
+        {(category || mode || available || sort !== "name" || withinKm || query || applied) && (
+          <button className="btn ghost" onClick={() => { setCategory(""); setMode(""); setAvailable(false); setSort(near ? "nearest" : "name"); setWithinKm(null); setQuery(""); setApplied(""); }}>
             {t("common.clear")}
           </button>
         )}
       </div>
+      {locateError && <div className="notice" role="status">{locateError}</div>}
 
       {me.persons.length === 0 && (
         <div className="notice">{t("find.notLinked")}</div>
@@ -178,6 +223,13 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
                 <span className="meta">{s.description}</span>
                 {s.usual_confirmation_hours != null && (
                   <span className="meta">{t("find.typically", { time: usuallyText(s.usual_confirmation_hours) })}</span>
+                )}
+                {near && s.mode !== "video" && (
+                  <span className="meta">
+                    {s.nearest_place
+                      ? t("find.nearestPlace", { place: s.nearest_place.name, distance: kmLabel(s.nearest_place.distance_km) })
+                      : t("find.distanceUnknown")}
+                  </span>
                 )}
                 <span className="next">
                   {s.next_slot_local && s.next_slot_zone
@@ -200,7 +252,7 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
             ) : (
               [...byDay.entries()].slice(0, days).map(([day, list]) => (
                 <div key={day}>
-                  <div className="slot-day">{dayLabel(list[0].local_start)} - {list[0].location} ({list[0].local_zone})</div>
+                  <div className="slot-day">{dayLabel(list[0].local_start)} - {list[0].location}{list[0].distance_km != null ? ` (${kmLabel(list[0].distance_km)})` : ""} ({list[0].local_zone})</div>
                   <div className="slots" role="group" aria-label={t("find.freeTimesOn", { day: dayLabel(list[0].local_start) })}>
                     {list.map((s) => (
                       <button key={s.id} className={`slot ${slot?.id === s.id ? "chosen" : ""}`} aria-pressed={slot?.id === s.id}

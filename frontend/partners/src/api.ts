@@ -163,6 +163,8 @@ export const getDeliveriesPage = (cursor?: string | null) =>
   v1<{ deliveries: Delivery[]; next_cursor?: string | null }>(pagePath("staff/integrations/deliveries", cursor));
 
 export const getIncoming = async () => (await v1<{ requests: Incoming[] }>("exchange/incoming")).requests;
+export const getIncomingPage = (cursor?: string | null) =>
+  v1<{ requests: Incoming[]; next_cursor?: string | null }>(pagePath("exchange/incoming", cursor));
 export const incomingStep = async (id: string, step: "accept" | "decline" | "start" | "deliver" | "correct" | "withdraw", extra: Record<string, unknown> = {}) =>
   (await v1<{ request: Incoming }>(`exchange/incoming/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(extra) })).request;
 

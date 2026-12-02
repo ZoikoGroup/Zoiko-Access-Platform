@@ -336,7 +336,8 @@ def _near(request: HttpRequest) -> catalog.Position | None:
     except ValueError:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["near"]) from None
     position = catalog.clean_position(*values, field="near")
-    assert position is not None
+    if position is None:                   # both were given, so this cannot happen; be safe
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["near"])
     return round(position[0], 2), round(position[1], 2)
 
 
@@ -5551,8 +5552,8 @@ def my_push(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """Push notifications on a patient's own devices (A11). GET: `{"available", "public_key",
     "devices": [{"id", "label", "since"}]}`: available is false when this server has no push set
     up. POST `{"subscription": <PushSubscription JSON>, "label": "Chrome on Android"}` turns push
-    on for this device (the answer adds `this_device`, its id); POST `{"off": "<device id>"}` turns one off. A push only ever says there is
-    an update to sign in for. Patients only."""
+    on for this device (the answer adds `this_device`, its id); POST `{"off": "<device id>"}`
+    turns one off. A push only ever says there is an update to sign in for. Patients only."""
     if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) != "patient":
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     added: dict[str, Any] | None = None

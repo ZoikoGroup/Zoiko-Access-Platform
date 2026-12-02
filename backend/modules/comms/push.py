@@ -162,6 +162,8 @@ def end_gone_subscriptions(clock: Clock | None = None) -> int:
     return ended
 
 
-def send_and_tidy() -> None:
-    push.send_due_pushes()
+def send_and_tidy() -> int:
+    """The worker's job: send what is due, then end devices that are gone. Returns how many went."""
+    sent = push.send_due_pushes()
     end_gone_subscriptions()
+    return sent

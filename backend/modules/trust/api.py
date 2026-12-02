@@ -102,6 +102,7 @@ from .people import (
     link_person_to_actor,
     link_person_to_site,
     message_languages,
+    own_login_of_person,
     own_person_of,
     people_at_site,
     person_at_site,
@@ -115,7 +116,6 @@ from .people import (
     set_preferred_language,
     start_care_relationship,
     verified_login_email_of_person,
-    own_login_of_person,
 )
 from .profile import get_person_profiles, profile_summary_for, set_person_profile
 from .qualifications import (

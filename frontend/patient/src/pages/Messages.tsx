@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { language, t } from "@shared/i18n";
-import { ApiError, getThread, getThreads, replyToThread, startThread, type MessageThread, type ThreadView, downloadMessageAttachment } from "../api";
+import { OlderButton, usePagedList } from "@shared/paging";
+import { ApiError, downloadMessageAttachment, getThread, getThreadsPage, replyToThread, startThread, type MessageThread, type ThreadView } from "../api";
 import { AttachPicker, AttachmentLinks, toPayloads } from "@shared/Attachments";
 import { Card, Pill } from "../ui";
 
@@ -76,12 +77,12 @@ function Conversation({ id, onChanged }: { id: string; onChanged: () => Promise<
 
   if (!view) return <Card title={t("messages.conversation")}>{error ? <div className="error">{error}</div> : <div className="empty">{t("common.loading")}</div>}</Card>;
   return (
-    <Card title={view.erased ? "Erased conversation" : view.subject} sub={view.status === "closed" ? t("messages.closedByClinic") : t("messages.open")}>
+    <Card title={view.erased ? t("messages.erased") : view.subject} sub={view.status === "closed" ? t("messages.closedByClinic") : t("messages.open")}>
       {view.messages.map((m) => (
         <div key={m.id} className="appt" style={{ alignItems: "flex-start" }}>
           <div className="info">
             <b>{m.mine ? t("messages.you") : m.side === "staff" ? t("messages.theClinic") : t("messages.someoneYouActFor")}</b>
-            <div style={{ whiteSpace: "pre-wrap" }}>{m.body || (view.erased ? "(erased after the retention period)" : t("messages.cannotShow"))}</div>
+            <div style={{ whiteSpace: "pre-wrap" }}>{m.body || (view.erased ? t("messages.erasedBody") : t("messages.cannotShow"))}</div>
             <AttachmentLinks items={m.attachments} onOpen={downloadMessageAttachment} />
             <small>{when(m.at)}</small>
             {m.side === "patient" && (
@@ -103,15 +104,18 @@ function Conversation({ id, onChanged }: { id: string; onChanged: () => Promise<
   );
 }
 
+const getThreadRows = (p: { threads: MessageThread[] }) => p.threads;
+const threadKey = (th: MessageThread) => th.id;
+
 export function Messages({ onChanged }: { onChanged: () => Promise<void> }) {
-  const [threads, setThreads] = useState<MessageThread[] | null>(null);
+  const { rows: threads, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(getThreadsPage, getThreadRows, threadKey);
   const [open, setOpen] = useState("");
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    try { setThreads(await getThreads()); setError(""); }
+    try { applyFirst(await getThreadsPage()); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
-  }, []);
+  }, [applyFirst]);
   useEffect(() => { void load(); }, [load]);
 
   async function sent(id: string) { await load(); setOpen(id); await onChanged(); }
@@ -136,7 +140,7 @@ export function Messages({ onChanged }: { onChanged: () => Promise<void> }) {
             : threads.map((th) => (
               <div className="appt" key={th.id}>
                 <div className="info">
-                  <b>{th.erased ? "Erased conversation" : th.subject || t("messages.noSubject")}</b>
+                  <b>{th.erased ? t("messages.erased") : th.subject || t("messages.noSubject")}</b>
                   <small>{t("messages.lastActivity", { when: when(th.last_message_at) })}</small>
                 </div>
                 {(th.unread_for_me ?? th.unread) > 0 && <Pill kind="warn">{t("messages.newCount", { count: th.unread_for_me ?? th.unread })}</Pill>}
@@ -144,6 +148,7 @@ export function Messages({ onChanged }: { onChanged: () => Promise<void> }) {
                 <button className="btn ghost" onClick={() => setOpen(open === th.id ? "" : th.id)}>{open === th.id ? t("messages.hide") : t("messages.openButton")}</button>
               </div>
             ))}
+          <OlderButton hasMore={hasMore} busy={busy} error={moreError} label={t("common.showOlderConversations")} onMore={loadOlder} />
         </Card>
         {open && <Conversation id={open} onChanged={async () => { await load(); await onChanged(); }} />}
         <Card title={t("messages.newMessage")}><NewMessage onSent={sent} /></Card>
