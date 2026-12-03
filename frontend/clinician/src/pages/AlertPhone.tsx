@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { confirmAlertPhone, getAlertPhone, setAlertPhone, setCriticalTexts, type AlertPhone as Info } from "../api";
+import { pushApi, confirmAlertPhone, getAlertPhone, setAlertPhone, setCriticalTexts, type AlertPhone as Info } from "../api";
 import { Card, Pill } from "../ui";
+import { PushCard } from "@shared/PushCard";
 import { t } from "@shared/i18n";
 
 /** A doctor's own mobile number for a text when a result they ordered comes back critical (DEV-334). */
@@ -26,6 +27,7 @@ export function AlertPhone(_: { admin: boolean }) {
   }
   if (!info) return null;
   return (
+    <>
     <Card title={t("clin.alert.title")}>
       <p>{t("clin.alert.lead")}</p>
       {info.number && <p>{t("clin.alert.yourNumber")} <b>{info.number}</b> <Pill kind={info.verified ? "ok" : "warn"}>{info.verified ? t("clin.alert.proved") : t("clin.alert.notProved")}</Pill></p>}
@@ -46,5 +48,7 @@ export function AlertPhone(_: { admin: boolean }) {
       {!info.texts_available && <small>{t("clin.alert.emailStillGoes")}</small>}
       {error && <div className="error" role="alert">{error}</div>}
     </Card>
+    <PushCard api={pushApi} />
+    </>
   );
 }

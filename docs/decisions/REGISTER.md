@@ -3917,3 +3917,32 @@ These entries were written on the maruthi branch while main used the same number
 - **Not built:** claims to payers are not in the ledger yet (they need their own account design); part payments of a bill; payouts from the payment provider matched to the bank (money movement belongs to a licensed partner, per the billing module's rule).
 - **Checked:** `tests/test_ledger.py`.
 
+### DEV-573: urgent push alerts for doctors and clinic staff (A11b, 2 December 2026)
+
+- **Why:** a critical result reached a doctor only by email or, if they asked, a text. DEV-423 built push for patients on parts that already name only a login, so the same parts serve a doctor's or a staff member's own phone or computer.
+- **What:**
+  - Doctors and clinic staff (not partners, payers or Zoiko's own staff) use `GET/POST /api/v1/my/push` to turn push on for a device, and off again, exactly as patients do.
+  - **A critical result** now also pushes every device of the doctor who ordered it, with the wording the urgent text uses ("A result needs your attention on Zoiko Access. Please sign in now."), at high urgency and at once, ignoring quiet hours.
+  - **Held partner requests** push every device of each clinic administrator (R13), once a day per device, with "Something at your clinic needs a decision on Zoiko Access. Please sign in."
+  - Never what, never about whom. Only the two wordings that already exist for texts, so the same approval rule (DEV-386) applies; a wording not approved sends nothing.
+  - **A push is a nudge, not a record:** it never counts as having reached the doctor. A critical result with no confirmed email and no proved number still lands on the clinic's "reach the doctor another way" list (DEV-381).
+  - **Screens:** an "Urgent alerts on this device" card on the staff Settings page and the doctor Account page (beside the alert mobile), with the person's devices and Turn off. Hidden when the server has no push set up. Each app serves its own `push-sw.js`.
+- **Not yet:** pushes for a guardian; other urgent events (for example a failed urgent route); and a try on a real phone, which needs a VAPID key and https.
+- **Checked:** `tests/test_push.py` (22, including a critical-result push read back as a browser would, no push for a doctor with no device, a push never counting as reaching the doctor, and the daily reminder going once per device); `tests/test_alert_phone.py`; OpenAPI and capability gate; consumer contract; ruff, mypy; the staff and doctor apps type-check; robot 26 (the card, its devices, Turn off, accessibility, and hidden when push is off) and the card at 320 pixels.
+
+### DEV-574: searching and exporting the clinic's bills and claims (3 December 2026)
+
+- **Why:** both lists only ran newest first with "Show older", so finding one bill or claim meant scrolling, and finance staff could not hand figures on.
+- **What:**
+  - Filtering is done on the server, so older rows are found too. `GET /staff/billing/invoices` takes `status`, `person`, `q` (part of a bill number), `since` and `until` (the day the bill was made). `GET /claims/sent` takes `state`, `payer`, `patient`, `q` (part of the claim number or of what was done), `since` and `until` (service date). Asking for one patient needs permission for that patient. A page cursor belongs to the filters it was made with.
+  - Both screens have a search row and **Download CSV**, which reads every matching page (up to 100 pages of 50; the screen says so if there were more).
+  - The files name a patient only by reference, never by name, and a claim's member id never leaves the server. Cells are made safe against spreadsheet formulas.
+- **Not built:** search on Patients and Inbox; a server-made export for very large lists.
+- **Checked:** `tests/test_list_filters.py` with the billing, claims and paging tests; OpenAPI, capability gate, consumer contract; ruff, mypy; the staff app type-checks; robot 27 (search, clear, download, accessibility, 320 pixels) and robots 16 and 24.
+
+### DEV-575: the development server ran out of database connections (3 December 2026)
+
+- **Why:** browser robots failed now and then, with a click that changed nothing (robot 21 on CI, and the same kind of failure in robots 14, 16, 22 and 24). The backend log showed `FATAL: sorry, too many clients already`. `CONN_MAX_AGE` was 60 seconds everywhere; the development server starts a new thread for each request, so a kept connection is never used again and they piled up to PostgreSQL's limit.
+- **What:** in development settings only, a connection is closed with its request (`CONN_MAX_AGE = 0`). Production settings are unchanged. Robot 21 also fills the patient's OWN "My details" card, so a developer's data with family members does not confuse it.
+- **Checked:** robot 21 five times in a row and robots 14, 16, 22 and 24, with no refused connection in the log and a handful of connections held. This removes a cause we could see; CI timing on a busy machine can still vary.
+
