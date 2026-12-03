@@ -47,7 +47,12 @@ def test_a_refused_text_fails_at_once_and_is_never_retried(caplog):
     assert row.state == MailState.FAILED and row.last_error == "rejected" and row.attempts == 1
     assert row.body == "" and NUMBER not in row.to_number
     calls: list[str] = []
-    send_due_texts(send=lambda n, b: calls.append(n) or "SM1")
+
+    def send(number: str, body: str) -> str:
+        calls.append(number)
+        return "SM1"
+
+    send_due_texts(send=send)
     assert calls == []                                    # nothing goes again
     state = circuit_state()
     assert state["rejected"] == 1
