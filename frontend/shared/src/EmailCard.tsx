@@ -60,17 +60,17 @@ export function EmailCard({ load, onSave, onResend }: {
   return (
     <Card title={t("email.title")}
       sub={t("email.sub")}>
-      {status === null ? <div className="empty">{error || "Loading…"}</div> : (
+      {status === null ? <div className="empty">{error || t("common.loading")}</div> : (
         <>
           <p>
             {status.email
-              ? <><b>{status.email}</b> {status.verified ? "(confirmed)" : "(not confirmed yet)"}</>
+              ? <><b>{status.email}</b> {status.verified ? t("email.confirmed") : t("email.notConfirmed")}</>
               : t("email.none")}
           </p>
           {status.email && !status.verified && !editing && (
-            <button className="btn ghost" disabled={busy} onClick={() => void resend()}>Send the confirmation link again</button>
+            <button className="btn ghost" disabled={busy} onClick={() => void resend()}>{t("email.sendAgain")}</button>
           )}{" "}
-          {!editing && <button className="btn ghost" onClick={() => { setEditing(true); setNote(""); }}>{status.email ? "Change address" : "Add an address"}</button>}
+          {!editing && <button className="btn ghost" onClick={() => { setEditing(true); setNote(""); }}>{status.email ? t("email.change") : t("email.add")}</button>}
           {editing && (
             <form onSubmit={(e) => void save(e)} style={{ display: "grid", gap: 8, maxWidth: 360, marginTop: 8 }}>
               <input type="email" autoComplete="email" aria-label={t("email.new")} placeholder={t("email.new")}
@@ -78,8 +78,8 @@ export function EmailCard({ load, onSave, onResend }: {
               <input type="password" autoComplete="current-password" aria-label={t("common.yourPassword")} placeholder={t("email.passwordToConfirm")}
                 value={password} onChange={(e) => setPassword(e.target.value)} />
               <div>
-                <button className="btn" type="submit" disabled={busy}>{busy ? "Saving…" : "Save address"}</button>{" "}
-                <button className="btn ghost" type="button" onClick={() => { setEditing(false); setError(""); }}>Cancel</button>
+                <button className="btn" type="submit" disabled={busy}>{busy ? t("email.saving") : t("email.save")}</button>{" "}
+                <button className="btn ghost" type="button" onClick={() => { setEditing(false); setError(""); }}>{t("email.cancel")}</button>
               </div>
             </form>
           )}

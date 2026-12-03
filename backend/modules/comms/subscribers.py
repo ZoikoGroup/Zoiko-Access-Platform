@@ -151,6 +151,11 @@ def _email_the_guardians(person_ref: str, kind: str) -> int:
             mail.next_attempt_at = next_allowed_send(actor_ref, utc_now())
             mail.save(update_fields=["next_attempt_at"])
         queued += 1
+    # A push to each guardian's own devices (A11), under the same consent and grant rules. No
+    # email address is needed: turning push on for a device is the guardian's own choice.
+    for actor_ref in trust.guardian_logins(person_ref):
+        not_before = next_allowed_send(actor_ref, utc_now()) if kind in _ROUTINE else None
+        push_to_login(actor_ref, kind="guardian_update", not_before=not_before)
     return queued
 
 

@@ -115,10 +115,8 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
 function SwitchedOff({ label }: { label: string }) {
   return (
     <div className="card" role="status">
-      <h2>{label} is not switched on here</h2>
-      <p>This feature is not yet approved for your organization&apos;s country. Zoiko switches features on
-        country by country, once the legal, privacy and safety checks for that country are signed. Ask
-        Zoiko support if you expected to have it.</p>
+      <h2>{t("clin.off.title", { label })}</h2>
+      <p>{t("clin.off.body")}</p>
     </div>
   );
 }

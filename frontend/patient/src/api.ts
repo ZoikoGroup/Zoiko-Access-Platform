@@ -870,6 +870,11 @@ export const sendPhoneCode = async () => { await request("my/phone-check", { met
 export const confirmPhoneCode = async (code: string) => {
   await request("my/phone-check/confirm", { method: "POST", body: JSON.stringify({ code }) });
 };
+/** "This number is no longer mine" (GHE-16 TC15): it stops counting as confirmed and nothing
+ *  waiting for it is sent. The patient proves a new number when they are ready. */
+export const reportNumberNotMine = async () => {
+  await request("my/contact-problem", { method: "POST", body: JSON.stringify({ channel: "phone" }) });
+};
 
 // Two-step sign-in (DEV-380, optional for patients).
 export const finishSecondStep = (ticket: string, code: string) => finishSignIn<LoginReply>(ticket, code);

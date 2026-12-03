@@ -1,4 +1,4 @@
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
 import { getDashboard } from "../api";
 import type { Dashboard as DashboardData, Health } from "../types";
 import { Gate, useLoad } from "../useLoad";
@@ -52,7 +52,7 @@ function View({ d, tenantName, api, database, onGo }: {
           <p>{t("ops.dash.heroSub")}</p>
         </div>
         <span className="spacer" />
-        <div className="mono" title={t("ops.dash.clockTitle")}>{new Date().toLocaleString()}</div>
+        <div className="mono" title={t("ops.dash.clockTitle")}>{formatWhen(new Date())}</div>
       </div>
 
       <div className="grid">
@@ -103,13 +103,13 @@ function View({ d, tenantName, api, database, onGo }: {
 
       {d.claims && (
         <div className="grid">
-          <Card title="Claims" sub="Claims this clinic sent to payers, by where they stand"
-            action={<button className="btn ghost" onClick={() => onGo("claims")}>Open claims</button>}>
+          <Card title={t("ops.dash2.claims")} sub={t("ops.dash2.claimsSub")}
+            action={<button className="btn ghost" onClick={() => onGo("claims")}>{t("ops.dash2.openClaims")}</button>}>
             {d.claims.waiting + d.claims.approved + d.claims.paid + d.claims.declined === 0
-              ? <div className="empty">No claims sent yet.</div> : (
+              ? <div className="empty">{t("ops.dash2.noClaims")}</div> : (
                 <div className="appt">
                   <div className="info">
-                    <b>{d.claims.waiting} waiting for the payer · {d.claims.approved} approved, not yet paid · {d.claims.paid} paid · {d.claims.declined} declined</b>
+                    <b>{t("ops.dash2.claimCounts", { waiting: d.claims.waiting, approved: d.claims.approved, paid: d.claims.paid, declined: d.claims.declined })}</b>
                   </div>
                 </div>
               )}
@@ -174,11 +174,11 @@ function View({ d, tenantName, api, database, onGo }: {
 
       {d.patients_by_region && (
         <div className="grid">
-          <Card title="Patients by region" sub="How many patients each of your sites is connected to, grouped by the region each site gave (Settings). Counts only. A patient seen at two sites counts once in a region.">
-            {d.patients_by_region.length === 0 ? <div className="empty">No site yet.</div> : (
-              <Table headers={["Region", "Patients", "Sites"]} empty=""
+          <Card title={t("ops.dash2.byRegion")} sub={t("ops.dash2.byRegionSub")}>
+            {d.patients_by_region.length === 0 ? <div className="empty">{t("ops.dash2.noSite")}</div> : (
+              <Table headers={[t("ops.dash2.colRegion"), t("ops.dash2.colPatients"), t("ops.dash2.colSites")]} empty=""
                 rows={d.patients_by_region.map((r) => [
-                  r.region || <i key="n">No region set</i>, String(r.patients),
+                  r.region || <i key="n">{t("ops.dash2.noRegion")}</i>, String(r.patients),
                   r.sites.map((s) => `${s.name} (${s.patients})`).join(", "),
                 ])} />
             )}

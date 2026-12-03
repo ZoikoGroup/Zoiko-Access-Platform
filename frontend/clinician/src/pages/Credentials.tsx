@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { PRIVILEGE_STATE, QualificationForm, QualificationRow, type Privilege, type Qualification } from "@shared/Qualifications";
 import { addQualification, getMyCredentials } from "../api";
 import { Card, Pill } from "../ui";
+import { t } from "@shared/i18n";
 
 /** The doctor's own qualifications and what the clinic lets them do. */
 export function Credentials() {
@@ -9,33 +10,33 @@ export function Credentials() {
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     try { setData(await getMyCredentials()); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   return (
     <>
       <div className="hero"><div>
-        <h1>My qualifications</h1>
-        <p>Write down what you hold. A clinic administrator records that they checked it; only then do patients see it. A checked entry is not edited: ask for it to be withdrawn and add it again.</p>
+        <h1>{t("clin.cred.title")}</h1>
+        <p>{t("clin.cred.intro")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
-      {data && data.registration_in_force === false && <div className="notice" role="status">You have no checked professional registration in force. Where your clinic enforces credentials, you cannot review results, decide referrals or accept handoffs until an administrator checks one.</div>}
-      {data?.registration_expires_soon && <div className="notice" role="status">Your registration runs out on {data.registration_expires_soon}. Add the renewed one and ask your administrator to check it.</div>}
+      {data && data.registration_in_force === false && <div className="notice" role="status">{t("clin.cred.noRegistration")}</div>}
+      {data?.registration_expires_soon && <div className="notice" role="status">{t("clin.cred.expiresSoon", { date: data.registration_expires_soon })}</div>}
       <div className="grid">
-        <Card title={`Qualifications (${data?.qualifications.length ?? 0})`}>
-          {data === null ? <div className="empty">{error ? "Could not load." : "Loading…"}</div>
-            : data.qualifications.length === 0 ? <div className="empty">Nothing written down yet.</div>
+        <Card title={t("clin.cred.qualifications", { n: data?.qualifications.length ?? 0 })}>
+          {data === null ? <div className="empty">{error ? t("clin.cred.couldNotLoad") : t("common.loading")}</div>
+            : data.qualifications.length === 0 ? <div className="empty">{t("clin.cred.nothingWritten")}</div>
             : data.qualifications.map((q) => <QualificationRow key={q.id} q={q} />)}
           <QualificationForm onAdd={async (q) => { await addQualification(q); await load(); }} />
         </Card>
-        <Card title="What your clinic lets you do" sub="Recorded by your clinic's administrator.">
-          {data === null ? <div className="empty">{error ? "Could not load." : "Loading…"}</div>
-            : data.privileges.length === 0 ? <div className="empty">Nothing recorded yet.</div>
+        <Card title={t("clin.cred.privileges")} sub={t("clin.cred.privilegesSub")}>
+          {data === null ? <div className="empty">{error ? t("clin.cred.couldNotLoad") : t("common.loading")}</div>
+            : data.privileges.length === 0 ? <div className="empty">{t("clin.cred.nothingRecorded")}</div>
             : data.privileges.map((p) => (
               <div key={p.id} className="appt"><div className="info">
-                <b>{p.service_name} <Pill kind={PRIVILEGE_STATE[p.state].kind}>{PRIVILEGE_STATE[p.state].text}</Pill></b>
-                <small>From {p.valid_from}{p.valid_until ? ` until ${p.valid_until}` : ""}{p.note ? ` · ${p.note}` : ""}</small>
-                {p.withdrawn_reason && <small>Withdrawn: {p.withdrawn_reason}</small>}
+                <b>{p.service_name} <Pill kind={PRIVILEGE_STATE[p.state].kind}>{t(PRIVILEGE_STATE[p.state].text)}</Pill></b>
+                <small>{t("clin.cred.from", { date: p.valid_from })}{p.valid_until ? ` ${t("clin.cred.until", { date: p.valid_until })}` : ""}{p.note ? ` · ${p.note}` : ""}</small>
+                {p.withdrawn_reason && <small>{t("clin.cred.withdrawn", { reason: p.withdrawn_reason })}</small>}
               </div></div>
             ))}
         </Card>

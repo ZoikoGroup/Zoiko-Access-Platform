@@ -18,6 +18,7 @@ import hmac
 import json
 import logging
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
@@ -31,6 +32,7 @@ from foundation.models import MailState, ProviderCircuit, QueuedText
 from foundation.timeutil import Clock, utc_now
 
 log = logging.getLogger("zoiko.texts")
+REJECTED = "rejected"          # last_error of a message the provider refused (GHE-16 TC23)
 
 # The ONLY texts that can be sent. Changing this list is a reviewed code change, not data.
 TEMPLATES: dict[str, tuple[str, dict[str, re.Pattern[str]]]] = {
@@ -59,6 +61,15 @@ Provider = Callable[[str, str], str | None]
 
 class TextError(RuntimeError):
     pass
+
+
+class TextRejected(TextError):
+    """The provider refused THIS message (GHE-16 TC23): its text or number, not the provider being
+    down. Sending the same thing again would be refused again, so it is never retried."""
+
+
+# The answers that mean "this message", not "try later": 400 and 422 (a bad body or number).
+REJECTED_STATUSES = (400, 422)
 
 
 def mask_number(number: str) -> str:
@@ -108,6 +119,19 @@ def queue_text(*, kind: str, to_number: str, template: str,
         content_digest=hashlib.sha256(f"{template}\n{body}".encode()).hexdigest())
 
 
+def cancel_texts_to(to_number: str) -> int:
+    """Cancel every text still waiting for this number (GHE-16 TC15/TC46): the number reaches the
+    wrong person, so nothing queued for it may go, and nothing is resent automatically. Queued or
+    held rows only: one already being sent cannot be taken back. The body is wiped and the number
+    masked, as after a send; the content fingerprint stays as evidence. Returns how many."""
+    number = (to_number or "").replace(" ", "")
+    if not number:
+        return 0
+    rows = QueuedText.objects.filter(
+        to_number=number, state__in=[MailState.QUEUED, MailState.HELD])
+    return rows.update(state=MailState.CANCELLED, body="", to_number=mask_number(number))
+
+
 # ------------------------------------------------------------------ providers
 def _console(number: str, body: str) -> str | None:
     log.info("text (not sent, development) to %s: %d characters", mask_number(number), len(body))
@@ -130,11 +154,16 @@ def _twilio(number: str, body: str) -> str | None:
     auth = base64.b64encode(f"{sid}:{token}".encode()).decode()
     request = urllib.request.Request(  # noqa: S310 - a fixed https address
         url, data=data, method="POST", headers={"Authorization": f"Basic {auth}"})
-    with urllib.request.urlopen(request, timeout=10) as answer:  # noqa: S310
-        if answer.status >= 300:
-            raise TextError(f"twilio answered {answer.status}")
-        sid = json.load(answer).get("sid")
-        return str(sid)[:64] if sid else None
+    try:
+        with urllib.request.urlopen(request, timeout=10) as answer:  # noqa: S310
+            if answer.status >= 300:
+                raise TextError(f"twilio answered {answer.status}")
+            sid = json.load(answer).get("sid")
+            return str(sid)[:64] if sid else None
+    except urllib.error.HTTPError as exc:
+        # Only the status: Twilio's answer may quote the message back, so it is never read.
+        kind = TextRejected if exc.code in REJECTED_STATUSES else TextError
+        raise kind(f"twilio answered {exc.code}") from None
 
 
 def _sns(number: str, body: str) -> str | None:
@@ -152,7 +181,8 @@ def _sns(number: str, body: str) -> str | None:
                        body=urllib.parse.urlencode(fields).encode(),
                        headers={"Content-Type": "application/x-www-form-urlencoded"})
     except aws.AwsError as exc:
-        raise TextError(str(exc)) from None
+        refused = any(f"answered {code}" in str(exc) for code in REJECTED_STATUSES)
+        raise (TextRejected if refused else TextError)(str(exc)) from None
     found = re.search(rb"<MessageId>([A-Za-z0-9-]{1,64})</MessageId>", raw)
     return found.group(1).decode() if found else None
 
@@ -202,6 +232,7 @@ def circuit_state(clock: Clock | None = None) -> dict[str, Any]:
         row.open_until > now else None,
         "times_opened": row.opened_count if row else 0,
         "queue": {str(k): v for k, v in counts.items()},
+        "rejected": QueuedText.objects.filter(state=MailState.FAILED, last_error=REJECTED).count(),
         "receipts": delivery,
     }
 
@@ -235,6 +266,15 @@ def send_due_texts(*, limit: int = 20, clock: Clock | None = None,
             continue
         try:
             ref = deliver(number, body)
+        except TextRejected:
+            # The message itself was refused (TC23): failed now, no retry, and the provider is not
+            # blamed (the breaker is for an unreachable provider). Logged with no text and only
+            # the masked number; counted as "rejected" on the platform screen.
+            log.warning("text refused by the provider, not retried: to %s", mask_number(number))
+            QueuedText.objects.filter(pk=pk).update(
+                state=MailState.FAILED, last_error=REJECTED, locked_until=None,
+                body="", to_number=mask_number(number))
+            continue
         except Exception as exc:  # noqa: BLE001 - any failure means "try again later"
             tripped = _note(False, now)
             error = type(exc).__name__[:64]

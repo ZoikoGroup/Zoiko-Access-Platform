@@ -60,7 +60,7 @@ export function Connectors() {
                 <div className="info">
                   <b>{a.connector_key} (version {a.profile_version}) <Pill kind={a.status === "submitted" ? "warn" : a.status === "accepted" ? "ok" : "bad"}>{a.status === "submitted" ? t("appts.waiting") : a.status === "accepted" ? `Accepted${a.stage ? `: ${a.stage}` : ""}` : t("referrals.declined")}</Pill></b>
                   <small>From {a.applicant}, {new Date(a.created_at).toLocaleDateString()}.{a.note ? t("plat.connectors.theyWroteNote", { note: a.note }) : ""}{!a.known_here ? t("plat.connectors.noConnectorByThis") : ""}</small>
-                  {a.decision_note && <small>Reason given: {a.decision_note}</small>}
+                  {a.decision_note && <small>{t("plat.connectors.reasonGiven", { note: a.decision_note })}</small>}
                 </div>
                 {a.status === "submitted" && data?.can_write && (
                   <div className="row">

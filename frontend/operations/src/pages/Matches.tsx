@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { decideMatch, getMatches, mergeMatch, unmergeMatch } from "../api";
 import type { MatchCase, MatchFactor, MatchesData, MatchState, MergeInfo } from "../consoleTypes";
@@ -48,7 +48,7 @@ function summary(lead: string, m: MergeInfo): string {
   return parts.join(" ");
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString();
+const when = (iso: string) => formatWhen(iso);
 const isOpen = (c: MatchCase) => c.state === "possible_match" || c.state === "matched_pending_auth" || c.state === "split_review";
 
 export function Matches() {

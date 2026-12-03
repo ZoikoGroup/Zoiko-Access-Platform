@@ -126,7 +126,7 @@ function Requirement({ rel, q, canSign, canVeto, onDone }: {
         {q.status === "signed" && <small>{system ? t("plat.readiness.coveredByReference", { reference: q.reference }) : t("plat.readiness.signedBySignerRole", { signer: q.signer, role: q.role, reference: q.reference, expires_on: q.expires_on ?? "" })}</small>}
         {q.status === "expired" && <small>Expired {q.expires_on}: it no longer counts.</small>}
         {q.status === "vetoed" && <small>Vetoed. {q.note}</small>}
-        {q.requirement === "error_budget" && q.status === "signed" && q.signer && <small>Overridden by clinical safety until {q.expires_on}: {q.note}</small>}
+        {q.requirement === "error_budget" && q.status === "signed" && q.signer && <small>{t("plat.readiness.overridden", { until: q.expires_on ?? "", note: q.note })}</small>}
         {q.requirement === "error_budget" && q.status === "missing" && <small>{q.reference}. Releases wait (runbook 08).</small>}
         {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
       </div>
@@ -168,7 +168,7 @@ function BudgetOverride({ rel, onDone }: { rel: ReleaseReadiness; onDone: () => 
     <div className="form-row">
       <input aria-label={t("plat.readiness.whyThisReleaseMust")} placeholder={t("plat.readiness.whyAFixFor")} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
       <select aria-label={t("plat.readiness.forHowManyDays")} value={days} onChange={(e) => setDays(Number(e.target.value))}>
-        {[1, 2, 3, 4, 5, 6, 7].map((d) => <option key={d} value={d}>{d} day{d === 1 ? "" : "s"}</option>)}
+        {[1, 2, 3, 4, 5, 6, 7].map((d) => <option key={d} value={d}>{t(d === 1 ? "plat.readiness.daysOne" : "plat.readiness.daysMany", { count: d })}</option>)}
       </select>
       <button className="btn" disabled={busy || reason.trim().length < 10} onClick={() => void go()}>{t("plat.readiness.overrideTheErrorBudget")}</button>
       {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
@@ -184,8 +184,8 @@ function ReleaseCard({ r, canWrite, canAttest, onDone }: { r: ReleaseReadiness; 
       <div className="info">
         <b>{r.release_ref} · {r.country} <Pill kind={DECISION[r.decision].kind}>{DECISION[r.decision].text}</Pill></b>
         <small>Build {r.build}, cell {r.cell}, capabilities: {r.capabilities.join(", ")}. Made by {r.author}. Fingerprint {r.tuple_digest.slice(0, 12)}.</small>
-        {r.blockers.length > 0 && <small>{r.blockers.length} thing{r.blockers.length === 1 ? "" : "s"} still stand in the way.</small>}
-        {r.recorded_decision !== r.decision && <small>The recorded decision is "{DECISION[r.recorded_decision].text}"; it will be updated when someone presses "Record the decision now".</small>}
+        {r.blockers.length > 0 && <small>{t(r.blockers.length === 1 ? "plat.readiness.blockersOne" : "plat.readiness.blockersMany", { count: r.blockers.length })}</small>}
+        {r.recorded_decision !== r.decision && <small>{t("plat.readiness.recordedDecision", { decision: DECISION[r.recorded_decision].text })}</small>}
       </div>
       <div className="form-row">
         <button className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t("plat.readiness.hideTheRequirements") : t("plat.readiness.showTheRequirements")}</button>
@@ -241,7 +241,7 @@ export function Readiness({ canWrite, canAttest }: { canWrite: boolean; canAttes
           </Card>
         )}
         <NamedPeopleCard />
-        <Card title={`${rows?.length ?? 0} release${rows?.length === 1 ? "" : "s"}`}>
+        <Card title={t(rows?.length === 1 ? "plat.releases.countOne" : "plat.releases.countMany", { count: rows?.length ?? 0 })}>
           {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("plat.readiness.noReleaseYet")}</div>
             : rows.map((r) => <ReleaseCard key={r.public_id} r={r} canWrite={canWrite} canAttest={canAttest} onDone={load} />)}
         </Card>

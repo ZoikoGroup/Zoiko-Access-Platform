@@ -26,7 +26,7 @@ export interface Overview {
   generated_at: string;
   pack_gating?: string;
   outbox: { pending: number; quarantined: number; oldest_pending_seconds: number | null };
-  mail: { queued: number; failed: number; failed_attempts_24h?: number; accepted_attempts_24h?: number };
+  mail: { queued: number; failed: number; failed_attempts_24h?: number; rejected?: number; accepted_attempts_24h?: number };
   tenants: TenantRow[];
   /** What the platform team itself has open: counts only (titles are on the Incidents page). */
   work: {

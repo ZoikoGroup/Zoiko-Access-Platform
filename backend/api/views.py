@@ -5578,8 +5578,9 @@ def my_push(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     "devices": [{"id", "label", "since"}]}`: available is false when this server has no push set
     up. POST `{"subscription": <PushSubscription JSON>, "label": "Chrome on Android"}` turns push
     on for this device (the answer adds `this_device`, its id); POST `{"off": "<device id>"}`
-    turns one off. A push only ever says there is something to sign in for. Patients, doctors and
-    clinic staff (their own devices, for urgent alerts): never partners or Zoiko's own staff."""
+    turns one off. A push only ever carries a fixed line (an update, or something that needs a
+    person), never what or about whom. Patients, doctors and clinic staff (their own devices, for
+    urgent alerts): never partners or Zoiko's own staff."""
     if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) not in (
             "patient", "clinician", "operations"):
         raise ZoikoError(ErrorCode.POLICY_DENIED)
@@ -5743,6 +5744,67 @@ def my_phone_confirm(request: HttpRequest, auth: trust.Authenticated) -> HttpRes
     if not right:  # raised only now, so the used-up try stays counted
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["code"])
     return JsonResponse({"phone_verified": True})
+
+
+# ------------------------------------------------------------------ contact problems (TC15, TC46)
+def _wrong_recipient_incident(auth: trust.Authenticated, channel: str) -> str:
+    """Open the platform's safety incident for a message that reached the wrong person. No patient
+    details: only which clinic and which channel. Returns the incident reference."""
+    with tenant_transaction(_platform_context()):
+        inc = trust.record_system_incident(
+            title="A message may have reached the wrong person",
+            details=(f"The clinic {auth.tenant_name} reported that a {channel} message "
+                     "reached someone it was not meant for. The address is withdrawn and queued "
+                     "messages to it were stopped; see the clinic's contact problem reports."),
+            safety_impact=True,
+        )
+    return str(inc["public_id"])
+
+
+@endpoint("GET", "POST")
+def person_contact_problems(
+    request: HttpRequest, auth: trust.Authenticated, person_id: str
+) -> HttpResponse:
+    """GET: the contact problems reported for this patient. POST {channel, kind, note}: clinic
+    staff report that the patient's confirmed phone or email reaches the wrong person ("recycled",
+    or "wrong_recipient", which needs a note and opens a safety incident)."""
+    org = _staff_only(auth)
+    if request.method == "GET":
+        _authorize(auth, "read:person", organization_public_id=org)
+        with tenant_transaction():
+            return JsonResponse({"problems": comms.list_contact_problems(person_ref=person_id)})
+    # A clinic duty, like deciding a patient match: the clinic's own staff, for a patient of this
+    # customer (row-level security keeps every other customer's patients out of reach).
+    _authorize(auth, "write:person", organization_public_id=org)
+    body = json_body(request)
+    channel, kind = body.get("channel"), body.get("kind")
+    note = comms.check_report(channel=channel, kind=kind, note=body.get("note", ""),
+                              source="staff")
+    with tenant_transaction():
+        login = trust.own_login_of_person(person_id)
+    if not login:
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["person"])
+    incident = _wrong_recipient_incident(auth, str(channel)) if kind == "wrong_recipient" else ""
+    with tenant_transaction():
+        done = comms.report_contact_problem(
+            actor_ref=login, person_ref=person_id, channel=str(channel), kind=str(kind),
+            source="staff", reported_by=auth.actor_public_id, note=note, incident_ref=incident)
+    return JsonResponse({"problem": done}, status=201)
+
+
+@endpoint("POST")
+def my_contact_problem(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """{channel}: "this number (or address) is no longer mine". It stops counting as confirmed,
+    and nothing waiting for it is sent; the person confirms a new one when they are ready."""
+    body = json_body(request)
+    channel = body.get("channel")
+    comms.check_report(channel=channel, kind="recycled", source="self")
+    with tenant_transaction():
+        person = trust.own_person_of(auth.actor_public_id)
+        done = comms.report_contact_problem(
+            actor_ref=auth.actor_public_id, person_ref=person, channel=str(channel),
+            kind="recycled", source="self", reported_by=auth.actor_public_id)
+    return JsonResponse({"problem": done}, status=201)
 
 
 def _export_history(auth: trust.Authenticated, booking_id: str) -> dict[str, Any]:

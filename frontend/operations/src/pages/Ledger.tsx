@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import {
   applyHeldMoney, getInvoices, getLedger, getLedgerJournal, getPatients, postLedgerHistory, refundHeldMoney,
@@ -8,6 +7,7 @@ import {
 import { cell, saveText } from "../reportCsv";
 import type { InvoiceRow, PatientRow } from "../types";
 import { Card, Pill, Table } from "../ui";
+import { t, formatWhen } from "@shared/i18n";
 
 const money = (minor: number, currency: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency }).format(minor / 100);
@@ -42,7 +42,7 @@ function EntrySummary({ e }: { e: LedgerEntry }) {
   return (
     <details className="appt" style={{ display: "block" }}>
       <summary>
-        <b>{e.number}</b> {kindText(e.kind)}{e.invoice_number ? ` · ${e.invoice_number}` : ""} · {new Date(e.posted_at).toLocaleString()}{e.by ? ` · ${e.by}` : ""}
+        <b>{e.number}</b> {kindText(e.kind)}{e.invoice_number ? ` · ${e.invoice_number}` : ""} · {formatWhen(e.posted_at)}{e.by ? ` · ${e.by}` : ""}
       </summary>
       <EntryLines e={e} />
     </details>

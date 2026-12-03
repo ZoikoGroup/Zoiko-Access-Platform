@@ -31,7 +31,7 @@ import { Releases } from "./pages/Releases";
 import { Settings } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
 
-import { t } from "@shared/i18n";
+import { t, formatClock } from "@shared/i18n";
 function startPage(): PageId {
   const wanted = new URLSearchParams(window.location.search).get("page");
   return NAV.find((n) => n.id === wanted)?.id ?? "overview";
@@ -143,7 +143,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
       <main className="content" id="main" tabIndex={0}>{error && data && (
         <div className="error" role="alert">
           {error}
-          {asOf && t("plat.app.theInformationBelowIs", { v: new Date(asOf).toLocaleTimeString() })}
+          {asOf && t("plat.app.theInformationBelowIs", { v: formatClock(asOf) })}
         </div>
       )}{body}</main>
     </div>

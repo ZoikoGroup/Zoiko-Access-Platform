@@ -357,6 +357,8 @@ urlpatterns = [
     path("my/language", views.my_language),                   # DEV-410
     path("my/phone-check", views.my_phone_check),
     path("my/phone-check/confirm", views.my_phone_confirm),
+    path("my/contact-problem", views.my_contact_problem),                       # TC15
+    path("people/<str:person_id>/contact-problems", views.person_contact_problems),  # TC15, TC46
     path("staff/alert-phone", views.staff_alert_phone),
     path("staff/alert-phone/confirm", views.staff_alert_phone_confirm),
     path("my/emergency", views.my_emergency),

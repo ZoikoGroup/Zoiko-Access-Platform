@@ -7209,6 +7209,62 @@
     "summary": "The patient's own active care plans: goals as the clinic wrote them, and the tasks."
    }
   },
+  "/my/contact-problem": {
+   "post": {
+    "operationId": "post_my_contact_problem",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "{channel}: \"this number (or address) is no longer mine\". It stops counting as confirmed,     and nothing waiting for it is sent; the person confirms a new one when they are ready."
+   }
+  },
   "/my/email-notices": {
    "get": {
     "operationId": "get_my_email_notices",
@@ -8095,6 +8151,111 @@
     },
     "security": [],
     "summary": "A partner's signed message (GHE-13 WF-08). No sign-in: the signature IS the credential, and     it is checked before anything in the body is read. Every identity failure is the same 401."
+   }
+  },
+  "/people/{person_id}/contact-problems": {
+   "get": {
+    "operationId": "get_person_contact_problems",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: the contact problems reported for this patient. POST {channel, kind, note}: clinic     staff report that the patient's confirmed phone or email reaches the wrong person (\"recycled\",     or \"wrong"
+   },
+   "post": {
+    "operationId": "post_person_contact_problems",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: the contact problems reported for this patient. POST {channel, kind, note}: clinic     staff report that the patient's confirmed phone or email reaches the wrong person (\"recycled\",     or \"wrong"
    }
   },
   "/people/{person_id}/coverage": {

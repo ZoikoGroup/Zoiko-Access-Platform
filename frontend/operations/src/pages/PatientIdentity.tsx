@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { getIdentity, recordIdentityCheck, withdrawIdentityCheck } from "../api";
 import type { IdentityData } from "../consoleTypes";
@@ -19,7 +19,7 @@ const WHY: Record<string, MessageKey> = {
   expired: "ops.identity.whyExpired",
   details_changed: "ops.identity.whyChanged",
 };
-const when = (iso: string) => new Date(iso).toLocaleString();
+const when = (iso: string) => formatWhen(iso);
 
 /** Whether this patient's identity has been checked, by whom, and the history of checks. Verified is only
  *  ever set by staff recording a check against an official document: a patient cannot set it. */

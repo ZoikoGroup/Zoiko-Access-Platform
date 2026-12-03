@@ -62,6 +62,19 @@ export function formatDate(iso: string, options?: Intl.DateTimeFormatOptions): s
   return new Date(iso).toLocaleString(current, options ?? { day: "numeric", month: "short", year: "numeric" });
 }
 
+/** A moment, always with its time zone named (GHE-16 TC40): on the night the clocks go back "01:30"
+ *  happens twice, and a doctor and patient may be in different zones, so a bare time is ambiguous. */
+export function formatWhen(at: string | number | Date): string {
+  return new Date(at).toLocaleString(current, {
+    day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short",
+  });
+}
+
+/** A time of day alone, with its zone named, for the same reason as formatWhen. */
+export function formatClock(at: string | number | Date): string {
+  return new Date(at).toLocaleTimeString(current, { hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+}
+
 export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
   return new Intl.NumberFormat(current, options).format(value);
 }

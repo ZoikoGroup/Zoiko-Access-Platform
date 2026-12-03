@@ -49,6 +49,7 @@ APPEND_ONLY = frozenset({
     "billing_creditnote",
     "billing_ledgerentry",           # the ledger (DEV-572)
     "billing_ledgerline",
+    "comms_contactproblem",          # reports of a contact reaching the wrong person (DEV-428)
 })
 
 # The one place the app deletes rows (finished plumbing). probe_probe exists only under test

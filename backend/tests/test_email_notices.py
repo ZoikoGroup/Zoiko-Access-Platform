@@ -234,6 +234,23 @@ def test_a_routine_email_waits_for_the_end_of_the_window_and_a_clock_change_cann
         assert send(actor, at(23, day=27, month=3)) == at(6, day=28, month=3)
 
 
+def test_a_window_ending_inside_the_hour_the_clocks_change_still_ends_correctly(p):
+    """GHE-16 TC40: the end time falls in the hour that happens twice, or never."""
+    import datetime as dt
+    give_email(p)
+    quiet(p, "22:00", "01:30", "Europe/London")
+    actor = p.patient_actor
+    half = dt.timedelta(minutes=30)
+    from modules.comms.services import next_allowed_send as send
+    with tenant_transaction(p.clinic.ctx):
+        # 31 Oct 2027: 01:00 to 02:00 happens twice. First pass (BST): ends at 01:30 BST.
+        assert send(actor, at(0, day=31, month=10) + half / 3) == at(0, day=31, month=10) + half
+        # Second pass (GMT, 01:10 again): still quiet, ends at 01:30 GMT, never in the past.
+        assert send(actor, at(1, day=31, month=10) + half / 3) == at(1, day=31, month=10) + half
+        # 28 Mar 2027: 01:00 jumps to 02:00, so 01:30 never comes: the window ends at the jump.
+        assert send(actor, at(23, day=27, month=3)) == at(1, day=28, month=3)
+
+
 def test_only_routine_reminders_wait_while_urgent_notices_go_at_once(p):
     from modules.comms.subscribers import _email_the_patient
     give_email(p)

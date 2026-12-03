@@ -5,39 +5,42 @@ import {
 } from "../api";
 import type { Directory, WorkflowInstance } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
-export const STATE_TEXT: Record<string, string> = {
-  requested: "Requested", validated: "Validated", accepted: "Accepted", in_progress: "In progress",
-  output_available: "Output available", clinical_reviewed: "Reviewed by a clinician",
-  handoff_acknowledged: "Next party accepted", closed: "Closed", cancelled: "Cancelled", blocked: "Blocked",
+export const STATE_TEXT: Record<string, MessageKey> = {
+  requested: "ops.engine.stateRequested", validated: "ops.engine.stateValidated", accepted: "ops.engine.stateAccepted",
+  in_progress: "ops.engine.stateInProgress", output_available: "ops.engine.stateOutputAvailable", clinical_reviewed: "ops.engine.stateClinicalReviewed",
+  handoff_acknowledged: "ops.engine.stateHandoffAcknowledged", closed: "ops.engine.stateClosed", cancelled: "ops.engine.stateCancelled", blocked: "ops.engine.stateBlocked",
 };
+const stateText = (s: string) => (STATE_TEXT[s] ? t(STATE_TEXT[s]) : s);
 /** The proof each move needs, as the server names it, and as a person would say it. */
-const PROOF: Record<string, { kind: string; ask: string }> = {
-  validated: { kind: "validation", ask: "Reference of the check that validated it" },
-  accepted: { kind: "acceptance_attestation", ask: "Reference of the acceptance" },
-  in_progress: { kind: "work_start", ask: "Reference showing work started" },
-  output_available: { kind: "output_reference", ask: "Reference of the output" },
-  clinical_reviewed: { kind: "review_attestation", ask: "Reference of the clinician's review" },
-  handoff_acknowledged: { kind: "handoff_acceptance", ask: "Reference of the next party's acceptance" },
-  closed: { kind: "closure_evidence", ask: "Reference of the closing evidence" },
-  cancelled: { kind: "cancellation_authorization", ask: "Reference of the authority to cancel" },
-  blocked: { kind: "block_reason", ask: "Reference of what blocks it" },
+const PROOF: Record<string, { kind: string; ask: MessageKey }> = {
+  validated: { kind: "validation", ask: "ops.wf.askValidated" },
+  accepted: { kind: "acceptance_attestation", ask: "ops.wf.askAccepted" },
+  in_progress: { kind: "work_start", ask: "ops.wf.askInProgress" },
+  output_available: { kind: "output_reference", ask: "ops.wf.askOutput" },
+  clinical_reviewed: { kind: "review_attestation", ask: "ops.wf.askReviewed" },
+  handoff_acknowledged: { kind: "handoff_acceptance", ask: "ops.wf.askHandoff" },
+  closed: { kind: "closure_evidence", ask: "ops.wf.askClosed" },
+  cancelled: { kind: "cancellation_authorization", ask: "ops.wf.askCancelled" },
+  blocked: { kind: "block_reason", ask: "ops.wf.askBlocked" },
 };
 const REQUIRED = ["requested", "validated", "accepted", "in_progress", "output_available", "closed"];
 const OPTIONAL = ["clinical_reviewed", "handoff_acknowledged"];
 const ORDER = ["requested", "validated", "accepted", "in_progress", "output_available",
   "clinical_reviewed", "handoff_acknowledged", "closed"];
-const STATUS: Record<string, { text: string; kind: PillKind }> = {
-  draft: { text: "Draft", kind: "warn" }, published: { text: "Released", kind: "ok" }, retired: { text: "Retired", kind: "info" },
+const STATUS: Record<string, { text: MessageKey; kind: PillKind }> = {
+  draft: { text: "ops.wf.draft", kind: "warn" }, published: { text: "ops.wf.released", kind: "ok" }, retired: { text: "ops.wf.retired", kind: "info" },
 };
 
 export function problem(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
-  return code === "POLICY_DENIED" ? "Not allowed: only the accountable person or an administrator may do this, and a clinical step may be switched off here."
-    : code === "CONFLICT_VERSION" ? "That is not possible now: it may have changed meanwhile, the name may be taken, or this reference already has a running workflow."
-    : code === "VALIDATION_FAILED" ? "Check what you typed. A reference is 4 to 64 letters, digits, dots, colons, dashes or underscores, with no spaces. A note is at least 3 characters."
-    : code === "JURISDICTION_INACTIVE" ? "The country rules in force do not allow this workflow."
-    : e instanceof Error ? e.message : "That did not work";
+  return code === "POLICY_DENIED" ? t("ops.wf.notAllowed")
+    : code === "CONFLICT_VERSION" ? t("ops.wf.notPossible")
+    : code === "VALIDATION_FAILED" ? t("ops.wf.checkTyped")
+    : code === "JURISDICTION_INACTIVE" ? t("ops.wf.countryRules")
+    : e instanceof Error ? e.message : t("common.didNotWork");
 }
 const key = () => crypto.randomUUID();
 
@@ -57,7 +60,7 @@ function Who({ label, value, onChange, people }: {
   return (
     <label>{label}
       <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Choose a person</option>
+        <option value="">{t("ops.wf.choosePerson")}</option>
         {people.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
       </select>
     </label>
@@ -107,33 +110,33 @@ export function InstanceActions({ w, people, onDone }: {
   return (
     <div style={{ width: "100%" }}>
       <div className="row">
-        {next && <button type="button" className="btn" aria-expanded={action === "next"} onClick={() => open("next")}>Move to “{STATE_TEXT[next]}”</button>}
-        {blocked && <button type="button" className="btn" aria-expanded={action === "resume"} onClick={() => open("resume")}>Lift the block</button>}
-        {!blocked && <button type="button" className="btn ghost" aria-expanded={action === "block"} onClick={() => open("block")}>Block</button>}
-        <button type="button" className="btn ghost" aria-expanded={action === "health"} onClick={() => open("health")}>Set health</button>
-        <button type="button" className="btn ghost" aria-expanded={action === "owner"} onClick={() => open("owner")}>Change who is accountable</button>
-        <button type="button" className="btn ghost" aria-expanded={action === "cancel"} onClick={() => open("cancel")}>Cancel it</button>
+        {next && <button type="button" className="btn" aria-expanded={action === "next"} onClick={() => open("next")}>{t("ops.wf.moveTo", { state: stateText(next) })}</button>}
+        {blocked && <button type="button" className="btn" aria-expanded={action === "resume"} onClick={() => open("resume")}>{t("ops.wf.lift")}</button>}
+        {!blocked && <button type="button" className="btn ghost" aria-expanded={action === "block"} onClick={() => open("block")}>{t("ops.wf.block")}</button>}
+        <button type="button" className="btn ghost" aria-expanded={action === "health"} onClick={() => open("health")}>{t("ops.wf.setHealth")}</button>
+        <button type="button" className="btn ghost" aria-expanded={action === "owner"} onClick={() => open("owner")}>{t("ops.wf.changeOwner")}</button>
+        <button type="button" className="btn ghost" aria-expanded={action === "cancel"} onClick={() => open("cancel")}>{t("ops.wf.cancelIt")}</button>
       </div>
       {action && (
         <form className="profile-form" style={{ marginTop: 12 }} onSubmit={(e) => void submit(e)}>
           {action === "health" && (
-            <label>Health
+            <label>{t("ops.wf.health")}
               <select value={health} onChange={(e) => setHealth(e.target.value)}>
-                <option value="clear">Clear</option><option value="at_risk">At risk</option>
-                <option value="exception">Exception</option><option value="reconciling">Checking with the source</option>
+                <option value="clear">{t("ops.wf.clear")}</option><option value="at_risk">{t("ops.wf.atRisk")}</option>
+                <option value="exception">{t("ops.wf.exception")}</option><option value="reconciling">{t("ops.wf.reconciling")}</option>
               </select>
             </label>
           )}
-          {(action === "block" || action === "owner") && <Who label={action === "block" ? "Who owns the problem" : "Who is now accountable"} value={who} onChange={setWho} people={people} />}
+          {(action === "block" || action === "owner") && <Who label={action === "block" ? t("ops.wf.problemOwner") : t("ops.wf.nowAccountable")} value={who} onChange={setWho} people={people} />}
           {needsRef && (
-            <label>{action === "next" ? PROOF[next].ask : action === "block" ? PROOF.blocked.ask : action === "cancel" ? PROOF.cancelled.ask : action === "resume" ? "Reference of how the block was resolved" : "Reference of how the problem was resolved"}
+            <label>{t(action === "next" ? PROOF[next].ask : action === "block" ? PROOF.blocked.ask : action === "cancel" ? PROOF.cancelled.ask : action === "resume" ? "ops.wf.askResumed" : "ops.wf.askResolved")}
               <input value={ref} maxLength={64} onChange={(e) => setRef(e.target.value.trim())} />
             </label>
           )}
-          {needsNote && <label>Note<input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>}
+          {needsNote && <label>{t("ops.wf.note")}<input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>}
           <div className="row">
-            <button className="btn" type="submit" disabled={busy || !ready}>{busy ? "Saving…" : "Save"}</button>
-            <button type="button" className="btn ghost" onClick={() => setAction("")}>Close</button>
+            <button className="btn" type="submit" disabled={busy || !ready}>{busy ? t("ops.wf.saving") : t("ops.wf.save")}</button>
+            <button type="button" className="btn ghost" onClick={() => setAction("")}>{t("ops.wf.close")}</button>
           </div>
         </form>
       )}
@@ -170,42 +173,42 @@ export function WorkflowSetup({ people, onStarted }: { people: { id: string; lab
     <>
       {error && <div className="error" role="alert">{error}</div>}
       {done && <div className="success" role="status">{done}</div>}
-      <Card title="Start a workflow" sub="From a released definition. It needs a named accountable person and a reference showing where the request came from.">
-        {released.length === 0 ? <div className="empty">No released definition yet. Release one below first.</div> : (
+      <Card title={t("ops.wf.start")} sub={t("ops.wf.startSub")}>
+        {released.length === 0 ? <div className="empty">{t("ops.wf.noReleased")}</div> : (
           <form className="profile-form" onSubmit={(e) => { e.preventDefault(); void run(async () => {
             await startWorkflow({ definition: start.definition, subject: start.subject, owner: start.owner,
               evidence: [{ kind: "request_origin", ref: start.ref }], purpose: "OPERATIONS", idempotency_key: key() });
             setStart({ definition: "", subject: "", owner: "", ref: "" }); await onStarted();
-          }, "The workflow has started."); }}>
-            <label>Definition
+          }, t("ops.wf.started")); }}>
+            <label>{t("ops.wf.definition")}
               <select value={start.definition} onChange={(e) => setStart({ ...start, definition: e.target.value })}>
-                <option value="">Choose a definition</option>
+                <option value="">{t("ops.wf.chooseDefinition")}</option>
                 {released.map((d) => <option key={d.public_id} value={d.key}>{d.key} v{d.version}</option>)}
               </select>
             </label>
-            <label>What it is about (your own reference, no names)
+            <label>{t("ops.wf.subject")}
               <input value={start.subject} maxLength={40} onChange={(e) => setStart({ ...start, subject: e.target.value.trim() })} />
             </label>
-            <Who label="Accountable person" value={start.owner} onChange={(owner) => setStart({ ...start, owner })} people={people} />
-            <label>Reference of where the request came from
+            <Who label={t("ops.wf.accountable")} value={start.owner} onChange={(owner) => setStart({ ...start, owner })} people={people} />
+            <label>{t("ops.wf.origin")}
               <input value={start.ref} maxLength={64} onChange={(e) => setStart({ ...start, ref: e.target.value.trim() })} />
             </label>
-            <div><button className="btn" type="submit" disabled={busy || !start.definition || start.subject.length < 4 || !start.owner || start.ref.length < 4}>Start</button></div>
+            <div><button className="btn" type="submit" disabled={busy || !start.definition || start.subject.length < 4 || !start.owner || start.ref.length < 4}>{t("ops.wf.startButton")}</button></div>
           </form>
         )}
       </Card>
-      <Card title={`Definitions (${rows?.length ?? 0})`} sub="The steps a kind of work follows. A released definition never changes: a change is a new version.">
-        {rows === null ? <div className="empty">Loading…</div> : rows.length === 0 ? <div className="empty">No definition yet.</div> : rows.map((d) => (
+      <Card title={t("ops.wf.definitions", { n: rows?.length ?? 0 })} sub={t("ops.wf.definitionsSub")}>
+        {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("ops.wf.noDefinition")}</div> : rows.map((d) => (
           <div key={d.public_id} className="appt">
             <div className="info">
-              <b>{d.key} v{d.version} <Pill kind={STATUS[d.status]?.kind ?? "info"}>{STATUS[d.status]?.text ?? d.status}</Pill>{d.clinical && <> <Pill kind="info">has clinical steps</Pill></>}</b>
-              <small>{d.path.map((s) => STATE_TEXT[s] ?? s).join(" → ")}</small>
+              <b>{d.key} v{d.version} <Pill kind={STATUS[d.status]?.kind ?? "info"}>{STATUS[d.status] ? t(STATUS[d.status].text) : d.status}</Pill>{d.clinical && <> <Pill kind="info">{t("ops.wf.clinicalSteps")}</Pill></>}</b>
+              <small>{d.path.map(stateText).join(" → ")}</small>
             </div>
             {canWrite && (
               <div className="row">
-                {d.status === "draft" && <button className="btn" disabled={busy} onClick={() => void run(() => definitionStep(d.public_id, "publish"), `${d.key} v${d.version} is released.`)}>Release</button>}
-                {d.status === "published" && <button className="btn ghost" disabled={busy} onClick={() => void run(() => definitionStep(d.public_id, "version"), "A new draft version was made.")}>New version</button>}
-                {d.status === "published" && <button className="btn ghost" disabled={busy} onClick={() => void run(() => definitionStep(d.public_id, "retire"), `${d.key} v${d.version} is retired.`)}>Retire</button>}
+                {d.status === "draft" && <button className="btn" disabled={busy} onClick={() => void run(() => definitionStep(d.public_id, "publish"), t("ops.wf.isReleased", { key: d.key, version: d.version }))}>{t("ops.wf.release")}</button>}
+                {d.status === "published" && <button className="btn ghost" disabled={busy} onClick={() => void run(() => definitionStep(d.public_id, "version"), t("ops.wf.newDraftMade"))}>{t("ops.wf.newVersion")}</button>}
+                {d.status === "published" && <button className="btn ghost" disabled={busy} onClick={() => void run(() => definitionStep(d.public_id, "retire"), t("ops.wf.isRetired", { key: d.key, version: d.version }))}>{t("ops.wf.retire")}</button>}
               </div>
             )}
           </div>
@@ -215,22 +218,22 @@ export function WorkflowSetup({ people, onStarted }: { people: { id: string; lab
             const path = ORDER.filter((s) => REQUIRED.includes(s) || draft.optional.includes(s));
             await createDefinition({ key: draft.key, journey: draft.journey, path, timer_policies: [] });
             setDraft({ key: "", journey: "", optional: [] });
-          }, "Saved as a draft. Release it to use it."); }}>
-            <label>Name of a new definition (small letters, digits and dashes)
+          }, t("ops.wf.savedDraft")); }}>
+            <label>{t("ops.wf.newName")}
               <input value={draft.key} maxLength={63} onChange={(e) => setDraft({ ...draft, key: e.target.value.toLowerCase().trim() })} />
             </label>
-            <label>Kind of journey (small letters, digits and underscores)
+            <label>{t("ops.wf.journey")}
               <input value={draft.journey} maxLength={63} onChange={(e) => setDraft({ ...draft, journey: e.target.value.toLowerCase().trim() })} />
             </label>
-            <fieldset><legend>Extra steps (the rest are always included)</legend>
+            <fieldset><legend>{t("ops.wf.extraSteps")}</legend>
               {OPTIONAL.map((s) => (
                 <label key={s} className="check"><input type="checkbox" checked={draft.optional.includes(s)}
-                  onChange={(e) => setDraft({ ...draft, optional: e.target.checked ? [...draft.optional, s] : draft.optional.filter((x) => x !== s) })} /> {STATE_TEXT[s]}</label>
+                  onChange={(e) => setDraft({ ...draft, optional: e.target.checked ? [...draft.optional, s] : draft.optional.filter((x) => x !== s) })} /> {stateText(s)}</label>
               ))}
             </fieldset>
-            <div><button className="btn" type="submit" disabled={busy || draft.key.length < 3 || draft.journey.length < 2}>Save draft</button></div>
+            <div><button className="btn" type="submit" disabled={busy || draft.key.length < 3 || draft.journey.length < 2}>{t("ops.wf.saveDraft")}</button></div>
           </form>
-        ) : <small>Only your clinic administrator can write or release definitions.</small>}
+        ) : <small>{t("ops.wf.adminOnly")}</small>}
       </Card>
     </>
   );

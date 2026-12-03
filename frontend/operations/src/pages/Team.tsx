@@ -110,7 +110,7 @@ function View({ dir, onChanged }: { dir: Directory; onChanged: () => void }) {
 }
 
 function friendly(e: unknown): string {
-  const text = e instanceof Error ? e.message : "That did not work";
+  const text = e instanceof Error ? e.message : t("common.didNotWork");
   if (text.includes("Conflict") || text.includes("version")) return "That email already has an account here.";
   if (text.includes("Too many") || text.includes("rate")) return "Please wait a minute before asking again.";
   if (e instanceof ApiError && e.code === "POLICY_DENIED") return "That role does not fit this kind of organization, or your account may not give it.";

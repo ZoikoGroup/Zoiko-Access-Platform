@@ -23,9 +23,12 @@ class CommsConfig(AppConfig):
         # A patient-record merge moves this module's rows from one patient to the other.
         from foundation import person_refs
 
-        from .models import Notification
+        from .models import ContactProblem, Notification
 
         person_refs.register("comms.Notification", Notification)
+        # A report that a contact reached the wrong person is evidence: append-only, never moved
+        # by a merge (only counted), like the ledger (DEV-428).
+        person_refs.keep("comms.ContactProblem", ContactProblem)
         # Held partner requests that wait too long are emailed to the administrator (DEV-310).
         from .exchange_alerts import ESCALATION_EVERY_SECONDS, send_escalation_alerts
 

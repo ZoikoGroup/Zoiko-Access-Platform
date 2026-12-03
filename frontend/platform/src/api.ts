@@ -287,7 +287,7 @@ export interface SloReport {
   limits: string[];
   texts: {
     provider: string; breaker: "open" | "closed"; failures_in_a_row: number; open_until: string | null;
-    times_opened: number; queue: Record<string, number>; receipts: Record<string, number>;
+    times_opened: number; queue: Record<string, number>; receipts: Record<string, number>; rejected?: number;
   };
 }
 export const getSlo = () => v1<SloReport>("platform/slo");

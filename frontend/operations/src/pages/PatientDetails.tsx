@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { ApiError, getDisclosures, getProfile, saveProfile, type DisclosureLine } from "../api";
 import { Card } from "../ui";
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
-const KIND = { referral: "Referral", request: "Request to a partner", claim: "Claim to a payer" };
-const STAGE = { sent: "sent", released: "details released, the patient agreed", withdrawn: "agreement taken back" };
+const KIND: Record<DisclosureLine["kind"], MessageKey> = { referral: "ops.sent.referral", request: "ops.sent.request", claim: "ops.sent.claim" };
+const STAGE: Record<DisclosureLine["stage"], MessageKey> = { sent: "ops.sent.sent", released: "ops.sent.released", withdrawn: "ops.sent.withdrawn" };
 
 /** What left this clinic about the patient, as written down at the time (DEV-352). Loaded only when
  * asked, because each look is recorded. Clinic administrators only. */
@@ -18,20 +19,20 @@ function SentElsewhere({ person }: { person: string }) {
     try { setLines(await getDisclosures(person)); }
     catch (e) {
       setError(e instanceof ApiError && e.code === "POLICY_DENIED"
-        ? "Only your clinic administrators can see this."
-        : e instanceof Error ? e.message : "Could not load");
+        ? t("ops.sent.adminsOnly")
+        : e instanceof Error ? e.message : t("common.couldNotLoad"));
     } finally { setBusy(false); }
   }
   return (
     <div style={{ marginTop: 16 }}>
-      <button type="button" className="btn ghost" disabled={busy} onClick={() => void look()}>Show what was sent to other organizations</button>
+      <button type="button" className="btn ghost" disabled={busy} onClick={() => void look()}>{t("ops.sent.show")}</button>
       {error && <div className="error" role="alert">{error}</div>}
-      {lines !== null && (lines.length === 0 ? <p>Nothing has been recorded as sent.</p> : (
+      {lines !== null && (lines.length === 0 ? <p>{t("ops.sent.nothing")}</p> : (
         <ul>
           {lines.map((l) => (
             <li key={l.id}>
-              <b>{KIND[l.kind]}</b> to {l.to || "another organization"}: {STAGE[l.stage]}
-              <small> · {new Date(l.at).toLocaleString()}{l.by ? ` · by ${l.by}` : ""}</small>
+              <b>{t(KIND[l.kind])}</b> {t("ops.sent.line", { to: l.to || t("ops.sent.another"), stage: t(STAGE[l.stage]) })}
+              <small> · {formatWhen(l.at)}{l.by ? t("ops.sent.by", { by: l.by }) : ""}</small>
             </li>
           ))}
         </ul>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { addCareTask, changeGoals, createCarePlan, getCarePlans, getPatients, setCareTask, type CarePlan, type CarePlansData } from "../api";
 import type { PatientRow } from "../types";
 import { Card, Pill } from "../ui";
+import { t } from "@shared/i18n";
 
 /** Care plans: goals you set for a patient and tasks someone owns (DEV-386). Only a doctor with a care
  *  link changes the goals; every change is a new version and the earlier one is kept. */
@@ -17,7 +18,7 @@ export function CarePlans() {
   useEffect(() => { getPatients().then(setPatients).catch(() => undefined); }, []);
   const load = useCallback(async () => {
     if (!person) { setData(null); return; }
-    try { setData(await getCarePlans(person)); setError(""); } catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    try { setData(await getCarePlans(person)); setError(""); } catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, [person]);
   useEffect(() => { void load(); }, [load]);
   async function run(work: () => Promise<unknown>) {
@@ -25,10 +26,10 @@ export function CarePlans() {
     try { await work(); await load(); }
     catch (e) {
       const code = (e as { code?: string; fields?: string[] }).code;
-      setError(code === "CONFLICT_VERSION" ? "Someone changed this plan meanwhile: it has been reloaded."
-        : code === "POLICY_DENIED" ? "Only a doctor treating this patient may change the goals."
-        : code === "VALIDATION_FAILED" ? "Check the form: a title (3 to 120 characters), one goal per line (3 to 300 characters each)."
-        : e instanceof Error ? e.message : "That did not work");
+      setError(code === "CONFLICT_VERSION" ? t("clin.plan.conflict")
+        : code === "POLICY_DENIED" ? t("clin.plan.notTreating")
+        : code === "VALIDATION_FAILED" ? t("clin.plan.checkForm")
+        : e instanceof Error ? e.message : t("common.didNotWork"));
       await load();
     } finally { setBusy(false); }
   }
@@ -37,76 +38,76 @@ export function CarePlans() {
   return (
     <>
       <div className="hero"><div>
-        <h1>Care plans</h1>
-        <p>Goals for a patient's ongoing care and the tasks that get them there, each with an owner and a due date. Overdue tasks show on the clinic's Dashboard. The patient sees their plan as you wrote it and can tick off their own tasks.</p>
+        <h1>{t("clin.plan.title")}</h1>
+        <p>{t("clin.plan.intro")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="grid">
-        <Card title="Patient">
-          <label>Patient
+        <Card title={t("clin.plan.patient")}>
+          <label>{t("clin.plan.patient")}
             <select value={person} onChange={(e) => setPerson(e.target.value)}>
-              <option value="">Choose…</option>
+              <option value="">{t("clin.plan.choose")}</option>
               {patients.map((p) => <option key={p.id} value={p.id}>{p.patient_name || p.id}</option>)}
             </select>
           </label>
         </Card>
         {person && (
-          <Card title="Start a care plan">
+          <Card title={t("clin.plan.start")}>
             <form className="add-form" onSubmit={(e) => { e.preventDefault(); void run(async () => { await createCarePlan(person, newPlan.title, lines(newPlan.goals)); setNewPlan({ title: "", goals: "" }); }); }}>
-              <label>Title<input required maxLength={120} value={newPlan.title} onChange={(e) => setNewPlan({ ...newPlan, title: e.target.value })} /></label>
-              <label>Goals (one per line)<textarea className="field" rows={3} required value={newPlan.goals} onChange={(e) => setNewPlan({ ...newPlan, goals: e.target.value })} /></label>
-              <div><button className="btn" type="submit" disabled={busy}>Start the plan</button></div>
+              <label>{t("clin.plan.titleField")}<input required maxLength={120} value={newPlan.title} onChange={(e) => setNewPlan({ ...newPlan, title: e.target.value })} /></label>
+              <label>{t("clin.plan.goals")}<textarea className="field" rows={3} required value={newPlan.goals} onChange={(e) => setNewPlan({ ...newPlan, goals: e.target.value })} /></label>
+              <div><button className="btn" type="submit" disabled={busy}>{t("clin.plan.startButton")}</button></div>
             </form>
           </Card>
         )}
         {(data?.plans ?? []).map((p: CarePlan) => {
-          const t = task[p.id] ?? blankTask;
+          const draft = task[p.id] ?? blankTask;
           return (
-            <Card key={p.id} title={<>{p.title} <Pill kind={p.status === "active" ? "ok" : "info"}>{p.status === "active" ? `version ${p.version}` : "closed"}</Pill></>}
-              sub={`Last changed by ${p.changed_by_name || "a doctor"}.`}>
+            <Card key={p.id} title={<>{p.title} <Pill kind={p.status === "active" ? "ok" : "info"}>{p.status === "active" ? t("clin.plan.version", { n: p.version }) : t("clin.plan.closed")}</Pill></>}
+              sub={t("clin.plan.lastChanged", { who: p.changed_by_name || t("clin.plan.aDoctor") })}>
               {editing[p.id] === undefined ? (
                 <>
                   <ul>{p.goals.map((g, i) => <li key={i}>{g}</li>)}</ul>
-                  {p.status === "active" && <button className="btn ghost" onClick={() => setEditing({ ...editing, [p.id]: p.goals.join("\n") })}>Change the goals</button>}
+                  {p.status === "active" && <button className="btn ghost" onClick={() => setEditing({ ...editing, [p.id]: p.goals.join("\n") })}>{t("clin.plan.changeGoals")}</button>}
                 </>
               ) : (
                 <div className="add-form">
-                  <label>Goals (one per line)<textarea className="field" rows={4} value={editing[p.id]} onChange={(e) => setEditing({ ...editing, [p.id]: e.target.value })} /></label>
+                  <label>{t("clin.plan.goals")}<textarea className="field" rows={4} value={editing[p.id]} onChange={(e) => setEditing({ ...editing, [p.id]: e.target.value })} /></label>
                   <div className="row">
-                    <button className="btn" disabled={busy} onClick={() => void run(async () => { await changeGoals(p.id, lines(editing[p.id]), p.version); const next = { ...editing }; delete next[p.id]; setEditing(next); })}>Save as version {p.version + 1}</button>
-                    <button className="btn ghost" onClick={() => { const next = { ...editing }; delete next[p.id]; setEditing(next); }}>Cancel</button>
+                    <button className="btn" disabled={busy} onClick={() => void run(async () => { await changeGoals(p.id, lines(editing[p.id]), p.version); const next = { ...editing }; delete next[p.id]; setEditing(next); })}>{t("clin.plan.saveAs", { n: p.version + 1 })}</button>
+                    <button className="btn ghost" onClick={() => { const next = { ...editing }; delete next[p.id]; setEditing(next); }}>{t("clin.plan.cancel")}</button>
                   </div>
                 </div>
               )}
-              <b>Tasks</b>
-              {p.tasks.length === 0 ? <div className="empty">No tasks yet.</div> : p.tasks.map((k) => (
+              <b>{t("clin.plan.tasks")}</b>
+              {p.tasks.length === 0 ? <div className="empty">{t("clin.plan.noTasks")}</div> : p.tasks.map((k) => (
                 <div key={k.id} className="appt">
                   <div className="info">
-                    <b>{k.title} <Pill kind={k.status === "done" ? "ok" : k.overdue ? "bad" : k.status === "cancelled" ? "info" : "warn"}>{k.status === "open" ? (k.overdue ? "overdue" : "to do") : k.status === "done" ? "done" : "not needed"}</Pill></b>
-                    <small>Owner: {k.owner_kind === "patient" ? "the patient" : k.owner_name || "clinic staff"}{k.due_on ? ` · due ${k.due_on}` : ""}</small>
+                    <b>{k.title} <Pill kind={k.status === "done" ? "ok" : k.overdue ? "bad" : k.status === "cancelled" ? "info" : "warn"}>{k.status === "open" ? (k.overdue ? t("clin.plan.overdue") : t("clin.plan.toDo")) : k.status === "done" ? t("clin.plan.done") : t("clin.plan.notNeededPill")}</Pill></b>
+                    <small>{t("clin.plan.owner", { who: k.owner_kind === "patient" ? t("clin.plan.thePatient") : k.owner_name || t("clin.plan.clinicStaff") })}{k.due_on ? ` · ${t("clin.plan.due", { date: k.due_on })}` : ""}</small>
                   </div>
                   {k.status === "open" && (
                     <div className="row">
-                      <button className="btn ghost" disabled={busy} onClick={() => void run(() => setCareTask(k.id, "done"))}>Done</button>
-                      <button className="btn ghost" disabled={busy} onClick={() => void run(() => setCareTask(k.id, "cancelled"))}>Not needed</button>
+                      <button className="btn ghost" disabled={busy} onClick={() => void run(() => setCareTask(k.id, "done"))}>{t("clin.plan.doneButton")}</button>
+                      <button className="btn ghost" disabled={busy} onClick={() => void run(() => setCareTask(k.id, "cancelled"))}>{t("clin.plan.notNeeded")}</button>
                     </div>
                   )}
                 </div>
               ))}
               {p.status === "active" && (
-                <form className="form-row" onSubmit={(e) => { e.preventDefault(); void run(async () => { await addCareTask(p.id, t); setTask({ ...task, [p.id]: blankTask }); }); }}>
-                  <input aria-label="Task" placeholder="New task" required maxLength={160} value={t.title} onChange={(e) => setTask({ ...task, [p.id]: { ...t, title: e.target.value } })} />
-                  <select aria-label="Owner" value={t.owner_kind === "patient" ? "patient" : t.owner} onChange={(e) => setTask({ ...task, [p.id]: e.target.value === "patient" ? { ...t, owner_kind: "patient", owner: "" } : { ...t, owner_kind: "staff", owner: e.target.value } })}>
-                    <option value="patient">The patient</option>
+                <form className="form-row" onSubmit={(e) => { e.preventDefault(); void run(async () => { await addCareTask(p.id, draft); setTask({ ...task, [p.id]: blankTask }); }); }}>
+                  <input aria-label={t("clin.plan.task")} placeholder={t("clin.plan.newTask")} required maxLength={160} value={draft.title} onChange={(e) => setTask({ ...task, [p.id]: { ...draft, title: e.target.value } })} />
+                  <select aria-label={t("clin.plan.ownerLabel")} value={draft.owner_kind === "patient" ? "patient" : draft.owner} onChange={(e) => setTask({ ...task, [p.id]: e.target.value === "patient" ? { ...draft, owner_kind: "patient", owner: "" } : { ...draft, owner_kind: "staff", owner: e.target.value } })}>
+                    <option value="patient">{t("clin.plan.thePatientOption")}</option>
                     {(data?.staff ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
-                  <input aria-label="Due" type="date" value={t.due_on} onChange={(e) => setTask({ ...task, [p.id]: { ...t, due_on: e.target.value } })} />
-                  <button className="btn" type="submit" disabled={busy}>Add task</button>
+                  <input aria-label={t("clin.plan.dueLabel")} type="date" value={draft.due_on} onChange={(e) => setTask({ ...task, [p.id]: { ...draft, due_on: e.target.value } })} />
+                  <button className="btn" type="submit" disabled={busy}>{t("clin.plan.addTask")}</button>
                 </form>
               )}
               {(p.earlier ?? []).length > 0 && (
-                <details><summary>Earlier versions ({p.earlier?.length})</summary>
-                  {p.earlier?.map((v) => <div key={v.version}><small>Version {v.version}:</small><ul>{v.goals.map((g, i) => <li key={i}>{g}</li>)}</ul></div>)}
+                <details><summary>{t("clin.plan.earlier", { n: p.earlier?.length ?? 0 })}</summary>
+                  {p.earlier?.map((v) => <div key={v.version}><small>{t("clin.plan.versionN", { n: v.version })}</small><ul>{v.goals.map((g, i) => <li key={i}>{g}</li>)}</ul></div>)}
                 </details>
               )}
             </Card>

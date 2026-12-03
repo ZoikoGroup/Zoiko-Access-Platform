@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { BookingHistory } from "@shared/BookingHistory";
 import { CLOSED_DAYS, claimWork, getWorkHistory, listWork, releaseWork, type Staff } from "../api";
@@ -89,7 +89,7 @@ export function WorkQueue({ staff, onGo }: { staff: Staff | null; onGo: (page: P
             <Table headers={[t("ops.work.colWork"), t("ops.work.colClosed"), t("ops.work.colResult"), t("ops.services.colActions")]} empty={t("ops.work.closedEmpty", { days: CLOSED_DAYS })}
               rows={items.map((i) => [
                 i.label,
-                i.closed_at ? new Date(i.closed_at).toLocaleString() : "",
+                i.closed_at ? formatWhen(i.closed_at) : "",
                 <Pill key="r" kind={i.status === "done" ? "ok" : "info"}>{i.status === "done" ? t("ops.work.done") : t("ops.work.noLongerNeeded")}</Pill>,
                 <span key="a">
                   <button className="btn ghost" onClick={() => setHistoryFor(historyFor === i.id ? "" : i.id)}>{historyFor === i.id ? t("ops.appts.hideHistory") : t("ops.appts.history")}</button>

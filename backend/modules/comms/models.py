@@ -133,3 +133,27 @@ class PushSubscription(CellScopedModel):
                                     condition=models.Q(ended_at__isnull=True),
                                     name="comms_one_live_push_per_device"),
         ]
+
+
+class ContactProblem(CellScopedModel):
+    """A report that a confirmed phone number or email address reaches the wrong person (GHE-16
+    TC15 and TC46): the number was recycled to someone else, or a message went to the wrong
+    recipient. The address stops counting as confirmed, nothing still queued for it goes, and
+    nothing is resent automatically; a wrong recipient also opens a safety incident. Append-only:
+    the database refuses UPDATE and DELETE, so the report stays as evidence. Only a keyed
+    fingerprint of the address is kept, never the address."""
+
+    actor_ref = models.CharField(max_length=22)            # the login whose contact it was
+    person_ref = models.CharField(max_length=22, blank=True, default="")
+    channel = models.CharField(max_length=8)               # phone, email
+    kind = models.CharField(max_length=16)                 # recycled, wrong_recipient
+    destination_digest = models.CharField(max_length=64, blank=True, default="")
+    source = models.CharField(max_length=8)                # self, staff
+    reported_by_ref = models.CharField(max_length=22)
+    note = models.CharField(max_length=200, blank=True, default="")
+    cancelled = models.PositiveIntegerField(default=0)     # messages stopped before sending
+    incident_ref = models.CharField(max_length=22, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id", "actor_ref"],
+                                name="contactprob_actor_idx")]
