@@ -284,8 +284,8 @@
   "req_id": "TC36",
   "group": "Acceptance",
   "title": "Critical template translation lacks approval",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "met",
+  "evidence": "tests/test_message_locales.py (test_a_translated_email_is_its_own_template_and_is_held_until_its_wording_is_approved): a translation is used only after its wording is approved, and one with different gaps is never used."
  },
  {
   "source": "GHE-16",

@@ -3175,7 +3175,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the claims this clinic sent. POST {payer, patient, member_id, category, label, amount,     currency, service_date}: send one. The payer sees the member id, the service, the amount and     the dat"
+    "summary": "GET: the claims this clinic sent; ?state= ?payer= ?patient= ?q=<part of the claim number or     of what was done> ?since= ?until= (service date) filter them, a page at a time.     POST {payer, patient"
    },
    "post": {
     "operationId": "post_claims_sent",
@@ -3229,7 +3229,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the claims this clinic sent. POST {payer, patient, member_id, category, label, amount,     currency, service_date}: send one. The payer sees the member id, the service, the amount and     the dat"
+    "summary": "GET: the claims this clinic sent; ?state= ?payer= ?patient= ?q=<part of the claim number or     of what was done> ?since= ?until= (service date) filter them, a page at a time.     POST {payer, patient"
    }
   },
   "/claims/sent/{claim_id}/attachments": {
@@ -15403,7 +15403,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: invoices (?status=). POST {person, lines: [{service, quantity}], due_days, booking}."
+    "summary": "GET: invoices, newest first. Filters: ?status= ?person=<id> ?q=<part of a bill number>     ?since= ?until= (YYYY-MM-DD, the day the bill was made); ?limit= and ?cursor= page them.     POST {person, li"
    },
    "post": {
     "operationId": "post_staff_billing_invoices",
@@ -15457,7 +15457,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: invoices (?status=). POST {person, lines: [{service, quantity}], due_days, booking}."
+    "summary": "GET: invoices, newest first. Filters: ?status= ?person=<id> ?q=<part of a bill number>     ?since= ?until= (YYYY-MM-DD, the day the bill was made); ?limit= and ?cursor= page them.     POST {person, li"
    }
   },
   "/staff/billing/invoices/{invoice_id}": {
@@ -15609,6 +15609,62 @@
     "summary": "The checks, the trial balance and what each patient owes or has paid that matched no bill."
    }
   },
+  "/staff/billing/ledger/apply": {
+   "post": {
+    "operationId": "post_staff_ledger_apply",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Settle an issued bill from the same patient's held money: {invoice}. Staff act; the whole     amount left to pay is taken, so there is nothing to type."
+   }
+  },
   "/staff/billing/ledger/history": {
    "post": {
     "operationId": "post_staff_ledger_history",
@@ -15696,7 +15752,63 @@
       "bearerAuth": []
      }
     ],
-    "summary": "?invoice=<id>: one bill's entries; otherwise the newest entries. ?limit= up to 500."
+    "summary": "The journal, newest first. Filters: ?invoice=<id> ?person=<id> ?kind= ?since=YYYY-MM-DD     ?until=YYYY-MM-DD; ?limit= up to 500; ?before=LE-000123 for the next older page (the answer's     `next_befo"
+   }
+  },
+  "/staff/billing/ledger/refund": {
+   "post": {
+    "operationId": "post_staff_ledger_refund",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Record that held money was given back, elsewhere: {person, currency, amount_minor,     reference}. The clinic administrator (R13) only."
    }
   },
   "/staff/billing/payments": {

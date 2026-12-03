@@ -1,10 +1,16 @@
 """Push notifications on a person's own devices (A11).
 
-A login turns push on for a device. A patient's devices then get the fixed "update" wording whenever
-they would be emailed about their own care; a doctor's get "A result needs your attention" when a
-result they ordered comes back critical; a clinic administrator's get the daily held-requests line.
-Never what changed, never about whom: a lock screen is as public as a text. Guardians and other
-people a login acts for get nothing here, as with emails. Sending is foundation/push.py.
+A login turns push on for a device; from then on, whenever that patient would be emailed or texted
+about their own care, each of their devices also gets a push with the fixed "update" wording (never
+what changed, never about whom: a lock screen is as public as a text). Guardians and other people a
+login acts for get nothing here, as with emails. Sending is foundation/push.py.
+
+Doctors and staff turn push on the same way (A11b) and get two urgent pushes, with the same
+wordings their urgent texts use: "A result needs your attention" for a critical result they
+ordered, and "Something at your clinic needs a decision" (administrators, once a day) for held
+partner requests. They are sent at once, ignoring quiet hours, and at high urgency. A push is a
+nudge, not a record: it never counts as having reached someone, so a critical result nobody could
+be emailed or texted about still lands on the clinic's "reach the doctor another way" list.
 """
 from __future__ import annotations
 
@@ -17,6 +23,7 @@ from foundation import push
 from foundation.cell_context import CellContext, require_context, tenant_transaction
 from foundation.crypto import CryptoError, blind_index, decrypt, encrypt
 from foundation.errors import ErrorCode, ZoikoError
+from foundation.models import QueuedPush
 from foundation.timeutil import Clock, utc_now
 
 from .models import PushSubscription
@@ -122,11 +129,13 @@ def turn_off(actor_ref: str, device_id: Any) -> bool:
     return True
 
 
-def push_to_login(actor_ref: str, *, kind: str, template: str = "update", language: str = "",
-                  urgency: str = "normal", not_before: dt.datetime | None = None) -> int:
-    """Queue a push with one fixed wording (`template`: "update" for patients; "urgent" or
-    "urgent_staff" for clinic staff) to each of this login's devices. Call inside the change's
-    transaction, in the login's tenant. Returns how many were queued."""
+def push_to_login(actor_ref: str, *, kind: str, language: str = "", urgency: str = "normal",
+                  not_before: dt.datetime | None = None, template: str = "update",
+                  once_on: dt.date | None = None) -> int:
+    """Queue a push with a fixed, approved wording to each of this login's devices: the "update"
+    line for a patient; "urgent" or "urgent_staff" for a doctor or staff member (A11b). Call
+    inside the change's transaction, in the login's tenant. `once_on` queues at most one of this
+    kind per device on that day (for a daily reminder). Returns how many were queued."""
     if not push.available():
         return 0
     ctx = require_context()
@@ -139,10 +148,13 @@ def push_to_login(actor_ref: str, *, kind: str, template: str = "update", langua
                                       context=_context(row.public_id)))
         except (CryptoError, ValueError):
             continue
-        if push.queue_push(kind=kind, subscription_ref=row.public_id,
+        if once_on is not None and QueuedPush.objects.filter(
+                kind=kind[:32], subscription_ref=row.public_id, created_at__date=once_on,
+                cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).exists():
+            continue
+        if push.queue_push(kind=kind, subscription_ref=row.public_id, template=template,
                            target=push.Target(data["e"], data["p"], data["a"]),
-                           template=template, language=language, urgency=urgency,
-                           not_before=not_before):
+                           language=language, urgency=urgency, not_before=not_before):
             queued += 1
     return queued
 

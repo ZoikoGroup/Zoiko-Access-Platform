@@ -39,7 +39,7 @@ test("a doctor sees the push card on their account page", async ({ page, request
   test.skip(!(await addDevice(request, LOGINS.doctor, label)), "push is not set up on this server");
   await signIn(page, "doctor", LOGINS.doctor);
   await page.locator(".nav-item", { hasText: "My account" }).click();
-  const card = page.locator(".card", { hasText: "Alerts on your phone or computer" });
+  const card = page.locator(".card", { hasText: "Urgent alerts on this device" });
   await expect(card.getByText("when a result you ordered comes back critical", { exact: false })).toBeVisible();
   const row = card.locator("li", { hasText: label });
   await expect(row).toBeVisible();

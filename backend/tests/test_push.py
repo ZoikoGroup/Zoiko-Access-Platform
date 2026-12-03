@@ -13,8 +13,10 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from foundation import push
 from foundation.cell_context import tenant_transaction
 from foundation.models import MailState, QueuedPush
+from foundation.timeutil import utc_now
 from modules.comms import api as comms
 from modules.comms.models import PushSubscription
+from modules.trust import api as trust
 from tests.test_clinician import Practice
 from tests.test_email_notices import confirmed_booking
 
@@ -180,6 +182,18 @@ def test_a_push_alone_never_counts_as_reaching_the_doctor(p):
     assert QueuedPush.objects.filter(kind="critical_result").count() == 1
 
 
+def test_staff_and_doctors_can_turn_on_their_own_devices(p):
+    for who in ("ops", "doc"):
+        assert p.get("my/push", subject=who).status_code == 200
+        on = turn_on(p, Device(f"https://fcm.googleapis.com/fcm/send/{who}"), subject=who)
+        assert on.status_code == 200 and len(on.json()["devices"]) == 1
+
+
+def test_a_payer_or_another_kind_of_login_cannot_use_the_switch(p):
+    p.login("payer", trust.ActorType.PAYER_USER, "R07")
+    assert p.get("my/push", subject="payer").status_code == 403
+
+
 # ------------------------------------------------------------------ what is sent
 def test_a_change_to_the_patients_care_queues_one_push_with_no_care_details(p):
     turn_on(p, Device())
@@ -249,3 +263,55 @@ def test_a_push_carries_no_value_and_only_known_wording(template):
     with transaction.atomic(), pytest.raises(ZoikoError):
         push.queue_push(kind="x", subscription_ref="r", target=push.Target("e", "p", "a"),
                         template=template)
+
+
+# ---------------------------------------------------------------- urgent pushes: doctors, staff
+def critical_for(p, actor):
+    with tenant_transaction(p.clinic.ctx):
+        return comms.alert_critical_result(actor, "req-1")
+
+
+def test_a_critical_result_pushes_the_doctor_with_the_urgent_line_and_nothing_else(p):
+    device = Device()
+    assert turn_on(p, device, subject="doc").status_code == 200
+    critical_for(p, p.doc)
+    (row,) = QueuedPush.objects.all()
+    assert row.kind == "critical_result" and row.urgency == "high"
+    assert row.body == "A result needs your attention on Zoiko Access. Please sign in now."
+    for secret in ("req-1", p.person, "critical", "haemoglobin"):
+        assert secret not in row.body
+    seen = []
+    assert push.send_due_pushes(send=lambda t, body, urgency: seen.append((t, body, urgency))) == 1
+    ((target, body, urgency),) = seen
+    assert target.endpoint == device.endpoint and urgency == "high"
+    assert device.read(body)["body"].startswith("A result needs your attention")
+
+
+def test_a_doctor_with_no_device_gets_no_push(p):
+    critical_for(p, p.doc)
+    assert QueuedPush.objects.count() == 0
+
+
+def test_a_push_never_counts_as_having_reached_the_doctor(p):
+    turn_on(p, Device(), subject="doc")
+    critical_for(p, p.doc)                       # no confirmed email, no proved number
+    assert QueuedPush.objects.count() == 1
+    with tenant_transaction(p.clinic.ctx):
+        assert len(comms.open_urgent_failures()) == 1      # staff are still told to ring them
+
+
+def test_the_daily_reminder_for_an_administrator_goes_once_a_day_per_device(p):
+    boss = p.login("boss", trust.ActorType.FACILITY_USER, "R13")
+    turn_on(p, Device(), subject="boss")
+    today = utc_now().date()          # the day the push is really queued, whenever the test runs
+
+    def remind(day):
+        with tenant_transaction(p.clinic.ctx):
+            return comms.push.push_to_login(
+                boss, kind="hold_escalation", template="urgent_staff",
+                urgency="high", once_on=day)
+
+    assert remind(today) == 1 and remind(today) == 0
+    assert QueuedPush.objects.filter(kind="hold_escalation").count() == 1
+    row = QueuedPush.objects.get(kind="hold_escalation")
+    assert row.body == "Something at your clinic needs a decision on Zoiko Access. Please sign in."

@@ -442,6 +442,9 @@ export interface InvoiceRow {
   credited_minor: number;
   balance_minor: number;
   status: "draft" | "issued" | "paid" | "void";
+  created_at?: string;
+  issued_at?: string | null;
+  paid_at?: string | null;
   due_on: string | null;
   payment_ref: string;
   credit_notes: { number: string; amount_minor: number; reason: string; at: string }[];

@@ -34,9 +34,11 @@ test("a clinic sends a lab order, the lab delivers a result and a doctor reviews
   // 2a. the patient agrees to tell the lab their name and birth date, for this one order
   await signIn(page, "patient", LOGINS.patient);
   await page.locator(".nav-item", { hasText: "My Profile" }).click();      // a name must be on file
-  await page.getByLabel("Full name").fill("Robot Patient");
-  await page.getByLabel("Birth date").fill("1990-04-12");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  // the patient's OWN card: a person they act for shows a name and birth date too
+  const myCard = page.locator("section").filter({ hasText: "My details" }).last();
+  await myCard.getByLabel("Full name").fill("Robot Patient");
+  await myCard.getByLabel("Birth date").fill("1990-04-12");
+  await myCard.getByRole("button", { name: "Save", exact: true }).click();
   await page.locator(".nav-item", { hasText: "My Tests & Requests" }).click();
   const ask = page.locator(".appt", { hasText: label });
   await expect(ask).toContainText("Your agreement is needed");

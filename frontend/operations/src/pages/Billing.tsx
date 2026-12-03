@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { billingAction, createInvoice, getBillingFees, getInvoice, getInvoices, getPatients, setFee, getPaymentAttempts, type PaymentAttempt } from "../api";
+import { billingAction, createInvoice, getBillingFees, getInvoice, getInvoices, getPatients, setFee, getPaymentAttempts, type ListFilter, type PaymentAttempt } from "../api";
+import { FilterBar } from "../FilterBar";
+import { allRows, saveCsv } from "../listCsv";
 import type { FeeRow, InvoiceRow, PatientRow } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
+import { InvoiceLedger } from "./Ledger";
 import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
@@ -144,6 +147,7 @@ function Row({ inv, canAdmin, onDone }: { inv: InvoiceRow; canAdmin: boolean; on
           {detail.lines.map((l, i) => <small key={i}>{t("ops.billing.lineItem", { qty: l.quantity, name: l.name, price: money(l.unit_minor, inv.currency) })}</small>)}
           {detail.credit_notes.map((c) => <small key={c.number}>{c.number}: {money(c.amount_minor, inv.currency)} ({c.reason})</small>)}
           {detail.history?.map((h) => <small key={h.seq}>{t("ops.billing.historyStep", { seq: h.seq, kind: h.kind, actor: h.actor, at: h.at.slice(0, 16).replace("T", " ") })}</small>)}
+          <InvoiceLedger invoice={inv.public_id} />
         </div>
       )}
     </div>
@@ -189,17 +193,35 @@ export function Billing() {
   const [canAdmin, setCanAdmin] = useState(false);
   const [more, setMore] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [filter, setFilter] = useState<ListFilter>({});
+  const [patients, setPatients] = useState<PatientRow[]>([]);
+  const [downloading, setDownloading] = useState(false);
+  const [note, setNote] = useState("");
+  const searching = Object.values(filter).some(Boolean);
+  useEffect(() => { getPatients().then(setPatients).catch(() => setPatients([])); }, []);
+  async function download() {
+    setDownloading(true); setError(""); setNote("");
+    try {
+      const got = await allRows(async (cursor) => { const i = await getInvoices(cursor, filter); return { rows: i.invoices, next: i.next_cursor }; });
+      const amount = (minor: number) => (minor / 100).toFixed(2);
+      saveCsv("zoiko-bills",
+        ["Bill", "Made on", "Status", "Patient reference", "Currency", "Total", "Credited", "Balance", "Due on", "Paid on", "Payment reference"],
+        got.rows.map((i) => [i.number, (i.created_at ?? "").slice(0, 10), i.status, i.person_ref, i.currency, amount(i.total_minor), amount(i.credited_minor), amount(i.balance_minor), i.due_on ?? "", (i.paid_at ?? "").slice(0, 10), i.payment_ref]));
+      if (got.cut) setNote(t("ops.find.cut", { count: got.rows.length }));
+    } catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
+    finally { setDownloading(false); }
+  }
   async function older() {
     if (!more) return;
-    try { const i = await getInvoices(more); setInvoices([...(invoices ?? []), ...i.invoices]); setMore(i.next_cursor ?? null); }
+    try { const i = await getInvoices(more, filter); setInvoices([...(invoices ?? []), ...i.invoices]); setMore(i.next_cursor ?? null); }
     catch (e) { setError(e instanceof Error ? e.message : t("ops.billing.couldNotLoadOlder")); }
   }
   const load = useCallback(async () => {
     try {
       const f = await getBillingFees(); setFees(f.fees); setCanSet(f.can_set);
-      const i = await getInvoices(); setInvoices(i.invoices); setCanAdmin(i.can_admin); setMore(i.next_cursor ?? null); setError("");
+      const i = await getInvoices(undefined, filter); setInvoices(i.invoices); setCanAdmin(i.can_admin); setMore(i.next_cursor ?? null); setError("");
     } catch (e) { setError(e instanceof Error ? e.message : t("ops.billing.couldNotLoad")); }
-  }, []);
+  }, [filter]);
   useEffect(() => { void load(); }, [load]);
   return (
     <>
@@ -212,8 +234,15 @@ export function Billing() {
         <Fees canSet={canSet} onChanged={load} />
         <NewInvoice fees={fees} onDone={load} />
         <Card title={t("ops.billing.invoicesTitle", { count: invoices?.length ?? 0, shown: more ? t("ops.billing.shownSuffix") : "" })}>
+          <FilterBar label={t("ops.find.billsLabel")} searchLabel={t("ops.find.billNumber")} searchMax={20} applied={filter}
+            onSearch={(f) => { setNote(""); setInvoices(null); setFilter({ ...f }); }} onDownload={() => void download()} downloading={downloading}
+            choices={[
+              { key: "status", label: t("ops.find.status"), any: t("ops.find.allStatuses"), options: (Object.keys(STATUS) as (keyof typeof STATUS)[]).map((k) => ({ value: k, label: t(STATUS[k].textKey) })) },
+              { key: "person", label: t("ops.find.patient"), any: t("ops.find.allPatients"), options: patients.map((p) => ({ value: p.id, label: p.patient_name ?? p.id })) },
+            ]} />
+          {note && <div className="notice" role="status">{note}</div>}
           {invoices === null ? <div className="empty">{t("common.loading")}</div> : invoices.length === 0
-            ? <div className="empty">{t("ops.billing.noInvoiceYet")}</div> : invoices.map((i) => <Row key={i.public_id} inv={i} canAdmin={canAdmin} onDone={load} />)}
+            ? <div className="empty">{searching ? t("ops.find.noBill") : t("ops.billing.noInvoiceYet")}</div> : invoices.map((i) => <Row key={i.public_id} inv={i} canAdmin={canAdmin} onDone={load} />)}
           {more && <div style={{ marginTop: 8 }}><button className="btn ghost" onClick={() => void older()}>{t("ops.billing.showOlderInvoices")}</button></div>}
         </Card>
         <Attempts />

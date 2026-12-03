@@ -4,8 +4,6 @@ import { changePassword, clearDisplayName, getDisplayName, getNameCheck, getPart
 import { NAV, type PageId } from "./nav";
 import { Account } from "./Account";
 import { AlertPhone } from "./pages/AlertPhone";
-import { PushCard } from "@shared/PushCard";
-import { pushApi } from "./api";
 import { Patients } from "./pages/Patients";
 import { Planned } from "./pages/Planned";
 import { Credentials } from "./pages/Credentials";
@@ -77,7 +75,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
     name={{ load: getDisplayName, onSave: saveDisplayName, onClear: clearDisplayName }}
     nameCheck={getNameCheck}
     email={{ load: getEmailStatus, onSave: setEmail, onResend: resendVerification }} twoStep={twoStepApi} />;
-  if (page === "account" && item.live && !(item.capability && off.includes(item.capability))) body = <>{body}<AlertPhone admin={false} /><div className="grid"><PushCard api={pushApi} sub={t("notices.pushSubStaff")} /></div></>;
+  if (page === "account" && item.live && !(item.capability && off.includes(item.capability))) body = <>{body}<AlertPhone admin={false} /></>;
   else if (page === "patients") body = <Patients key={patientQuery} initialSearch={patientQuery} />;
   else if (page === "referrals" && !(item.capability && off.includes(item.capability))) body = <Referrals />;
   else if (page === "notes") body = <Notes />;

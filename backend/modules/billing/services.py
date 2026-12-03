@@ -355,12 +355,95 @@ def credit_note(
         return invoice_dict(inv)
 
 
+def _lock_person(organization_ref: str, person_ref: str) -> None:
+    """Take a patient's bills one at a time, so two staff cannot spend the same held money."""
+    list(Invoice.objects.select_for_update().filter(
+        organization_ref=organization_ref, person_ref=person_ref, **_scope()).order_by("pk"))
+
+
+def apply_held(
+    *, invoice_ref: str, organization_ref: str, actor_public_id: str,
+    decision: policy.Decision, clock: Clock | None = None,
+) -> dict[str, Any]:
+    """Settle an issued bill from money of the same patient's that matched no bill (DEV-572,
+    part 2). The whole of what is left to pay is taken; there are no part payments. Staff act."""
+    _receipt(decision, actor_public_id, organization_ref)
+    now = utc_now(clock)
+    with transaction.atomic():
+        first = _own(invoice_ref, organization_ref)
+        _lock_person(organization_ref, first.person_ref)
+        inv = _own(invoice_ref, organization_ref)
+        if inv.status == InvoiceStatus.PAID and inv.payment_ref.startswith("held-"):
+            return invoice_dict(inv)                              # a harmless repeat
+        if inv.status != InvoiceStatus.ISSUED:
+            raise _conflict()
+        balance = inv.total_minor - _credited(inv)
+        if balance <= 0 or ledger.held(organization_ref, inv.person_ref, inv.currency) < balance:
+            raise _conflict()                                     # not enough held to cover it
+        inv.status, inv.paid_at, inv.payment_ref = InvoiceStatus.PAID, now, f"held-{inv.number}"
+        inv.entity_version += 1
+        inv.save()
+        _log(inv, "paid", actor_public_id, now)
+        ledger.on_applied(inv, balance, actor_public_id, now)
+        record(actor_ref=actor_public_id, action="billing.held_applied", object_type="invoice",
+               object_ref=inv.public_id, outcome=AuditOutcome.ALLOWED)
+        return invoice_dict(inv)
+
+
+def refund_held(
+    *, organization_ref: str, person_ref: str, currency: str, amount_minor: Any, reference: str,
+    actor_public_id: str, decision: policy.Decision, clock: Clock | None = None,
+) -> dict[str, Any]:
+    """Record that the clinic gave a patient's held money back, elsewhere, with the reference of
+    that payment. The administrator only. Never more than is held; the same reference twice for
+    the same patient is one refund."""
+    _receipt(decision, actor_public_id, organization_ref, person_ref)
+    _admin(decision)
+    if not _CURRENCY.match(currency or ""):
+        raise _bad("currency")
+    if isinstance(amount_minor, bool) or not isinstance(amount_minor, int) or amount_minor < 1:
+        raise _bad("amount_minor")
+    if not _PAYMENT_REF.match(reference or ""):
+        raise _bad("reference")
+    now = utc_now(clock)
+    with transaction.atomic():
+        _lock_person(organization_ref, person_ref)
+        if ledger.held(organization_ref, person_ref, currency) < amount_minor:
+            raise _bad("amount_minor")
+        done = ledger.on_refunded(organization_ref, person_ref, currency, amount_minor,
+                                  reference, actor_public_id, now)
+        if done:
+            record(actor_ref=actor_public_id, action="billing.held_refunded",
+                   object_type="person", object_ref=person_ref, outcome=AuditOutcome.ALLOWED)
+    return {"refunded": done, "held_minor": ledger.held(organization_ref, person_ref, currency)}
+
+
 # ------------------------------------------------------------------ reading
+def _day(value: str, field: str) -> dt.date:
+    try:
+        return dt.date.fromisoformat(value)
+    except ValueError:
+        raise _bad(field) from None
+
+
 def list_invoices(
     organization_ref: str, status: str | None = None, limit: int = 100,
-    page: pagination.PageRequest | None = None,
+    page: pagination.PageRequest | None = None, *, person_ref: str = "", number: str = "",
+    since: str = "", until: str = "",
 ) -> list[dict[str, Any]]:
+    """Newest first. `number` matches any part of a bill number; `since` and `until` are the days
+    (YYYY-MM-DD, both included) the bill was made."""
     rows = Invoice.objects.filter(organization_ref=organization_ref, **_scope())
+    if person_ref:
+        rows = rows.filter(person_ref=person_ref)
+    if number:
+        if len(number) > 20:
+            raise _bad("q")
+        rows = rows.filter(number__icontains=number)
+    if since:
+        rows = rows.filter(created_at__date__gte=_day(since, "since"))
+    if until:
+        rows = rows.filter(created_at__date__lte=_day(until, "until"))
     if status:
         if status not in InvoiceStatus.values:
             raise _bad("status")

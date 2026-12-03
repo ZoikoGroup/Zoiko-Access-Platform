@@ -44,7 +44,9 @@ async function currentSubscription(): Promise<PushSubscription | null> {
   return reg ? reg.pushManager.getSubscription() : null;
 }
 
-export function PushCard({ api, sub }: { api: PushApi; sub?: string }) {
+/** `urgent` is for doctors and clinic staff (A11b): the same card, titled "Urgent alerts on this
+ *  device", whose alerts are a critical result or a decision an administrator owes. */
+export function PushCard({ api, sub, urgent = false }: { api: PushApi; sub?: string; urgent?: boolean }) {
   const [state, setState] = useState<PushState | null>(null);
   const [subscribed, setSubscribed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -82,10 +84,10 @@ export function PushCard({ api, sub }: { api: PushApi; sub?: string }) {
     finally { setBusy(false); }
   }
   return (
-    <Card title={t("notices.pushTitle")} sub={sub ?? t("notices.pushSub")}>
+    <Card title={t(urgent ? "push.title" : "notices.pushTitle")} sub={sub ?? t(urgent ? "notices.pushSubStaff" : "notices.pushSub")}>
       {!pushSupported() ? <p className="sub">{t("notices.pushUnsupported")}</p>
-        : here ? <p><Pill kind="ok">{t("notices.pushOnHere")}</Pill></p>
-        : <button className="btn" disabled={busy} onClick={() => void on()}>{t("notices.pushTurnOn")}</button>}
+        : here ? <p><Pill kind="ok">{t(urgent ? "push.onHere" : "notices.pushOnHere")}</Pill></p>
+        : <button className="btn" disabled={busy} onClick={() => void on()}>{t(urgent ? "push.turnOn" : "notices.pushTurnOn")}</button>}
       {state.devices.length > 0 && (
         <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
           {state.devices.map((d) => (

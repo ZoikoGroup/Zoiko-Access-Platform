@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { t } from "@shared/i18n";
-import { confirmAlertPhone, getAlertPhone, setAlertPhone, setCriticalTexts, setHoldTexts, type AlertPhone as Info } from "../api";
+import { pushApi, confirmAlertPhone, getAlertPhone, setAlertPhone, setCriticalTexts, setHoldTexts, type AlertPhone as Info } from "../api";
 import { Card, Pill } from "../ui";
+import { PushCard } from "@shared/PushCard";
 
 /** A staff member's own mobile for urgent texts (DEV-334, DEV-336): critical results they ordered, and (administrators) held requests. */
 export function AlertPhone({ admin }: { admin: boolean }) {
@@ -26,6 +27,7 @@ export function AlertPhone({ admin }: { admin: boolean }) {
   }
   if (!info) return null;
   return (
+    <>
     <Card title={t("ops.alert.title")}>
       <p>{t("ops.alert.lead")}</p>
       {info.number && <p>{t("ops.alert.yourNumber")}<b>{info.number}</b> <Pill kind={info.verified ? "ok" : "warn"}>{info.verified ? t("ops.alert.proved") : t("ops.alert.notProvedYet")}</Pill></p>}
@@ -52,5 +54,7 @@ export function AlertPhone({ admin }: { admin: boolean }) {
       {!info.texts_available && <small>{t("ops.alert.textsNotOn")}</small>}
       {error && <div className="error" role="alert">{error}</div>}
     </Card>
+    <PushCard api={pushApi} urgent />
+    </>
   );
 }

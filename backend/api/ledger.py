@@ -13,7 +13,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from modules.billing import api as billing
 from modules.trust import api as trust
 
-from .support import endpoint
+from .support import endpoint, json_body, text
 from .views import _add_names, _authorize, _staff_only
 
 
@@ -40,17 +40,26 @@ def staff_ledger(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
 
 @endpoint("GET")
 def staff_ledger_journal(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    """?invoice=<id>: one bill's entries; otherwise the newest entries. ?limit= up to 500."""
+    """The journal, newest first. Filters: ?invoice=<id> ?person=<id> ?kind= ?since=YYYY-MM-DD
+    ?until=YYYY-MM-DD; ?limit= up to 500; ?before=LE-000123 for the next older page (the answer's
+    `next_before` is that number, or null at the end)."""
     org = _org(auth)
     _authorize(auth, "read:billing", organization_public_id=org)
-    raw = request.GET.get("limit", "100")
+    q = request.GET
+    raw = q.get("limit", "100")
     limit = int(raw) if raw.isdigit() else 100
+    person = q.get("person", "")[:22]
+    if person:                       # one patient's entries: only a patient this login may read
+        _authorize(auth, "read:billing", organization_public_id=org, subject_ref=person)
     with tenant_transaction():
-        rows = billing.ledger.journal(org, request.GET.get("invoice", "")[:22], limit)
+        rows, more = billing.ledger.journal(
+            org, q.get("invoice", "")[:22], limit, person_ref=person, kind=q.get("kind", ""),
+            since=q.get("since", ""), until=q.get("until", ""), before=q.get("before", ""))
         labels = trust.actor_labels()
     for row in rows:
         row["by"] = "System" if row["actor_ref"] == "system" else labels.get(row["actor_ref"], "")
-    return JsonResponse({"entries": rows})
+    _add_names(auth, [ln for row in rows for ln in row["lines"]], "person_ref")
+    return JsonResponse({"entries": rows, "next_before": more})
 
 
 @endpoint("POST")
@@ -63,4 +72,36 @@ def staff_ledger_history(request: HttpRequest, auth: trust.Authenticated) -> Htt
     _authorize(auth, "write:billing", organization_public_id=org)
     with tenant_transaction():
         done = billing.ledger.post_history(org, actor_public_id=auth.actor_public_id)
+    return JsonResponse(done)
+
+
+@endpoint("POST")
+def staff_ledger_apply(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Settle an issued bill from the same patient's held money: {invoice}. Staff act; the whole
+    amount left to pay is taken, so there is nothing to type."""
+    org = _org(auth)
+    body = json_body(request)
+    decision = _authorize(auth, "write:billing", organization_public_id=org)
+    with tenant_transaction():
+        done = billing.apply_held(invoice_ref=text(body, "invoice"), organization_ref=org,
+                                  actor_public_id=auth.actor_public_id, decision=decision)
+    _add_names(auth, [done], "person_ref")
+    return JsonResponse({"invoice": done})
+
+
+@endpoint("POST")
+def staff_ledger_refund(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Record that held money was given back, elsewhere: {person, currency, amount_minor,
+    reference}. The clinic administrator (R13) only."""
+    org = _org(auth)
+    if "R13" not in auth.roles:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    body = json_body(request)
+    person = text(body, "person")
+    decision = _authorize(auth, "write:billing", organization_public_id=org, subject_ref=person)
+    with tenant_transaction():
+        done = billing.refund_held(
+            organization_ref=org, person_ref=person, currency=text(body, "currency"),
+            amount_minor=body.get("amount_minor"), reference=text(body, "reference"),
+            actor_public_id=auth.actor_public_id, decision=decision)
     return JsonResponse(done)

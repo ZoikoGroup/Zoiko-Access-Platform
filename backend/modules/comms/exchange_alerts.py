@@ -10,7 +10,7 @@ from django.db import transaction
 
 from foundation.cell_context import require_context, tenant_transaction
 from foundation.mail import queue_email
-from foundation.models import QueuedEmail, QueuedPush
+from foundation.models import QueuedEmail
 from foundation.timeutil import Clock, utc_now
 from modules.exchange import api as exchange
 from modules.trust import api as trust
@@ -29,8 +29,8 @@ def alert_critical_result(orderer_ref: str, request_ref: str = "") -> int:
     CLINIC's tenant bound, inside a transaction. Returns 1 if an email was queued. When no channel
     can reach them, the clinic's staff are told to reach the doctor another way (DEV-381)."""
     texted = text_critical(orderer_ref)  # DEV-334: a text too, if they asked and proved the number
-    # A push to the doctor's own devices too (A11), marked high priority. It does NOT count as
-    # reaching them: nothing confirms a push was seen, so the fallback below is unchanged.
+    # A push to the doctor's own devices too (A11, A11b), marked high priority. It does NOT count
+    # as reaching them: nothing confirms a push was seen, so the fallback below is unchanged.
     push_to_login(orderer_ref, kind=CRITICAL_KIND, template="urgent", urgency="high")
     address = trust.verified_login_email_of_actor(orderer_ref)
     if address is None:
@@ -103,17 +103,12 @@ def send_escalation_alerts(clock: Clock | None = None) -> int:
         with tenant_transaction(trust.context_for(tenant["public_id"])):
             ctx = require_context()
             today = utc_now(clock).date()
-            # A push to each administrator's own devices (A11), once a day for this clinic.
-            pushed_today = QueuedPush.objects.filter(
-                kind=ESCALATION_KIND, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id,
-                created_at__gte=utc_now(clock).replace(hour=0, minute=0, second=0, microsecond=0),
-            ).exists()
             for org in trust.organization_names():
                 for admin in trust.actors_with_role(org, ADMIN_ROLE, clock):
                     queued += text_hold(admin, today)  # DEV-336: once a day, if they asked
-                    if not pushed_today:
-                        with transaction.atomic():
-                            push_to_login(admin, kind=ESCALATION_KIND, template="urgent_staff")
+                    # A push to each administrator's own devices too, once a day (A11, A11b).
+                    push_to_login(admin, kind=ESCALATION_KIND, template="urgent_staff",
+                                  urgency="high", once_on=today)
             for org, name in trust.organization_names().items():
                 subject = f"Held partner requests need a decision at {name}: {day}"[:200]
                 if QueuedEmail.objects.filter(

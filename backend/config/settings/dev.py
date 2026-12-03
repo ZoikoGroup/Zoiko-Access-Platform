@@ -2,6 +2,11 @@ from .base import *  # noqa: F403
 
 DEBUG = True
 DEV_AUTH_STUB = True
+# The development server starts a new thread for every request, so a kept-open database connection
+# is never used again: with a kept age they piled up until PostgreSQL refused new ones ("sorry, too
+# many clients already") and clicks failed, in browser robots on CI and on developers' machines.
+# Close each connection with its request here; production keeps its own setting.
+DATABASES["default"]["CONN_MAX_AGE"] = 0  # noqa: F405
 # The pretend partner connector (modules/connector/simulator.py). Never set in production.
 CONNECTOR_SIMULATOR = True
 CONNECTOR_ALLOW_INSECURE = True
@@ -26,12 +31,6 @@ ZOIKO_RATE_LIMITING = env("ZOIKO_RATE_LIMITING", "report")  # noqa: F405
 # Nobody approves report measures on a development machine: show, and log (DEV-389).
 ZOIKO_MEASURE_GATING = env("ZOIKO_MEASURE_GATING", "report")  # noqa: F405
 COVER_SIMULATOR = True
-# The development server starts a new thread for every request, and each thread keeps its own
-# database connection: with CONN_MAX_AGE they were left open after the request, piled up during a
-# browser-robot run, and Postgres (100 connections) refused the next one, a 500 ("too many clients
-# already": robot 27 in CI, 3 December 2026). Django's documentation says not to use persistent
-# connections with the development server. Production runs gunicorn and keeps base.py's value.
-DATABASES["default"]["CONN_MAX_AGE"] = 0  # noqa: F405
 # Pointers to records in a clinic's own system (DEV-041) are on in development; production keeps
 # them off. Set ZOIKO_CLINICAL_REFERENCES=false to see the apps with them off.
 CLINICAL_REFERENCES_ENABLED = env("ZOIKO_CLINICAL_REFERENCES", "true").lower() == "true"  # noqa: F405
