@@ -3940,3 +3940,9 @@ These entries were written on the maruthi branch while main used the same number
 - **Not built:** search on Patients and Inbox; a server-made export for very large lists.
 - **Checked:** `tests/test_list_filters.py` with the billing, claims and paging tests; OpenAPI, capability gate, consumer contract; ruff, mypy; the staff app type-checks; robot 27 (search, clear, download, accessibility, 320 pixels) and robots 16 and 24.
 
+### DEV-575: the development server ran out of database connections (3 December 2026)
+
+- **Why:** browser robots failed now and then, with a click that changed nothing (robot 21 on CI, and the same kind of failure in robots 14, 16, 22 and 24). The backend log showed `FATAL: sorry, too many clients already`. `CONN_MAX_AGE` was 60 seconds everywhere; the development server starts a new thread for each request, so a kept connection is never used again and they piled up to PostgreSQL's limit.
+- **What:** in development settings only, a connection is closed with its request (`CONN_MAX_AGE = 0`). Production settings are unchanged. Robot 21 also fills the patient's OWN "My details" card, so a developer's data with family members does not confuse it.
+- **Checked:** robot 21 five times in a row and robots 14, 16, 22 and 24, with no refused connection in the log and a handful of connections held. This removes a cause we could see; CI timing on a busy machine can still vary.
+

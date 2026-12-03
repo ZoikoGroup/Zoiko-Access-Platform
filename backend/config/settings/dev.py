@@ -2,6 +2,11 @@ from .base import *  # noqa: F403
 
 DEBUG = True
 DEV_AUTH_STUB = True
+# The development server starts a new thread for every request, so a kept-open database connection
+# is never used again: with a kept age they piled up until PostgreSQL refused new ones ("sorry, too
+# many clients already") and clicks failed, in browser robots on CI and on developers' machines.
+# Close each connection with its request here; production keeps its own setting.
+DATABASES["default"]["CONN_MAX_AGE"] = 0  # noqa: F405
 # The pretend partner connector (modules/connector/simulator.py). Never set in production.
 CONNECTOR_SIMULATOR = True
 CONNECTOR_ALLOW_INSECURE = True
