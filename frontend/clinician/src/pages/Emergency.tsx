@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { emergencySearch, openEmergencyAccess } from "../api";
 import { Card, Pill } from "../ui";
-import { t } from "@shared/i18n";
+import { t, formatClock } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
 const REASONS: [string, MessageKey][] = [
@@ -72,7 +72,7 @@ export function Emergency({ onOpen }: { onOpen: (person: string) => void }) {
         )}
         {opened && (
           <Card title={t("clin.emerg.accessOpen")}>
-            <p><Pill kind="warn">{t("clin.emerg.until", { time: new Date(opened.expires_at).toLocaleTimeString() })}</Pill> {t("clin.emerg.canOpen")}</p>
+            <p><Pill kind="warn">{t("clin.emerg.until", { time: formatClock(opened.expires_at) })}</Pill> {t("clin.emerg.canOpen")}</p>
             <button className="btn" onClick={() => onOpen(opened.person)}>{t("clin.emerg.openPatient")}</button>
           </Card>
         )}

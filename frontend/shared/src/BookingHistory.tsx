@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { reasonText } from "./cancelReasons";
 import { Pill } from "./ui";
-import { t } from "./i18n";
+import { t, formatWhen } from "./i18n";
 
 /** One step of an appointment, as the server words it for this reader (no patient name, and a
  *  patient never sees which staff member acted). */
@@ -27,7 +27,7 @@ const KIND: Record<string, "ok" | "bad" | "warn" | "info"> = {
   opened: "info", claimed: "info", released: "warn", done: "ok",   // work items
 };
 
-const when = (iso: string) => new Date(iso).toLocaleString();
+const when = (iso: string) => formatWhen(iso);
 
 /** Every step of one appointment, oldest first. Bookings made before the history was kept show none. */
 export function BookingHistory({ load, noun = t("sh.bhist.appointment") }: {

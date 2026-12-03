@@ -4,7 +4,7 @@ import { Card, Icon, Pill, StatCard } from "../ui";
 import { SetupAndForecast } from "./Completeness";
 import { CustomersTable } from "./Customers";
 
-import { t } from "@shared/i18n";
+import { t, formatClock } from "@shared/i18n";
 interface Concern { kind: "bad" | "warn"; text: string; go?: PageId }
 
 function concerns(d: OverviewData): Concern[] {
@@ -40,10 +40,10 @@ export function OverviewPage({ data, api, database, onRefresh, busy, onGo }: {
       <div className="hero">
         <div>
           <h1>{t("plat.overview.platformOverview")}</h1>
-          <p>The health of every customer in cell {data.cell}. Numbers only: this console never shows a patient's information.</p>
+          <p>{t("plat.overview.lead", { cell: data.cell })}</p>
         </div>
         <span className="spacer" />
-        <span className="mono" title={t("plat.overview.whenTheseNumbersWere")}>{new Date(data.generated_at).toLocaleTimeString()}</span>
+        <span className="mono" title={t("plat.overview.whenTheseNumbersWere")}>{formatClock(data.generated_at)}</span>
         <button className="btn" onClick={onRefresh} disabled={busy}>{busy ? t("plat.overview.refreshing") : t("plat.app.refresh")}</button>
       </div>
 
@@ -81,6 +81,7 @@ export function OverviewPage({ data, api, database, onRefresh, busy, onGo }: {
             <li><Icon name="check" size={16} /> {t("plat.overview.emailsWaitingToBe")} <span className="right">{data.mail.queued}</span></li>
             <li><Icon name="check" size={16} /> {t("plat.overview.emailsThatGaveUp")} <span className="right">{data.mail.failed}</span></li>
             <li><Icon name="check" size={16} /> {t("plat.overview.sendTriesThatFailed")} <span className="right">{data.mail.failed_attempts_24h ?? 0}</span></li>
+            <li><Icon name="check" size={16} /> {t("plat.overview.emailsRefused")} <span className="right">{data.mail.rejected ?? 0}</span></li>
             <li><Icon name="check" size={16} /> {t("plat.overview.oldestWaitingEvent")} <span className="right">{data.outbox.oldest_pending_seconds === null ? "none" : `${data.outbox.oldest_pending_seconds}s`}</span></li>
           </ul>
         </Card>

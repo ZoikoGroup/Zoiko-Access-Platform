@@ -1,42 +1,44 @@
 import { useEffect, useState } from "react";
 import { readDevLogin } from "@shared/devLogin";
-import { t } from "@shared/i18n";
+import { t, translated } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 import { SecondStepForm } from "@shared/TwoStep";
 import { AuthShell, PasswordField, RememberRow, SsoButtons } from "../AuthShell";
 import { finishSecondStep, forgotPassword, registerAccount, setSession, signIn, type LoginReply, type Session } from "../api";
 
 // Where each kind of person belongs. Only the staff console exists besides this app.
-const OTHER_APPS: Record<string, { name: string; url: string }> = {
-  partner: { name: "the partner app", url: "http://localhost:5177/" },
-  payer: { name: "the partner app", url: "http://localhost:5177/" },
-  employer: { name: "the partner app", url: "http://localhost:5177/" },
-  developer: { name: "the partner app", url: "http://localhost:5177/" },
-  operations: { name: "the staff console", url: "http://localhost:5173/" },
-  platform: { name: "the platform console", url: "http://localhost:5175/" },
-  clinician: { name: "the doctor app", url: "http://localhost:5176/" },
+const OTHER_APPS: Record<string, { nameKey: MessageKey; url: string }> = {
+  partner: { nameKey: "ops.signIn.appPartner", url: "http://localhost:5177/" },
+  payer: { nameKey: "ops.signIn.appPartner", url: "http://localhost:5177/" },
+  employer: { nameKey: "ops.signIn.appPartner", url: "http://localhost:5177/" },
+  developer: { nameKey: "ops.signIn.appPartner", url: "http://localhost:5177/" },
+  operations: { nameKey: "clin.in.staffConsole", url: "http://localhost:5173/" },
+  platform: { nameKey: "ops.signIn.appPlatform", url: "http://localhost:5175/" },
+  clinician: { nameKey: "ops.signIn.appClinician", url: "http://localhost:5176/" },
 };
 
 // What the left panel says. Two of the owner's lines were softened because nothing backs them yet
 // ("trusted and compliant": no compliance review; "better outcomes": nothing measures outcomes).
-const BRAND = {
-  headline: "Your gateway to a", accent: "healthier, smarter", after: "tomorrow.",
-  subtitle: "Access care, services and insights in one secure platform, for individuals, families and organisations.",
+// Catalogue keys, read as words in the chosen language when used (translated()).
+const BRAND = translated({
+  headline: "pat.in.headline", accent: "pat.in.accent", after: "pat.in.after",
+  subtitle: "pat.in.subtitle",
   points: [
-    { title: "Connected healthcare", sub: "People • Providers • Services", icon: "patients" },
-    { title: "Private by design", sub: "Privacy • Security • Governance", icon: "shield" },
-    { title: "Simpler access", sub: "Find, book and manage with ease", icon: "services" },
-    { title: "Clear insights", sub: "See your care and who has looked at it", icon: "reports" },
+    { title: "pat.in.p1", sub: "pat.in.p1sub", icon: "patients" },
+    { title: "pat.in.p2", sub: "pat.in.p2sub", icon: "shield" },
+    { title: "pat.in.p3", sub: "pat.in.p3sub", icon: "services" },
+    { title: "pat.in.p4", sub: "pat.in.p4sub", icon: "reports" },
   ],
   chips: [
-    { title: "Care", sub: "Made easier" }, { title: "Appointments", sub: "Simplified" },
-    { title: "Health", sub: "On your terms" },
+    { title: "pat.in.c1", sub: "pat.in.c1sub" }, { title: "pat.in.c2", sub: "pat.in.c2sub" },
+    { title: "pat.in.c3", sub: "pat.in.c3sub" },
   ],
-  strip: "PEOPLE / CARE / SERVICES / INSIGHTS / A HEALTHIER TOMORROW",
-};
+  strip: "pat.in.strip",
+});
 
-const TABS = [
-  { id: "signin", label: "Login" }, { id: "register", label: "Register" }, { id: "forgot", label: "Reset password" },
-];
+const TABS = translated([
+  { id: "signin", label: "clin.in.login" }, { id: "register", label: "common.register" }, { id: "forgot", label: "pat.in.tabReset" },
+]);
 
 export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   const [mode, setMode] = useState<"signin" | "register" | "forgot">("signin");
@@ -86,7 +88,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       if (reply.second_step && reply.ticket) { setTicket(reply.ticket); return; }
       finish(reply);
     }
-    catch (err) { setError(err instanceof Error ? err.message : "Something went wrong"); }
+    catch (err) { setError(err instanceof Error ? err.message : t("common.somethingWrong")); }
     finally { setBusy(false); }
   }
 
@@ -97,14 +99,14 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       setTicket("");
       finish(reply);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(err instanceof Error ? err.message : t("common.somethingWrong"));
     } finally { setBusy(false); }
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(""); setElsewhere(null);
-    if (registering && password !== confirm) { setError("The two passwords do not match."); return; }
+    if (registering && password !== confirm) { setError(t("pat.in.mismatch")); return; }
     setBusy(true);
     try {
       const reply = registering
@@ -117,7 +119,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       }
       finish(reply);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(err instanceof Error ? err.message : t("common.somethingWrong"));
       setPassword(""); setConfirm("");
     } finally { setBusy(false); }
   }
@@ -141,15 +143,15 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
     <AuthShell {...BRAND}
       tabs={TABS} tab={mode} onTab={(id) => switchTo(id as "signin" | "register" | "forgot")}>
       <div className="auth-card">
-        <h2>{registering ? "Create your account" : "Welcome back!"}</h2>
-        <p className="lead">{registering ? "It takes a minute." : "Sign in to your Zoiko Access account."}</p>
+        <h2>{registering ? t("pat.in.createTitle") : t("pat.in.welcome")}</h2>
+        <p className="lead">{registering ? t("pat.in.createLead") : t("pat.in.signInLead")}</p>
 
         <SsoButtons organization={organization} onError={setError}
           onReply={(r) => {        // an outside sign-in may still owe the two-step code
             const reply = r as LoginReply;
             if (reply.second_step && reply.ticket) setTicket(reply.ticket); else finish(reply);
           }} />
-        <div className="divider">or use your email</div>
+        <div className="divider">{t("pat.in.orEmail")}</div>
 
         <form onSubmit={(e) => void submit(e)}>
           <label htmlFor="org">{t("common.organization")}</label>
@@ -170,13 +172,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
           {error && <div className="error" role="alert">{error}</div>}
           {elsewhere && (
             <div className="notice" role="alert">
-              {other ? <>{t("auth.otherAccount", { name: other.name })} <a href={other.url}>{t("auth.openIt")}</a>.</>
-                : <>This account does not have an app yet (role area: {elsewhere}).</>}
+              {other ? <>{t("auth.otherAccount", { name: t(other.nameKey) })} <a href={other.url}>{t("auth.openIt")}</a>.</>
+                : t("pat.in.noAppYet", { area: elsewhere })}
             </div>
           )}
           <button className="btn wide" type="submit"
             disabled={busy || !organization || !login || !password || (registering && !confirm)}>
-            {busy ? "Please wait…" : registering ? "Create account" : "Log In"}
+            {busy ? t("pat.in.wait") : registering ? t("pat.in.create") : t("clin.in.logIn")}
           </button>
         </form>
 
@@ -185,20 +187,18 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
             : <>{t("auth.newHere")} <button onClick={() => switchTo("register")}>{t("common.register")}</button></>}
           {" · "}
           <button type="button" onClick={() => setAssist((v) => !v)}>
-            {assist ? "Hide help" : "Get assistance"}
+            {assist ? t("pat.in.hideHelp") : t("pat.in.getHelp")}
           </button>
         </p>
         {assist && (
-          <div className="notice" role="region" aria-label="Sign-in assistance">
+          <div className="notice" role="region" aria-label={t("pat.in.helpRegion")}>
             <b>{t("auth.needHelp")}</b>
             <p style={{ margin: "6px 0" }}>
-              Use the exact clinic group name on your invitation or appointment email. If you forgot your
-              password, <button type="button" className="link" onClick={() => switchTo("forgot")}>reset it here</button>.
-              If your clinic gave you an invitation link, open that link to set your first password.
+              {t("pat.in.help1")} <button type="button" className="link" onClick={() => switchTo("forgot")}>{t("pat.in.resetHere")}</button>.
+              {" "}{t("pat.in.help2")}
             </p>
             <small>
-              Zoiko Access is not an emergency service. If you need urgent medical help, contact your local
-              emergency number straight away.
+              {t("pat.in.emergency")}
             </small>
           </div>
         )}
@@ -224,7 +224,7 @@ function Forgot({ organization, login, onBack, onTab }: {
       await forgotPassword(org, email);
       setSent(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(err instanceof Error ? err.message : t("common.somethingWrong"));
     } finally { setBusy(false); }
   }
 
@@ -236,8 +236,7 @@ function Forgot({ organization, login, onBack, onTab }: {
         {sent ? (
           <>
             <p className="lead">
-              If that account exists and its email address has been verified, we have sent a link to reset
-              the password. It works once and expires in an hour.
+              {t("pat.in.resetSent")}
             </p>
             <button className="btn wide" onClick={onBack}>{t("common.backToSignIn")}</button>
           </>
@@ -249,7 +248,7 @@ function Forgot({ organization, login, onBack, onTab }: {
             <label htmlFor="f-email">{t("common.email")}</label>
             <input id="f-email" className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
             {error && <div className="error" role="alert">{error}</div>}
-            <button className="btn wide" type="submit" disabled={busy || !org || !email}>{busy ? "Please wait…" : "Send reset link"}</button>
+            <button className="btn wide" type="submit" disabled={busy || !org || !email}>{busy ? t("pat.in.wait") : t("pat.in.sendReset")}</button>
             <p className="switch"><button type="button" onClick={onBack}>{t("common.backToSignIn")}</button></p>
           </form>
         )}

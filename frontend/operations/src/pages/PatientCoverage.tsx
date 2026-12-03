@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, addPatientCoverage, checkCover, endPatientCoverage, getCoverChecks, listPatientCoverage, type CoverCheck } from "../api";
 import type { CoverageRow } from "../types";
 import { Card, Pill, Table } from "../ui";
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
-const ANSWER: Record<CoverCheck["result"], { text: string; kind: "ok" | "bad" | "warn" }> = {
-  eligible: { text: "Covered", kind: "ok" },
-  not_eligible: { text: "Not covered", kind: "bad" },
-  unknown: { text: "Could not be confirmed", kind: "warn" },
+const ANSWER: Record<CoverCheck["result"], { text: MessageKey; kind: "ok" | "bad" | "warn" }> = {
+  eligible: { text: "ops.cov.covered", kind: "ok" },
+  not_eligible: { text: "ops.cov.notCovered", kind: "bad" },
+  unknown: { text: "ops.cov.unconfirmed", kind: "warn" },
 };
 
 /** Ask the insurer about one policy, and show what it last said. Only for a patient who shares. */
@@ -25,20 +26,20 @@ function Cover({ policy }: { policy: CoverageRow }) {
     try { setLatest(await checkCover(policy.id)); }
     catch (e) {
       const code = e instanceof ApiError ? e.code : "";
-      setError(code === "RATE_LIMITED" ? "This policy has been checked too often in the last hour."
-        : code === "POLICY_DENIED" ? "You cannot check this policy."
-        : e instanceof Error ? e.message : "Could not check");
+      setError(code === "RATE_LIMITED" ? t("ops.cov.tooOften")
+        : code === "POLICY_DENIED" ? t("ops.cov.cannotCheck")
+        : e instanceof Error ? e.message : t("ops.cov.couldNotCheck"));
     } finally { setBusy(false); }
   }
   return (
     <div>
-      <button type="button" className="btn ghost" disabled={busy} onClick={() => void ask()} aria-label={`Check cover with ${policy.insurer}`}>
-        {busy ? "Asking…" : "Check cover"}
+      <button type="button" className="btn ghost" disabled={busy} onClick={() => void ask()} aria-label={t("ops.cov.checkWith", { insurer: policy.insurer })}>
+        {busy ? t("ops.cov.asking") : t("ops.cov.check")}
       </button>
       {latest && (
         <small style={{ display: "block" }} role="status">
-          <Pill kind={ANSWER[latest.result].kind}>{ANSWER[latest.result].text}</Pill> {latest.reason_text}{latest.answered_by === "payer_plans" && <small> Answered from the payer's own plan records on Zoiko Access{latest.plan ? ` (plan ${latest.plan})` : ""}.</small>}
-          {" "}Checked {new Date(latest.checked_at).toLocaleString()}{latest.fresh ? "" : " (old: check again)"}. {latest.disclaimer}
+          <Pill kind={ANSWER[latest.result].kind}>{t(ANSWER[latest.result].text)}</Pill> {latest.reason_text}{latest.answered_by === "payer_plans" && <small>{latest.plan ? t("ops.cov.fromPlansPlan", { plan: latest.plan }) : t("ops.cov.fromPlans")}</small>}
+          {" "}{t(latest.fresh ? "ops.cov.checked" : "ops.cov.checkedOld", { when: formatWhen(latest.checked_at) })} {latest.disclaimer}
         </small>
       )}
       {error && <small className="error" role="alert">{error}</small>}
@@ -84,21 +85,21 @@ export function PatientCoverage({ person }: { person: string }) {
   }
 
   return (
-    <Card title="Insurance" sub={'Member numbers are stored encrypted. "Dates current" only means the typed end date has not passed. "Check cover" asks the insurer, where a connection to that insurer exists. Claims are on the Claims page.'}>
+    <Card title={t("ops.cov.title")} sub={t("ops.cov.sub")}>
       {error && <div className="error" role="alert">{error}</div>}
       {rows !== null && !shared && (
         <div className="notice" role="status">
           {t("ops.cov.hiddenNotice")}
         </div>
       )}
-      {rows === null ? <div className="empty">Loading…</div> : !shared ? null : (
-        <Table headers={["Insurer", "Plan", "Member no.", "Until", "Status", "Cover", ""]}
-          empty="No insurance on file."
+      {rows === null ? <div className="empty">{t("common.loading")}</div> : !shared ? null : (
+        <Table headers={[t("ops.cov.colInsurer"), t("ops.cov.colPlan"), t("ops.cov.colMember"), t("ops.cov.colUntil"), t("ops.cov.colStatus"), t("ops.cov.colCover"), ""]}
+          empty={t("ops.cov.none")}
           rows={rows.map((c) => [
-            c.insurer, c.plan || "-", `…${c.member_last4}`, c.valid_until ?? "no end date",
-            <Pill key="s" kind={c.in_force ? "info" : "warn"}>{c.in_force ? "Dates current" : "Expired"}</Pill>,
+            c.insurer, c.plan || "-", `…${c.member_last4}`, c.valid_until ?? t("ops.cov.noEnd"),
+            <Pill key="s" kind={c.in_force ? "info" : "warn"}>{c.in_force ? t("ops.cov.current") : t("ops.cov.expired")}</Pill>,
             c.in_force ? <Cover key="c" policy={c} /> : "-",
-            <button key="r" className="btn ghost" disabled={busy} onClick={() => void end(c.id)}>Remove</button>,
+            <button key="r" className="btn ghost" disabled={busy} onClick={() => void end(c.id)}>{t("ops.cov.remove")}</button>,
           ])} />
       )}
       <form className="form-row" onSubmit={(e) => void add(e)}>

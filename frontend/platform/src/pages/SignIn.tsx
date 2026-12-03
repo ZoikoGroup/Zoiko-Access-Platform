@@ -134,7 +134,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
           {elsewhere && (
             <div className="notice" role="alert">
               {other ? <>This account belongs in {other.name}. <a href={other.url}>{t("auth.openIt")}</a>.</>
-                : <>This account does not have an app yet (role area: {elsewhere}).</>}
+                : t("pat.in.noAppYet", { area: elsewhere })}
             </div>
           )}
           <button className="btn wide" type="submit" disabled={busy || !organization || !login || !password}>

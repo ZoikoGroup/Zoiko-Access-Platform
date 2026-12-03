@@ -177,6 +177,21 @@ def login_email_of_actor(actor_public_id: str) -> str | None:
     return cred.email if cred is not None and cred.email else None
 
 
+def withdraw_email_verification(actor_public_id: str) -> str:
+    """The address on this login reaches the wrong person (GHE-16 TC15/TC46): it stops counting as
+    confirmed, so nothing more is emailed to it until the person confirms an address again. The
+    address itself is kept (the person sees it and can change it). Returns the address that was
+    confirmed, or "" when there was none. Needs a bound tenant."""
+    ctx = require_context()
+    cred = Credential.objects.filter(
+        actor__public_id=actor_public_id, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
+    if cred is None or not cred.email or cred.email_verified_at is None:
+        return ""
+    cred.email_verified_at = None
+    cred.save(update_fields=["email_verified_at", "updated_at"])
+    return cred.email
+
+
 def email_status(actor_public_id: str) -> dict[str, Any]:
     """For the app: a masked address and whether it is verified. Needs a bound tenant."""
     ctx = require_context()

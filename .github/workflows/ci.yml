@@ -214,7 +214,17 @@ jobs:
         working-directory: backend
         run: |
           pip install --quiet "pip-audit>=2.7,<3"
-          pip-audit -r requirements/base.txt -r requirements/production.txt -r requirements/dev.txt
+          # Up to three tries: PyPI sometimes drops the connection mid-audit (a network failure, not
+          # a finding). The second try asks OSV instead, in case PyPI keeps dropping it. A real flaw
+          # fails every try the same way, so the job still fails on it.
+          try=0
+          for service in pypi osv pypi; do
+            try=$((try + 1))
+            pip-audit --vulnerability-service "$service" \
+              -r requirements/base.txt -r requirements/production.txt -r requirements/dev.txt && exit 0
+            echo "pip-audit failed (try $try of 3, $service)"; sleep 20
+          done
+          exit 1
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

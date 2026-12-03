@@ -5,7 +5,7 @@ import {
 } from "../api";
 import type { PatientRow } from "../types";
 import { Card, Pill } from "../ui";
-import { t } from "@shared/i18n";
+import { t, formatClock, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
 const REASON: Record<string, MessageKey> = { order_mismatch: "ops.safety.orderMismatch", patient_mismatch: "ops.safety.patientMismatch" };
@@ -67,7 +67,7 @@ export function UrgentUnreached({ items, contact, onDone }: { items: { id: strin
         <div key={u.id} className="appt">
           <div className="info">
             <b><Pill kind="bad">{t("ops.safety.notDelivered")}</Pill> {t("ops.safety.criticalFor", { doctor: u.doctor })}</b>
-            <small>{t("ops.safety.since", { when: new Date(u.created_at).toLocaleString() })}{contact?.contact ? ` ${t("ops.safety.urgentContact", { contact: contact.contact })}` : ""}</small>
+            <small>{t("ops.safety.since", { when: formatWhen(u.created_at) })}{contact?.contact ? ` ${t("ops.safety.urgentContact", { contact: contact.contact })}` : ""}</small>
           </div>
           <div className="row">
             <input aria-label={t("ops.safety.howReached")} placeholder={t("ops.safety.howReachedPh")} maxLength={200} value={note[u.id] ?? ""} onChange={(e) => setNote({ ...note, [u.id]: e.target.value })} />
@@ -94,7 +94,7 @@ export function EmergencyReviews() {
         <div key={u.id} className="appt">
           <div className="info">
             <b>{u.doctor_name} {u.active && <Pill kind="warn">{t("ops.safety.stillOpen")}</Pill>}</b>
-            <small>{u.reason_text}: “{u.note}”. {t("ops.safety.fromUntil", { from: new Date(u.started_at).toLocaleString(), until: new Date(u.expires_at).toLocaleTimeString() })}</small>
+            <small>{u.reason_text}: “{u.note}”. {t("ops.safety.fromUntil", { from: formatWhen(u.started_at), until: formatClock(u.expires_at) })}</small>
           </div>
           <div className="row">
             <button className="btn ghost" disabled={busy} onClick={() => void run(() => reviewEmergency(u.id, "appropriate", note[u.id] ?? ""))}>{t("ops.safety.appropriate")}</button>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getHandoffs, getPatients, handoffStep, offerHandoff, type Handoff, type HandoffData } from "../api";
 import type { PatientRow } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
 const STATE: Record<Handoff["state"], { text: MessageKey; kind: PillKind }> = {
@@ -12,7 +12,7 @@ const STATE: Record<Handoff["state"], { text: MessageKey; kind: PillKind }> = {
   timed_out: { text: "clin.hand.timedOut", kind: "bad" },
   cancelled: { text: "clin.hand.cancelled", kind: "info" },
 };
-const when = (iso: string) => new Date(iso).toLocaleString();
+const when = (iso: string) => formatWhen(iso);
 
 /** Hand a patient's care to a named colleague, who accepts or declines (DEV-380, DEV-383). */
 export function Handoffs() {

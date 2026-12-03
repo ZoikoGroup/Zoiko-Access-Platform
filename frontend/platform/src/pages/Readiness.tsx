@@ -126,7 +126,7 @@ function Requirement({ rel, q, canSign, canVeto, onDone }: {
         {q.status === "signed" && <small>{system ? t("plat.readiness.coveredByReference", { reference: q.reference }) : t("plat.readiness.signedBySignerRole", { signer: q.signer, role: q.role, reference: q.reference, expires_on: q.expires_on ?? "" })}</small>}
         {q.status === "expired" && <small>Expired {q.expires_on}: it no longer counts.</small>}
         {q.status === "vetoed" && <small>Vetoed. {q.note}</small>}
-        {q.requirement === "error_budget" && q.status === "signed" && q.signer && <small>Overridden by clinical safety until {q.expires_on}: {q.note}</small>}
+        {q.requirement === "error_budget" && q.status === "signed" && q.signer && <small>{t("plat.readiness.overridden", { until: q.expires_on ?? "", note: q.note })}</small>}
         {q.requirement === "error_budget" && q.status === "missing" && <small>{q.reference}. Releases wait (runbook 08).</small>}
         {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
       </div>

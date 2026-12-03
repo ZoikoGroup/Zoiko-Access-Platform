@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getLedger, getLedgerJournal, postLedgerHistory, type LedgerData, type LedgerEntry, type LedgerProblem } from "../api";
 import { Card, Pill, Table } from "../ui";
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
 const money = (minor: number, currency: string) =>
@@ -90,7 +90,7 @@ export function Ledger() {
               : entries.length === 0 ? <div className="empty">{t("ops.ledger.noEntriesYet")}</div>
               : entries.map((e) => (
                 <details key={e.public_id} className="appt" style={{ display: "block" }}>
-                  <summary><b>{e.number}</b> {KIND[e.kind] ? t(KIND[e.kind]) : e.kind} · {new Date(e.posted_at).toLocaleString()}{e.by ? ` · ${e.by}` : ""}</summary>
+                  <summary><b>{e.number}</b> {KIND[e.kind] ? t(KIND[e.kind]) : e.kind} · {formatWhen(e.posted_at)}{e.by ? ` · ${e.by}` : ""}</summary>
                   <Table label={t("ops.ledger.linesOf", { number: e.number })} headers={[t("ops.ledger.colAccount"), t("ops.ledger.colDebit"), t("ops.ledger.colCredit")]} empty=""
                     rows={e.lines.map((l) => [l.name, l.debit_minor ? money(l.debit_minor, e.currency) : "",
                       l.credit_minor ? money(l.credit_minor, e.currency) : ""])} />

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getEmailNotices, markNotificationRead, setEmailNotices, confirmPhoneCode, sendPhoneCode, setQuietHours, setTexts, type EmailNotices, type Notice } from "../api";
+import { getEmailNotices, markNotificationRead, setEmailNotices, confirmPhoneCode, reportNumberNotMine, sendPhoneCode, setQuietHours, setTexts, type EmailNotices, type Notice } from "../api";
 import { language, t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { Card, Pill, type PillKind } from "../ui";
@@ -82,7 +82,12 @@ function EmailSwitch({ goToProfile }: { goToProfile: () => void }) {
             </label>
           )}
           {state.enabled && state.texts && (state.phone_verified ? (
-            <p className="sub">{t("notices.phoneVerified")}</p>
+            <p className="sub">{t("notices.phoneVerified")}{" "}
+              <button className="btn ghost" disabled={busy}
+                onClick={async () => { setBusy(true); setError(""); try { await reportNumberNotMine(); setState(await getEmailNotices()); } catch { setError(t("common.didNotWork")); } finally { setBusy(false); } }}>
+                {t("notices.notMine")}
+              </button>
+            </p>
           ) : (
             <div className="form-row" style={{ marginTop: 8 }}>
               <span className="sub">{t("notices.proveNumber")}</span>

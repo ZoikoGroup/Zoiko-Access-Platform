@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { t } from "./i18n";
+import { t, formatWhen } from "./i18n";
 import type { MessageKey } from "./locales/en";
 
 /** One step of a claim or a partner request. Who did it is a side, never a person's name. */
@@ -42,7 +42,7 @@ export function StepHistory({ label, load }: { label: string; load: () => Promis
           {steps.map((s, i) => (
             <li key={`${s.at}-${i}`}>
               {WHAT[s.what] ? t(WHAT[s.what]) : s.what.replace(/_/g, " ")}
-              <small> · {t("sh.steps.by", { side: SIDE[s.side] ? t(SIDE[s.side]) : s.side })} · {new Date(s.at).toLocaleString()}</small>
+              <small> · {t("sh.steps.by", { side: SIDE[s.side] ? t(SIDE[s.side]) : s.side })} · {formatWhen(s.at)}</small>
             </li>
           ))}
         </ol>

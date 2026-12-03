@@ -75,8 +75,8 @@ function Controls({ hazard, canDecide, version, onChanged }: {
             <div className="info">
               <b>{c.control_no} · {KINDS[c.kind]} <Pill kind={CONTROL_STATE[c.state].kind}>{CONTROL_STATE[c.state].text}</Pill></b>
               <small>{c.description}</small>
-              <small>Where: {c.implementation} · Test: <code>{c.test_ref}</code> <Pill kind={TEST_STATE[c.test].kind}>{TEST_STATE[c.test].text}</Pill></small>
-              <small>Proposed by {c.proposed_by || "—"}{c.verified_by ? ` · verified by ${c.verified_by} on build ${c.verified_build || "?"}: ${c.evidence_note}` : ""}
+              <small>{t("plat.hazards.where", { where: c.implementation })} · {t("plat.hazards.test")} <code>{c.test_ref}</code> <Pill kind={TEST_STATE[c.test].kind}>{TEST_STATE[c.test].text}</Pill></small>
+              <small>{t("plat.hazards.proposedBy", { by: c.proposed_by || "—" })}{c.verified_by ? t("plat.hazards.verifiedBy", { by: c.verified_by, build: c.verified_build || "?", note: c.evidence_note }) : ""}
                 {c.state === "withdrawn" ? t("plat.hazards.withdrawnByWithdrawnBy", { withdrawn_by: c.withdrawn_by, withdrawn_reason: c.withdrawn_reason }) : ""}</small>
             </div>
             {canDecide && c.state !== "withdrawn" && (

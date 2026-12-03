@@ -25,7 +25,9 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import logging
 import re
+import smtplib
 from dataclasses import dataclass
 
 from django.conf import settings
@@ -37,6 +39,16 @@ from .models import EmailAttempt, MailState, QueuedEmail
 from .timeutil import Clock, utc_now
 
 MAX_ATTEMPTS = 5
+REJECTED = "rejected"          # last_error of an email the mail server refused (GHE-16 TC23)
+log = logging.getLogger("zoiko.mail")
+
+
+def _refused(exc: Exception) -> bool:
+    """A permanent (5xx) refusal of THIS email (its content or address), not "try later". Sending
+    the same thing again would be refused again, so it is never retried."""
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        return all(code >= 500 for code, _ in exc.recipients.values())
+    return isinstance(exc, smtplib.SMTPDataError) and exc.smtp_code >= 500
 CLAIM_FOR = dt.timedelta(minutes=5)
 _ADDRESS = re.compile(r"^[^@\s,;<>]{1,64}@[^@\s,;<>]{1,190}\.[^@\s,;<>]{2,}$")
 _KIND = re.compile(r"^[a-z][a-z0-9_]{2,31}$")
@@ -95,6 +107,17 @@ def cancel_queued(*, kind: str, to_address: str) -> int:
     return rows.update(state=MailState.CANCELLED, body="", to_address=mask_address(address))
 
 
+def cancel_all_to(to_address: str) -> int:
+    """Cancel every email still waiting for this address, of any kind (GHE-16 TC15/TC46): the
+    address reaches the wrong person, so nothing queued for it may go, and nothing is resent
+    automatically. Queued or held rows only: one already being sent cannot be taken back. Wiped and
+    masked as after a send; the content fingerprint stays as evidence. Returns how many."""
+    address = to_address.strip().lower()
+    rows = QueuedEmail.objects.filter(
+        to_address=address, state__in=[MailState.QUEUED, MailState.HELD])
+    return rows.update(state=MailState.CANCELLED, body="", to_address=mask_address(address))
+
+
 @dataclass(frozen=True)
 class SendResult:
     sent: int
@@ -137,6 +160,16 @@ def send_due(*, limit: int = 20, clock: Clock | None = None) -> SendResult:
                          headers={"X-Zoiko-Ref": ref}).send(fail_silently=False)
         except Exception as exc:  # noqa: BLE001 - any failure means "try again later"
             error = type(exc).__name__[:64]
+            if _refused(exc):
+                # TC23: failed now, no retry, body wiped; logged with no content and no address
+                # (the server's answer may quote the message, so it is never kept).
+                _record_attempt(ref, attempts, "failed", REJECTED)
+                log.warning("email %s refused by the mail server, not retried", ref)
+                QueuedEmail.objects.filter(pk=pk).update(
+                    state=MailState.FAILED, last_error=REJECTED, locked_until=None, body="",
+                    to_address=mask_address(address))
+                failed += 1
+                continue
             _record_attempt(ref, attempts, "failed", error)
             if attempts >= MAX_ATTEMPTS:
                 QueuedEmail.objects.filter(pk=pk).update(
@@ -177,6 +210,7 @@ def mail_stats(clock: Clock | None = None) -> dict[str, int]:
         "queued": rows.filter(state__in=[MailState.QUEUED, MailState.SENDING]).count(),
         "failed": rows.filter(state=MailState.FAILED).count(),
         "held": rows.filter(state=MailState.HELD).count(),        # template not approved yet
+        "rejected": rows.filter(state=MailState.FAILED, last_error=REJECTED).count(),   # TC23
         "failed_attempts_24h": tries.filter(outcome="failed").count(),
         "accepted_attempts_24h": tries.filter(outcome="accepted").count(),
         **{f"receipt_{s}": rows.filter(delivery_status=s).count() for s in DELIVERY_STATES},

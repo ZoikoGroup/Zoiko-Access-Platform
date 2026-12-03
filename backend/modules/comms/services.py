@@ -156,8 +156,23 @@ def next_allowed_send(actor_ref: str, now: dt.datetime) -> dt.datetime:
     day = local.date()
     if first >= last and at >= first:                     # after midnight comes the end
         day += dt.timedelta(days=1)
-    end_local = dt.datetime.combine(day, dt.time(last // 60, last % 60), tzinfo=zone)
-    return end_local.astimezone(dt.timezone.utc)
+    return _wall_clock_end(day, last, zone, now)
+
+
+def _wall_clock_end(day: dt.date, minutes: int, zone: ZoneInfo, now: dt.datetime) -> dt.datetime:
+    """The moment the wall clock in `zone` reaches `minutes` past midnight on `day` (GHE-16 TC40).
+    On the night the clocks go back that time happens twice: the later one is used when `now` is
+    already past the first (the person is in the repeated hour, still inside their window). On the
+    night they go forward it never happens: the window ends when the clocks jump past it."""
+    wall = dt.datetime.combine(day, dt.time(minutes // 60, minutes % 60))
+    first = wall.replace(tzinfo=zone).astimezone(dt.timezone.utc)
+    later = wall.replace(tzinfo=zone, fold=1).astimezone(dt.timezone.utc)
+    if first.astimezone(zone).replace(tzinfo=None) != wall:      # skipped by the clocks
+        at = min(first, later)
+        while at.astimezone(zone).replace(tzinfo=None) < wall:   # at most the skipped hour
+            at += dt.timedelta(minutes=1)
+        return at
+    return later if first <= now < later else first
 
 
 def texts_enabled(actor_ref: str) -> bool:

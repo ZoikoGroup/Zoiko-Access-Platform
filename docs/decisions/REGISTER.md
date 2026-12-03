@@ -3345,6 +3345,30 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Not done:** a language other than English. The catalogue is ready for one; the words need a translator and a check.
 - **Checked:** all five apps type-check; no duplicate keys in the catalogue. The robot suite was not run here (it needs the full stack).
 
+### DEV-428: a confirmed phone or email that reaches the wrong person (3 December 2026)
+
+- **Why:** GHE-16 TC15 (a recycled number: "destination invalidated and no automatic resend") and TC46 (a wrong-recipient report: "suspend the endpoint, preserve evidence, start the local incident process") were not built.
+- **What:** `modules/comms/contact_problems.py`. Clinic staff (`POST /api/v1/people/<id>/contact-problems`, `write:person`) report a patient's confirmed phone or email as no longer theirs (`recycled`) or as having reached someone else (`wrong_recipient`, a note of 3 to 200 characters required); the patient may say their own number or address is no longer theirs (`POST /api/v1/my/contact-problem`, always `recycled`). Either way the address stops counting as confirmed (`phone_digest`/`phone_verified_at` cleared, or `trust.withdraw_email_verification`), every queued or held message to it is cancelled with its body wiped and address masked (`foundation.mail.cancel_all_to`, `foundation.texts.cancel_texts_to`), nothing is resent, and a `ContactProblem` row is written: RLS on, append-only (a trigger refuses update and delete), holding only a keyed fingerprint of the address. A wrong recipient also opens an unassessed safety incident on Zoiko's platform log with the clinic's name and no patient details. Staff see and file reports on the patient's page in the staff console; the patient app's Notifications page has "This number is no longer mine". Reporting when nothing is confirmed is refused (409).
+- **Tests:** `tests/test_contact_problems.py` (11).
+- **Also:** CI's pip-audit step retries up to three times: PyPI dropping the connection mid-audit failed the security job on 3 December with no finding. A real flaw fails every try, so the job still fails on it.
+
+### DEV-429: a message the provider refuses is failed, not retried (3 December 2026)
+
+- **Why:** GHE-16 TC23 ("provider rejects payload: dispatch failure plus safe exception; do not leak payload in logs"). Every send failure was treated as "try later": a message the provider refused for its content or number was sent again up to five times, and each refusal counted towards opening the text provider's breaker as if the provider were down.
+- **What:** `foundation/texts.py` raises `TextRejected` when Twilio answers 400 or 422 or SNS answers 400 (only the status is kept: the answer may quote the message and is never read); `send_due_texts` fails such a text at once (`last_error = "rejected"`, body wiped, number masked), leaves the breaker alone, and logs a warning with only the masked number. `foundation/mail.py` does the same for a permanent SMTP refusal (a 5xx data error, or every recipient refused with 5xx), logging only the email's reference; a 4xx still retries. `mail_stats()` and `circuit_state()` count refusals (`rejected`), shown on the platform Overview and Service levels pages. Service levels' remaining English (burn rate, the introduction, the text counts) moved into the catalogue.
+- **Tests:** `tests/test_provider_rejects.py` (7).
+
+### DEV-430: clock changes, and every time on screen names its zone (3 December 2026)
+
+- **Why:** GHE-16 TC40 ("timezone passes DST skip/repeat: correct computed deadlines and unambiguous displayed zone"). Deadlines are kept in UTC, and quiet hours already used the patient's own zone, but a window whose end fell inside the changing hour went wrong: on the night the clocks go back, a person in the repeated hour got a routine message during their quiet hours (the end was taken from the first pass, already past); on the night they go forward, the window ended 30 to 60 minutes late. Every time on screen was a bare `toLocaleString()`, with no zone.
+- **What:** `modules/comms/services._wall_clock_end` picks the later of a repeated time when `now` is past the first, and the moment the clocks jump for a skipped one. `@shared/i18n` adds `formatWhen` (date and time) and `formatClock` (time of day), both in the chosen language and naming the zone (`timeZoneName: "short"`); all 35 bare date-time and time calls in 26 files of the five apps use them. Dates alone are left as they were: a day needs no zone.
+- **Tests:** `tests/test_email_notices.py::test_a_window_ending_inside_the_hour_the_clocks_change_still_ends_correctly`; the five apps type-check.
+
+### DEV-431: the English DEV-427 missed (3 December 2026)
+
+- **Why:** DEV-427 said every screen's words were in the catalogue. A wider check on 3 December found screens it had not covered: the patient app's sign-in page and shell (menu, header, verify-email banner), and parts of staff Settings, Billing, Dashboard, Reports, a patient's insurance and "sent elsewhere", the shared sign-in shell, email and name cards, and lines on nine platform pages, the doctor app's switched-off notice and the partner home page.
+- **What:** all moved into `shared/src/locales/en.ts`, word for word (new prefixes `pat.in`, `pat.nav`, `pat.shell`, `ops.set2`, `ops.pay`, `ops.dash2`, `ops.rep2`, `ops.sent`, `sh.auth`, plus keys under existing ones). The patient sign-in page's brand panel, tabs and menu use `translated()`. The five apps type-check. A scan for capitalised English in JSX finds none left; short words (a lone "Save") can still hide from that scan.
+
 ### Note: the whole backend suite, run once on 23 November
 
 3,097 passed, 2 skipped, 4 failed (3 hours). The 4 failures were the API and event snapshot checks, because code was changed while the run was going (the merge events of DEV-365 and the endpoints of DEV-366 to DEV-368 were added after it started). Run again on the final code, the event catalogue and OpenAPI tests pass (31 passed, then the snapshot refreshed for the last new endpoint: 7 passed).

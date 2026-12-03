@@ -11,7 +11,7 @@ import {
   type SandboxPatient,
 } from "../api";
 import { Card, Pill, type PillKind } from "../ui";
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
 const SCENARIO: Record<string, MessageKey> = {
@@ -236,7 +236,7 @@ export function Sandbox() {
                       <Pill kind={ORDER_STATE_KIND[o.state] ?? "info"}>{o.state.replace("_", " ")}</Pill>
                     </td>
                     <td style={{ padding: "8px 6px", color: "#666" }}>
-                      {new Date(o.created_at).toLocaleString()}
+                      {formatWhen(o.created_at)}
                     </td>
                     <td style={{ padding: "8px 6px" }}>
                       {o.state === "result_available" && (

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { billingAction, createInvoice, getBillingFees, getInvoice, getInvoices, getPatients, setFee, getPaymentAttempts, type PaymentAttempt } from "../api";
 import type { FeeRow, InvoiceRow, PatientRow } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
 const STATUS: Record<InvoiceRow["status"], { textKey: MessageKey; kind: PillKind }> = {
@@ -151,9 +151,9 @@ function Row({ inv, canAdmin, onDone }: { inv: InvoiceRow; canAdmin: boolean; on
 }
 
 /** A clinic's fees and invoices. Records only: no money moves here and no card detail is held. */
-const ATTEMPT: Record<PaymentAttempt["status"], { text: string; kind: "ok" | "bad" | "warn" }> = {
-  succeeded: { text: "Received", kind: "ok" }, failed: { text: "Failed", kind: "bad" },
-  pending: { text: "Being processed", kind: "warn" }, unknown: { text: "Outcome unknown", kind: "warn" },
+const ATTEMPT: Record<PaymentAttempt["status"], { text: MessageKey; kind: "ok" | "bad" | "warn" }> = {
+  succeeded: { text: "ops.pay.received", kind: "ok" }, failed: { text: "ops.pay.failed", kind: "bad" },
+  pending: { text: "ops.pay.processing", kind: "warn" }, unknown: { text: "ops.pay.unknown", kind: "warn" },
 };
 
 /** What patients have tried to pay online, and what the provider said. */
@@ -162,19 +162,19 @@ function Attempts() {
   const [error, setError] = useState("");
   const load = useCallback(() => {
     getPaymentAttempts().then((got) => { setRows(got); setError(""); })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not load the payments"));
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : t("ops.pay.couldNotLoad")));
   }, []);
   useEffect(() => { load(); const timer = setInterval(load, 30_000); return () => clearInterval(timer); }, [load]);
   return (
-    <Card title={`Online payment attempts (${rows?.length ?? 0})`} sub="Newest first. An unknown outcome is not a failure: the patient can ask the provider again.">
+    <Card title={t("ops.pay.title", { count: rows?.length ?? 0 })} sub={t("ops.pay.sub")}>
       {error && <div className="error" role="alert">{error}</div>}
-      {rows === null ? <div className="empty">{error ? "Could not load." : "Loading…"}</div>
-        : rows.length === 0 ? <div className="empty">No one has tried to pay online yet.</div>
+      {rows === null ? <div className="empty">{error ? t("ops.pay.couldNotLoadShort") : t("common.loading")}</div>
+        : rows.length === 0 ? <div className="empty">{t("ops.pay.none")}</div>
         : rows.map((p) => (
           <div key={p.public_id} className="appt">
             <div className="info">
-              <b>{p.invoice_number} <Pill kind={ATTEMPT[p.status].kind}>{ATTEMPT[p.status].text}</Pill>{p.provider === "pretend" && <> <Pill kind="info">practice</Pill></>}</b>
-              <small>{(p.amount_minor / 100).toFixed(2)} {p.currency} · {new Date(p.created_at).toLocaleString()} · asked {p.attempts} time{p.attempts === 1 ? "" : "s"}{p.provider_ref ? ` · reference ${p.provider_ref}` : ""}</small>
+              <b>{p.invoice_number} <Pill kind={ATTEMPT[p.status].kind}>{t(ATTEMPT[p.status].text)}</Pill>{p.provider === "pretend" && <> <Pill kind="info">{t("ops.pay.practice")}</Pill></>}</b>
+              <small>{(p.amount_minor / 100).toFixed(2)} {p.currency} · {formatWhen(p.created_at)} · {t(p.attempts === 1 ? "ops.pay.askedOne" : "ops.pay.askedMany", { count: p.attempts })}{p.provider_ref ? t("ops.pay.reference", { ref: p.provider_ref }) : ""}</small>
             </div>
           </div>
         ))}
@@ -204,8 +204,8 @@ export function Billing() {
   return (
     <>
       <div className="hero"><div>
-        <h1>Billing</h1>
-        <p>Prices, invoices and credit notes for this clinic. No card or bank details are held here. Where online payment is switched on, a patient can pay an issued invoice and it is marked as paid; when you mark one as paid yourself, you give the reference of a payment you took elsewhere. Credit notes can never take an invoice below zero. There is no tax handling yet, and a patient sees only their own issued invoices.</p>
+        <h1>{t("ops.pay.billing")}</h1>
+        <p>{t("ops.pay.lead")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="grid">

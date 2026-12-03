@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, acknowledgeIncident, addIncident, assessIncident, assignIncident, getIncidentTimeline, getIncidents, getOnCallStaff, recordHandoff, resolveIncident, type IncidentRow, type OnCallPerson, type TimelineEntry } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t, translated } from "@shared/i18n";
+import { t, translated, formatWhen } from "@shared/i18n";
 function today(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -117,13 +117,13 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                 )}
                 {r.assessment_note && <span className="sub">Assessed by {r.assessed_by}: {r.assessment_note}</span>}
                 <span className="sub">
-                  {r.owner ? <>On call: {r.owner} (deputy {r.deputy}).{" "}
-                    {r.acknowledged_at ? <Pill kind="ok">acknowledged</Pill> : r.escalated_at ? <Pill kind="bad">{t("plat.incidents.escalatedToTheDeputy")}</Pill> : <Pill kind="warn">{t("plat.incidents.notYetAcknowledged")}</Pill>}</>
+                  {r.owner ? <>{t("plat.incidents.onCall", { owner: r.owner, deputy: r.deputy })}{" "}
+                    {r.acknowledged_at ? <Pill kind="ok">{t("plat.incidents.ackPill")}</Pill> : r.escalated_at ? <Pill kind="bad">{t("plat.incidents.escalatedToTheDeputy")}</Pill> : <Pill kind="warn">{t("plat.incidents.notYetAcknowledged")}</Pill>}</>
                     : r.status === "open" ? t("plat.incidents.nobodyIsOnCall") : ""}
-                  {" "}<button className="btn ghost" onClick={() => void toggleTimeline(r.id)}>{shown?.id === r.id ? "Hide timeline" : t("plat.incidents.timeline")}</button>
+                  {" "}<button className="btn ghost" onClick={() => void toggleTimeline(r.id)}>{shown?.id === r.id ? t("plat.incidents.hideTimeline") : t("plat.incidents.timeline")}</button>
                 </span>
                 {shown?.id === r.id && (
-                  <ol className="sub">{shown.entries.map((e, i) => <li key={i}>{new Date(e.at).toLocaleString()}: {e.kind} by {e.by}{e.note && ` (${e.note})`}</li>)}</ol>
+                  <ol className="sub">{shown.entries.map((e, i) => <li key={i}>{formatWhen(e.at)}: {e.kind} by {e.by}{e.note && ` (${e.note})`}</li>)}</ol>
                 )}
                 {r.status === "open" && r.owner && !r.acknowledged_at && (
                   <span><button className="btn" disabled={busy} onClick={() => void run(() => acknowledgeIncident(r.id), t("plat.incidents.acknowledged"))}>{t("plat.incidents.iHaveIt")}</button></span>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getMyCareHandoffs, getMyCarePlans, getMyEmergencyAccess, getMyPrescriptions, markMyTaskDone, type MyCarePlan, type MyHandoff, type MyPrescription } from "../api";
 import { Card, Pill } from "../ui";
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
 const DISPENSED: Record<string, MessageKey> = { dispensed: "care.dispensed", partly_dispensed: "care.partlyDispensed", not_dispensed: "care.notDispensed" };
@@ -68,7 +68,7 @@ export function EmergencyUses() {
   return (
     <Card title={t("care.emergencyTitle")} sub={t("care.emergencySub")}>
       {rows.map((r, i) => (
-        <p key={i}><b>{r.doctor}</b>, {new Date(r.started_at).toLocaleString()}: {r.reason}. {r.reviewed ? <Pill kind="ok">{t("care.reviewed")}</Pill> : <Pill kind="warn">{t("care.waitingReview")}</Pill>}</p>
+        <p key={i}><b>{r.doctor}</b>, {formatWhen(r.started_at)}: {r.reason}. {r.reviewed ? <Pill kind="ok">{t("care.reviewed")}</Pill> : <Pill kind="warn">{t("care.waitingReview")}</Pill>}</p>
       ))}
     </Card>
   );

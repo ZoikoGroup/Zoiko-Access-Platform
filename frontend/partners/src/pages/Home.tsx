@@ -82,7 +82,7 @@ export function Home() {
                 ? <div className="empty">Nothing is connected for your kind of account yet. See what is not available yet below.</div>
                 : <ul style={{ margin: 0, paddingLeft: 18 }}>{o.connected.map((c) => <li key={c}>{c}</li>)}</ul>}
             </Card>
-            <Card title={<>Not available yet <Pill kind="warn">not built yet</Pill></>}>
+            <Card title={<>{t("part.home.notAvailable")} <Pill kind="warn">{t("part.home.notBuilt")}</Pill></>}>
               <ul style={{ margin: 0, paddingLeft: 18 }}>{o.waiting.map((w) => <li key={w}>{w}</li>)}</ul>
             </Card>
           </div>

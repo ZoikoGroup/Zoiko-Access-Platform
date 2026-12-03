@@ -81,25 +81,25 @@ function View({ r, days, onDays }: { r: ReportsData; days: number; onDays: (n: n
       </div>
 
       <div className="grid stats">
-        <StatCard icon="appointments" label="Bookings made" value={show(b.total, k)} note="in this period" />
-        <StatCard icon="check" label="Attendance" value={rate} note={!att ? "not shown" : !exact ? `fewer than ${k} visits: not shown` : held ? `${att.attended} of ${held} recorded visits` : "no visits recorded yet"} />
-        <StatCard icon="referrals" label="Referrals received" value={referrals ? show(referrals.received, k) : "-"} note={referrals ? `${show(referrals.accepted, k)} accepted, ${show(referrals.declined, k)} declined` : "not shown"} />
-        <StatCard icon="messages" label="Conversations" value={messages ? show(messages.started, k) : "-"} note={messages ? `${show(messages.waiting_for_clinic, k)} waiting for the clinic` : "not shown"} />
-        <StatCard icon="bolt" label="Time to confirm" value={hoursText(b.hours_to_confirm?.median ?? null)}
-          note={`middle value; ${timingNote(b.hours_to_confirm, "confirmations", k)}`} />
-        <StatCard icon="bolt" label="Time to first reply" value={hoursText(messages?.hours_to_first_reply?.median ?? null)}
-          note={`middle value; ${timingNote(messages?.hours_to_first_reply ?? null, "replies", k)}`} />
+        <StatCard icon="appointments" label={t("ops.rep2.bookings")} value={show(b.total, k)} note={t("ops.rep2.inPeriod")} />
+        <StatCard icon="check" label={t("ops.rep2.attendance")} value={rate} note={!att ? t("ops.reports.notShown") : !exact ? t("ops.rep2.fewerVisits", { k }) : held ? t("ops.rep2.ofVisits", { attended: String(att.attended), held }) : t("ops.rep2.noVisits")} />
+        <StatCard icon="referrals" label={t("ops.rep2.referrals")} value={referrals ? show(referrals.received, k) : "-"} note={referrals ? t("ops.rep2.refNote", { accepted: show(referrals.accepted, k), declined: show(referrals.declined, k) }) : t("ops.reports.notShown")} />
+        <StatCard icon="messages" label={t("ops.rep2.conversations")} value={messages ? show(messages.started, k) : "-"} note={messages ? t("ops.rep2.waitingClinic", { n: show(messages.waiting_for_clinic, k) }) : t("ops.reports.notShown")} />
+        <StatCard icon="bolt" label={t("ops.rep2.toConfirm")} value={hoursText(b.hours_to_confirm?.median ?? null)}
+          note={t("ops.rep2.middle", { note: timingNote(b.hours_to_confirm, t("ops.rep2.confirmations"), k) })} />
+        <StatCard icon="bolt" label={t("ops.rep2.toReply")} value={hoursText(messages?.hours_to_first_reply?.median ?? null)}
+          note={t("ops.rep2.middle", { note: timingNote(messages?.hours_to_first_reply ?? null, t("ops.rep2.replies"), k) })} />
         {r.bookings.utilisation && (
-          <StatCard icon="appointments" label="Times taken" value={percent(r.bookings.utilisation.rate)}
-            note={r.bookings.utilisation.offered ? `${r.bookings.utilisation.taken} of ${r.bookings.utilisation.offered} open times` : "no open times in this period"} />
+          <StatCard icon="appointments" label={t("ops.rep2.taken")} value={percent(r.bookings.utilisation.rate)}
+            note={r.bookings.utilisation.offered ? t("ops.rep2.takenNote", { taken: r.bookings.utilisation.taken, offered: r.bookings.utilisation.offered }) : t("ops.rep2.noOpen")} />
         )}
         {r.bookings.cancel_rate !== undefined && (
-          <StatCard icon="appointments" label="Cancelled" value={percent(r.bookings.cancel_rate)}
-            note={`of ${r.bookings.total} bookings; missed visits ${percent(r.bookings.no_show_rate)}`} />
+          <StatCard icon="appointments" label={t("ops.rep2.cancelled")} value={percent(r.bookings.cancel_rate)}
+            note={t("ops.rep2.cancelNote", { total: String(r.bookings.total), missed: percent(r.bookings.no_show_rate) })} />
         )}
         {r.bookings.lead_time_days && (
-          <StatCard icon="bolt" label="Booked ahead" value={r.bookings.lead_time_days.median === null ? "-" : `${r.bookings.lead_time_days.median} days`}
-            note={r.bookings.lead_time_days.count ? `middle value, from ${r.bookings.lead_time_days.count} bookings` : "no bookings yet"} />
+          <StatCard icon="bolt" label={t("ops.rep2.ahead")} value={r.bookings.lead_time_days.median === null ? "-" : t("ops.rep2.days", { n: r.bookings.lead_time_days.median })}
+            note={r.bookings.lead_time_days.count ? t("ops.rep2.aheadNote", { n: r.bookings.lead_time_days.count }) : t("ops.rep2.noBookings")} />
         )}
       </div>
 

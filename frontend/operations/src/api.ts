@@ -602,6 +602,15 @@ export const recordIdentityCheck = (person: string, body: { evidence_type: strin
   post(`people/${enc(person)}/identity/check`, body);
 export const withdrawIdentityCheck = (person: string, reason: string) =>
   post(`people/${enc(person)}/identity/withdraw`, { reason });
+/** A patient's confirmed phone or email reaches the wrong person (GHE-16 TC15, TC46). */
+export interface ContactProblem {
+  id: string; channel: "phone" | "email"; kind: "recycled" | "wrong_recipient"; source: "self" | "staff";
+  note: string; cancelled: number; incident: string; reported_at: string;
+}
+export const getContactProblems = (person: string) =>
+  v1<{ problems: ContactProblem[] }>(`people/${enc(person)}/contact-problems`);
+export const reportContactProblem = (person: string, body: { channel: string; kind: string; note: string }) =>
+  post<{ problem: ContactProblem }>(`people/${enc(person)}/contact-problems`, body);
 
 
 export const listExchangePartners = async () =>

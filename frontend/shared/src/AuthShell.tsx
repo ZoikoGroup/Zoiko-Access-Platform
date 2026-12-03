@@ -49,23 +49,23 @@ export function AuthShell({
           </div>
         )}
         <p className="fine">{t("auth.regionNote")}</p>
-        <div className="auth-strip" aria-hidden="true">{strip ?? "PATIENTS / CLINICS / DOCTORS / SAFETY"}</div>
+        <div className="auth-strip" aria-hidden="true">{strip ?? t("sh.auth.strip")}</div>
       </aside>
       <main className="auth-form" id="main">
         <div className="auth-panel">
           {tabs && (
-            <div className="auth-tabs" role="tablist" aria-label="Account">
-              {tabs.map((t) => (
-                <button key={t.id} type="button" role="tab" aria-selected={t.id === tab}
-                  className={t.id === tab ? "on" : ""} onClick={() => onTab?.(t.id)}>{t.label}</button>
+            <div className="auth-tabs" role="tablist" aria-label={t("sh.auth.account")}>
+              {tabs.map((tb) => (
+                <button key={tb.id} type="button" role="tab" aria-selected={tb.id === tab}
+                  className={tb.id === tab ? "on" : ""} onClick={() => onTab?.(tb.id)}>{tb.label}</button>
               ))}
             </div>
           )}
           <div className="auth-logo"><Wordmark /></div>
           {children}
           <div className="auth-foot">
-            <span>Privacy</span><span aria-hidden="true">•</span><span>Terms</span><span aria-hidden="true">•</span>
-            <span>Accessibility</span><span aria-hidden="true">•</span><span>Help</span>
+            <span>{t("sh.auth.privacy")}</span><span aria-hidden="true">•</span><span>{t("sh.auth.terms")}</span><span aria-hidden="true">•</span>
+            <span>{t("sh.auth.accessibility")}</span><span aria-hidden="true">•</span><span>{t("sh.auth.help")}</span>
             <span className="copy">© 2026 Zoiko Tech Inc.</span>
           </div>
         </div>
@@ -85,8 +85,8 @@ export function PasswordField({ id, label, value, onChange, autoComplete }: {
         <input id={id} className="field" type={shown ? "text" : "password"} value={value}
           onChange={(e) => onChange(e.target.value)} autoComplete={autoComplete} required />
         <button type="button" className="pw-toggle" onClick={() => setShown(!shown)}
-          aria-label={shown ? "Hide password" : "Show password"} aria-pressed={shown}>
-          {shown ? "Hide" : "Show"}
+          aria-label={shown ? t("sh.auth.hidePassword") : t("sh.auth.showPassword")} aria-pressed={shown}>
+          {shown ? t("sh.auth.hide") : t("sh.auth.show")}
         </button>
       </div>
     </>
@@ -106,10 +106,10 @@ export function RememberRow({ onForgot, checked, onChange }: {
   const allowed = onChange !== undefined;
   return (
     <div className="auth-row">
-      <label className="remember" title={allowed ? "Stay signed in on this device for 30 days. Use only your own device. Signing out signs you out everywhere." : "A 30-day login is only for patients"}>
-        <input type="checkbox" disabled={!allowed} checked={!!checked} onChange={(e) => onChange?.(e.target.checked)} /> Remember me for 30 days
+      <label className="remember" title={allowed ? t("sh.auth.rememberTitle") : t("sh.auth.rememberPatients")}>
+        <input type="checkbox" disabled={!allowed} checked={!!checked} onChange={(e) => onChange?.(e.target.checked)} /> {t("sh.auth.remember")}
       </label>
-      {onForgot && <button type="button" className="linklike" onClick={onForgot}>Forgot password?</button>}
+      {onForgot && <button type="button" className="linklike" onClick={onForgot}>{t("sh.auth.forgot")}</button>}
     </div>
   );
 }
@@ -183,12 +183,12 @@ export function SsoButtons({ organization, onReply, onError }: {
         if (!ok) throw new Error("failed");
         await onReply(data);   // a two-step code may still be owed
       })
-      .catch(() => onError("Sign-in with your provider did not work. Try again, or use your login and password."))
+      .catch(() => onError(t("sh.auth.ssoFailed")))
       .finally(() => setBusy(false));
   }, []);                                // eslint-disable-line react-hooks/exhaustive-deps
 
   async function go(provider: SsoProvider) {
-    if (!organization.trim()) { onError("Enter your organization first, then choose a provider."); return; }
+    if (!organization.trim()) { onError(t("sh.auth.ssoOrgFirst")); return; }
     setBusy(true);
     try {
       const { ok, data } = await postJson("/api/v1/auth/sso/start", {
@@ -198,7 +198,7 @@ export function SsoButtons({ organization, onReply, onError }: {
       savePending({ provider: provider.key });
       window.location.assign(url);
     } catch {
-      onError("Sign-in with that provider is not available. Use your login and password.");
+      onError(t("sh.auth.ssoUnavailable"));
       setBusy(false);
     }
   }
@@ -209,7 +209,7 @@ export function SsoButtons({ organization, onReply, onError }: {
       {providers.map((p) => (
         <button key={p.key} type="button" className="sso-btn" disabled={busy} onClick={() => void go(p)}>
           <span className="sso-icon">{p.key === "google" ? GOOGLE_ICON : <Icon name="organizations" size={22} />}</span>
-          <span className="sso-name">Continue with {p.name}</span>
+          <span className="sso-name">{t("sh.auth.continueWith", { name: p.name })}</span>
           <span className="sso-go" aria-hidden="true">›</span>
         </button>
       ))}

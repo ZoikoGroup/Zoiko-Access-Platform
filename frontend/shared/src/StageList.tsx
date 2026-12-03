@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { t } from "./i18n";
+import { t, formatWhen } from "./i18n";
 
 /** One stored stage of a booking or referral, as the server words it (DEV-360). */
 export interface StoredStage { seq: number; state: string; label: string; at: string; by_event: boolean }
@@ -25,7 +25,7 @@ export function StageList({ label, load }: { label: string; load: () => Promise<
       {rows !== null && (rows.length === 0 ? <p>{t("sh.stages.none")}</p> : (
         <ol>
           {rows.map((s) => (
-            <li key={s.seq}>{s.label}<small> · {new Date(s.at).toLocaleString()}</small></li>
+            <li key={s.seq}>{s.label}<small> · {formatWhen(s.at)}</small></li>
           ))}
         </ol>
       ))}

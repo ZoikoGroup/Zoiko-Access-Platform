@@ -34,6 +34,7 @@ from .email_flows import (
     set_email,
     verified_login_email_of_actor,
     verify_email,
+    withdraw_email_verification,
 )
 from .family import (
     adult_proxy_persons,
@@ -213,7 +214,7 @@ __all__ = [
     "authenticate", "care_patients", "care_team_of", "context_for", "counts", "create_organization",
     "tenant_public_id",
     "create_person", "create_tenant", "email_status", "login_email_of_actor",
-    "verified_login_email_of_actor", "end_assignment",
+    "verified_login_email_of_actor", "withdraw_email_verification", "end_assignment",
     "end_care_relationship",
     "ensure_care_relationship", "get_organization", "invite_colleague", "invite_staff",
     "is_clinician_at",

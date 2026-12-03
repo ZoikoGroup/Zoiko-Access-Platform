@@ -78,7 +78,7 @@ export function CodeMaps() {
     <>
       <div className="hero"><div>
         <h1>{t("plat.codeMaps.codeMapping")}</h1>
-        <p>Local codes that partners sent next to SNOMED CT. Regional support proposes what each one means; a different person, the clinical safety officer, approves or rejects it. Until then the code is never guessed, and every message is kept as it arrived. {waiting > 0 ? `${waiting} waiting.` : ""}</p>
+        <p>{t("plat.codeMaps.lead")} {waiting > 0 ? t("plat.codeMaps.waiting", { n: waiting }) : ""}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       {done && <div className="success" role="status">{done}</div>}

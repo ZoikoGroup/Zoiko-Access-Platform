@@ -6,7 +6,7 @@ import {
 import type { ConnectorOp, ExceptionsData, OperationHistory, OperationState } from "../consoleTypes";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, type PillKind } from "../ui";
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
 const STATE: Record<OperationState, { word: MessageKey; kind: PillKind }> = {
@@ -26,7 +26,7 @@ const EVENT: Record<string, MessageKey> = {
 };
 const times = (n: number) => t(n === 1 ? "ops.exc.timeOne" : "ops.exc.timeMany", { n });
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "");
+const when = (iso: string | null) => (iso ? formatWhen(iso) : "");
 
 /** Who stands behind a finished outcome. A person's settlement is never shown as the partner's word. */
 function outcome(op: ConnectorOp): string {

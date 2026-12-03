@@ -44,7 +44,7 @@ function View({ data }: { data: Record<string, unknown> }) {
               </div>
               {rows.some((r) => Array.isArray(r.services)) && rows.map((r, i) => Array.isArray(r.services) && (r.services as unknown[]).length > 0 && (
                 <div key={`s${i}`} style={{ marginTop: 6 }}>
-                  <small>Services of {String(r.name)}:</small>
+                  <small>{t("plat.support.servicesOf", { name: String(r.name) })}</small>
                   <View data={{ services: r.services }} />
                 </div>
               ))}
