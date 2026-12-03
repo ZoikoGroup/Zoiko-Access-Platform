@@ -2,7 +2,7 @@
 
 This is the ONLY module other domain modules may import from `modules.billing`.
 """
-from . import ledger
+from . import ledger, money
 from .services import (
     apply_held,
     bill_numbers,
@@ -28,7 +28,7 @@ from .services import (
 
 __all__ = [
     "apply_held", "bill_numbers", "bring_into_ledger", "claimable_bill", "post_claim",
-    "refund_held", "create_invoice", "credit_note", "get_invoice", "list_fees",
+    "money", "refund_held", "create_invoice", "credit_note", "get_invoice", "list_fees",
     "list_invoices", "list_payments", "online_payment", "patient_invoices", "payer_payments",
     "refresh_by_provider_ref", "refresh_payment", "set_fee", "start_payment", "step", "ledger",
 ]

@@ -7,12 +7,15 @@ administrator's (R13) act, and is recorded.
 from __future__ import annotations
 
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 
 from foundation.cell_context import tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
+from foundation.timeutil import get_zone, utc_now
 from modules.billing import api as billing
+from modules.catalog import api as catalog
 from modules.claim import api as claim
 from modules.trust import api as trust
 
@@ -62,6 +65,34 @@ def staff_ledger(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
     return JsonResponse({"checks": checks, "trial_balance": trial, "balances": owed,
                          "insurers": insurers,
                          "can_post_history": "R13" in auth.roles})
+
+
+def _clock(org: str) -> ZoneInfo:
+    """The clinic's own clock (UTC when its places do not share one). Needs a transaction."""
+    return get_zone(catalog.organization_zone(org)["zone"])
+
+
+@endpoint("GET")
+def staff_money(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Where the money stands today: totals per currency, what has waited how long, and the
+    longest-waiting bills and claims."""
+    org = _org(auth)
+    _authorize(auth, "read:billing", organization_public_id=org)
+    claims = _claims(auth, org)
+    with tenant_transaction():
+        out = billing.money.overview(org, claims, _clock(org), utc_now())
+    _add_names(auth, out["late_bills"] + out["waiting_claims"], "person_ref")
+    return JsonResponse(out)
+
+
+@endpoint("GET")
+def staff_money_statement(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """?month=YYYY-MM: that month's statement, read from the ledger. Amounts only, no patient."""
+    org = _org(auth)
+    _authorize(auth, "read:billing", organization_public_id=org)
+    with tenant_transaction():
+        out = billing.money.statement(org, request.GET.get("month", ""), _clock(org))
+    return JsonResponse(out)
 
 
 @endpoint("GET")

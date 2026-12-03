@@ -15650,6 +15650,74 @@
     "summary": "Record that held money was given back, elsewhere: {person, currency, amount_minor,     reference}. The clinic administrator (R13) only."
    }
   },
+  "/staff/billing/money": {
+   "get": {
+    "operationId": "get_staff_money",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Where the money stands today: totals per currency, what has waited how long, and the     longest-waiting bills and claims."
+   }
+  },
+  "/staff/billing/money/statement": {
+   "get": {
+    "operationId": "get_staff_money_statement",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "?month=YYYY-MM: that month's statement, read from the ledger. Amounts only, no patient."
+   }
+  },
   "/staff/billing/payments": {
    "get": {
     "operationId": "get_staff_billing_payments",

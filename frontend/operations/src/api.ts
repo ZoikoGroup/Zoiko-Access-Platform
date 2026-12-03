@@ -411,6 +411,26 @@ export interface LedgerProblem {
   kind: "unbalanced" | "invoice_mismatch" | "not_in_ledger" | "payment_not_posted" | "claims_not_in_ledger" | "claim_mismatch"; text?: string; number?: string;
   expected_minor?: number; ledger_minor?: number; amount_minor?: number; currency?: string; count?: number;
 }
+export interface MoneyTotals { currency: string; patients_owe_minor: number; to_give_back_minor: number; insurers_owe_minor: number; held_minor: number; received_month_minor: number }
+export interface AgeGroup { currency: string; ages: { age: string; count: number; amount_minor: number }[] }
+interface Waited { person_ref: string; patient_name?: string | null; days: number; currency: string; amount_minor: number }
+/** Where the money stands today (DEV-579). */
+export interface MoneyOverview {
+  today: string; totals: MoneyTotals[];
+  bill_ages: AgeGroup[]; late_bills: (Waited & { number: string })[]; late_bills_total: number;
+  claim_ages: AgeGroup[]; waiting_claims: (Waited & { claim_no: string; payer: string })[]; waiting_claims_total: number;
+  checks_to_look_at: number;
+}
+export interface StatementPart { opening_minor: number; changes: { kind: string; amount_minor: number }[]; closing_minor: number }
+export interface StatementCurrency {
+  currency: string; patients: StatementPart; insurers: StatementPart; held: StatementPart;
+  received: { desk: number; online: number; insurers: number; given_back: number; total: number };
+  income: { billed: number; reduced: number; claims: number; total: number };
+}
+export interface Statement { month: string; from: string; to: string; currencies: StatementCurrency[] }
+export const getMoney = () => v1<MoneyOverview>("staff/billing/money");
+export const getStatement = (month: string) => v1<Statement>(`staff/billing/money/statement?month=${encodeURIComponent(month)}`);
+
 export interface LedgerData {
   /** Approved insurer claims still to be paid (DEV-577). */
   insurers: { claim_no: string; payer: string; person_ref: string; patient_name?: string | null; currency: string; owed_minor: number; approved_at: string }[];

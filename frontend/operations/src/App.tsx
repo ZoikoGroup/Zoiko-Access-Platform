@@ -21,6 +21,7 @@ import { FamilyRequests } from "./pages/FamilyRequests";
 import { Messages } from "./pages/Messages";
 import { Referrals } from "./pages/Referrals";
 import { Billing } from "./pages/Billing";
+import { Money } from "./pages/Money";
 import { Ledger } from "./pages/Ledger";
 import { Engine } from "./pages/Engine";
 import { Integrations } from "./pages/Integrations";
@@ -98,6 +99,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (page === "engine") body = <Engine />;
   else if (page === "billing") body = <Billing />;
   else if (page === "ledger") body = <Ledger />;
+  else if (page === "money") body = <Money onGo={setPage} />;
   else if (page === "integrations") body = <Integrations />;
   else if (page === "reports") body = <Reports staff={staff} />;
   else if (page === "providers") body = <Providers staff={staff} />;
