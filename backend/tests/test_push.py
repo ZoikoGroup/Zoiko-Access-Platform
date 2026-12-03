@@ -1,6 +1,5 @@
 """Push notifications on a patient's own devices (A11): standard Web Push, with the fixed "update"
 wording only, encrypted for the device (RFC 8291) and signed with Zoiko's key (RFC 8292)."""
-import datetime as dt
 import json
 import struct
 
@@ -14,6 +13,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from foundation import push
 from foundation.cell_context import tenant_transaction
 from foundation.models import MailState, QueuedPush
+from foundation.timeutil import utc_now
 from modules.comms import api as comms
 from modules.comms.models import PushSubscription
 from modules.trust import api as trust
@@ -276,7 +276,7 @@ def test_a_push_never_counts_as_having_reached_the_doctor(p):
 def test_the_daily_reminder_for_an_administrator_goes_once_a_day_per_device(p):
     boss = p.login("boss", trust.ActorType.FACILITY_USER, "R13")
     turn_on(p, Device(), subject="boss")
-    today = dt.date(2026, 12, 2)
+    today = utc_now().date()          # the day the push is really queued, whenever the test runs
 
     def remind(day):
         with tenant_transaction(p.clinic.ctx):
@@ -285,5 +285,6 @@ def test_the_daily_reminder_for_an_administrator_goes_once_a_day_per_device(p):
                 urgency="high", once_on=day)
 
     assert remind(today) == 1 and remind(today) == 0
+    assert QueuedPush.objects.filter(kind="hold_escalation").count() == 1
     row = QueuedPush.objects.get(kind="hold_escalation")
     assert row.body == "Something at your clinic needs a decision on Zoiko Access. Please sign in."
