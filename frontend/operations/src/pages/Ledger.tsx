@@ -253,7 +253,7 @@ export function Ledger() {
           </Card>
           <Card title={t("ops.ledger.insurers.title", { count: data.insurers.length })} sub={t("ops.ledger.insurers.sub")}>
             <Table label={t("ops.ledger.insurers.claim")} empty={t("ops.ledger.insurers.empty")}
-              headers={[t("ops.ledger.insurers.claim"), t("ops.ledger.insurers.insurer"), t("ops.ledger.owed.patient"), t("ops.ledger.insurers.approved"), t("ops.ledger.owed.owed")]}
+              headers={[t("ops.ledger.insurers.claim"), t("ops.ledger.insurers.insurer"), t("ops.ledger.owed.patient"), t("ops.ledger.insurers.approved"), t("ops.ledger.insurers.stillOwed")]}
               rows={data.insurers.map((c) => [c.claim_no, c.payer, c.patient_name ?? c.person_ref, new Date(c.approved_at).toLocaleDateString(), money(c.owed_minor, c.currency)])} />
           </Card>
           {data.trial_balance.currencies.map((c) => (

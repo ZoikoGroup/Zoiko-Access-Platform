@@ -38,6 +38,13 @@ test("an approved claim takes its amount off the patient's bill", async ({ page,
   await page.getByLabel("Member id", { exact: false }).fill(`RB-${Date.now()}`);
   await page.getByLabel(/What was done/).fill(label);
   await page.getByLabel(/Kind of service/).fill(`rb_${Date.now()}`);
+  await covers.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/covered-bill-claim-form.png" });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await covers.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: "test-results/covered-bill-claim-form-320.png" });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("button", { name: "Send claim" }).click();
   const sent = page.locator(".appt", { hasText: label });
   await expect(sent).toContainText(`Covers bill ${bill.number}`, { timeout: 60_000 });
@@ -58,6 +65,14 @@ test("an approved claim takes its amount off the patient's bill", async ({ page,
   expect(result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
   await row.scrollIntoViewIfNeeded();
   await page.screenshot({ path: "test-results/covered-bill-staff.png" });
+
+  // the ledger: owed by the insurer, listed under the claim
+  await page.locator(".nav-item", { hasText: "Ledger" }).first().click();
+  const owing = page.getByRole("heading", { name: /^Owed by insurers/ });
+  await expect(owing).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("th", { hasText: "Still owed" })).toBeVisible();
+  await owing.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/covered-bill-ledger.png", fullPage: true });
 
   // the patient's bill
   const mine = await (await browser.newContext({ viewport: { width: 320, height: 640 } })).newPage();

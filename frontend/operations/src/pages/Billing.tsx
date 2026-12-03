@@ -116,9 +116,9 @@ function Row({ inv, canAdmin, onDone }: { inv: InvoiceRow; canAdmin: boolean; on
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
         <b>{inv.number} <Pill kind={s.kind}>{t(s.textKey)}</Pill> {inv.patient_name ?? ""}</b>
+        <small>{money(inv.total_minor, inv.currency)}{inv.credited_minor > 0 ? t("ops.billing.creditedBalance", { credited: money(inv.credited_minor, inv.currency), balance: money(inv.balance_minor, inv.currency) }) : ""}{t("ops.billing.duePrefix", { due: inv.due_on ?? t("ops.billing.dueNa") })}{inv.payment_ref ? t("ops.billing.paymentRefDetail", { ref: inv.payment_ref }) : ""}</small>
         {(inv.insurer_minor ?? 0) > 0 && <small>{t("ops.billing.insurerCovers", { amount: money(inv.insurer_minor ?? 0, inv.currency) })}{inv.status === "issued" ? t("ops.billing.patientPays", { balance: money(inv.balance_minor, inv.currency) }) : ""}</small>}
         {(inv.insurer_back_minor ?? 0) > 0 && <small>{t("ops.billing.insurerBack", { amount: money(inv.insurer_back_minor ?? 0, inv.currency) })}</small>}
-        <small>{money(inv.total_minor, inv.currency)}{inv.credited_minor > 0 ? t("ops.billing.creditedBalance", { credited: money(inv.credited_minor, inv.currency), balance: money(inv.balance_minor, inv.currency) }) : ""}{t("ops.billing.duePrefix", { due: inv.due_on ?? t("ops.billing.dueNa") })}{inv.payment_ref ? t("ops.billing.paymentRefDetail", { ref: inv.payment_ref }) : ""}</small>
         {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
       </div>
       <div className="form-row">
