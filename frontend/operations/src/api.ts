@@ -1,4 +1,5 @@
 import type { StoredStage } from "@shared/StageList";
+import type { PushApi, PushState } from "@shared/PushCard";
 import type { NewQualification, Privilege, Qualification } from "@shared/Qualifications";
 // The only file that talks to the backend. Pages call these functions, never fetch().
 import { pagePath } from "@shared/paging";
@@ -815,3 +816,11 @@ export const supportAccessStep = (id: string, step: "approve" | "refuse" | "end"
 /** How the account page's card of outside sign-ins calls the API as this person. */
 export const securityCall = <T,>(path: string, body?: unknown): Promise<T> =>
   v1<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
+
+/** Urgent push alerts on this login's own devices: a fixed line, never details. */
+export const getPush = () => v1<PushState>("my/push");
+export const setPushSubscription = (subscription: PushSubscriptionJSON, label: string) =>
+  v1<PushState>("my/push", { method: "POST", body: JSON.stringify({ subscription, label }) });
+export const turnPushOff = (device: string) =>
+  v1<PushState>("my/push", { method: "POST", body: JSON.stringify({ off: device }) });
+export const pushApi: PushApi = { get: getPush, subscribe: setPushSubscription, off: turnPushOff };

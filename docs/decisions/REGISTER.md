@@ -3917,3 +3917,15 @@ These entries were written on the maruthi branch while main used the same number
 - **Not built:** claims to payers are not in the ledger yet (they need their own account design); part payments of a bill; payouts from the payment provider matched to the bank (money movement belongs to a licensed partner, per the billing module's rule).
 - **Checked:** `tests/test_ledger.py`.
 
+### DEV-573: urgent push alerts for doctors and clinic staff (A11b, 2 December 2026)
+
+- **Why:** a critical result reached a doctor only by email or, if they asked, a text. DEV-423 built push for patients on parts that already name only a login, so the same parts serve a doctor's or a staff member's own phone or computer.
+- **What:**
+  - Doctors and clinic staff (not partners, payers or Zoiko's own staff) use `GET/POST /api/v1/my/push` to turn push on for a device, and off again, exactly as patients do.
+  - **A critical result** now also pushes every device of the doctor who ordered it, with the wording the urgent text uses ("A result needs your attention on Zoiko Access. Please sign in now."), at high urgency and at once, ignoring quiet hours.
+  - **Held partner requests** push every device of each clinic administrator (R13), once a day per device, with "Something at your clinic needs a decision on Zoiko Access. Please sign in."
+  - Never what, never about whom. Only the two wordings that already exist for texts, so the same approval rule (DEV-386) applies; a wording not approved sends nothing.
+  - **A push is a nudge, not a record:** it never counts as having reached the doctor. A critical result with no confirmed email and no proved number still lands on the clinic's "reach the doctor another way" list (DEV-381).
+  - **Screens:** an "Urgent alerts on this device" card on the staff Settings page and the doctor Account page (beside the alert mobile), with the person's devices and Turn off. Hidden when the server has no push set up. Each app serves its own `push-sw.js`.
+- **Not yet:** pushes for a guardian; other urgent events (for example a failed urgent route); and a try on a real phone, which needs a VAPID key and https.
+- **Checked:** `tests/test_push.py` (22, including a critical-result push read back as a browser would, no push for a doctor with no device, a push never counting as reaching the doctor, and the daily reminder going once per device); `tests/test_alert_phone.py`; OpenAPI and capability gate; consumer contract; ruff, mypy; the staff and doctor apps type-check; robot 26 (the card, its devices, Turn off, accessibility, and hidden when push is off) and the card at 320 pixels.

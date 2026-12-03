@@ -5556,8 +5556,10 @@ def my_push(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     "devices": [{"id", "label", "since"}]}`: available is false when this server has no push set
     up. POST `{"subscription": <PushSubscription JSON>, "label": "Chrome on Android"}` turns push
     on for this device (the answer adds `this_device`, its id); POST `{"off": "<device id>"}`
-    turns one off. A push only ever says there is an update to sign in for. Patients only."""
-    if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) != "patient":
+    turns one off. A push only ever says there is something to sign in for. Patients, doctors and
+    clinic staff (their own devices, for urgent alerts): never partners or Zoiko's own staff."""
+    if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) not in (
+            "patient", "clinician", "operations"):
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     added: dict[str, Any] | None = None
     with tenant_transaction():
