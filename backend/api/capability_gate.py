@@ -118,7 +118,7 @@ UNGATED: dict[str, str] = {
         "auth/reset-password", "auth/two-step", "auth/two-step/confirm", "auth/two-step/off",
         "auth/two-step/recheck", "auth/two-step/recovery-codes", "auth/two-step/set-up",
         "auth/verify-email", "my/email-notices", "my/push", "my/language", "my/phone-check",
-        "my/phone-check/confirm",
+        "my/phone-check/confirm", "my/contact-problem",
         "my/emergency")},
     **{r: _PUBLIC for r in ("openapi.json", "asyncapi.json", "version")},
     **{r: _RIGHTS for r in (
@@ -148,6 +148,7 @@ UNGATED: dict[str, str] = {
         "staff/fhir/quarantine/<str:quarantine_id>/<str:step>")},
     **{r: _SAFETY for r in (
         "people/<str:person_id>/coverage", "people/<str:person_id>/death",
+        "people/<str:person_id>/contact-problems",
         "people/<str:person_id>/death/withdraw", "people/<str:person_id>/identity",
         "people/<str:person_id>/identity/check", "people/<str:person_id>/identity/withdraw",
         "people/<str:person_id>/profile", "staff/patients", "staff/matches",
