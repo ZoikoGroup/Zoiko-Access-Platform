@@ -88,7 +88,7 @@ export function ServiceLevels() {
       {data && (
         <div className="grid">
           {data.windows.map((w) => (
-            <Card key={w.window_minutes} title={t("plat.serviceLevels.lastWindowMinutesMinutes", { window_minutes: w.window_minutes })} sub={`${w.requests} request${w.requests === 1 ? "" : "s"}`}>
+            <Card key={w.window_minutes} title={t("plat.serviceLevels.lastWindowMinutesMinutes", { window_minutes: w.window_minutes })} sub={t(w.requests === 1 ? "plat.serviceLevels.requestsOne" : "plat.serviceLevels.requestsMany", { count: w.requests })}>
               <div className="appt"><div className="info">
                 <b>{t("plat.serviceLevels.availability")} <Verdict i={w.availability} /></b>
                 <small>{pct(w.availability.value)} of requests succeeded (target {pct(w.availability.target)}). Error budget burning at {w.availability.burn_rate ?? "-"}x the allowed rate.</small>
@@ -103,14 +103,14 @@ export function ServiceLevels() {
             {data.routes.length === 0 ? <div className="empty">{t("part.req.none")}</div> : data.routes.map((r) => (
               <div key={r.route} className="appt"><div className="info">
                 <b>{r.route}</b>
-                <small>{r.requests} request{r.requests === 1 ? "" : "s"}, {r.server_errors} server error{r.server_errors === 1 ? "" : "s"}, mean {(r.mean_seconds * 1000).toFixed(0)} ms</small>
+                <small>{t(r.requests === 1 ? "plat.serviceLevels.requestsOne" : "plat.serviceLevels.requestsMany", { count: r.requests })}, {t(r.server_errors === 1 ? "plat.serviceLevels.errorsOne" : "plat.serviceLevels.errorsMany", { count: r.server_errors })}, {t("plat.serviceLevels.meanMs", { ms: (r.mean_seconds * 1000).toFixed(0) })}</small>
               </div></div>
             ))}
           </Card>
           <Card title={t("plat.serviceLevels.textMessages")} sub={t("plat.serviceLevels.countsOnlyNoNumber")}>
             <div className="appt"><div className="info">
               <b>Provider: {data.texts.provider} <Pill kind={data.texts.breaker === "open" ? "bad" : "ok"}>{data.texts.breaker === "open" ? t("plat.serviceLevels.pausedAfterRepeatedFailures") : t("plat.serviceLevels.sendingNormally")}</Pill></b>
-              <small>{data.texts.breaker === "open" && data.texts.open_until ? t("plat.serviceLevels.pausedUntilVUtc", { v: data.texts.open_until.slice(11, 16) }) : ""}Failures in a row: {data.texts.failures_in_a_row}. Paused {data.texts.times_opened} time{data.texts.times_opened === 1 ? "" : "s"} so far.</small>
+              <small>{data.texts.breaker === "open" && data.texts.open_until ? t("plat.serviceLevels.pausedUntilVUtc", { v: data.texts.open_until.slice(11, 16) }) : ""}{t(data.texts.times_opened === 1 ? "plat.serviceLevels.pausedOne" : "plat.serviceLevels.pausedMany", { failures: data.texts.failures_in_a_row, count: data.texts.times_opened })}</small>
               <small>Waiting {data.texts.queue.queued ?? 0}, sent {data.texts.queue.sent ?? 0}, given up {data.texts.queue.failed ?? 0}. Receipts: delivered {data.texts.receipts.delivered ?? 0}, undelivered {data.texts.receipts.undelivered ?? 0}, failed {data.texts.receipts.failed ?? 0}.</small>
             </div></div>
           </Card>

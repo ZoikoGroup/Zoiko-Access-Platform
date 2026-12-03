@@ -47,7 +47,7 @@ export function AiPermits() {
           </select></label>
         </Card>
         {rows !== null && (
-          <Card title={`${rows.length} permit${rows.length === 1 ? "" : "s"}`}>
+          <Card title={t(rows.length === 1 ? "plat.aiPermits.countOne" : "plat.aiPermits.countMany", { count: rows.length })}>
             {rows.length === 0 && <div className="empty">{t("plat.aiPermits.thisCustomerHasNo")}</div>}
             {rows.map((p) => (
               <div key={p.id} className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>

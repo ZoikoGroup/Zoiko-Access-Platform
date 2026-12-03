@@ -68,7 +68,7 @@ export function Releases({ canAdd }: { canAdd: boolean }) {
             </form>
           </Card>
         )}
-        <Card title={`${rows?.length ?? 0} release${rows?.length === 1 ? "" : "s"}`} sub={t("plat.releases.newestFirst")}>
+        <Card title={t(rows?.length === 1 ? "plat.releases.countOne" : "plat.releases.countMany", { count: rows?.length ?? 0 })} sub={t("plat.releases.newestFirst")}>
           {!canAdd && error && <div className="error" role="alert">{error}</div>}
           {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("plat.incidents.nothingRecordedYet")}</div> : rows.map((r) => (
             <div key={r.id} className="appt">

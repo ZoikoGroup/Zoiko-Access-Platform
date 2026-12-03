@@ -6,33 +6,36 @@ import {
 import type { ConnectorOp, ExceptionsData, OperationHistory, OperationState } from "../consoleTypes";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, type PillKind } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
-const STATE: Record<OperationState, { word: string; kind: PillKind }> = {
-  pending: { word: "Queued", kind: "info" },
-  sent: { word: "Being sent", kind: "info" },
-  accepted: { word: "Received by the partner, not yet confirmed", kind: "warn" },
-  confirmed: { word: "Confirmed", kind: "ok" },
-  rejected: { word: "Refused", kind: "bad" },
-  unknown: { word: "Outcome unknown", kind: "warn" },
-  dead: { word: "Needs a person", kind: "bad" },
+const STATE: Record<OperationState, { word: MessageKey; kind: PillKind }> = {
+  pending: { word: "ops.exc.pending", kind: "info" },
+  sent: { word: "ops.exc.sent", kind: "info" },
+  accepted: { word: "ops.exc.accepted", kind: "warn" },
+  confirmed: { word: "ops.exc.confirmed", kind: "ok" },
+  rejected: { word: "ops.exc.rejected", kind: "bad" },
+  unknown: { word: "ops.exc.unknown", kind: "warn" },
+  dead: { word: "ops.exc.dead", kind: "bad" },
 };
 
-const EVENT: Record<string, string> = {
-  requested: "Requested", sent: "Sent to the partner", accepted: "Receipt acknowledged",
-  confirmed: "Confirmed", rejected: "Refused", unknown: "Outcome unknown", retry: "Will try again",
-  dead: "Gave up", redriven: "Put back in the queue", resolved: "Settled by a person",
+const EVENT: Record<string, MessageKey> = {
+  requested: "ops.exc.evRequested", sent: "ops.exc.evSent", accepted: "ops.exc.evAccepted",
+  confirmed: "ops.exc.confirmed", rejected: "ops.exc.rejected", unknown: "ops.exc.unknown", retry: "ops.exc.evRetry",
+  dead: "ops.exc.evDead", redriven: "ops.exc.evRedriven", resolved: "ops.exc.evResolved",
 };
+const times = (n: number) => t(n === 1 ? "ops.exc.timeOne" : "ops.exc.timeMany", { n });
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "");
 
 /** Who stands behind a finished outcome. A person's settlement is never shown as the partner's word. */
 function outcome(op: ConnectorOp): string {
   const byHand = op.last_code === "manual_resolution";
-  if (op.state === "confirmed") return op.source_confirmed ? "Confirmed by the partner" : "Settled by a person as confirmed";
+  if (op.state === "confirmed") return op.source_confirmed ? t("ops.exc.byPartner") : t("ops.exc.byPersonConfirmed");
   if (op.state === "rejected") {
-    return byHand ? "Settled by a person as refused" : `Refused by the partner${op.last_code ? ` (${op.last_code})` : ""}`;
+    return byHand ? t("ops.exc.byPersonRefused") : `${t("ops.exc.refusedByPartner")}${op.last_code ? ` (${op.last_code})` : ""}`;
   }
-  return STATE[op.state].word;
+  return t(STATE[op.state].word);
 }
 
 export function Exceptions() {
@@ -49,7 +52,7 @@ function View({ data, onChanged }: { data: ExceptionsData; onChanged: () => void
   async function run(key: string, work: () => Promise<unknown>, success: string) {
     setBusy(key); setError(""); setNote("");
     try { await work(); setNote(success); onChanged(); }
-    catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(""); }
   }
 
@@ -58,42 +61,40 @@ function View({ data, onChanged }: { data: ExceptionsData; onChanged: () => void
   return (
     <>
       <div className="hero"><div>
-        <h1>Exceptions</h1>
-        <p>Work that needs a person. Zoiko never guesses what happened in a partner's system: when an answer is
-          missing, the operation waits here as "unknown" until the partner is asked again or a person settles it.
-          A receipt from a partner is not a confirmation.</p>
+        <h1>{t("ops.exc.title")}</h1>
+        <p>{t("ops.exc.intro")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       {note && <div className="success" role="status">{note}</div>}
-      {!data.can_act && <div className="notice" role="status">Your role can look at this page but not act on it.</div>}
+      {!data.can_act && <div className="notice" role="status">{t("ops.exc.lookOnly")}</div>}
       <div className="grid"><HeldResults /></div>
       <div className="grid">
-        <Card title={`Needs a person (${attention.length})`}
-          sub="Partner operations whose outcome is unknown or that gave up. Workflow deadlines are on the Workflow engine page.">
-          {nothing && <div className="empty">Nothing needs a person right now.</div>}
+        <Card title={t("ops.exc.needsPerson", { n: attention.length })}
+          sub={t("ops.exc.needsPersonSub")}>
+          {nothing && <div className="empty">{t("ops.exc.nothingNeeds")}</div>}
           {attention.map((op) => (
             <AttentionRow key={op.public_id} op={op} canAct={data.can_act} busy={busy === op.public_id}
-              onRedrive={() => void run(op.public_id, () => redriveOperation(op.public_id), "Put back in the queue.")}
+              onRedrive={() => void run(op.public_id, () => redriveOperation(op.public_id), t("ops.exc.putBack"))}
               onSettle={(o) => void run(op.public_id, () => resolveOperation(op.public_id, o),
-                o === "confirmed" ? "Recorded as confirmed by you." : "Recorded as refused by you.")} />
+                o === "confirmed" ? t("ops.exc.recordedConfirmed") : t("ops.exc.recordedRefused"))} />
           ))}
         </Card>
-        <Card title={`In flight (${waiting.length})`} sub="Sent or waiting for the partner. Nothing to do yet.">
-          {waiting.length === 0 ? <div className="empty">Nothing is waiting on a partner.</div> : waiting.map((op) => (
+        <Card title={t("ops.exc.inFlight", { n: waiting.length })} sub={t("ops.exc.inFlightSub")}>
+          {waiting.length === 0 ? <div className="empty">{t("ops.exc.nothingWaiting")}</div> : waiting.map((op) => (
             <div key={op.public_id} className="appt">
               <div className="info">
-                <b>{op.operation_type} <small>for {op.subject_ref}</small></b>
-                <small>Tried {op.attempts} time{op.attempts === 1 ? "" : "s"}; asked the partner {op.polls} time{op.polls === 1 ? "" : "s"}.</small>
+                <b>{op.operation_type} <small>{t("ops.exc.for", { ref: op.subject_ref })}</small></b>
+                <small>{t("ops.exc.tried", { attempts: times(op.attempts), polls: times(op.polls) })}</small>
               </div>
-              <Pill kind={STATE[op.state].kind}>{STATE[op.state].word}</Pill>
+              <Pill kind={STATE[op.state].kind}>{t(STATE[op.state].word)}</Pill>
             </div>
           ))}
         </Card>
-        <Card title="Recently finished" sub="The last few outcomes, and who stands behind each.">
-          {recent.length === 0 ? <div className="empty">Nothing has finished yet.</div> : recent.map((op) => (
+        <Card title={t("ops.exc.recent")} sub={t("ops.exc.recentSub")}>
+          {recent.length === 0 ? <div className="empty">{t("ops.exc.nothingFinished")}</div> : recent.map((op) => (
             <div key={op.public_id} className="appt">
               <div className="info">
-                <b>{op.operation_type} <small>for {op.subject_ref}</small></b>
+                <b>{op.operation_type} <small>{t("ops.exc.for", { ref: op.subject_ref })}</small></b>
                 <small>{when(op.finished_at)}</small>
               </div>
               <Pill kind={STATE[op.state].kind}>{outcome(op)}</Pill>
@@ -110,39 +111,38 @@ function AttentionRow({ op, canAct, busy, onRedrive, onSettle }: {
 }) {
   const [showHistory, setShowHistory] = useState(false);
   const [settling, setSettling] = useState(false);
-  const label = `${op.operation_type} for ${op.subject_ref}`;
+  const label = `${op.operation_type} ${t("ops.exc.for", { ref: op.subject_ref })}`;
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
-        <b>{op.operation_type} <small>for {op.subject_ref}</small></b>
+        <b>{op.operation_type} <small>{t("ops.exc.for", { ref: op.subject_ref })}</small></b>
         <small>
           {op.state === "unknown"
-            ? "The partner did not answer, so we do not know whether it happened. It will not be sent again until the partner has been asked."
-            : "It kept failing and was given up. Nothing has been confirmed."}
-          {" "}Tried {op.attempts} time{op.attempts === 1 ? "" : "s"}; asked the partner {op.polls} time{op.polls === 1 ? "" : "s"}.
-          {op.last_error && ` Last problem: ${op.last_error}.`}
+            ? t("ops.exc.unknownBody")
+            : t("ops.exc.deadBody")}
+          {" "}{t("ops.exc.tried", { attempts: times(op.attempts), polls: times(op.polls) })}
+          {op.last_error && ` ${t("ops.exc.lastProblem", { error: op.last_error })}`}
         </small>
-        <span><Pill kind={STATE[op.state].kind}>{STATE[op.state].word}</Pill></span>
+        <span><Pill kind={STATE[op.state].kind}>{t(STATE[op.state].word)}</Pill></span>
       </div>
       <div className="form-row">
         <button className="btn ghost" aria-expanded={showHistory} onClick={() => setShowHistory((s) => !s)}>
-          {showHistory ? "Hide history" : "Show history"}<span className="sr-only"> of {label}</span>
+          {showHistory ? t("ops.exc.hideHistory") : t("ops.exc.showHistory")}<span className="sr-only"> {t("ops.exc.of", { label })}</span>
         </button>
         {canAct && op.state === "dead" && (
-          <button className="btn" disabled={busy} onClick={onRedrive}>Try again<span className="sr-only"> {label}</span></button>
+          <button className="btn" disabled={busy} onClick={onRedrive}>{t("ops.exc.tryAgain")}<span className="sr-only"> {label}</span></button>
         )}
         {canAct && !settling && (
-          <button className="btn ghost" disabled={busy} onClick={() => setSettling(true)}>Settle by hand<span className="sr-only"> {label}</span></button>
+          <button className="btn ghost" disabled={busy} onClick={() => setSettling(true)}>{t("ops.exc.settle")}<span className="sr-only"> {label}</span></button>
         )}
       </div>
       {settling && (
-        <div className="notice" role="group" aria-label={`Settle ${label} by hand`}>
-          Only do this after you have checked with the partner yourself. It is recorded under your name, and it is
-          never shown as the partner's own confirmation.
+        <div className="notice" role="group" aria-label={t("ops.exc.settleLabel", { label })}>
+          {t("ops.exc.settleWarning")}
           <div className="form-row">
-            <button className="btn" disabled={busy} onClick={() => { setSettling(false); onSettle("confirmed"); }}>Record as confirmed</button>
-            <button className="btn" disabled={busy} onClick={() => { setSettling(false); onSettle("rejected"); }}>Record as refused</button>
-            <button className="btn ghost" onClick={() => setSettling(false)}>Cancel</button>
+            <button className="btn" disabled={busy} onClick={() => { setSettling(false); onSettle("confirmed"); }}>{t("ops.exc.recordConfirmed")}</button>
+            <button className="btn" disabled={busy} onClick={() => { setSettling(false); onSettle("rejected"); }}>{t("ops.exc.recordRefused")}</button>
+            <button className="btn ghost" onClick={() => setSettling(false)}>{t("ops.exc.cancel")}</button>
           </div>
         </div>
       )}
@@ -156,10 +156,10 @@ function History({ id }: { id: string }) {
   return (
     <Gate result={result}>{(h) => (
       <div className="sub">
-        <b>{h.chain_ok ? "History checks out" : `History does not check out at step ${h.bad_seq}`}</b>
+        <b>{h.chain_ok ? t("ops.exc.chainOk") : t("ops.exc.chainBad", { step: h.bad_seq ?? "" })}</b>
         <ol>
           {h.events.map((e) => (
-            <li key={e.seq}>{when(e.occurred_at)}: {EVENT[e.event_type] ?? e.event_type}{e.code ? ` (${e.code})` : ""} by {e.by}</li>
+            <li key={e.seq}>{when(e.occurred_at)}: {EVENT[e.event_type] ? t(EVENT[e.event_type]) : e.event_type}{e.code ? ` (${e.code})` : ""} {t("ops.exc.by", { who: e.by })}</li>
           ))}
         </ol>
       </div>

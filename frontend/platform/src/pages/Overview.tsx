@@ -15,15 +15,15 @@ function concerns(d: OverviewData): Concern[] {
     if (tn.audit.failed_logins >= 5) out.push({ kind: "warn", text: t("plat.overview.nameFailedLoginsFailed", { name: tn.name, failed_logins: tn.audit.failed_logins }) });
   }
   const w = d.work;
-  if (w.high_incidents > 0) out.push({ kind: "bad", text: `${w.high_incidents} SEV-0 or SEV-1 incident${w.high_incidents === 1 ? " is" : t("plat.overview.sAre")} still open`, go: "incidents" });
-  if (w.open_incidents > w.high_incidents) out.push({ kind: "warn", text: `${w.open_incidents - w.high_incidents} other incident${w.open_incidents - w.high_incidents === 1 ? " is" : t("plat.overview.sAre")} still open`, go: "incidents" });
-  if (w.suspensions_waiting > 0) out.push({ kind: "warn", text: `${w.suspensions_waiting} suspension or reinstatement request${w.suspensions_waiting === 1 ? " is" : t("plat.overview.sAre")} waiting for a second person`, go: "settings" });
-  if ((w.missing_control_tests ?? 0) > 0) out.push({ kind: "bad", text: `${w.missing_control_tests} hazard control test${w.missing_control_tests === 1 ? " is" : t("plat.overview.sAre")} missing from this build`, go: "hazards" });
-  if ((w.unverified_controls ?? 0) > 0) out.push({ kind: "warn", text: `${w.unverified_controls} hazard control${w.unverified_controls === 1 ? " is" : t("plat.overview.sAre")} waiting for an independent check`, go: "hazards" });
+  if (w.high_incidents > 0) out.push({ kind: "bad", text: t(w.high_incidents === 1 ? "plat.overview.highIncidentsOne" : "plat.overview.highIncidentsMany", { count: w.high_incidents }), go: "incidents" });
+  if (w.open_incidents > w.high_incidents) out.push({ kind: "warn", text: t((w.open_incidents - w.high_incidents) === 1 ? "plat.overview.otherIncidentsOne" : "plat.overview.otherIncidentsMany", { count: (w.open_incidents - w.high_incidents) }), go: "incidents" });
+  if (w.suspensions_waiting > 0) out.push({ kind: "warn", text: t(w.suspensions_waiting === 1 ? "plat.overview.suspensionsOne" : "plat.overview.suspensionsMany", { count: w.suspensions_waiting }), go: "settings" });
+  if ((w.missing_control_tests ?? 0) > 0) out.push({ kind: "bad", text: t((w.missing_control_tests ?? 0) === 1 ? "plat.overview.missingTestsOne" : "plat.overview.missingTestsMany", { count: (w.missing_control_tests ?? 0) }), go: "hazards" });
+  if ((w.unverified_controls ?? 0) > 0) out.push({ kind: "warn", text: t((w.unverified_controls ?? 0) === 1 ? "plat.overview.unverifiedOne" : "plat.overview.unverifiedMany", { count: (w.unverified_controls ?? 0) }), go: "hazards" });
   if (d.outbox.quarantined > 0) out.push({ kind: "bad", text: t("plat.overview.quarantinedEventSGave", { quarantined: d.outbox.quarantined }) });
   if (d.mail.failed > 0) out.push({ kind: "bad", text: t("plat.overview.failedEmailSCould", { failed: d.mail.failed }) });
   if ((d.outbox.oldest_pending_seconds ?? 0) > 300) {
-    out.push({ kind: "warn", text: `Oldest waiting event is ${Math.round((d.outbox.oldest_pending_seconds ?? 0) / 60)} minutes old` });
+    out.push({ kind: "warn", text: t("plat.overview.oldestWaiting", { minutes: Math.round((d.outbox.oldest_pending_seconds ?? 0) / 60) }) });
   }
   return out;
 }

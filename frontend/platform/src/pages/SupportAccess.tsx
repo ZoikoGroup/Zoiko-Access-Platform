@@ -19,7 +19,7 @@ const STATE: Record<SupportAccessRow["state"], { text: string; kind: "ok" | "war
 function minutesLeft(row: SupportAccessRow, now: number): string {
   if (row.state !== "active" || !row.ends_at) return "";
   const left = Math.max(0, Math.ceil((Date.parse(row.ends_at) - now) / 60000));
-  return `${left} minute${left === 1 ? "" : "s"} left`;
+  return t(left === 1 ? "plat.supportAccess.minutesLeftOne" : "plat.supportAccess.minutesLeftMany", { count: left });
 }
 
 /** One view, shown plainly: tables of simple rows, and anything else as numbers. */
@@ -173,7 +173,7 @@ export function SupportAccess() {
                   <Pill kind={STATE[r.state].kind}>{STATE[r.state].text}</Pill>{" "}
                   {minutesLeft(r, now) && <Pill kind="warn">{minutesLeft(r, now)}</Pill>}
                   <small>{r.minutes} minutes · {r.scopes.join(", ")} · asked {show(r.asked_at)}
-                    {r.decided_by ? t("plat.supportAccess.decidedByDecidedBy", { decided_by: r.decided_by }) : ""} · {r.uses} look{r.uses === 1 ? "" : "s"}</small>
+                    {r.decided_by ? t("plat.supportAccess.decidedByDecidedBy", { decided_by: r.decided_by }) : ""} · {t(r.uses === 1 ? "plat.supportAccess.looksOne" : "plat.supportAccess.looksMany", { count: r.uses })}</small>
                   <small>{r.reason}</small>
                 </div>
                 {(r.state === "active" || r.state === "requested") && (

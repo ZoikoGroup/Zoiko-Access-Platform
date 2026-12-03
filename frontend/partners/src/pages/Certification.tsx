@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { applyForCertification, getCertification, type CertApplication } from "../api";
 import { Card, Pill, type PillKind } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
-const STATUS: Record<CertApplication["status"], { text: string; kind: PillKind }> = {
-  submitted: { text: "Waiting for Zoiko", kind: "warn" },
-  accepted: { text: "In certification", kind: "info" },
-  declined: { text: "Declined", kind: "bad" },
+const STATUS: Record<CertApplication["status"], { text: MessageKey; kind: PillKind }> = {
+  submitted: { text: "part.cert.waitingZoiko", kind: "warn" },
+  accepted: { text: "part.cert.inCertification", kind: "info" },
+  declined: { text: "part.cert.declined", kind: "bad" },
 };
-const STAGE: Record<string, { text: string; kind: PillKind }> = {
-  sandbox: { text: "Sandbox: synthetic data only", kind: "info" },
-  certified: { text: "Certified: waiting to be put live", kind: "warn" },
-  live: { text: "Live: clinics may use it", kind: "ok" },
-  suspended: { text: "Suspended", kind: "bad" },
+const STAGE: Record<string, { text: MessageKey; kind: PillKind }> = {
+  sandbox: { text: "part.cert.stageSandbox", kind: "info" },
+  certified: { text: "part.cert.stageCertified", kind: "warn" },
+  live: { text: "part.cert.stageLive", kind: "ok" },
+  suspended: { text: "part.cert.stageSuspended", kind: "bad" },
 };
 
 /** Ask Zoiko to certify your system, and follow each step (DEV-373). Three different Zoiko people stand
@@ -24,47 +26,47 @@ export function Certification() {
   const [done, setDone] = useState("");
   const load = useCallback(async () => {
     try { setRows(await getCertification()); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load"); setRows([]); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); setRows([]); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(""); setDone("");
     try {
       await applyForCertification(form);
-      setDone("Sent. Zoiko support will look at it."); setForm({ ...form, note: "" }); await load();
+      setDone(t("part.cert.sent")); setForm({ ...form, note: "" }); await load();
     } catch (err) {
       const code = (err as { code?: string }).code;
-      setError(code === "CONFLICT_VERSION" ? "You already have an application for this system and version waiting."
-        : code === "VALIDATION_FAILED" ? "Check the system name (lowercase letters, digits, . _ -, 3 to 64) and the version (up to 32 characters)."
-        : err instanceof Error ? err.message : "Could not send");
+      setError(code === "CONFLICT_VERSION" ? t("part.cert.alreadyWaiting")
+        : code === "VALIDATION_FAILED" ? t("part.cert.checkFields")
+        : err instanceof Error ? err.message : t("part.cert.couldNotSend"));
     } finally { setBusy(false); }
   }
   return (
     <>
       <div className="hero"><div>
-        <h1>Certification</h1>
-        <p>Before any clinic can use your system with real patients, Zoiko certifies the exact version of its interface. Apply here; Zoiko support enrols it in the sandbox, a safety officer certifies it, and a third person puts it live. A new version needs certifying again.</p>
+        <h1>{t("part.cert.title")}</h1>
+        <p>{t("part.cert.intro")}</p>
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       {done && <div className="success" role="status">{done}</div>}
       <div className="grid">
-        <Card title="Apply" sub="Name your system the way Zoiko's connector for it is named (ask Zoiko support if you are not sure).">
+        <Card title={t("part.cert.apply")} sub={t("part.cert.applySub")}>
           <form className="add-form" onSubmit={(e) => void submit(e)}>
-            <label>System name<input value={form.connector_key} maxLength={64} placeholder="acme-lab" required onChange={(e) => setForm({ ...form, connector_key: e.target.value.trim().toLowerCase() })} /></label>
-            <label>Interface version<input value={form.profile_version} maxLength={32} required onChange={(e) => setForm({ ...form, profile_version: e.target.value.trim() })} /></label>
-            <label>Anything Zoiko should know (optional)<input value={form.note} maxLength={300} onChange={(e) => setForm({ ...form, note: e.target.value })} /></label>
-            <div><button className="btn" type="submit" disabled={busy}>{busy ? "Sending…" : "Apply for certification"}</button></div>
+            <label>{t("part.cert.systemName")}<input value={form.connector_key} maxLength={64} placeholder="acme-lab" required onChange={(e) => setForm({ ...form, connector_key: e.target.value.trim().toLowerCase() })} /></label>
+            <label>{t("part.cert.version")}<input value={form.profile_version} maxLength={32} required onChange={(e) => setForm({ ...form, profile_version: e.target.value.trim() })} /></label>
+            <label>{t("part.cert.note")}<input value={form.note} maxLength={300} onChange={(e) => setForm({ ...form, note: e.target.value })} /></label>
+            <div><button className="btn" type="submit" disabled={busy}>{busy ? t("part.cert.sending") : t("part.cert.applyButton")}</button></div>
           </form>
         </Card>
-        <Card title="Your applications">
-          {rows === null ? <div className="empty">Loading…</div> : rows.length === 0 ? <div className="empty">No application yet.</div> : rows.map((a) => (
+        <Card title={t("part.cert.yours")}>
+          {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("part.cert.none")}</div> : rows.map((a) => (
             <div key={a.id} className="appt">
               <div className="info">
-                <b>{a.connector_key} (version {a.profile_version}) <Pill kind={STATUS[a.status].kind}>{STATUS[a.status].text}</Pill>
-                  {a.stage && <> <Pill kind={STAGE[a.stage]?.kind ?? "info"}>{STAGE[a.stage]?.text ?? a.stage}</Pill></>}</b>
-                <small>Sent {new Date(a.created_at).toLocaleDateString()}.{a.note ? ` You wrote: ${a.note}` : ""}</small>
-                {a.status === "declined" && a.decision_note && <small>Zoiko's reason: {a.decision_note}</small>}
-                {a.status === "submitted" && !a.known_here && <small>Zoiko does not have a connector by this name installed yet; support will tell you what is needed.</small>}
+                <b>{t("part.cert.systemVersion", { system: a.connector_key, version: a.profile_version })} <Pill kind={STATUS[a.status].kind}>{t(STATUS[a.status].text)}</Pill>
+                  {a.stage && <> <Pill kind={STAGE[a.stage]?.kind ?? "info"}>{STAGE[a.stage] ? t(STAGE[a.stage].text) : a.stage}</Pill></>}</b>
+                <small>{t("part.cert.sentOn", { date: new Date(a.created_at).toLocaleDateString() })}{a.note ? ` ${t("part.cert.youWrote", { note: a.note })}` : ""}</small>
+                {a.status === "declined" && a.decision_note && <small>{t("part.cert.reason", { reason: a.decision_note })}</small>}
+                {a.status === "submitted" && !a.known_here && <small>{t("part.cert.notInstalled")}</small>}
               </div>
             </div>
           ))}

@@ -1,22 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, addReference, getReferences, withdrawReference, type RecordReference } from "../api";
 import { Card, Pill } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
-const KIND: Record<string, string> = {
-  consultation_note: "Consultation note", result: "Result", letter: "Letter", imaging: "Imaging", other: "Other record",
+const KIND: Record<string, MessageKey> = {
+  consultation_note: "clin.refs.kindNote", result: "clin.refs.kindResult", letter: "clin.refs.kindLetter", imaging: "clin.refs.kindImaging", other: "clin.refs.kindOther",
 };
-const REASON: Record<string, string> = {
-  entered_in_error: "Entered in error", wrong_patient: "Recorded for the wrong patient",
-  removed_at_source: "No longer held in the clinic's system", other: "Other",
+const REASON: Record<string, MessageKey> = {
+  entered_in_error: "clin.refs.inError", wrong_patient: "clin.refs.wrongPatient",
+  removed_at_source: "clin.refs.removedAtSource", other: "clin.refs.other",
 };
-const REASON_SHOWN: Record<string, string> = { ...REASON, retention_period: "Erased after the retention period" };
+const REASON_SHOWN: Record<string, MessageKey> = { ...REASON, retention_period: "clin.refs.retention" };
 
 function why(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
-  return code === "POLICY_DENIED" ? "You can only do this while treating this patient (not when following up read only), for your own clinic's records."
-    : code === "VALIDATION_FAILED" ? "Check the details: the system is a short code (small letters, digits, - or _), the record number has no spaces and includes a digit, and the date is not in the future."
-    : code === "CONFLICT_VERSION" ? "That record is already listed."
-    : e instanceof Error ? e.message : "That did not work";
+  return code === "POLICY_DENIED" ? t("clin.refs.notTreating")
+    : code === "VALIDATION_FAILED" ? t("clin.refs.checkDetails")
+    : code === "CONFLICT_VERSION" ? t("clin.refs.alreadyListed")
+    : e instanceof Error ? e.message : t("common.didNotWork");
 }
 
 function Row({ r, onDone }: { r: RecordReference; onDone: () => Promise<void> }) {
@@ -32,18 +34,18 @@ function Row({ r, onDone }: { r: RecordReference; onDone: () => Promise<void> })
   return (
     <div className="appt">
       <div className="info">
-        <b>{KIND[r.kind] ?? r.kind} <Pill kind={r.status === "active" ? "ok" : "warn"}>{r.status === "active" ? "Held" : "Withdrawn"}</Pill></b>
-        <small>Dated {r.refers_to} · {r.organization.name} · system {r.system} · record {r.external_id}</small>
-        {r.withdrawn_reason && <small>Withdrawn: {REASON_SHOWN[r.withdrawn_reason] ?? r.withdrawn_reason}</small>}
+        <b>{KIND[r.kind] ? t(KIND[r.kind]) : r.kind} <Pill kind={r.status === "active" ? "ok" : "warn"}>{r.status === "active" ? t("clin.refs.held") : t("clin.refs.withdrawnPill")}</Pill></b>
+        <small>{t("clin.refs.line", { date: r.refers_to, org: r.organization.name, system: r.system, record: r.external_id })}</small>
+        {r.withdrawn_reason && <small>{t("clin.refs.withdrawn", { reason: REASON_SHOWN[r.withdrawn_reason] ? t(REASON_SHOWN[r.withdrawn_reason]) : r.withdrawn_reason })}</small>}
         {error && <div className="error" role="alert">{error}</div>}
       </div>
       {r.status === "active" && (
         <div className="row">
-          <select aria-label={`Why withdraw record ${r.external_id}`} value={reason} onChange={(e) => setReason(e.target.value)}>
-            <option value="">Why withdraw?</option>
-            {Object.entries(REASON).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          <select aria-label={t("clin.refs.whyWithdrawRecord", { record: r.external_id })} value={reason} onChange={(e) => setReason(e.target.value)}>
+            <option value="">{t("clin.refs.whyWithdraw")}</option>
+            {Object.entries(REASON).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
           </select>
-          <button className="btn ghost" disabled={busy || !reason} onClick={() => void withdraw()}>Withdraw</button>
+          <button className="btn ghost" disabled={busy || !reason} onClick={() => void withdraw()}>{t("clin.refs.withdraw")}</button>
         </div>
       )}
     </div>
@@ -77,30 +79,30 @@ export function RecordReferences({ person, name, onClose }: { person: string; na
   }
 
   return (
-    <Card title={`Records held elsewhere: ${name}`} sub="Where this patient's records are kept. No text, values or files are stored here."
-      action={<button className="btn ghost" onClick={onClose}>Close</button>}>
-      {off ? <div className="notice" role="status">Record references are not switched on here.</div> : (
+    <Card title={t("clin.refs.title", { name })} sub={t("clin.refs.sub")}
+      action={<button className="btn ghost" onClick={onClose}>{t("clin.refs.close")}</button>}>
+      {off ? <div className="notice" role="status">{t("clin.refs.off")}</div> : (
         <>
-          {rows === null ? <div className="empty">{error ? "Could not load the list." : "Loading…"}</div>
-            : rows.length === 0 ? <div className="empty">Nothing listed yet.</div>
+          {rows === null ? <div className="empty">{error ? t("clin.refs.couldNotLoad") : t("common.loading")}</div>
+            : rows.length === 0 ? <div className="empty">{t("clin.refs.nothing")}</div>
             : rows.map((r) => <Row key={r.id} r={r} onDone={load} />)}
           {error && <div className="error" role="alert">{error}</div>}
           <form className="ref-form" onSubmit={(e) => void add(e)} style={{ marginTop: 16 }}>
-            <label>Kind of record
+            <label>{t("clin.refs.kind")}
               <select value={form.kind} onChange={(e) => set("kind", e.target.value)}>
-                {Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                {Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}
               </select>
             </label>
-            <label>System it is held in (a short code, such as emis)
+            <label>{t("clin.refs.system")}
               <input value={form.system} maxLength={40} onChange={(e) => set("system", e.target.value.toLowerCase())} required />
             </label>
-            <label>Record number in that system
+            <label>{t("clin.refs.recordNo")}
               <input value={form.external_id} maxLength={64} onChange={(e) => set("external_id", e.target.value.trim())} required />
             </label>
-            <label>Date of the record
+            <label>{t("clin.refs.date")}
               <input type="date" value={form.refers_to} max={new Date().toISOString().slice(0, 10)} onChange={(e) => set("refers_to", e.target.value)} required />
             </label>
-            <div><button className="btn" type="submit" disabled={busy || !form.system || !form.external_id || !form.refers_to}>{busy ? "Saving…" : "Add reference"}</button></div>
+            <div><button className="btn" type="submit" disabled={busy || !form.system || !form.external_id || !form.refers_to}>{busy ? t("clin.refs.saving") : t("clin.refs.add")}</button></div>
           </form>
         </>
       )}

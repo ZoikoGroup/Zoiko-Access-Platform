@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { answerCrossMatch, getCrossMatching, setCrossMatching, type CrossCase } from "../api";
 import { Card, Pill, type PillKind } from "../ui";
+import { t } from "@shared/i18n";
+import type { MessageKey } from "@shared/locales/en";
 
-const STATE: Record<CrossCase["state"], { text: string; kind: PillKind }> = {
-  open: { text: "Waiting for both organizations", kind: "warn" },
-  confirmed: { text: "Both say it is the same person", kind: "ok" },
-  not_same: { text: "Not the same person", kind: "info" },
+const STATE: Record<CrossCase["state"], { text: MessageKey; kind: PillKind }> = {
+  open: { text: "ops.cross.open", kind: "warn" },
+  confirmed: { text: "ops.cross.confirmed", kind: "ok" },
+  not_same: { text: "ops.cross.notSame", kind: "info" },
 };
-const FACTOR: Record<string, string> = { birth_date: "date of birth", surname: "surname", phone: "phone" };
+const FACTOR: Record<string, MessageKey> = { birth_date: "ops.cross.birthDate", surname: "ops.cross.surname", phone: "ops.cross.phone" };
 
 /** Possible matches between this clinic's patients and another organization's (DEV-363). */
 export function CrossMatches() {
@@ -16,41 +18,41 @@ export function CrossMatches() {
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     try { setData(await getCrossMatching()); setError(""); }
-    catch (e) { setError(e instanceof Error ? e.message : "Could not load"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   async function run(work: () => Promise<unknown>) {
     setBusy(true); setError("");
     try { await work(); await load(); }
-    catch (e) { setError(e instanceof Error ? e.message : "That did not work"); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(false); }
   }
   return (
-    <Card title="Matches with other organizations"
-      sub="Only fingerprints of a patient's date of birth with their surname, and of their phone, are compared: never names or details. Nothing is merged. Each organization answers for its own patient; only when both say “same” does either learn who the other is.">
+    <Card title={t("ops.cross.title")}
+      sub={t("ops.cross.sub")}>
       {error && <div className="error" role="alert">{error}</div>}
-      {data === null ? <div className="empty">{error ? "Could not load." : "Loading…"}</div> : (
+      {data === null ? <div className="empty">{error ? t("ops.cross.couldNotLoad") : t("common.loading")}</div> : (
         <>
           <div className="row">
-            <Pill kind={data.active ? "ok" : "info"}>{data.active ? "Taking part" : "Not taking part"}</Pill>
+            <Pill kind={data.active ? "ok" : "info"}>{data.active ? t("ops.cross.takingPart") : t("ops.cross.notTakingPart")}</Pill>
             {data.can_set && (
               <button className="btn ghost" disabled={busy} onClick={() => void run(() => setCrossMatching(!data.active))}>
-                {data.active ? "Stop taking part (removes our fingerprints)" : "Take part"}
+                {data.active ? t("ops.cross.stop") : t("ops.cross.takePart")}
               </button>
             )}
-            {!data.can_set && <small>Only your clinic administrator can change this.</small>}
+            {!data.can_set && <small>{t("ops.cross.adminOnly")}</small>}
           </div>
-          {data.cases.length === 0 ? <div className="empty">No possible matches with other organizations.</div> : data.cases.map((c) => (
+          {data.cases.length === 0 ? <div className="empty">{t("ops.cross.none")}</div> : data.cases.map((c) => (
             <div key={c.id} className="appt">
               <div className="info">
-                <b>Your patient {c.patient.initials || "?"}{c.patient.birth_year ? `, born ${c.patient.birth_year}` : ""} <Pill kind={STATE[c.state].kind}>{STATE[c.state].text}</Pill></b>
-                <small>The same {c.factors.map((f) => FACTOR[f] ?? f).join(", ")}.{c.other_organization ? ` Also known at ${c.other_organization}.` : ""}</small>
-                <small>{c.my_answer ? `You said: ${c.my_answer === "same" ? "the same person" : "not the same person"}.` : "You have not answered."} {c.their_answer_given ? "The other organization has answered." : "The other organization has not answered yet."}</small>
+                <b>{t("ops.cross.yourPatient", { initials: c.patient.initials || "?" })}{c.patient.birth_year ? `, ${t("ops.cross.born", { year: c.patient.birth_year })}` : ""} <Pill kind={STATE[c.state].kind}>{t(STATE[c.state].text)}</Pill></b>
+                <small>{t("ops.cross.theSame", { what: c.factors.map((f) => (FACTOR[f] ? t(FACTOR[f]) : f)).join(", ") })}{c.other_organization ? ` ${t("ops.cross.alsoKnown", { org: c.other_organization })}` : ""}</small>
+                <small>{c.my_answer ? t("ops.cross.youSaid", { answer: c.my_answer === "same" ? t("ops.cross.answerSame") : t("ops.cross.answerNotSame") }) : t("ops.cross.notAnswered")} {c.their_answer_given ? t("ops.cross.theyAnswered") : t("ops.cross.theyHaveNot")}</small>
               </div>
               {c.state === "open" && !c.my_answer && (
                 <div className="row">
-                  <button className="btn" disabled={busy} onClick={() => void run(() => answerCrossMatch(c.id, "same"))}>Same person</button>
-                  <button className="btn ghost" disabled={busy} onClick={() => void run(() => answerCrossMatch(c.id, "not_same"))}>Not the same</button>
+                  <button className="btn" disabled={busy} onClick={() => void run(() => answerCrossMatch(c.id, "same"))}>{t("ops.cross.samePerson")}</button>
+                  <button className="btn ghost" disabled={busy} onClick={() => void run(() => answerCrossMatch(c.id, "not_same"))}>{t("ops.cross.notTheSame")}</button>
                 </div>
               )}
             </div>

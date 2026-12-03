@@ -33,7 +33,7 @@ function Row({ m, me, canPropose, canDecide, onDone }: { m: CodeMapping; me: str
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
         <b>{m.source_code} {m.source_display && `(${m.source_display})`} <Pill kind={s.kind}>{s.text}</Pill></b>
-        <small>{m.source_system} · seen {m.seen_count} time{m.seen_count === 1 ? "" : "s"}{m.target_code ? ` · SNOMED CT ${m.target_code}` : ""}{m.proposed_by_name ? t("plat.codeMaps.proposedByProposedBy", { proposed_by_name: m.proposed_by_name }) : ""}{m.decided_by_name ? t("plat.codeMaps.decidedByDecidedBy", { decided_by_name: m.decided_by_name }) : ""}</small>
+        <small>{t(m.seen_count === 1 ? "plat.codeMaps.seenOne" : "plat.codeMaps.seenMany", { system: m.source_system, count: m.seen_count })}{m.target_code ? t("plat.codeMaps.snomedCode", { code: m.target_code }) : ""}{m.proposed_by_name ? t("plat.codeMaps.proposedByProposedBy", { proposed_by_name: m.proposed_by_name }) : ""}{m.decided_by_name ? t("plat.codeMaps.decidedByDecidedBy", { decided_by_name: m.decided_by_name }) : ""}</small>
         {m.reject_reason && <small>Reason: {m.reject_reason.replace(/_/g, " ")}</small>}
         {error && <div className="error" role="alert">{error}</div>}
       </div>
@@ -67,7 +67,7 @@ export function CodeMaps() {
     try {
       setData(await getCodeMaps()); setError("");
       if (released && released > 0) {
-        setDone(released === 1 ? t("plat.codeMaps.releasedOne") : t("plat.codeMaps.releasedMany").replace("{n}", String(released)));
+        setDone(released === 1 ? t("plat.codeMaps.releasedOne") : t("plat.codeMaps.releasedMany", { n: released }));
       }
     }
     catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }

@@ -1,5 +1,6 @@
 // Small shared building blocks. No chart library: the donut is plain SVG.
 import type { ReactNode } from "react";
+import { t } from "./i18n";
 
 const ICONS: Record<string, string> = {
   dashboard: "M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z",
@@ -81,7 +82,7 @@ export function Pill({ kind, children }: { kind: PillKind; children: ReactNode }
   return <span className={`pill ${kind}`}>{children}</span>;
 }
 
-export function Table({ headers, rows, empty, label = "Table" }: {
+export function Table({ headers, rows, empty, label = t("sh.table") }: {
   headers: string[]; rows: ReactNode[][]; empty: string; label?: string;
 }) {
   if (rows.length === 0) return <div className="empty">{empty}</div>;

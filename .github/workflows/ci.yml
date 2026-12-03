@@ -138,6 +138,9 @@ jobs:
           cp .env.example .env
           key="k1:$(python -c 'import base64,secrets;print(base64.b64encode(secrets.token_bytes(32)).decode())')"
           sed -i "s|^ZOIKO_FIELD_KEYS=.*|ZOIKO_FIELD_KEYS=${key}|" .env
+          # Push alerts on for robot 26 (A11): "console" sends nothing; a VAPID key made for this run.
+          vapid="$(python -c 'import base64,secrets;print(base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode())')"
+          printf 'PUSH_PROVIDER=console\nVAPID_PRIVATE_KEY=%s\nVAPID_SUBJECT=mailto:robots@example.org\n' "$vapid" >> .env
       - name: Start the stack
         run: docker compose up -d --build db backend worker webhooks mail
       - name: Wait for the API

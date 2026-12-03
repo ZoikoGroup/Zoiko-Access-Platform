@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AuthShell, PasswordField } from "./AuthShell";
+import { t } from "./i18n";
 
 export interface LinkAction { action: "verify" | "reset"; token: string }
 
@@ -47,13 +48,13 @@ function Verify({ token, onDone, verify }: { token: string; onDone: () => void; 
 
   return (
     <>
-      <h2>{state === "ok" ? "Email verified" : state === "bad" ? "This link did not work" : "Verifying…"}</h2>
+      <h2>{state === "ok" ? t("link.verified") : state === "bad" ? t("link.didNotWork") : t("link.verifying")}</h2>
       <p className="lead">
-        {state === "ok" && "Thank you. Your email address is confirmed."}
-        {state === "bad" && "The link may have expired or already been used. Send a new one from your account page, or ask your administrator."}
-        {state === "working" && "One moment."}
+        {state === "ok" && t("link.verifiedBody")}
+        {state === "bad" && t("link.didNotWorkStaff")}
+        {state === "working" && t("link.oneMoment")}
       </p>
-      {state !== "working" && <button className="btn wide" onClick={onDone}>Continue to Zoiko Access</button>}
+      {state !== "working" && <button className="btn wide" onClick={onDone}>{t("link.continue")}</button>}
     </>
   );
 }
@@ -68,34 +69,34 @@ function Reset({ token, onDone, reset }: { token: string; onDone: () => void; re
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (password !== confirm) { setError("The two passwords do not match."); return; }
+    if (password !== confirm) { setError(t("link.noMatch")); return; }
     setBusy(true);
     try {
       await reset(token, password);
       setDone(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not reset the password");
+      setError(err instanceof Error ? err.message : t("link.couldNotReset"));
     } finally { setBusy(false); }
   }
 
   if (done) {
     return (
       <>
-        <h2>Password changed</h2>
-        <p className="lead">You have been signed out everywhere. Sign in with your new password.</p>
-        <button className="btn wide" onClick={onDone}>Go to sign in</button>
+        <h2>{t("link.changed")}</h2>
+        <p className="lead">{t("link.changedBody")}</p>
+        <button className="btn wide" onClick={onDone}>{t("link.goToSignIn")}</button>
       </>
     );
   }
   return (
     <form onSubmit={(e) => void submit(e)}>
-      <h2>Choose a new password</h2>
-      <p className="lead">A long password that is not your email.</p>
-      <PasswordField id="new-password" label="New password" value={password} onChange={setPassword} autoComplete="new-password" />
-      <PasswordField id="confirm-password" label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
+      <h2>{t("link.choose")}</h2>
+      <p className="lead">{t("link.chooseBody")}</p>
+      <PasswordField id="new-password" label={t("link.newPassword")} value={password} onChange={setPassword} autoComplete="new-password" />
+      <PasswordField id="confirm-password" label={t("link.confirmNew")} value={confirm} onChange={setConfirm} autoComplete="new-password" />
       {error && <div className="error" role="alert">{error}</div>}
       <button className="btn wide" type="submit" disabled={busy || !password || !confirm}>
-        {busy ? "Saving…" : "Set new password"}
+        {busy ? t("link.saving") : t("link.setNew")}
       </button>
     </form>
   );

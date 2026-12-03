@@ -21,6 +21,7 @@
   "GET /exchange/requests/{x}/trend",
   "GET /me",
   "GET /messages/threads/{x}",
+  "GET /my/push",
   "GET /services",
   "GET /staff/alert-phone",
   "POST /auth/change-password",
@@ -51,6 +52,7 @@
   "POST /exchange/requests/{x}/dispute",
   "POST /exchange/requests/{x}/review",
   "POST /messages/threads/{x}/reply",
+  "POST /my/push",
   "POST /referrals/{x}/decide",
   "POST /staff/alert-phone",
   "POST /staff/alert-phone/confirm"
@@ -76,6 +78,7 @@
   "GET /me",
   "GET /messages/threads",
   "GET /messages/threads/{x}",
+  "GET /my/push",
   "GET /people/{x}/coverage",
   "GET /people/{x}/death",
   "GET /people/{x}/identity",
@@ -134,6 +137,7 @@
   "POST /auth/display-name",
   "POST /auth/email",
   "POST /auth/resend-verification",
+  "POST /my/push",
   "POST /staff/alert-phone",
   "POST /staff/alert-phone/confirm",
   "POST /staff/fhir/quarantine/{x}/{x}"

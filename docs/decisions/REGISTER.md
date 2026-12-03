@@ -3317,6 +3317,34 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Left as warnings, on purpose:** no narrative `text` (Zoiko refuses it: free text could carry personal data); SNOMED CT and UCUM codes not checked (no NHS terminology server in CI); a value's performer and effective time, and a report's `issued` time, are recommended, not required.
 - **Checked:** new tests for both rules; the validator, HL7 v2, intake, sandbox, FHIR API and exchange tests.
 
+### DEV-425: push alerts for doctors and clinic staff (2 December 2026)
+
+- **Why:** push (DEV-423) reached patients only. The two alerts that most need a person, a critical result and partner requests held too long, reached staff only by email or text.
+- **What:**
+  - **Critical result:** the doctor who placed the order also gets a push on each device they turned on, marked high priority, with the fixed text wording "A result needs your attention on Zoiko Access. Please sign in now." A push alone **never counts as reaching the doctor**: nothing confirms it was seen, so when no email and no text can reach them, clinic staff are still told to reach the doctor another way (DEV-381), exactly as before.
+  - **Held partner requests:** each clinic administrator gets the fixed "Something at your clinic needs a decision" push, at most once a day per clinic (its own check, so a clinic whose administrators have no confirmed email is not pushed every hour).
+  - `my/push` is open to every login: each turns push on for its own devices only.
+  - One shared card (`@shared/PushCard`) in the patient app (Notifications), the doctor app (My account) and the staff console (Settings); the doctor app and the staff console have their own service worker, which opens the app when the alert is tapped. The patient app's own copy is replaced by the shared card.
+- **Checked:** new tests (a doctor turns push on; a critical result pushes the urgent wording at high priority; a push alone still leaves the unreached mark for staff); the push, alert-phone, held-request escalation and urgent-failure tests; contract refreshed; all five apps type-check.
+
+### DEV-426: push for a child's parent or guardian (2 December 2026)
+
+- **Why:** a parent or guardian could be emailed about a young patient's appointments (with the patient's own agreement), but not pushed.
+- **What:** when a young patient's appointment is confirmed, cancelled, moved or due, each parent or guardian now also gets the fixed "There is an update for you on Zoiko Access. Sign in to see it." push on the devices they turned on. The rules are the email's own:
+  - only with the PATIENT's own yes in the consent register (`guardian_email`), never a guardian's;
+  - only a parent or guardian (not any other carer) whose grant is active, approved, in date and still includes appointments; never after the patient has died;
+  - only appointment changes; a routine reminder waits out the guardian's quiet hours.
+  - The one difference: no confirmed email address is needed, because turning push on for a device is the guardian's own choice.
+- `trust.guardian_logins()` gives those guardians' logins; `guardian_email_targets()` now uses the same grant rules (one place, `_guardian_grants`).
+- **Checked:** four new tests (a push without an email address; none before the patient agrees; none when appointments were taken out of the grant; none for another kind of carer) and the existing guardian-email and push tests.
+
+### DEV-427: every screen's words in the translation catalogue (3 December 2026)
+
+- **Why:** `HANDOVER.md` listed "finishing `@shared/i18n` adoption on `frontend/partners`" as not built. A check of all five apps found 22 screens and 10 shared components still holding their English in code: Authorizations and Certification (partners); My Health Records, care cards, the doctor directory, who can see my information, the email-link pages and the language of emails and texts (patient); qualifications, emergency access, medicines, record references, handoffs and care plans (doctor app); booking stage, forecast, cross-organization matches, a doctor's credentials, ledger, safety cards, exceptions and workflow controls (staff console); and the shared attachments, booking and step histories, stage list, crash notice, quick search, qualifications, outside sign-ins, email-link pages and table.
+- **What:** every one now reads its words through `t()`; about 820 keys added to `shared/src/locales/en.ts` (prefixes `part.auth`, `part.cert`, `msglang`, `care`, `docdir`, `rec`, `link`, `who`, `clin.cred|emerg|meds|refs|hand|plan`, `ops.stage|forecast|cross|pcred|ledger|safety|exc|wf`, `sh.*`). The English is word for word what was on screen before, so the robots' text checks still match; plurals that were built in code ("1 bill was", "3 bills were") are now two keys. `PRIVILEGE_STATE.text` in `@shared/Qualifications` is now a catalogue key (both callers show it with `t()`); the workflow controls reuse the engine page's state names (`ops.engine.state*`) instead of a second copy.
+- **Not done:** a language other than English. The catalogue is ready for one; the words need a translator and a check.
+- **Checked:** all five apps type-check; no duplicate keys in the catalogue. The robot suite was not run here (it needs the full stack).
+
 ### Note: the whole backend suite, run once on 23 November
 
 3,097 passed, 2 skipped, 4 failed (3 hours). The 4 failures were the API and event snapshot checks, because code was changed while the run was going (the merge events of DEV-365 and the endpoints of DEV-366 to DEV-368 were added after it started). Run again on the final code, the event catalogue and OpenAPI tests pass (31 passed, then the snapshot refreshed for the last new endpoint: 7 passed).

@@ -101,7 +101,7 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
             </form>
           </Card>
         )}
-        <Card title={`${rows?.length ?? 0} incident${rows?.length === 1 ? "" : "s"}, ${open} open`} sub={t("plat.incidents.openOnesFirstThen")}>
+        <Card title={t(rows?.length === 1 ? "plat.incidents.countOne" : "plat.incidents.countMany", { count: rows?.length ?? 0, open })} sub={t("plat.incidents.openOnesFirstThen")}>
           {!canWrite && error && <div className="error" role="alert">{error}</div>}
           {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("plat.incidents.nothingRecordedYet")}</div> : rows.map((r) => (
             <div key={r.id} className="appt">

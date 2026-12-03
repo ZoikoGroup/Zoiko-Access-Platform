@@ -182,13 +182,13 @@ export function Packs({ canWrite, canAttest }: { canWrite: boolean; canAttest: b
               <div key={c.country} className="appt">
                 <div className="info">
                   <b>{c.country} <Pill kind={c.on.length ? "ok" : "info"}>{c.on.length ? t("plat.packs.oncountSwitchedOn", { onCount: c.on.length }) : t("plat.packs.nothingInForce")}</Pill></b>
-                  <small>{c.on.length ? c.on.map((x) => x.replace(/_/g, " ")).join(", ") : t("plat.packs.noSignedCurrentPack")} · {c.customers} customer{c.customers === 1 ? "" : "s"} in this country</small>
+                  <small>{c.on.length ? c.on.map((x) => x.replace(/_/g, " ")).join(", ") : t("plat.packs.noSignedCurrentPack")} · {t(c.customers === 1 ? "plat.packs.customersOne" : "plat.packs.customersMany", { count: c.customers })}</small>
                 </div>
               </div>
             ))}
           </Card>
         )}
-        <Card title={`${rows?.length ?? 0} pack${rows?.length === 1 ? "" : "s"}`}>
+        <Card title={t(rows?.length === 1 ? "plat.packs.countOne" : "plat.packs.countMany", { count: rows?.length ?? 0 })}>
           {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("plat.packs.noCountryPackYet")}</div>
             : rows.map((p) => <PackCard key={p.id} p={p} canWrite={canWrite} canAttest={canAttest} onDone={load} />)}
         </Card>

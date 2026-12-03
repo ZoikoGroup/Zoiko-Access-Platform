@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { changePassword, clearDisplayName, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setEmail, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, getBusinessHours, setBusinessHours, getTwoStepRule, setTwoStepRule, twoStepApi, getSupportAccess, supportAccessStep, type SupportAccessRow, type Staff, getBookingSystem, setBookingSystem, setPrivilegesEnforced, setRegion, setUrgentContact, securityCall } from "../api";
 import { TwoStepCard } from "@shared/TwoStep";
+import { PushCard } from "@shared/PushCard";
+import { pushApi } from "../api";
 import { SecurityCards } from "@shared/Security";
 import { ChangePassword } from "../ChangePassword";
 import { EmailCard } from "../EmailCard";
@@ -407,6 +409,7 @@ export function Settings({ staff }: { staff: Staff | null }) {
             <EmailCard load={getEmailStatus} onSave={setEmail} onResend={resendVerification} />
             <ChangePassword onChange={changePassword} />
             <TwoStepCard api={twoStepApi} />
+            <PushCard api={pushApi} sub={t("notices.pushSubStaff")} />
             <TwoStepRule />
             <SupportAccessCard />
             <SecurityCards call={securityCall} />

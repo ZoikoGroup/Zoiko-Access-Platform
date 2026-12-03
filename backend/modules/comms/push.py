@@ -1,9 +1,10 @@
 """Push notifications on a person's own devices (A11).
 
-A login turns push on for a device; from then on, whenever that patient would be emailed or texted
-about their own care, each of their devices also gets a push with the fixed "update" wording (never
-what changed, never about whom: a lock screen is as public as a text). Guardians and other people a
-login acts for get nothing here, as with emails. Sending is foundation/push.py.
+A login turns push on for a device. A patient's devices then get the fixed "update" wording whenever
+they would be emailed about their own care; a doctor's get "A result needs your attention" when a
+result they ordered comes back critical; a clinic administrator's get the daily held-requests line.
+Never what changed, never about whom: a lock screen is as public as a text. Guardians and other
+people a login acts for get nothing here, as with emails. Sending is foundation/push.py.
 """
 from __future__ import annotations
 
@@ -121,9 +122,10 @@ def turn_off(actor_ref: str, device_id: Any) -> bool:
     return True
 
 
-def push_to_login(actor_ref: str, *, kind: str, language: str = "", urgency: str = "normal",
-                  not_before: dt.datetime | None = None) -> int:
-    """Queue the "update" push to each of this login's devices. Call inside the change's
+def push_to_login(actor_ref: str, *, kind: str, template: str = "update", language: str = "",
+                  urgency: str = "normal", not_before: dt.datetime | None = None) -> int:
+    """Queue a push with one fixed wording (`template`: "update" for patients; "urgent" or
+    "urgent_staff" for clinic staff) to each of this login's devices. Call inside the change's
     transaction, in the login's tenant. Returns how many were queued."""
     if not push.available():
         return 0
@@ -139,7 +141,8 @@ def push_to_login(actor_ref: str, *, kind: str, language: str = "", urgency: str
             continue
         if push.queue_push(kind=kind, subscription_ref=row.public_id,
                            target=push.Target(data["e"], data["p"], data["a"]),
-                           language=language, urgency=urgency, not_before=not_before):
+                           template=template, language=language, urgency=urgency,
+                           not_before=not_before):
             queued += 1
     return queued
 
