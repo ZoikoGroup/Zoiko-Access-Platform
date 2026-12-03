@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { API, LOGINS, SERVICE, apiToken, bearer, signIn } from "../helpers";
+import { API, LOGINS, SERVICE, addFreeTimes, apiToken, bearer, signIn } from "../helpers";
 
 // Robot 27 (nearby search): with the patient's own location, Find Healthcare sorts by distance and
 // shows the nearest site of each service. The browser is given a made-up position in London; the
@@ -7,6 +7,9 @@ import { API, LOGINS, SERVICE, apiToken, bearer, signIn } from "../helpers";
 test.use({ geolocation: { latitude: 51.5074, longitude: -0.1278 }, permissions: ["geolocation"] });
 
 test("a patient finds care near them", async ({ page, request }) => {
+  // A site counts as "nearest" only where the service has a free time; earlier robots may have
+  // booked every seeded one, so give the first site (the one placed on the map below) its own.
+  await addFreeTimes(request);
   const headers = bearer(await apiToken(request, LOGINS.admin));
   const place = ((await (await request.get(`${API}locations`, { headers })).json()).locations as
     { id: string; name: string; phone: string; address: string }[])[0];
