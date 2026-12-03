@@ -116,6 +116,8 @@ function Row({ inv, canAdmin, onDone }: { inv: InvoiceRow; canAdmin: boolean; on
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
         <b>{inv.number} <Pill kind={s.kind}>{t(s.textKey)}</Pill> {inv.patient_name ?? ""}</b>
+        {(inv.insurer_minor ?? 0) > 0 && <small>{t("ops.billing.insurerCovers", { amount: money(inv.insurer_minor ?? 0, inv.currency) })}{inv.status === "issued" ? t("ops.billing.patientPays", { balance: money(inv.balance_minor, inv.currency) }) : ""}</small>}
+        {(inv.insurer_back_minor ?? 0) > 0 && <small>{t("ops.billing.insurerBack", { amount: money(inv.insurer_back_minor ?? 0, inv.currency) })}</small>}
         <small>{money(inv.total_minor, inv.currency)}{inv.credited_minor > 0 ? t("ops.billing.creditedBalance", { credited: money(inv.credited_minor, inv.currency), balance: money(inv.balance_minor, inv.currency) }) : ""}{t("ops.billing.duePrefix", { due: inv.due_on ?? t("ops.billing.dueNa") })}{inv.payment_ref ? t("ops.billing.paymentRefDetail", { ref: inv.payment_ref }) : ""}</small>
         {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
       </div>
@@ -132,7 +134,7 @@ function Row({ inv, canAdmin, onDone }: { inv: InvoiceRow; canAdmin: boolean; on
             {REASONS.map(([v, key]) => <option key={v} value={v}>{t(key)}</option>)}
           </select>
         )}
-        {canAdmin && inv.status !== "void" && inv.credited_minor === 0 && <button className="btn ghost" disabled={busy} onClick={() => void run("void")}>{t("ops.billing.cancelInvoice")}</button>}
+        {canAdmin && inv.status !== "void" && inv.credited_minor === 0 && !inv.insurer_minor && !inv.insurer_back_minor && <button className="btn ghost" disabled={busy} onClick={() => void run("void")}>{t("ops.billing.cancelInvoice")}</button>}
         {canAdmin && (inv.status === "issued" || inv.status === "paid") && (
           <>
             <input aria-label={t("ops.billing.creditAmountAria", { num: inv.number })} inputMode="decimal" placeholder={t("ops.billing.creditPlaceholder")} value={amount} onChange={(e) => setAmount(e.target.value)} style={{ width: 130 }} />
@@ -206,7 +208,7 @@ export function Billing() {
       const amount = (minor: number) => (minor / 100).toFixed(2);
       saveCsv("zoiko-bills",
         ["Bill", "Made on", "Status", "Patient reference", "Currency", "Total", "Credited", "Balance", "Due on", "Paid on", "Payment reference"],
-        got.rows.map((i) => [i.number, (i.created_at ?? "").slice(0, 10), i.status, i.person_ref, i.currency, amount(i.total_minor), amount(i.credited_minor), amount(i.balance_minor), i.due_on ?? "", (i.paid_at ?? "").slice(0, 10), i.payment_ref]));
+        got.rows.map((i) => [i.number, (i.created_at ?? "").slice(0, 10), i.status, i.person_ref, i.currency, amount(i.total_minor), amount(i.credited_minor), amount(i.insurer_minor ?? 0), amount(i.balance_minor), i.due_on ?? "", (i.paid_at ?? "").slice(0, 10), i.payment_ref]));
       if (got.cut) setNote(t("ops.find.cut", { count: got.rows.length }));
     } catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setDownloading(false); }

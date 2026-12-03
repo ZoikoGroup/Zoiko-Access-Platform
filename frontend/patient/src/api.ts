@@ -508,6 +508,8 @@ export interface Invoice {
   total_minor: number;
   credited_minor: number;
   balance_minor: number;
+  insurer_minor?: number;
+  insurer_back_minor?: number;
   status: "draft" | "issued" | "paid" | "void";
   due_on: string | null;
 }

@@ -12,7 +12,7 @@ import { Card, Pill, Table } from "../ui";
 const money = (minor: number, currency: string) =>
   new Intl.NumberFormat(undefined, { style: "currency", currency }).format(minor / 100);
 
-const KINDS = ["issued", "credit_note", "cancelled", "paid", "unmatched", "applied", "refunded"] as const;
+const KINDS = ["issued", "credit_note", "cancelled", "paid", "unmatched", "applied", "refunded", "claim_approved", "claim_paid"] as const;
 const kindText = (kind: string): string =>
   (KINDS as readonly string[]).includes(kind) ? t(`ops.ledger.kind.${kind as (typeof KINDS)[number]}` as MessageKey) : kind;
 
@@ -23,6 +23,9 @@ function problemText(p: LedgerProblem): string {
     case "not_in_ledger": return t("ops.ledger.problem.notInLedger", { count: p.count ?? 0 });
     case "invoice_mismatch":
       return t("ops.ledger.problem.mismatch", { number: p.number ?? "", expected: money(p.expected_minor ?? 0, cur), ledger: money(p.ledger_minor ?? 0, cur) });
+    case "claims_not_in_ledger": return t("ops.ledger.problem.claimsNotInLedger", { count: p.count ?? 0 });
+    case "claim_mismatch":
+      return t("ops.ledger.problem.claimMismatch", { number: p.number ?? "", expected: money(p.expected_minor ?? 0, cur), ledger: money(p.ledger_minor ?? 0, cur) });
     case "payment_not_posted":
       return t("ops.ledger.problem.notPosted", { amount: money(p.amount_minor ?? 0, cur), number: p.number ?? "" });
     default: return t("ops.ledger.problem.other");
@@ -42,7 +45,7 @@ function EntrySummary({ e }: { e: LedgerEntry }) {
   return (
     <details className="appt" style={{ display: "block" }}>
       <summary>
-        <b>{e.number}</b> {kindText(e.kind)}{e.invoice_number ? ` · ${e.invoice_number}` : ""} · {new Date(e.posted_at).toLocaleString()}{e.by ? ` · ${e.by}` : ""}
+        <b>{e.number}</b> {kindText(e.kind)}{e.invoice_number || e.claim_number ? ` · ${e.invoice_number || e.claim_number}` : ""} · {new Date(e.posted_at).toLocaleString()}{e.by ? ` · ${e.by}` : ""}
       </summary>
       <EntryLines e={e} />
     </details>
@@ -84,7 +87,7 @@ function HeldMoney({ b, bills, canRefund, onDone }: {
     <div className="appt" style={{ display: "block" }}>
       <b>{t("ops.ledger.held.title", { name: who, amount: money(b.unapplied_minor, b.currency) })}</b>
       {error && <div className="error" role="alert">{error}</div>}
-      {open.length === 0 ? <small>{t("ops.ledger.held.noBill")}</small> : (
+      {open.length === 0 ? <small style={{ display: "block", margin: "4px 0 8px" }}>{t("ops.ledger.held.noBill")}</small> : (
         <form className="form-row" onSubmit={(e) => void apply(e)}>
           <label>{t("ops.ledger.held.pick")}
             <select value={bill || open[0].public_id} onChange={(e) => setBill(e.target.value)}>
@@ -131,10 +134,10 @@ export function InvoiceLedger({ invoice }: { invoice: string }) {
 
 /** The journal as rows a spreadsheet can use: bill numbers and patient references, never names. */
 function ledgerCsv(entries: LedgerEntry[]): string {
-  const rows: (string | number | null)[][] = [["Entry", "Posted at", "Kind", "Bill", "Currency", "Account", "Patient reference", "Debit", "Credit", "By"]];
+  const rows: (string | number | null)[][] = [["Entry", "Posted at", "Kind", "Bill or claim", "Currency", "Account", "Patient reference", "Debit", "Credit", "By"]];
   for (const e of entries) {
     for (const l of e.lines) {
-      rows.push([e.number, e.posted_at, e.kind, e.invoice_number ?? "", e.currency, l.name, l.person_ref,
+      rows.push([e.number, e.posted_at, e.kind, e.invoice_number || e.claim_number || "", e.currency, l.name, l.person_ref,
         l.debit_minor ? (l.debit_minor / 100).toFixed(2) : "", l.credit_minor ? (l.credit_minor / 100).toFixed(2) : "", e.by ?? ""]);
     }
   }
@@ -214,7 +217,7 @@ export function Ledger() {
     finally { setBusy(""); }
   }
 
-  const needsHistory = data?.checks.problems.some((p) => p.kind === "not_in_ledger") ?? false;
+  const needsHistory = data?.checks.problems.some((p) => p.kind === "not_in_ledger" || p.kind === "claims_not_in_ledger") ?? false;
   const filtered = filters.person !== "" || filters.kind !== "" || filters.since !== "" || filters.until !== "";
   return (
     <>
@@ -247,6 +250,11 @@ export function Ledger() {
             {data.balances.filter((b) => b.unapplied_minor > 0).map((b) => (
               <HeldMoney key={`${b.person_ref}-${b.currency}`} b={b} bills={bills} canRefund={data.can_post_history} onDone={afterHeld} />
             ))}
+          </Card>
+          <Card title={t("ops.ledger.insurers.title", { count: data.insurers.length })} sub={t("ops.ledger.insurers.sub")}>
+            <Table label={t("ops.ledger.insurers.claim")} empty={t("ops.ledger.insurers.empty")}
+              headers={[t("ops.ledger.insurers.claim"), t("ops.ledger.insurers.insurer"), t("ops.ledger.owed.patient"), t("ops.ledger.insurers.approved"), t("ops.ledger.owed.owed")]}
+              rows={data.insurers.map((c) => [c.claim_no, c.payer, c.patient_name ?? c.person_ref, new Date(c.approved_at).toLocaleDateString(), money(c.owed_minor, c.currency)])} />
           </Card>
           {data.trial_balance.currencies.map((c) => (
             <Card key={c.currency} title={t("ops.ledger.accounts.title", { currency: c.currency })} sub={t("ops.ledger.accounts.sub")}

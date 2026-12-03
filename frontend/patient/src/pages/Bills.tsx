@@ -175,6 +175,12 @@ export function Bills() {
                       : ""}
                     .{isIssued && i.due_on ? t("bills.due", { date: i.due_on }) : ""}
                   </small>
+                  {(i.insurer_minor ?? 0) > 0 && (
+                    <small>{t("bills.insurerCovers", { amount: money(i.insurer_minor ?? 0, i.currency) })}</small>
+                  )}
+                  {(i.insurer_back_minor ?? 0) > 0 && (
+                    <small>{t("bills.insurerBack", { amount: money(i.insurer_back_minor ?? 0, i.currency) })}</small>
+                  )}
                   {i.lines.map((l, n) => (
                     <small key={n}>
                       {l.quantity} × {l.name}

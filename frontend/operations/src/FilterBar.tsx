@@ -2,18 +2,18 @@ import { useState } from "react";
 import { t } from "@shared/i18n";
 import type { ListFilter } from "./api";
 
-export interface Choice { key: "status" | "state" | "person" | "patient" | "payer"; label: string; any: string; options: { value: string; label: string }[] }
+export interface Choice { key: "status" | "state" | "person" | "patient" | "payer" | "identity" | "login"; label: string; any: string; options: { value: string; label: string }[] }
 
 /**
- * The search row above a list: a search box, a few drop-downs, a date range, and a download of
- * everything that matches. Nothing is asked of the server until Search is pressed, so typing never
+ * The search row above a list: a search box and a date range (where the list has them), a few
+ * drop-downs, and a download of everything that matches. Nothing is asked of the server until Search is pressed, so typing never
  * fires a request per letter.
  */
 const FIELD = { display: "grid", gap: 4, minWidth: 0, alignContent: "end" } as const;   // label above field
 const FULL = { width: "100%", minWidth: 0 } as const;
 
-export function FilterBar({ label, searchLabel, searchMax, choices, applied, onSearch, onDownload, downloading }: {
-  label: string; searchLabel: string; searchMax: number; choices: Choice[]; applied: ListFilter;
+export function FilterBar({ label, searchLabel, searchMax, dates = true, choices, applied, onSearch, onDownload, downloading }: {
+  label: string; searchLabel?: string; searchMax?: number; dates?: boolean; choices: Choice[]; applied: ListFilter;
   onSearch: (f: ListFilter) => void; onDownload: () => void; downloading: boolean;
 }) {
   const [draft, setDraft] = useState<ListFilter>(applied);
@@ -22,9 +22,11 @@ export function FilterBar({ label, searchLabel, searchMax, choices, applied, onS
   return (
     <form className="form-row" role="search" aria-label={label} style={{ marginBottom: 12, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 200px), 1fr))", gap: 10 }}
       onSubmit={(e) => { e.preventDefault(); onSearch(draft); }}>
-      <label style={FIELD}>{searchLabel}
-        <input style={FULL} value={draft.q ?? ""} maxLength={searchMax} onChange={(e) => set("q", e.target.value)} />
-      </label>
+      {searchLabel && (
+        <label style={FIELD}>{searchLabel}
+          <input style={FULL} value={draft.q ?? ""} maxLength={searchMax} onChange={(e) => set("q", e.target.value)} />
+        </label>
+      )}
       {choices.map((c) => (
         <label key={c.key} style={FIELD}>{c.label}
           <select style={FULL} value={draft[c.key] ?? ""} onChange={(e) => set(c.key, e.target.value)}>
@@ -33,8 +35,8 @@ export function FilterBar({ label, searchLabel, searchMax, choices, applied, onS
           </select>
         </label>
       ))}
-      <label style={FIELD}>{t("ops.find.from")}<input style={FULL} type="date" value={draft.since ?? ""} onChange={(e) => set("since", e.target.value)} /></label>
-      <label style={FIELD}>{t("ops.find.to")}<input style={FULL} type="date" value={draft.until ?? ""} onChange={(e) => set("until", e.target.value)} /></label>
+      {dates && <label style={FIELD}>{t("ops.find.from")}<input style={FULL} type="date" value={draft.since ?? ""} onChange={(e) => set("since", e.target.value)} /></label>}
+      {dates && <label style={FIELD}>{t("ops.find.to")}<input style={FULL} type="date" value={draft.until ?? ""} onChange={(e) => set("until", e.target.value)} /></label>}
       <div style={{ gridColumn: "1 / -1", display: "flex", flexWrap: "wrap", gap: 8 }}>
       <button className="btn" type="submit">{t("ops.find.search")}</button>
       {active && <button className="btn ghost" type="button" onClick={() => { setDraft({}); onSearch({}); }}>{t("ops.find.clear")}</button>}

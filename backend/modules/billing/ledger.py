@@ -14,6 +14,18 @@ the ledger and the bills can never disagree for long:
                          Dr payments not matched       Cr owed by the patient
   held money given back (recorded; the clinic returned it elsewhere)
                          Dr payments not matched       Cr online payments
+  an insurer approves a claim (DEV-577)
+                         Dr owed by insurers           Cr income from insurer claims
+  the insurer pays it    Dr payments taken by clinic   Cr owed by insurers
+                         (paying less than approved reduces the claim income by the difference)
+
+  an approved claim that covers a patient's bill (DEV-578)
+                         Dr owed by insurers           Cr owed by the patient
+                         (anything approved beyond what the bill has left is claim income)
+
+A claim sent without naming a bill has income of its own: if that visit was also billed to the
+patient, it appears in both. If the insurer then pays less than it approved, the difference comes
+out of claim income; it is never put back on the patient.
 
 `document_ref` names what caused an entry (the invoice, the credit note, the payment), so the same
 event can never be posted twice. Nothing is ever changed or deleted: a correction is a new entry.
@@ -158,6 +170,90 @@ def on_refunded(organization_ref: str, person_ref: str, currency: str, amount: i
                  lines=[(A.UNAPPLIED, person_ref, amount, 0), (A.CASH_ONLINE, "", 0, amount)])
 
 
+# ------------------------------------------------------------------ insurer claims (DEV-577)
+CLAIM_KINDS = ("claim_approved", "claim_paid")
+
+
+def _claim_entries(claim: dict[str, Any]) -> list[tuple[str, dt.datetime, list[Any]]]:
+    """The entries a claim should have by now: (kind, when, lines). `claim` is what the claim
+    module's `money_facts` gives. A claim approved for nothing and paid nothing has none."""
+    person, approved = claim["person_ref"], claim["approved_minor"]
+    out: list[tuple[str, dt.datetime, list[Any]]] = []
+    if approved > 0:
+        out.append(("claim_approved", claim["decided_at"], [
+            (A.INSURER_RECEIVABLE, person, approved, 0), (A.CLAIM_REVENUE, "", 0, approved)]))
+    if claim["state"] == "paid":
+        paid = claim["paid_minor"]
+        lines = [(A.CASH_DESK, "", paid, 0),
+                 (A.CLAIM_REVENUE, "", max(approved - paid, 0), 0),
+                 (A.INSURER_RECEIVABLE, person, 0, approved),
+                 (A.CLAIM_REVENUE, "", 0, max(paid - approved, 0))]
+        lines = [line for line in lines if line[2] or line[3]]
+        if lines:
+            out.append(("claim_paid", claim["paid_at"] or claim["decided_at"], lines))
+    return out
+
+
+def on_claim_covers_bill(inv: Invoice, claim: dict[str, Any], share: int, actor: str) -> bool:
+    """The approval of a claim that covers `share` of a patient's bill. False if already posted."""
+    approved = claim["approved_minor"]
+    lines = [(A.INSURER_RECEIVABLE, inv.person_ref, approved, 0),
+             (A.PATIENT_RECEIVABLE, inv.person_ref, 0, share),
+             (A.CLAIM_REVENUE, "", 0, approved - share)]
+    return _post(kind="claim_approved", inv=inv, document_ref=claim["public_id"], actor=actor,
+                 when=claim["decided_at"], lines=[x for x in lines if x[2] or x[3]])
+
+
+def sync_claim(organization_ref: str, claim: dict[str, Any], *, actor: str = "system") -> int:
+    """Post whatever of this claim is not in the ledger yet. Safe to repeat. Returns how many
+    entries were written. Call inside a transaction of the clinic that sent the claim."""
+    written = 0
+    for kind, when, lines in _claim_entries(claim):
+        written += _post(kind=kind, inv=None, organization_ref=organization_ref,
+                         currency=claim["currency"], document_ref=claim["public_id"],
+                         actor=actor, when=when, lines=lines)
+    return written
+
+
+def insurers_owe(organization_ref: str) -> dict[str, int]:
+    """Claim id to what the insurer still owes on it, for claims with something outstanding."""
+    rows = (_lines(organization_ref).filter(account=A.INSURER_RECEIVABLE)
+            .values("entry__document_ref")
+            .annotate(debit=Sum("debit_minor"), credit=Sum("credit_minor")))
+    found = {r["entry__document_ref"]: (r["debit"] or 0) - (r["credit"] or 0) for r in rows}
+    return {ref: owed for ref, owed in found.items() if owed}
+
+
+def _claim_problems(organization_ref: str, claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    posted: dict[str, set[str]] = defaultdict(set)
+    elsewhere: set[str] = set()
+    for ref, kind, org in LedgerEntry.objects.filter(kind__in=CLAIM_KINDS, **_scope()).values_list(
+            "document_ref", "kind", "organization_ref"):
+        if org == organization_ref:
+            posted[ref].add(kind)
+        else:
+            elsewhere.add(ref)          # an older claim another site already brought in
+    owed = insurers_owe(organization_ref)
+    problems: list[dict[str, Any]] = []
+    missing = 0
+    for claim in claims:
+        ref = claim["public_id"]
+        if ref in elsewhere:
+            continue
+        if {kind for kind, _, _ in _claim_entries(claim)} - posted[ref]:
+            missing += 1
+            continue
+        want = claim["approved_minor"] if claim["state"] == "approved" else 0
+        if owed.get(ref, 0) != want:
+            problems.append({"kind": "claim_mismatch", "number": claim["claim_no"],
+                             "expected_minor": want, "ledger_minor": owed.get(ref, 0),
+                             "currency": claim["currency"]})
+    if missing:
+        problems.append({"kind": "claims_not_in_ledger", "count": missing,
+                         "text": "Approved or paid claims that are not in the ledger yet."})
+    return problems
+
+
 # ------------------------------------------------------------------ reading
 def _lines(organization_ref: str) -> Any:
     return LedgerLine.objects.filter(entry__organization_ref=organization_ref, **_scope())
@@ -216,7 +312,8 @@ def entry_dict(e: LedgerEntry) -> dict[str, Any]:
     }
 
 
-KINDS = ("issued", "credit_note", "cancelled", "paid", "unmatched", "applied", "refunded")
+KINDS = ("issued", "credit_note", "cancelled", "paid", "unmatched", "applied", "refunded",
+         *CLAIM_KINDS)
 _NUMBER = re.compile(r"^LE-\d{6,}$")
 
 
@@ -271,16 +368,17 @@ def _expected(inv: Invoice, credits: list[CreditNote]) -> int:
         return 0                                         # a draft (or a draft cancelled)
     credited = sum(c.amount_minor for c in credits)
     if inv.status == InvoiceStatus.ISSUED:
-        return inv.total_minor - credited
+        return inv.total_minor - credited - inv.insurer_minor
     if inv.status == InvoiceStatus.PAID:
-        return -sum(c.amount_minor for c in credits if inv.paid_at and c.created_at > inv.paid_at)
+        after = sum(c.amount_minor for c in credits if inv.paid_at and c.created_at > inv.paid_at)
+        return -after - inv.insurer_back_minor
     # cancelled after it was issued: nothing owed, unless it had been paid (then it is owed back)
     return -inv.total_minor if inv.paid_at else 0
 
 
-def reconcile(organization_ref: str) -> dict[str, Any]:
-    """Compare the ledger with the bills and the payments. Each problem names the bill or the
-    payment and what disagrees; an empty list means they agree."""
+def reconcile(organization_ref: str, claims: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Compare the ledger with the bills, the payments and (when given) the insurer claims. Each
+    problem names the bill, payment or claim and what disagrees; an empty list means they agree."""
     scope = _scope()
     problems: list[dict[str, Any]] = []
     tb = trial_balance(organization_ref)
@@ -291,8 +389,9 @@ def reconcile(organization_ref: str) -> dict[str, Any]:
               .values("entry__invoice_ref").annotate(debit=Sum("debit_minor"),
                                                      credit=Sum("credit_minor"))):
         posted[r["entry__invoice_ref"]] = (r["debit"] or 0) - (r["credit"] or 0)
-    with_entries = set(LedgerEntry.objects.filter(organization_ref=organization_ref, **scope)
-                       .values_list("invoice_ref", flat=True))
+    with_entries = set(LedgerEntry.objects.filter(
+        organization_ref=organization_ref, kind="issued", **scope)
+        .values_list("invoice_ref", flat=True))
     credits: dict[Any, list[CreditNote]] = defaultdict(list)
     for c in CreditNote.objects.filter(invoice__organization_ref=organization_ref, **scope):
         credits[c.invoice_id].append(c)
@@ -323,6 +422,7 @@ def reconcile(organization_ref: str) -> dict[str, Any]:
             problems.append({"kind": "payment_not_posted", "payment_ref": a.public_id,
                              "number": a.invoice.number, "amount_minor": a.amount_minor,
                              "currency": a.currency})
+    problems += _claim_problems(organization_ref, claims or [])
     return {"ok": not problems, "problems": problems, "balanced": tb["balanced"]}
 
 
@@ -350,14 +450,15 @@ def post_history(organization_ref: str, *, actor_public_id: str) -> dict[str, in
                              if inv.paid_at is None or c.created_at <= inv.paid_at)
         settled_from_held = LedgerEntry.objects.filter(
             kind="applied", document_ref=inv.public_id, **scope).exists()
-        if inv.paid_at is not None and inv.payment_ref and not settled_from_held:
+        paid_amount = inv.total_minor - before_payment - inv.insurer_minor
+        if (inv.paid_at is not None and inv.payment_ref and not settled_from_held
+                and paid_amount > 0):        # nothing was paid on a bill a claim covered fully
             online = inv.payment_ref in succeeded
             written += _post(
                 kind="paid", inv=inv, document_ref=inv.public_id, actor="system",
                 when=inv.paid_at, lines=[
-                    (A.CASH_ONLINE if online else A.CASH_DESK, "",
-                     inv.total_minor - before_payment, 0),
-                    (A.PATIENT_RECEIVABLE, inv.person_ref, 0, inv.total_minor - before_payment)])
+                    (A.CASH_ONLINE if online else A.CASH_DESK, "", paid_amount, 0),
+                    (A.PATIENT_RECEIVABLE, inv.person_ref, 0, paid_amount)])
         for c in notes:
             written += _post(kind="credit_note", inv=inv, document_ref=c.number, actor="system",
                              when=c.created_at, lines=[

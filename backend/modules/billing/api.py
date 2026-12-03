@@ -5,6 +5,9 @@ This is the ONLY module other domain modules may import from `modules.billing`.
 from . import ledger
 from .services import (
     apply_held,
+    bill_numbers,
+    bring_into_ledger,
+    claimable_bill,
     create_invoice,
     credit_note,
     get_invoice,
@@ -14,6 +17,7 @@ from .services import (
     online_payment,
     patient_invoices,
     payer_payments,
+    post_claim,
     refresh_by_provider_ref,
     refresh_payment,
     refund_held,
@@ -23,7 +27,8 @@ from .services import (
 )
 
 __all__ = [
-    "apply_held", "refund_held", "create_invoice", "credit_note", "get_invoice", "list_fees",
+    "apply_held", "bill_numbers", "bring_into_ledger", "claimable_bill", "post_claim",
+    "refund_held", "create_invoice", "credit_note", "get_invoice", "list_fees",
     "list_invoices", "list_payments", "online_payment", "patient_invoices", "payer_payments",
     "refresh_by_provider_ref", "refresh_payment", "set_fee", "start_payment", "step", "ledger",
 ]

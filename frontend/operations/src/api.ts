@@ -208,8 +208,8 @@ export const approveFamily = (id: string, validUntil: string, scopes: string[], 
   post(`staff/family-requests/${encodeURIComponent(id)}/approve`, { verified: true, valid_until: validUntil, scopes, proof_kind: proofKind, proof_ref: proofRef });
 export const rejectFamily = (id: string) => post(`staff/family-requests/${encodeURIComponent(id)}/reject`);
 export const listMessageThreads = async () => (await v1<{ threads: MessageThread[] }>("messages/threads")).threads;
-export const listMessageThreadsPage = (cursor?: string | null) =>
-  v1<{ threads: MessageThread[]; next_cursor?: string | null }>(pagePath("messages/threads", cursor));
+export const listMessageThreadsPage = (cursor?: string | null, f: ListFilter = {}) =>
+  v1<{ threads: MessageThread[]; next_cursor?: string | null }>(`messages/threads?${pageQuery(f, cursor)}`);
 export const getMessageThread = async (id: string) =>
   (await v1<{ thread: ThreadView }>(`messages/threads/${encodeURIComponent(id)}`)).thread;
 /** DEV-399: a draft for staff to read, change and send (only under an authorized AI permit). */
@@ -402,15 +402,18 @@ export const getPaymentAttempts = async () =>
 // ---- the ledger behind the bills (DEV-572) ---------------------------------------------------
 export interface LedgerLine { account: string; name: string; person_ref: string; debit_minor: number; credit_minor: number }
 export interface LedgerEntry {
+  claim_number?: string;
   public_id: string; number: string; kind: string; invoice_ref: string; document_ref: string; currency: string;
   posted_at: string; actor_ref: string; by?: string; invoice_number?: string; lines: LedgerLine[];
 }
 export interface LedgerAccountRow { account: string; name: string; debit_minor: number; credit_minor: number; balance_minor: number }
 export interface LedgerProblem {
-  kind: "unbalanced" | "invoice_mismatch" | "not_in_ledger" | "payment_not_posted"; text?: string; number?: string;
+  kind: "unbalanced" | "invoice_mismatch" | "not_in_ledger" | "payment_not_posted" | "claims_not_in_ledger" | "claim_mismatch"; text?: string; number?: string;
   expected_minor?: number; ledger_minor?: number; amount_minor?: number; currency?: string; count?: number;
 }
 export interface LedgerData {
+  /** Approved insurer claims still to be paid (DEV-577). */
+  insurers: { claim_no: string; payer: string; person_ref: string; patient_name?: string | null; currency: string; owed_minor: number; approved_at: string }[];
   checks: { ok: boolean; balanced: boolean; problems: LedgerProblem[] };
   trial_balance: {
     balanced: boolean;
@@ -464,7 +467,7 @@ export const setFee = (service: string, currency: string, amount_minor: number) 
   post("staff/billing/fees", { service, currency, amount_minor });
 // One page of invoices, newest first (DEV-337); pass the cursor from the last page for older ones.
 /** What a list can be searched and filtered by. Empty values are left out of the request. */
-export interface ListFilter { q?: string; status?: string; state?: string; person?: string; patient?: string; payer?: string; since?: string; until?: string }
+export interface ListFilter { q?: string; status?: string; state?: string; person?: string; patient?: string; payer?: string; identity?: string; login?: string; since?: string; until?: string }
 /** The query of one page of a filtered list. The path stays written out at each call, so the API
  *  contract check can see which endpoints this app uses. */
 const pageQuery = (f: ListFilter, cursor?: string | null) =>
@@ -657,7 +660,7 @@ export const getClaimHistory = async (id: string) =>
   (await v1<{ history: Step[] }>(`claims/${encodeURIComponent(id)}/history`)).history;
 export const getExchangeHistory = async (id: string) =>
   (await v1<{ history: Step[] }>(`exchange/requests/${encodeURIComponent(id)}/history`)).history;
-export const sendClaim = async (body: { payer: string; patient: string; member_id: string; category: string; label: string; amount: number; currency: string; service_date: string }) =>
+export const sendClaim = async (body: { payer: string; patient: string; member_id: string; category: string; label: string; amount: number; currency: string; service_date: string; invoice?: string }) =>
   (await post<{ claim: Claim }>("claims/sent", body)).claim;
 export const withdrawClaim = async (id: string) =>
   (await post<{ claim: Claim }>(`claims/sent/${encodeURIComponent(id)}/withdraw`)).claim;
