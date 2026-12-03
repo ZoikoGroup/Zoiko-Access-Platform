@@ -419,11 +419,31 @@ def refund_held(
 
 
 # ------------------------------------------------------------------ reading
+def _day(value: str, field: str) -> dt.date:
+    try:
+        return dt.date.fromisoformat(value)
+    except ValueError:
+        raise _bad(field) from None
+
+
 def list_invoices(
     organization_ref: str, status: str | None = None, limit: int = 100,
-    page: pagination.PageRequest | None = None,
+    page: pagination.PageRequest | None = None, *, person_ref: str = "", number: str = "",
+    since: str = "", until: str = "",
 ) -> list[dict[str, Any]]:
+    """Newest first. `number` matches any part of a bill number; `since` and `until` are the days
+    (YYYY-MM-DD, both included) the bill was made."""
     rows = Invoice.objects.filter(organization_ref=organization_ref, **_scope())
+    if person_ref:
+        rows = rows.filter(person_ref=person_ref)
+    if number:
+        if len(number) > 20:
+            raise _bad("q")
+        rows = rows.filter(number__icontains=number)
+    if since:
+        rows = rows.filter(created_at__date__gte=_day(since, "since"))
+    if until:
+        rows = rows.filter(created_at__date__lte=_day(until, "until"))
     if status:
         if status not in InvoiceStatus.values:
             raise _bad("status")

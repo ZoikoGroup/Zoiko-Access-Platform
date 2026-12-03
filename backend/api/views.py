@@ -2165,7 +2165,9 @@ def staff_billing_fees(request: HttpRequest, auth: trust.Authenticated) -> HttpR
 
 @endpoint("GET", "POST")
 def staff_billing_invoices(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    """GET: invoices (?status=). POST {person, lines: [{service, quantity}], due_days, booking}."""
+    """GET: invoices, newest first. Filters: ?status= ?person=<id> ?q=<part of a bill number>
+    ?since= ?until= (YYYY-MM-DD, the day the bill was made); ?limit= and ?cursor= page them.
+    POST {person, lines: [{service, quantity}], due_days, booking}."""
     org = _staff_only(auth)
     if org is None:
         raise ZoikoError(ErrorCode.POLICY_DENIED)
@@ -2185,9 +2187,17 @@ def staff_billing_invoices(request: HttpRequest, auth: trust.Authenticated) -> H
             )
         return JsonResponse({"invoice": made}, status=201)
     _authorize(auth, "read:billing", organization_public_id=org)
-    pg = _page_req(request, auth, f"invoices:{request.GET.get('status') or ''}")
+    q = request.GET
+    person, number = q.get("person", "")[:22], q.get("q", "").strip()
+    since, until = q.get("since", ""), q.get("until", "")
+    if person:                      # one patient's bills: only a patient this login may read
+        _authorize(auth, "read:billing", organization_public_id=org, subject_ref=person)
+    wanted = "|".join((q.get("status", ""), person, number, since, until))
+    pg = _page_req(request, auth, f"invoices:{wanted}")
     with tenant_transaction():
-        rows = billing.list_invoices(org, request.GET.get("status") or None, page=pg)
+        rows = billing.list_invoices(
+            org, q.get("status") or None, page=pg, person_ref=person, number=number,
+            since=since, until=until)
     _add_names(auth, rows, "person_ref")
     return JsonResponse(_with_cursor({"invoices": rows, "can_admin": "R13" in auth.roles}, pg))
 
@@ -4670,9 +4680,11 @@ def claim_payers(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
 
 @endpoint("GET", "POST")
 def claims_sent(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    """GET: the claims this clinic sent. POST {payer, patient, member_id, category, label, amount,
-    currency, service_date}: send one. The payer sees the member id, the service, the amount and
-    the date, and nothing about the patient."""
+    """GET: the claims this clinic sent; ?state= ?payer= ?patient= ?q=<part of the claim number or
+    of what was done> ?since= ?until= (service date) filter them, a page at a time.
+    POST {payer, patient, member_id, category, label, amount, currency, service_date}: send one.
+    The payer sees the member id, the service, the amount and the date, and nothing about the
+    patient."""
     org = _clinic_org(auth)
     mine = _my_customer(auth)
     if request.method == "POST":
@@ -4724,15 +4736,25 @@ def claims_sent(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
         _add_names(auth, out, "patient")  # runs a policy check: outside a transaction
         return JsonResponse({"claim": out[0]}, status=201)
     _authorize(auth, "read:coverage", organization_public_id=org)
-    paged = "limit" in request.GET or "cursor" in request.GET
+    q = request.GET
+    wanted = {
+        "state": q.get("state", ""), "payer_ref": q.get("payer", "")[:22],
+        "person_ref": q.get("patient", "")[:22], "search": q.get("q", "").strip(),
+        "since": q.get("since", ""), "until": q.get("until", ""),
+    }
+    if wanted["person_ref"]:        # one patient's claims: only a patient this login may read
+        _authorize(auth, "read:coverage", organization_public_id=org,
+                   subject_ref=wanted["person_ref"])
+    paged = "limit" in q or "cursor" in q or any(wanted.values())
     next_cursor: str | None = None
     with tenant_transaction(_platform_context()):
         if paged:
             rows, next_cursor = claim.page_sent(
                 tenant_ref=mine,
-                limit=pagination.limit_from(request.GET.get("limit")),
-                cursor=request.GET.get("cursor") or None,
+                limit=pagination.limit_from(q.get("limit")),
+                cursor=q.get("cursor") or None,
                 actor_ref=auth.actor_public_id,
+                **wanted,
             )
         else:
             rows = claim.list_sent(tenant_ref=mine)

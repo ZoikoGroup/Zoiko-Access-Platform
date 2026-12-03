@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { t } from "@shared/i18n";
-import { OlderButton, usePagedList } from "@shared/paging";
+import { OlderButton, mergeUnique } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
 import { Authorizations } from "./SafetyCards";
 import { StepHistory } from "@shared/StepHistory";
-import { deleteClaimAttachment, downloadClaimAttachmentSent, getPatients, listClaimPayers, listClaimsPage, sendClaim, uploadClaimAttachment, withdrawClaim, getClaimHistory } from "../api";
+import { deleteClaimAttachment, downloadClaimAttachmentSent, getPatients, listClaimPayers, listClaimsPage, sendClaim, uploadClaimAttachment, withdrawClaim, getClaimHistory, type ListFilter } from "../api";
+import { FilterBar } from "../FilterBar";
+import { allRows, saveCsv } from "../listCsv";
 import type { Claim, ClaimState, PatientRow } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
 
@@ -158,21 +160,48 @@ function Send({ payers, patients, onDone }: { payers: { id: string; name: string
   );
 }
 
-const getClaims = (p: { claims: Claim[] }) => p.claims;
 const claimKey = (c: Claim) => c.id;
 
 export function Claims() {
-  const { rows, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(listClaimsPage, getClaims, claimKey);
+  const [rows, setRows] = useState<Claim[] | null>(null);
+  const [next, setNext] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [moreError, setMoreError] = useState("");
+  const [filter, setFilter] = useState<ListFilter>({});
+  const [downloading, setDownloading] = useState(false);
+  const [note, setNote] = useState("");
   const [payers, setPayers] = useState<{ id: string; name: string }[] | null>(null);
   const [patients, setPatients] = useState<PatientRow[] | null>(null);
   const [error, setError] = useState("");
+  const searching = Object.values(filter).some(Boolean);
   const load = useCallback(async () => {
     try {
-      const [r, p, pt] = await Promise.all([listClaimsPage(), listClaimPayers(), getPatients()]);
-      applyFirst(r); setPayers(p); setPatients(pt); setError("");
+      const [r, p, pt] = await Promise.all([listClaimsPage(null, filter), listClaimPayers(), getPatients()]);
+      setRows(r.claims); setNext(r.next_cursor ?? null); setPayers(p); setPatients(pt); setError(""); setMoreError("");
     } catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
-  }, [applyFirst]);
+  }, [filter]);
   useEffect(() => { void load(); }, [load]);
+  async function loadOlder() {
+    if (!next || busy) return;
+    setBusy(true); setMoreError("");
+    try {
+      const r = await listClaimsPage(next, filter);
+      setRows((cur) => mergeUnique(cur ?? [], r.claims, claimKey)); setNext(r.next_cursor ?? null);
+    } catch (e) { setMoreError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
+    finally { setBusy(false); }
+  }
+  async function download() {
+    setDownloading(true); setError(""); setNote("");
+    try {
+      const got = await allRows(async (cursor) => { const r = await listClaimsPage(cursor, filter); return { rows: r.claims, next: r.next_cursor }; });
+      const amount = (minor: number | null | undefined) => (minor === null || minor === undefined ? "" : (minor / 100).toFixed(2));
+      saveCsv("zoiko-claims",
+        ["Claim", "State", "Payer", "Patient reference", "What was done", "Service date", "Currency", "Claimed", "Paid", "Paid on", "Payment reference"],
+        got.rows.map((c) => [c.claim_no, c.state, c.payer, c.patient, c.label, c.service_date, c.currency, amount(c.amount_minor), amount(c.amount_paid_minor), c.paid_on ?? "", c.payment_ref ?? ""]));
+      if (got.cut) setNote(t("ops.find.cut", { count: got.rows.length }));
+    } catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
+    finally { setDownloading(false); }
+  }
   return (
     <>
       <div className="hero"><div>
@@ -183,10 +212,18 @@ export function Claims() {
       {payers && patients && <div className="grid"><Authorizations payers={payers} patients={patients} /></div>}
       <div className="grid">
         <Card title={t("ops.claims.yourClaimsTitle", { count: rows?.length ?? 0 })}>
+          <FilterBar label={t("ops.find.claimsLabel")} searchLabel={t("ops.find.claimWords")} searchMax={80} applied={filter}
+            onSearch={(f) => { setNote(""); setRows(null); setFilter({ ...f }); }} onDownload={() => void download()} downloading={downloading}
+            choices={[
+              { key: "state", label: t("ops.find.status"), any: t("ops.find.allStatuses"), options: (Object.keys(STATE) as ClaimState[]).map((k) => ({ value: k, label: t(STATE[k].textKey) })) },
+              { key: "payer", label: t("ops.find.payer"), any: t("ops.find.allPayers"), options: (payers ?? []).map((p) => ({ value: p.id, label: p.name })) },
+              { key: "patient", label: t("ops.find.patient"), any: t("ops.find.allPatients"), options: (patients ?? []).map((p) => ({ value: p.id, label: p.patient_name || p.id })) },
+            ]} />
+          {note && <div className="notice" role="status">{note}</div>}
           {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0
-            ? <div className="empty">{t("ops.claims.noClaimsYet")}</div>
+            ? <div className="empty">{searching ? t("ops.find.noClaim") : t("ops.claims.noClaimsYet")}</div>
             : rows.map((c) => <Row key={c.id} c={c} onDone={load} />)}
-          <OlderButton hasMore={hasMore} busy={busy} error={moreError} label={t("common.showOlderClaims")} onMore={loadOlder} />
+          <OlderButton hasMore={Boolean(next)} busy={busy} error={moreError} label={t("common.showOlderClaims")} onMore={loadOlder} />
         </Card>
         <Card title={t("ops.claims.sendAClaim")}>
           {payers === null || patients === null ? <div className="empty">{t("common.loading")}</div>

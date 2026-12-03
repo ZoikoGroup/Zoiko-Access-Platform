@@ -473,16 +473,44 @@ def list_incoming(*, tenant_ref: str, state: str | None = None) -> list[dict[str
     return [payer_dict(c) for c in rows.order_by("-created_at")[:200]]
 
 
+def _day(value: str, field: str) -> dt.date:
+    try:
+        return dt.date.fromisoformat(value)
+    except ValueError:
+        raise _bad(field) from None
+
+
 def page_sent(
-    *, tenant_ref: str, limit: int, cursor: str | None, actor_ref: str
+    *, tenant_ref: str, limit: int, cursor: str | None, actor_ref: str, state: str = "",
+    payer_ref: str = "", person_ref: str = "", search: str = "", since: str = "", until: str = "",
 ) -> tuple[list[dict[str, Any]], str | None]:
-    """One page of the clinic's claims, newest first, and the cursor for the next (DEV-314)."""
+    """One page of the clinic's claims, newest first, and the cursor for the next (DEV-314).
+    `search` matches any part of the claim number or of what was done; `since` and `until` are
+    service dates (YYYY-MM-DD, both included). A cursor belongs to the filters it was made with."""
+    rows = Claim.objects.filter(from_tenant_ref=tenant_ref, **_scope())
+    if state:
+        if state not in ClaimState.values:
+            raise _bad("state")
+        rows = rows.filter(state=state)
+    if payer_ref:
+        rows = rows.filter(to_tenant_ref=payer_ref)
+    if person_ref:
+        rows = rows.filter(person_ref=person_ref)
+    if search:
+        if len(search) > 80:
+            raise _bad("q")
+        rows = rows.filter(Q(claim_no__icontains=search) | Q(label__icontains=search))
+    if since:
+        rows = rows.filter(service_date__gte=_day(since, "since"))
+    if until:
+        rows = rows.filter(service_date__lte=_day(until, "until"))
+    wanted = "|".join((state, payer_ref, person_ref, search, since, until))
     found, nxt = pagination.page(
-        Claim.objects.filter(from_tenant_ref=tenant_ref, **_scope()),
+        rows,
         limit=limit,
         cursor=cursor,
         actor=actor_ref,
-        lst="claim.sent",
+        lst=f"claim.sent:{wanted}" if wanted.strip("|") else "claim.sent",
     )
     return [clinic_dict(c) for c in found], nxt
 

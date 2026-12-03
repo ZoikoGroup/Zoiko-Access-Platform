@@ -3929,3 +3929,14 @@ These entries were written on the maruthi branch while main used the same number
   - **Screens:** an "Urgent alerts on this device" card on the staff Settings page and the doctor Account page (beside the alert mobile), with the person's devices and Turn off. Hidden when the server has no push set up. Each app serves its own `push-sw.js`.
 - **Not yet:** pushes for a guardian; other urgent events (for example a failed urgent route); and a try on a real phone, which needs a VAPID key and https.
 - **Checked:** `tests/test_push.py` (22, including a critical-result push read back as a browser would, no push for a doctor with no device, a push never counting as reaching the doctor, and the daily reminder going once per device); `tests/test_alert_phone.py`; OpenAPI and capability gate; consumer contract; ruff, mypy; the staff and doctor apps type-check; robot 26 (the card, its devices, Turn off, accessibility, and hidden when push is off) and the card at 320 pixels.
+
+### DEV-574: searching and exporting the clinic's bills and claims (3 December 2026)
+
+- **Why:** both lists only ran newest first with "Show older", so finding one bill or claim meant scrolling, and finance staff could not hand figures on.
+- **What:**
+  - Filtering is done on the server, so older rows are found too. `GET /staff/billing/invoices` takes `status`, `person`, `q` (part of a bill number), `since` and `until` (the day the bill was made). `GET /claims/sent` takes `state`, `payer`, `patient`, `q` (part of the claim number or of what was done), `since` and `until` (service date). Asking for one patient needs permission for that patient. A page cursor belongs to the filters it was made with.
+  - Both screens have a search row and **Download CSV**, which reads every matching page (up to 100 pages of 50; the screen says so if there were more).
+  - The files name a patient only by reference, never by name, and a claim's member id never leaves the server. Cells are made safe against spreadsheet formulas.
+- **Not built:** search on Patients and Inbox; a server-made export for very large lists.
+- **Checked:** `tests/test_list_filters.py` with the billing, claims and paging tests; OpenAPI, capability gate, consumer contract; ruff, mypy; the staff app type-checks; robot 27 (search, clear, download, accessibility, 320 pixels) and robots 16 and 24.
+

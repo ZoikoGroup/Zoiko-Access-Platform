@@ -463,9 +463,19 @@ export const getBillingFees = () =>
 export const setFee = (service: string, currency: string, amount_minor: number) =>
   post("staff/billing/fees", { service, currency, amount_minor });
 // One page of invoices, newest first (DEV-337); pass the cursor from the last page for older ones.
-export const getInvoices = (cursor?: string) =>
+/** What a list can be searched and filtered by. Empty values are left out of the request. */
+export interface ListFilter { q?: string; status?: string; state?: string; person?: string; patient?: string; payer?: string; since?: string; until?: string }
+/** The query of one page of a filtered list. The path stays written out at each call, so the API
+ *  contract check can see which endpoints this app uses. */
+const pageQuery = (f: ListFilter, cursor?: string | null) =>
+  new URLSearchParams([
+    ["limit", "50"],
+    ...(Object.entries(f).filter(([, v]) => Boolean(v)) as [string, string][]),
+    ...(cursor ? [["cursor", cursor] as [string, string]] : []),
+  ]).toString();
+export const getInvoices = (cursor?: string, f: ListFilter = {}) =>
   v1<{ invoices: InvoiceRow[]; can_admin: boolean; next_cursor?: string | null }>(
-    `staff/billing/invoices?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    `staff/billing/invoices?${pageQuery(f, cursor)}`);
 export const getInvoice = async (id: string) =>
   (await v1<{ invoice: InvoiceRow }>(`staff/billing/invoices/${encodeURIComponent(id)}`)).invoice;
 export const createInvoice = (person: string, lines: { service: string; quantity: number }[]) =>
@@ -622,8 +632,8 @@ export const sendExchangeRequest = async (body: { partner: string; kind: string;
 export const listClaimPayers = async () =>
   (await v1<{ payers: { id: string; name: string }[] }>("claims/payers")).payers;
 export const listClaims = async () => (await v1<{ claims: Claim[] }>("claims/sent")).claims;
-export const listClaimsPage = (cursor?: string | null) =>
-  v1<{ claims: Claim[]; next_cursor?: string | null }>(pagePath("claims/sent", cursor));
+export const listClaimsPage = (cursor?: string | null, f: ListFilter = {}) =>
+  v1<{ claims: Claim[]; next_cursor?: string | null }>(`claims/sent?${pageQuery(f, cursor)}`);
 
 // ---- DEV-377 held results, DEV-379 emergency access, DEV-381 urgent, DEV-384 authorizations ----
 export interface HeldResult { id: string; request: string; ref_no: string; token: string; label: string; partner: string; reason: string; status: "held" | "proposed"; created_at: string }
