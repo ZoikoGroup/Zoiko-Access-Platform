@@ -16,6 +16,7 @@ import re
 import secrets
 from typing import Any
 
+from django.conf import settings
 from django.db import transaction
 
 from foundation import pagination
@@ -48,6 +49,7 @@ FAMILIES = ("booking.", "delegation.", "family.", "message.", "professional.", "
 MAX_ENDPOINTS = 10
 MAX_TOPICS = 10
 MAX_ATTEMPTS = 8
+DEFAULT_DLQ_ALERT_THRESHOLD = 5
 BASE_DELAY_SECONDS = 30
 MAX_DELAY_SECONDS = 3600
 PAUSE_AFTER_DEAD_LETTERS = 10
@@ -428,13 +430,33 @@ def deliver_due(
     return counts
 
 
+def dlq_alert_threshold() -> int:
+    raw = int(getattr(settings, "WEBHOOK_DLQ_ALERT_THRESHOLD", DEFAULT_DLQ_ALERT_THRESHOLD))
+    return max(1, raw)
+
+
 def deliver_all_tenants(*, transport: Transport | None = None, limit: int = 50) -> dict[str, int]:
-    """For the worker: every tenant in turn."""
+    """For the worker: every tenant in turn, alerting the platform log when dead letters cross
+    the configured threshold (TC43)."""
     total = {"delivered": 0, "retrying": 0, "dead_letter": 0}
+    threshold = dlq_alert_threshold()
+    over: list[tuple[str, str, int]] = []
     for tenant in trust.list_tenants():
         with tenant_transaction(trust.context_for(tenant["public_id"])):
             for key, value in deliver_due(transport=transport, limit=limit).items():
                 total[key] += value
+            gave_up = gave_up_count()
+            if gave_up >= threshold:
+                over.append((tenant["public_id"], tenant.get("name", ""), gave_up))
+    for tid, tname, count in over:
+        trust.open_platform_incident(
+            title=f"Webhook dead-letter threshold exceeded ({tid})",
+            details=(
+                f"{tname or tid} ({tid}) has {count} webhook deliveries in dead_letter "
+                f"(threshold {threshold}). Review delivery attempts and redrive once healthy."
+            ),
+            safety_impact=False,
+        )
     return total
 
 

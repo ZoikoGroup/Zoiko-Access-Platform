@@ -111,7 +111,7 @@ export function ServiceLevels() {
             <div className="appt"><div className="info">
               <b>Provider: {data.texts.provider} <Pill kind={data.texts.breaker === "open" ? "bad" : "ok"}>{data.texts.breaker === "open" ? t("plat.serviceLevels.pausedAfterRepeatedFailures") : t("plat.serviceLevels.sendingNormally")}</Pill></b>
               <small>{data.texts.breaker === "open" && data.texts.open_until ? t("plat.serviceLevels.pausedUntilVUtc", { v: data.texts.open_until.slice(11, 16) }) : ""}{t(data.texts.times_opened === 1 ? "plat.serviceLevels.pausedOne" : "plat.serviceLevels.pausedMany", { failures: data.texts.failures_in_a_row, count: data.texts.times_opened })}</small>
-              <small>{t("plat.serviceLevels.textCounts", { queued: data.texts.queue.queued ?? 0, sent: data.texts.queue.sent ?? 0, failed: data.texts.queue.failed ?? 0, rejected: data.texts.rejected ?? 0, delivered: data.texts.receipts.delivered ?? 0, undelivered: data.texts.receipts.undelivered ?? 0, lost: data.texts.receipts.failed ?? 0 })}</small>
+              <small>{t("plat.serviceLevels.textCounts", { queued: data.texts.queue.queued ?? 0, sent: data.texts.queue.sent ?? 0, failed: data.texts.queue.failed ?? 0, rejected: data.texts.rejected ?? 0, unconfirmed: data.texts.unconfirmed ?? 0, delivered: data.texts.receipts.delivered ?? 0, undelivered: data.texts.receipts.undelivered ?? 0, lost: data.texts.receipts.failed ?? 0 })}</small>
             </div></div>
           </Card>
           <Card title={t("plat.serviceLevels.whatTheseNumbersDo")}>

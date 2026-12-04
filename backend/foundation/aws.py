@@ -135,7 +135,14 @@ def call(
             return bytes(answer.read())
     except urllib.error.HTTPError as exc:
         raise AwsError(f"{service} answered {exc.code}") from None
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except TimeoutError:
+        # Sent, but no answer in time: the service may have acted on it (GHE-16 TC22).
+        raise AwsError(f"{service} timed out") from None
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            raise AwsError(f"{service} timed out") from None
+        raise AwsError(f"{service} could not be reached") from None
+    except OSError:
         raise AwsError(f"{service} could not be reached") from None
 
 

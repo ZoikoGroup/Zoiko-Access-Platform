@@ -12,6 +12,7 @@ number and the template name; "" (the default) sends nothing at all and leaves t
 from __future__ import annotations
 
 import base64
+import contextvars
 import datetime as dt
 import hashlib
 import hmac
@@ -33,6 +34,10 @@ from foundation.timeutil import Clock, utc_now
 
 log = logging.getLogger("zoiko.texts")
 REJECTED = "rejected"          # last_error of a message the provider refused (GHE-16 TC23)
+UNCONFIRMED = "unconfirmed"    # last_error of a send whose answer never came (GHE-16 TC22)
+# The queued text being handed to the provider right now, so Twilio's delivery receipt can name it
+# even when Twilio's own answer (with its id) is lost to a timeout.
+_sending_ref: contextvars.ContextVar[str] = contextvars.ContextVar("sending_ref", default="")
 
 # The ONLY texts that can be sent. Changing this list is a reviewed code change, not data.
 TEMPLATES: dict[str, tuple[str, dict[str, re.Pattern[str]]]] = {
@@ -66,6 +71,12 @@ class TextError(RuntimeError):
 class TextRejected(TextError):
     """The provider refused THIS message (GHE-16 TC23): its text or number, not the provider being
     down. Sending the same thing again would be refused again, so it is never retried."""
+
+
+class TextOutcomeUnknown(TextError):
+    """The request went to the provider but no answer came back in time (GHE-16 TC22): it may have
+    taken the message and be delivering it. Sending again could reach the person twice, so it is
+    never resent automatically; a late delivery receipt says what happened."""
 
 
 # The answers that mean "this message", not "try later": 400 and 422 (a bad body or number).
@@ -149,7 +160,12 @@ def _twilio(number: str, body: str) -> str | None:
     fields = {"To": number, field: sender, "Body": body}
     callback = getattr(settings, "TWILIO_STATUS_URL", "")
     if callback:
-        fields["StatusCallback"] = callback          # delivery receipts come back here (DEV-199)
+        # Delivery receipts come back here (DEV-199), naming our own row too: if Twilio's answer is
+        # lost to a timeout, its receipt can still be matched to the text (TC22).
+        ref = _sending_ref.get()
+        joiner = "&" if "?" in callback else "?"
+        fields["StatusCallback"] = (f"{callback}{joiner}{urllib.parse.urlencode({'ref': ref})}"
+                                    if ref else callback)
     data = urllib.parse.urlencode(fields).encode()
     auth = base64.b64encode(f"{sid}:{token}".encode()).decode()
     request = urllib.request.Request(  # noqa: S310 - a fixed https address
@@ -164,6 +180,12 @@ def _twilio(number: str, body: str) -> str | None:
         # Only the status: Twilio's answer may quote the message back, so it is never read.
         kind = TextRejected if exc.code in REJECTED_STATUSES else TextError
         raise kind(f"twilio answered {exc.code}") from None
+    except TimeoutError:
+        raise TextOutcomeUnknown("twilio did not answer in time") from None
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            raise TextOutcomeUnknown("twilio did not answer in time") from None
+        raise TextError("twilio could not be reached") from None
 
 
 def _sns(number: str, body: str) -> str | None:
@@ -181,6 +203,8 @@ def _sns(number: str, body: str) -> str | None:
                        body=urllib.parse.urlencode(fields).encode(),
                        headers={"Content-Type": "application/x-www-form-urlencoded"})
     except aws.AwsError as exc:
+        if "timed out" in str(exc):
+            raise TextOutcomeUnknown(str(exc)) from None
         refused = any(f"answered {code}" in str(exc) for code in REJECTED_STATUSES)
         raise (TextRejected if refused else TextError)(str(exc)) from None
     found = re.search(rb"<MessageId>([A-Za-z0-9-]{1,64})</MessageId>", raw)
@@ -233,6 +257,8 @@ def circuit_state(clock: Clock | None = None) -> dict[str, Any]:
         "times_opened": row.opened_count if row else 0,
         "queue": {str(k): v for k, v in counts.items()},
         "rejected": QueuedText.objects.filter(state=MailState.FAILED, last_error=REJECTED).count(),
+        "unconfirmed": QueuedText.objects.filter(
+            state=MailState.SENT, last_error=UNCONFIRMED, delivery_status="").count(),
         "receipts": delivery,
     }
 
@@ -255,17 +281,28 @@ def send_due_texts(*, limit: int = 20, clock: Clock | None = None,
             row.state, row.attempts = MailState.SENDING, row.attempts + 1
             row.locked_until = now + CLAIM_FOR
             row.save(update_fields=["state", "attempts", "locked_until", "updated_at"])
-        claimed = [(r.pk, r.to_number, r.body, r.attempts) for r in rows]
+        claimed = [(r.pk, r.public_id, r.to_number, r.body, r.attempts) for r in rows]
     sent = 0
     tripped = False
-    for pk, number, body, attempts in claimed:
+    for pk, public_id, number, body, attempts in claimed:
         if tripped:
             # The breaker opened during this batch: put the rest back untouched, try not used up.
             QueuedText.objects.filter(pk=pk).update(
                 state=MailState.QUEUED, attempts=attempts - 1, locked_until=None)
             continue
+        token = _sending_ref.set(public_id)
         try:
             ref = deliver(number, body)
+        except TextOutcomeUnknown:
+            # The provider may already have it (TC22): never sent again, so the person is not
+            # texted twice. Kept as sent-but-unconfirmed; a late receipt fills in the rest. Counts
+            # against the provider (no answer is a provider problem).
+            tripped = _note(False, now)
+            log.warning("text sent but not confirmed, not resent: to %s", mask_number(number))
+            QueuedText.objects.filter(pk=pk).update(
+                state=MailState.SENT, sent_at=now, body="", to_number=mask_number(number),
+                last_error=UNCONFIRMED, locked_until=None)
+            continue
         except TextRejected:
             # The message itself was refused (TC23): failed now, no retry, and the provider is not
             # blamed (the breaker is for an unreachable provider). Logged with no text and only
@@ -292,6 +329,8 @@ def send_due_texts(*, limit: int = 20, clock: Clock | None = None,
                 state=MailState.SENT, sent_at=now, body="", to_number=mask_number(number),
                 last_error="", locked_until=None, provider_ref=ref or "")
             sent += 1
+        finally:
+            _sending_ref.reset(token)
     return sent
 
 
@@ -325,7 +364,20 @@ def record_receipt(*, url: str, params: dict[str, str], signature: str,
     with transaction.atomic():
         row = QueuedText.objects.select_for_update().filter(provider_ref=sid).first()
         if row is None:
-            return 200
+            # A text whose send timed out (TC22) has no Twilio id yet: the signed address names
+            # our own row instead. Only an unconfirmed text can be claimed this way, and only once.
+            ref = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("ref", [""])[0]
+            row = (
+                QueuedText.objects.select_for_update()
+                .filter(public_id=ref[:22], provider_ref="", last_error=UNCONFIRMED)
+                .first()
+                if ref
+                else None
+            )
+            if row is None:
+                return 200
+            row.provider_ref = sid
+            row.save(update_fields=["provider_ref", "updated_at"])
         if _RANK[status] > _RANK.get(row.delivery_status, 0):
             row.delivery_status, row.delivery_updated_at = status, utc_now(clock)
             row.save(update_fields=["delivery_status", "delivery_updated_at", "updated_at"])
