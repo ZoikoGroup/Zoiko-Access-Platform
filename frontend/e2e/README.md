@@ -53,6 +53,13 @@ A failed robot leaves a screenshot and a trace under `test-results/` (not commit
 | 23 | A doctor places a lab order for their own patient from the doctor app and sees it waiting for the service. |
 | 24 | A clinic sends a claim to a payer; the payer sees nothing until the patient agrees; the patient agrees; the payer sees only member id, service, amount and date, approves and pays it; the clinic sees it paid. |
 | 25 | An employer enrols a member and makes a one-time code; the patient types it and agrees to be counted, then leaves; the employer sees the member as linked and nothing more. |
+| 26 | A patient and a doctor each see their push-alert device on their own page (added through the API with a real key pair: a headless browser cannot subscribe) and turn it off. Skipped when the server has no push set up; CI switches it on (`PUSH_PROVIDER=console`). |
+| 27 | With a made-up position in London, a patient's Find Healthcare sorts by distance and shows the clinic's nearest site, then forgets the position. |
+| 28 | A clinic administrator gives a service its own time to use an offered waiting-list slot, sees it marked as the service's own rule, and puts it back to follow the clinic. |
+| 29 | The clinic's Ledger page opens with its checks and journal, and nothing shows as not balanced. |
+| 30 | A patient sends the clinic a message with a file (the picker refuses more than three); staff download exactly that file and answer with one of their own; the patient sees the clinic's file. |
+| 31 | A claim the clinic sent and withdrew shows both steps under History, oldest first, each by "the clinic" and never a person; Hide history folds it away. |
+| 32 | A doctor writes down a qualification ("Not checked yet"); patients see nothing until the clinic administrator records a check; then patients see it with the doctor, without its number; withdrawing it hides it again. |
 
 ## Good to know
 

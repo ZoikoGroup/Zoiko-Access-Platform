@@ -8,6 +8,7 @@ import type { ListFilter } from "../api";
 import { FilterBar } from "../FilterBar";
 import { saveCsv } from "../listCsv";
 import type { PatientRow } from "../types";
+import { PatientContact } from "./PatientContact";
 import { PatientCoverage } from "./PatientCoverage";
 import { PatientDetails } from "./PatientDetails";
 import { PatientIdentity } from "./PatientIdentity";
@@ -62,7 +63,7 @@ export function Patients({ initialSearch = "" }: { initialSearch?: string }) {
                   { key: "login", label: t("ops.find.ownLogin"), any: t("ops.find.any"), options: [{ value: "yes", label: t("ops.lists.yes") }, { value: "no", label: t("ops.lists.noLogin") }] },
                 ]} />
               <Table headers={["Patient", "Status", "Identity", "Own login", "Clinicians with a care relationship", "Guardians with a proxy", "Details"]}
-                empty={narrowed ? t("ops.find.noPatient") : "No patients yet."}
+                empty={narrowed ? t("ops.find.noPatient") : t("ops.lists.noPatients")}
                 rows={patients.map((p) => [
                   <Patient key="i" name={p.patient_name} id={p.id} />,
                   <Pill key="s" kind={p.status === "active" ? "ok" : "bad"}>{p.status}</Pill>,
@@ -87,6 +88,7 @@ export function Patients({ initialSearch = "" }: { initialSearch?: string }) {
               <PatientIdentity person={editing} onChanged={() => setVersion((v) => v + 1)} />
               <PatientCoverage person={editing} />
               <PatientDeath person={editing} onChanged={() => setVersion((v) => v + 1)} />
+              <PatientContact person={editing} />
             </div>
           )}
         </>

@@ -199,14 +199,11 @@ GUARDIAN_EMAIL_RELATIONSHIPS = ("parent", "guardian")
 GUARDIAN_EMAIL_SCOPE = "appointments"
 
 
-def guardian_email_targets(
-    person_public_id: str, *, at: dt.datetime | None = None
-) -> list[tuple[str, str]]:
-    """(login public id, confirmed email address) of each parent or guardian who may be told about
-    this patient's appointments: an active, approved grant that is in date, still includes the
-    "appointments" scope (the patient can narrow it), and a login with a confirmed address. A grant
-    that is suspended, ended, waiting for an age review, or for any other kind of carer is never
-    used. The caller has checked the patient's own consent."""
+def _guardian_grants(person_public_id: str, at: dt.datetime | None) -> list[ProxyGrant]:
+    """Each parent's or guardian's grant that may be told about this patient's appointments: active,
+    approved, in date, and still including the "appointments" scope (the patient can narrow it). A
+    grant that is suspended, ended, waiting for an age review, or for any other kind of carer is
+    never used."""
     when = utc_now() if at is None else _aware(at, "at")
     ctx = require_context()
     scope = {"cell_id": ctx.cell_id, "tenant_id": ctx.tenant_id}
@@ -216,10 +213,27 @@ def guardian_email_targets(
             status=ProxyStatus.ACTIVE, delegate__status=Status.ACTIVE,
             relationship_type__in=GUARDIAN_EMAIL_RELATIONSHIPS, review_reason="", **scope),
         when, "valid_from", "valid_until")
+    return [g for g in grants if GUARDIAN_EMAIL_SCOPE in (g.rights or [])]
+
+
+def guardian_logins(person_public_id: str, *, at: dt.datetime | None = None) -> list[str]:
+    """The login of each parent or guardian who may be told about this patient's appointments
+    (the grants above), whether or not they have an email address: for a push (A11), where the
+    guardian turning push on for a device is their own choice. The caller has checked the
+    patient's own consent."""
+    return [g.delegate.public_id for g in _guardian_grants(person_public_id, at)]
+
+
+def guardian_email_targets(
+    person_public_id: str, *, at: dt.datetime | None = None
+) -> list[tuple[str, str]]:
+    """(login public id, confirmed email address) of each parent or guardian who may be told about
+    this patient's appointments (the grants above) and has a confirmed address. The caller has
+    checked the patient's own consent."""
+    ctx = require_context()
+    scope = {"cell_id": ctx.cell_id, "tenant_id": ctx.tenant_id}
     out: list[tuple[str, str]] = []
-    for grant in grants:
-        if GUARDIAN_EMAIL_SCOPE not in (grant.rights or []):
-            continue
+    for grant in _guardian_grants(person_public_id, at):
         cred = Credential.objects.filter(
             actor=grant.delegate, email__gt="", email_verified_at__isnull=False, **scope).first()
         if cred is not None:

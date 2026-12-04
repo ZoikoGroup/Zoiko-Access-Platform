@@ -49,15 +49,15 @@ export function NameCard({ load, onSave, onClear }: {
   return (
     <Card title={t("name.title")}
       sub={t("name.sub")}>
-      {saved === null ? <div className="empty">{error || "Loading…"}</div> : (
+      {saved === null ? <div className="empty">{error || t("common.loading")}</div> : (
         <form onSubmit={(e) => void save(e)} style={{ display: "grid", gap: 8, maxWidth: 360 }}>
           <input aria-label={t("name.label")} placeholder={t("name.example")} maxLength={80} value={text}
             onChange={(e) => setText(e.target.value)} />
           {error && <div className="error" role="alert">{error}</div>}
           {note && <div className="notice" role="status" style={{ background: "var(--ok-bg)", color: "var(--ok)" }}>{note}</div>}
           <div>
-            <button className="btn" type="submit" disabled={busy || !text.trim() || text.trim() === saved}>{busy ? "Saving…" : "Save name"}</button>{" "}
-            {saved && <button className="btn ghost" type="button" disabled={busy} onClick={() => void clear()}>Use my login instead</button>}
+            <button className="btn" type="submit" disabled={busy || !text.trim() || text.trim() === saved}>{busy ? t("name.saving") : t("name.save")}</button>{" "}
+            {saved && <button className="btn ghost" type="button" disabled={busy} onClick={() => void clear()}>{t("name.useLogin")}</button>}
           </div>
         </form>
       )}

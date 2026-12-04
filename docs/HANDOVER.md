@@ -1,6 +1,6 @@
 # Zoiko Access: handover
 
-Updated 2026-12-01. Read with `docs/decisions/REGISTER.md` (every decision and change, DEV-001 onwards).
+Updated 2026-12-03. Read with `docs/decisions/REGISTER.md` (every decision and change, DEV-001 onwards).
 The progress report, backlog and go-live checklist were removed on 30 November 2026; the register is the
 record of what was built since.
 
@@ -46,15 +46,15 @@ Turn notes on only where the legal and clinical-safety reviews are done.
 
 - **Clinical & safety controls:** versioned result review (DEV-373), emergency (break-glass) access (`DEV-415`), expiring clinician registration checks (`DEV-417`), UK-only residency gating (`DEV-418`), and the platform "Who does what" ownership view (`DEV-419`).
 - **Interoperability:** inbound FHIR R4 intake & quarantine (`DEV-315`), HL7 v2 ORU^R01 intake (`DEV-340`), two-person local-to-SNOMED code mappings (`DEV-322`), immediate re-run of held lab messages when a code mapping is approved (DEV-420), Pretend Clinic UK sandbox orders (`DEV-404`), and separated sandbox API keys isolated from live queues (DEV-420).
-- **Frontends & local dev:** shared translation catalogue (`@shared/i18n`) wired into Patient, Clinician, Platform (`DEV-402`), and Staff (`frontend/operations`) consoles with `"Show older"` cursor paging across long lists, plus `--noreload` by default on Docker Compose `backend` for Windows performance.
+- **Frontends & local dev:** shared translation catalogue (`@shared/i18n`) wired into Patient, Clinician, Platform (`DEV-402`), and Staff (`frontend/operations`) consoles with `"Show older"` cursor paging across long lists, plus `--noreload` by default on Docker Compose `backend` for Windows performance. Since 3 Dec every screen of all five apps and every shared component reads its words from the catalogue (`DEV-427`).
+- **Channels:** push notifications on the person's own devices: patients (`DEV-423`), doctors and clinic staff (`DEV-425`), and a young patient's parent or guardian (`DEV-426`).
 
 ## What is not built
 
-- **Clinical:** My Health Records full clinical record service in the patient app (placeholder screen today).
-- **Interoperability:** a real adapter for the first lab (needs the chosen lab's message spec, `DEV-401`), full UK Core FHIR validator (`DEV-355`), and DICOM/imaging.
+- **Clinical:** a full clinical record held by Zoiko. My Health Records shows notes, results and their values, and pointers to records clinics hold; storing the clinical record itself waits on `DEV-041`.
+- **Interoperability:** a real adapter for the first lab (needs the chosen lab's message spec, `DEV-401`) and the full UK Core FHIR validator (`DEV-355`; the official HL7 check runs, `DEV-422`/`DEV-424`). Imaging images (DICOM) are not stored, by decision: imaging reports go through the lab flow (`DEV-348`).
 - **Money and cover:** employer counts by kind of service (declined for now).
-- **Channels:** push notifications (email via AWS SES and SMS via AWS SNS/Twilio are built).
-- **Operations & frontends:** more than one region (`DEV-403`; AWS London UK first), and finishing `@shared/i18n` adoption on `frontend/partners`.
+- **Operations:** more than one region (`DEV-403`; AWS London UK first). The catalogue has English only; other languages need translators and a check of the wording.
 
 ## What only people can supply
 

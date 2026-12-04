@@ -189,3 +189,56 @@ def test_each_yes_and_no_is_kept_in_the_registers_own_history(p):
         person = json.loads(r.content)["person"]
         done = consent.history(person, "guardian_email")
     assert [e["kind"] for e in done["events"]] == ["granted", "withdrawn"] and done["chain_ok"]
+
+
+# ------------------------------------------------------------------ push (A11): the same rules
+@pytest.fixture
+def push_on(settings):
+    from tests.test_push import VAPID
+
+    settings.PUSH_PROVIDER = "console"
+    settings.VAPID_PRIVATE_KEY = VAPID
+    settings.VAPID_SUBJECT = "mailto:push@example.org"
+
+
+def guardian_pushes():
+    from foundation.models import QueuedPush
+
+    return list(QueuedPush.objects.filter(kind="guardian_update"))
+
+
+def parent_device(p):
+    from tests.test_push import Device, turn_on
+
+    assert turn_on(p, Device(), subject="pat").status_code == 200
+
+
+def test_with_the_patients_yes_the_guardian_gets_a_push_even_without_an_email_address(p, push_on):
+    setup(p, verified=False, notices=False)
+    parent_device(p)
+    confirm_a_visit_for_the_child(p)
+    assert guardian_mail() == []                                 # no address: no email
+    (push,) = guardian_pushes()
+    assert push.body == "There is an update for you on Zoiko Access. Sign in to see it."
+
+
+def test_no_push_to_the_guardian_until_the_patient_agrees(p, push_on):
+    setup(p, agreed=False)
+    parent_device(p)
+    confirm_a_visit_for_the_child(p)
+    assert guardian_pushes() == []
+
+
+def test_no_push_when_the_guardians_access_leaves_out_appointments(p, push_on):
+    _, grant = setup(p)
+    parent_device(p)
+    assert act(p, grant, "narrow", "kid", scopes=["messages"]).status_code == 200
+    confirm_a_visit_for_the_child(p)
+    assert guardian_pushes() == []
+
+
+def test_no_push_to_a_carer_who_is_not_a_parent_or_guardian(p, push_on):
+    setup(p, relationship="caregiver")
+    parent_device(p)
+    confirm_a_visit_for_the_child(p)
+    assert guardian_pushes() == []

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { t } from "./i18n";
 
 /** A file already attached to a message: what the server tells us (never its content). */
 export interface AttachmentRef { id: string; name: string; content_type: string; size: number }
@@ -11,7 +12,7 @@ export const MAX_BYTES = 1_000_000;
 const ACCEPT = ".pdf,.png,.jpg,.jpeg,.txt";
 
 export function sizeText(bytes: number): string {
-  return bytes < 1000 ? `${bytes} bytes` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
+  return bytes < 1000 ? t("sh.att.bytes", { n: bytes }) : bytes < 1_000_000 ? t("sh.att.kb", { n: Math.round(bytes / 1000) }) : t("sh.att.mb", { n: (bytes / 1_000_000).toFixed(1) });
 }
 
 async function toBase64(file: File): Promise<string> {
@@ -34,25 +35,25 @@ export function AttachPicker({ files, onChange, disabled }: { files: File[]; onC
     setProblem("");
     if (!list) return;
     const next = [...files, ...Array.from(list)];
-    if (next.length > MAX_FILES) { setProblem(`At most ${MAX_FILES} files can go with one message.`); return; }
+    if (next.length > MAX_FILES) { setProblem(t("sh.att.tooMany", { n: MAX_FILES })); return; }
     const big = next.find((f) => f.size > MAX_BYTES);
-    if (big) { setProblem(`${big.name} is too big. Each file can be up to ${sizeText(MAX_BYTES)}.`); return; }
-    if (next.some((f) => f.size === 0)) { setProblem("A file with nothing in it cannot be sent."); return; }
+    if (big) { setProblem(t("sh.att.tooBig", { name: big.name, max: sizeText(MAX_BYTES) })); return; }
+    if (next.some((f) => f.size === 0)) { setProblem(t("sh.att.empty")); return; }
     onChange(next);
   }
 
   return (
     <div>
-      <label>Attach files (optional)
+      <label>{t("sh.att.attachOptional")}
         <input type="file" accept={ACCEPT} multiple disabled={disabled || files.length >= MAX_FILES}
-          aria-label="Attach files" onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
+          aria-label={t("sh.att.attach")} onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
       </label>
-      <small style={{ display: "block" }}>PDF, PNG, JPEG or text; up to {MAX_FILES} files of {sizeText(MAX_BYTES)} each. Files are not checked for viruses, so only open files from people you trust.</small>
+      <small style={{ display: "block" }}>{t("sh.att.rules", { n: MAX_FILES, max: sizeText(MAX_BYTES) })}</small>
       {files.map((f, i) => (
         <div key={`${f.name}-${i}`}>
           {f.name} <small>({sizeText(f.size)})</small>{" "}
           <button type="button" className="btn ghost" onClick={() => onChange(files.filter((_, j) => j !== i))}>
-            Remove<span className="sr-only"> {f.name}</span>
+            {t("sh.att.remove")}<span className="sr-only"> {f.name}</span>
           </button>
         </div>
       ))}
@@ -70,8 +71,8 @@ export function AttachmentLinks({ items, onOpen }: { items?: AttachmentRef[]; on
       {items.map((a) => (
         <div key={a.id}>
           <button type="button" className="btn ghost"
-            onClick={() => { setError(""); onOpen(a).catch((e) => setError(e instanceof Error ? e.message : "Could not download")); }}>
-            Download {a.name} <small>({sizeText(a.size)})</small>
+            onClick={() => { setError(""); onOpen(a).catch((e) => setError(e instanceof Error ? e.message : t("sh.att.couldNotDownload"))); }}>
+            {t("sh.att.download", { name: a.name })} <small>({sizeText(a.size)})</small>
           </button>
         </div>
       ))}

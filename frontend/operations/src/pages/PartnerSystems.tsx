@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { t } from "@shared/i18n";
+import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import {
   getBookingSystem, getCircuits, getPartnerOperations, redriveOperation, resetCircuit,
@@ -20,7 +20,7 @@ const STATE: Record<PartnerOperation["state"], { textKey: MessageKey; kind: "ok"
 };
 
 function when(iso: string | null) {
-  return iso ? new Date(iso).toLocaleString() : "";
+  return iso ? formatWhen(iso) : "";
 }
 
 /** Which system confirms this clinic's bookings. Only the administrator changes it (DEV-217). */

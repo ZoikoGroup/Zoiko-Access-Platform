@@ -155,6 +155,33 @@ def test_keys_that_do_not_work_are_refused(p):
     assert p.post("my/push", {"subscription": bad}, subject="pat").status_code == 422
 
 
+# ------------------------------------------------------------------ doctors and staff
+def test_a_doctor_turns_push_on_for_their_own_device(p):
+    assert turn_on(p, Device(), subject="doc").status_code == 200
+    assert len(p.get("my/push", subject="doc").json()["devices"]) == 1
+    assert p.get("my/push", subject="pat").json()["devices"] == []        # each login its own
+
+
+def test_a_critical_result_pushes_the_ordering_doctor_with_the_urgent_wording(p):
+    from foundation.texts import TEMPLATES
+
+    turn_on(p, Device(), subject="doc")
+    with tenant_transaction(p.clinic.ctx):
+        comms.alert_critical_result(p.doc)
+    (row,) = QueuedPush.objects.filter(kind="critical_result")
+    assert row.body == TEMPLATES["urgent"][0] and row.urgency == "high"   # never what or whom
+
+
+def test_a_push_alone_never_counts_as_reaching_the_doctor(p):
+    from modules.comms.models import UrgentFailure
+
+    turn_on(p, Device(), subject="doc")
+    with tenant_transaction(p.clinic.ctx):
+        assert comms.alert_critical_result(p.doc, request_ref="REQ0001") == 0
+        assert UrgentFailure.objects.filter(orderer_ref=p.doc).count() == 1   # staff still told
+    assert QueuedPush.objects.filter(kind="critical_result").count() == 1
+
+
 def test_staff_and_doctors_can_turn_on_their_own_devices(p):
     for who in ("ops", "doc"):
         assert p.get("my/push", subject=who).status_code == 200

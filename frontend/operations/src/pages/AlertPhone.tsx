@@ -54,7 +54,7 @@ export function AlertPhone({ admin }: { admin: boolean }) {
       {!info.texts_available && <small>{t("ops.alert.textsNotOn")}</small>}
       {error && <div className="error" role="alert">{error}</div>}
     </Card>
-    <PushCard api={pushApi} />
+    <PushCard api={pushApi} urgent />
     </>
   );
 }

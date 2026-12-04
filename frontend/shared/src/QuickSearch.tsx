@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { matchPages } from "./pageSearch";
 import { Icon } from "./ui";
+import { t } from "./i18n";
 
 export interface SearchPage {
   id: string;
@@ -29,7 +30,7 @@ export function QuickSearch({ pages, onPage, fallback }: {
     <div style={{ position: "relative" }}>
       <label className="search">
         <Icon name="search" size={18} />
-        <input placeholder="Search pages or records" aria-label="Search pages or records" value={text}
+        <input placeholder={t("sh.search.ph")} aria-label={t("sh.search.ph")} value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Escape") setText("");
@@ -37,11 +38,11 @@ export function QuickSearch({ pages, onPage, fallback }: {
           }} />
       </label>
       {word && (
-        <div role="listbox" aria-label="Search results" className="card"
+        <div role="listbox" aria-label={t("sh.search.results")} className="card"
           style={{ position: "absolute", top: "100%", left: 0, right: 0, zIndex: 20, padding: 6, marginTop: 4 }}>
           {found.map((n) => (
             <button key={n.id} role="option" aria-selected={false} className="nav-item" onClick={() => choose(() => onPage(n.id))}>
-              <Icon name={n.icon} />Go to {n.label}
+              <Icon name={n.icon} />{t("sh.search.goTo", { page: n.label })}
             </button>
           ))}
           <button role="option" aria-selected={false} className="nav-item" onClick={() => choose(() => fallback.onChoose(word))}>

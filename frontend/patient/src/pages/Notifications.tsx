@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { getEmailNotices, markNotificationRead, setEmailNotices, confirmPhoneCode, sendPhoneCode, setQuietHours, setTexts, type EmailNotices, type Notice } from "../api";
+import { getEmailNotices, markNotificationRead, setEmailNotices, confirmPhoneCode, reportNumberNotMine, sendPhoneCode, setQuietHours, setTexts, type EmailNotices, type Notice } from "../api";
 import { language, t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { Card, Pill, type PillKind } from "../ui";
-import { currentSubscription, getPush, pushSupported, turnOff, turnOnHere } from "../push";
-import type { PushState } from "../api";
+import { PushCard, type PushApi } from "@shared/PushCard";
+import { getPush, setPushSubscription, turnPushOff } from "../api";
+
+const pushApi: PushApi = { get: getPush, subscribe: setPushSubscription, off: turnPushOff };
 
 // Keys only: the words are looked up when the screen is drawn, in the chosen language.
 const KIND: Record<string, { label: MessageKey; kind: PillKind }> = {
@@ -28,57 +30,6 @@ const KIND: Record<string, { label: MessageKey; kind: PillKind }> = {
 function when(iso: string): string {
   const d = new Date(iso);
   return d.toLocaleString(language(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-}
-
-const HERE_KEY = "zoiko.push.thisDevice";
-function hereId(): string { try { return localStorage.getItem(HERE_KEY) ?? ""; } catch { return ""; } }
-function rememberHere(id: string) { try { if (id) localStorage.setItem(HERE_KEY, id); else localStorage.removeItem(HERE_KEY); } catch { /* private window */ } }
-
-/** Push notifications on this device and the others the patient turned on (A11). The alert only
- *  ever says there is an update to sign in for. */
-function PushSwitch() {
-  const [state, setState] = useState<PushState | null>(null);
-  const [subscribed, setSubscribed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    getPush().then(setState).catch(() => setState(null));
-    currentSubscription().then((s) => setSubscribed(Boolean(s))).catch(() => setSubscribed(false));
-  }, []);
-  if (!state || !state.available) return null;
-  const here = state.devices.find((d) => d.id === hereId() && subscribed);
-  async function on() {
-    if (!state) return;
-    setBusy(true); setError("");
-    try { const got = await turnOnHere(state); rememberHere(got.this_device ?? ""); setSubscribed(true); setState(got); }
-    catch (e) { setError(e instanceof Error && e.message === "denied" ? t("notices.pushDenied") : t("common.couldNotChange")); }
-    finally { setBusy(false); }
-  }
-  async function off(id: string) {
-    setBusy(true); setError("");
-    try { const mine = id === hereId(); const got = await turnOff(id, mine); if (mine) { rememberHere(""); setSubscribed(false); } setState(got); }
-    catch { setError(t("common.couldNotChange")); }
-    finally { setBusy(false); }
-  }
-  return (
-    <Card title={t("notices.pushTitle")} sub={t("notices.pushSub")}>
-      {!pushSupported() ? <p className="sub">{t("notices.pushUnsupported")}</p>
-        : here ? <p><Pill kind="ok">{t("notices.pushOnHere")}</Pill></p>
-        : <button className="btn" disabled={busy} onClick={() => void on()}>{t("notices.pushTurnOn")}</button>}
-      {state.devices.length > 0 && (
-        <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
-          {state.devices.map((d) => (
-            <li key={d.id} style={{ margin: "4px 0" }}>
-              {d.label || t("notices.pushDevice")}{d.id === here?.id ? ` (${t("notices.pushThisDevice")})` : ""}{" "}
-              <small>{t("notices.pushSince", { date: d.since.slice(0, 10) })}</small>{" "}
-              <button className="btn ghost" disabled={busy} onClick={() => void off(d.id)}>{t("notices.pushTurnOff")}</button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {error && <div className="error" role="alert">{error}</div>}
-    </Card>
-  );
 }
 
 /** The switch for short emails ("something changed, sign in to see"). Off until turned on, and it
@@ -131,7 +82,12 @@ function EmailSwitch({ goToProfile }: { goToProfile: () => void }) {
             </label>
           )}
           {state.enabled && state.texts && (state.phone_verified ? (
-            <p className="sub">{t("notices.phoneVerified")}</p>
+            <p className="sub">{t("notices.phoneVerified")}{" "}
+              <button className="btn ghost" disabled={busy}
+                onClick={async () => { setBusy(true); setError(""); try { await reportNumberNotMine(); setState(await getEmailNotices()); } catch { setError(t("common.didNotWork")); } finally { setBusy(false); } }}>
+                {t("notices.notMine")}
+              </button>
+            </p>
           ) : (
             <div className="form-row" style={{ marginTop: 8 }}>
               <span className="sub">{t("notices.proveNumber")}</span>
@@ -210,7 +166,7 @@ export function Notifications({ notices, unread, onChanged, goToProfile }: {
       {error && <div className="error">{error}</div>}
       <div className="grid">
         <EmailSwitch goToProfile={goToProfile} />
-        <PushSwitch />
+        <PushCard api={pushApi} />
         <Card title={t(notices.length === 1 ? "notices.countOne" : "notices.countMany", { count: notices.length })}>
           {notices.length === 0 ? <div className="empty">{t("notices.empty")}</div> : notices.map((n) => (
             <div key={n.id} className={`appt note ${n.read ? "" : "unread"}`}>

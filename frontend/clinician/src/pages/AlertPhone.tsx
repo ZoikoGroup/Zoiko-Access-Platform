@@ -48,7 +48,7 @@ export function AlertPhone(_: { admin: boolean }) {
       {!info.texts_available && <small>{t("clin.alert.emailStillGoes")}</small>}
       {error && <div className="error" role="alert">{error}</div>}
     </Card>
-    <PushCard api={pushApi} />
+    <PushCard api={pushApi} urgent />
     </>
   );
 }

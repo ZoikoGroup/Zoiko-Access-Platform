@@ -260,6 +260,7 @@ FIELDS: dict[str, str] = {
     "customer_a_ref": "tenant_ref", "customer_b_ref": "tenant_ref",
     "applicant_tenant_ref": "tenant_ref",                           # DEV-373
     "person_a_ref": "person_ref", "person_b_ref": "person_ref",
+    "incident_ref": "object_ref",                                   # DEV-428: a platform incident
 }
 # Every name for a login: who did, approved, checked, owns or watches something.
 FIELDS.update(dict.fromkeys((
@@ -298,6 +299,7 @@ FIELDS.update(dict.fromkeys((
     "verified_by_ref",                                             # DEV-382
     "dispute_by_ref", "dispute_decided_by_ref",                    # DEV-385
     "clinical_by_ref", "privacy_by_ref",                           # DEV-386
+    "reported_by_ref",                                             # DEV-428
 ), "actor_ref"))
 
 # Where one field name means different things in different tables: (app_label.Model, field).

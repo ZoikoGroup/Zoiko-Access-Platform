@@ -19,7 +19,11 @@ pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("
 
 
 @pytest.fixture(autouse=True)
-def limits(settings):
+def limits(settings, monkeypatch):
+    # One fixed moment, mid-minute, for every request a test makes: on a slow runner a test's
+    # requests could otherwise cross into a new minute, where every count starts again at zero.
+    fixed = utc_now().replace(second=30, microsecond=0)
+    monkeypatch.setattr(ratelimit, "utc_now", lambda clock=None: clock.now() if clock else fixed)
     settings.DEBUG = True
     settings.DEV_AUTH_STUB = True
     settings.ZOIKO_RATE_LIMITING = "enforce"

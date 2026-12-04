@@ -91,9 +91,9 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
         <b>{p.country} · {p.pack_ref} (revision {p.revision}) <Pill kind={STATUS[p.status].kind}>{STATUS[p.status].text}</Pill>{p.expired && <> <Pill kind="bad">{t("plat.packs.reviewDatePassed")}</Pill></>}{p.signature && !p.signature.valid && <> <Pill kind="bad">{t("plat.packs.signatureDoesNotMatch")}</Pill></>}</b>
         <small>Written by {p.author}. Fingerprint {p.content_hash.slice(0, 12)}.{p.signature?.valid && t("plat.packs.signedWithKeyKey", { key_id: p.signature.key_id })}</small>
         <small>Data requests: {p.manifest.settings.data_request_days ? `${p.manifest.settings.data_request_days} days` : t("plat.packs.noDeadlineSet")}. Emergency number: {p.manifest.settings.emergency_number || t("ops.services.noMap")}. Review by {p.manifest.validity.expires_on ?? t("ops.services.noMap")}.</small>
-        {p.missing.length > 0 && <small>Still missing: {p.missing.join(", ")}.</small>}
-        {Object.keys(p.approvals).length > 0 && <small>Approved by: {Object.entries(p.approvals).map(([r, a]) => `${r} (${a.by})`).join(", ")}.</small>}
-        {p.note && <small>Last note: {p.note}</small>}
+        {p.missing.length > 0 && <small>{t("plat.packs.stillMissing", { list: p.missing.join(", ") })}</small>}
+        {Object.keys(p.approvals).length > 0 && <small>{t("plat.packs.approvedBy", { list: Object.entries(p.approvals).map(([r, a]) => `${r} (${a.by})`).join(", ") })}</small>}
+        {p.note && <small>{t("plat.packs.lastNote", { note: p.note })}</small>}
         {error && <small style={{ color: "var(--bad)" }} role="alert">{error}</small>}
         {["draft", "validated", "expert_review"].includes(p.status) && !preview && (
           <div><button className="btn ghost" disabled={busy} onClick={() => void look()}>{t("plat.packs.whatWouldSigningChange")}</button></div>
@@ -101,9 +101,9 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
         {preview && (
           <div className="notice" role="status">
             <b>{t("plat.packs.ifThisPackWere")}</b> {t("plat.packs.nothingIsChangedBy")}<ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-              <li>Switched on for {preview.country}: {preview.would_enable.length ? preview.would_enable.map((c) => c.replace(/_/g, " ")).join(", ") : "nothing"}.</li>
-              <li>New for {preview.country}: {preview.newly_enabled.length ? preview.newly_enabled.map((c) => c.replace(/_/g, " ")).join(", ") : t("plat.packs.nothingNewEverythingIt")}.</li>
-              {preview.missing.length > 0 && <li>Before it can be signed it still needs: {preview.missing.join(", ")}.</li>}
+              <li>{t("plat.packs.switchedOnFor", { country: preview.country, list: preview.would_enable.length ? preview.would_enable.map((c) => c.replace(/_/g, " ")).join(", ") : t("plat.packs.nothing") })}</li>
+              <li>{t("plat.packs.newFor", { country: preview.country, list: preview.newly_enabled.length ? preview.newly_enabled.map((c) => c.replace(/_/g, " ")).join(", ") : t("plat.packs.nothingNewEverythingIt") })}</li>
+              {preview.missing.length > 0 && <li>{t("plat.packs.stillNeeds", { list: preview.missing.join(", ") })}</li>}
             </ul>
             <button className="btn ghost" onClick={() => setPreview(null)}>{t("notes.close")}</button>
           </div>
@@ -182,13 +182,13 @@ export function Packs({ canWrite, canAttest }: { canWrite: boolean; canAttest: b
               <div key={c.country} className="appt">
                 <div className="info">
                   <b>{c.country} <Pill kind={c.on.length ? "ok" : "info"}>{c.on.length ? t("plat.packs.oncountSwitchedOn", { onCount: c.on.length }) : t("plat.packs.nothingInForce")}</Pill></b>
-                  <small>{c.on.length ? c.on.map((x) => x.replace(/_/g, " ")).join(", ") : t("plat.packs.noSignedCurrentPack")} · {c.customers} customer{c.customers === 1 ? "" : "s"} in this country</small>
+                  <small>{c.on.length ? c.on.map((x) => x.replace(/_/g, " ")).join(", ") : t("plat.packs.noSignedCurrentPack")} · {t(c.customers === 1 ? "plat.packs.customersOne" : "plat.packs.customersMany", { count: c.customers })}</small>
                 </div>
               </div>
             ))}
           </Card>
         )}
-        <Card title={`${rows?.length ?? 0} pack${rows?.length === 1 ? "" : "s"}`}>
+        <Card title={t(rows?.length === 1 ? "plat.packs.countOne" : "plat.packs.countMany", { count: rows?.length ?? 0 })}>
           {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("plat.packs.noCountryPackYet")}</div>
             : rows.map((p) => <PackCard key={p.id} p={p} canWrite={canWrite} canAttest={canAttest} onDone={load} />)}
         </Card>

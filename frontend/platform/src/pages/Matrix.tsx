@@ -40,7 +40,7 @@ function Row({ r, canWrite, onDone }: { r: Requirement; canWrite: boolean; onDon
       )}
       {editing && (
         <form className="add-form" style={{ flexBasis: "100%" }} onSubmit={(e) => void save(e)}>
-          <label>Standing of {r.source} {r.req_id}
+          <label>{t("plat.matrix.standingOf", { source: r.source, id: r.req_id })}
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="met">{t("plat.matrix.met")}</option><option value="partly">{t("plat.matrix.partly")}</option><option value="not_built">{t("plat.matrix.notBuilt")}</option>
             </select>

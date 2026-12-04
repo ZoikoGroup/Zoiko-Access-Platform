@@ -26,6 +26,7 @@ import { SignIn } from "./pages/SignIn";
 import { QuickSearch } from "./QuickSearch";
 import { Doctors } from "./pages/Doctors";
 import { Icon, Logo } from "./ui";
+import { formatClock, t, translated } from "@shared/i18n";
 
 export type PageId =
   | "dashboard" | "find" | "doctors" | "appointments" | "referrals" | "records" | "careteam" | "family"
@@ -33,27 +34,27 @@ export type PageId =
 
 interface NavItem { id: PageId; label: string; icon: string; waitsFor?: string; capability?: string }
 
-const NAV: NavItem[] = [
-  { id: "dashboard", label: "Home", icon: "dashboard" },
-  { id: "find", label: "Find Healthcare", icon: "search", capability: "provider_directory" },
-  { id: "doctors", label: "Find a Doctor", icon: "providers", capability: "provider_directory" },
-  { id: "appointments", label: "Appointments", icon: "appointments", capability: "booking" },
-  { id: "referrals", label: "My Referrals", icon: "referrals", capability: "referrals" },
-  { id: "requests", label: "My Tests & Requests", icon: "services" },
-  { id: "notes", label: "My Notes", icon: "services" },
-  { id: "claims", label: "My Claims", icon: "compliance" },
-  { id: "programme", label: "Employer Programme", icon: "patients" },
-  { id: "records", label: "My Health Records", icon: "services" },
-  { id: "careteam", label: "My Care Team", icon: "providers" },
-  { id: "family", label: "Family Members", icon: "patients" },
-  { id: "bills", label: "Bills & Payments", icon: "billing" },
-  { id: "insurance", label: "Insurance & Claims", icon: "compliance" },
-  { id: "messages", label: "Messages", icon: "messages", capability: "messaging" },
-  { id: "notifications", label: "Notifications", icon: "bell" },
-  { id: "privacy", label: "Privacy & Consent", icon: "shield" },
-  { id: "profile", label: "My Profile", icon: "settings" },
-  { id: "help", label: "Help & Support", icon: "integrations" },
-];
+const NAV: NavItem[] = translated<NavItem[]>([  // labels are catalogue keys, read as words
+  { id: "dashboard", label: "pat.nav.dashboard", icon: "dashboard" },
+  { id: "find", label: "pat.nav.find", icon: "search", capability: "provider_directory" },
+  { id: "doctors", label: "pat.nav.doctors", icon: "providers", capability: "provider_directory" },
+  { id: "appointments", label: "pat.nav.appointments", icon: "appointments", capability: "booking" },
+  { id: "referrals", label: "pat.nav.referrals", icon: "referrals", capability: "referrals" },
+  { id: "requests", label: "pat.nav.requests", icon: "services" },
+  { id: "notes", label: "pat.nav.notes", icon: "services" },
+  { id: "claims", label: "pat.nav.claims", icon: "compliance" },
+  { id: "programme", label: "pat.nav.programme", icon: "patients" },
+  { id: "records", label: "pat.nav.records", icon: "services" },
+  { id: "careteam", label: "pat.nav.careteam", icon: "providers" },
+  { id: "family", label: "pat.nav.family", icon: "patients" },
+  { id: "bills", label: "pat.nav.bills", icon: "billing" },
+  { id: "insurance", label: "pat.nav.insurance", icon: "compliance" },
+  { id: "messages", label: "pat.nav.messages", icon: "messages", capability: "messaging" },
+  { id: "notifications", label: "pat.nav.notifications", icon: "bell" },
+  { id: "privacy", label: "pat.nav.privacy", icon: "shield" },
+  { id: "profile", label: "pat.nav.profile", icon: "settings" },
+  { id: "help", label: "pat.nav.help", icon: "integrations" },
+]);
 const LIVE: PageId[] = ["dashboard", "find", "doctors", "appointments", "referrals", "notifications", "profile", "insurance", "records", "careteam", "privacy", "family", "messages", "help", "bills", "requests", "notes", "claims", "programme"];
 
 function startPage(): PageId {
@@ -112,7 +113,7 @@ export default function App() {
       setError("");
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) forget();
-      else setError(e instanceof Error ? e.message : "Backend unreachable");
+      else setError(e instanceof Error ? e.message : t("pat.shell.unreachable"));
     }
   }, [forget]);
 
@@ -164,26 +165,26 @@ export default function App() {
 
   return (
     <div className="shell">
-      <a className="skip-link" href="#main">Skip to main content</a>
+      <a className="skip-link" href="#main">{t("shell.skip")}</a>
       <header className="topbar">
         <div className="brand">
           <Logo />
-          <div><b>Zoiko Access</b><small>Global Healthcare Access</small></div>
+          <div><b>Zoiko Access</b><small>{t("ops.brand")}</small></div>
         </div>
         <QuickSearch pages={visibleNav.filter((n) => LIVE.includes(n.id))} onPage={(id) => openPage(id as PageId)}
-          fallback={{ icon: "search", label: (t) => `Find care “${t}”`, onChoose: (t) => { setFindQuery(t); setPage("find"); } }} />
+          fallback={{ icon: "search", label: (q) => t("pat.shell.findCare", { q }), onChoose: (q) => { setFindQuery(q); setPage("find"); } }} />
         <span className="spacer" />
         <button className="bell" onClick={() => setPage("notifications")}
-          aria-label={`Notifications, ${unread} unread`} title="Notifications">
+          aria-label={t("pat.shell.bellLabel", { count: unread })} title={t("pat.nav.notifications")}>
           <Icon name="bell" size={20} />
           {unread > 0 && <span className="bell-badge">{unread > 9 ? "9+" : unread}</span>}
         </button>
-        <span className="chip" title="Your care provider group">{me?.tenant ?? "…"}</span>
+        <span className="chip" title={t("pat.shell.groupTitle")}>{me?.tenant ?? "…"}</span>
         <div className="user">
           <div className="avatar">{name.slice(0, 2).toUpperCase()}</div>
-          <div><b>{name}</b><small>Patient</small></div>
+          <div><b>{name}</b><small>{t("pat.shell.patient")}</small></div>
         </div>
-        <button className="btn ghost" onClick={() => { void signOutEverywhere().then(forget); }}>Sign out</button>
+        <button className="btn ghost" onClick={() => { void signOutEverywhere().then(forget); }}>{t("common.signOut")}</button>
       </header>
       <nav className="sidebar" aria-label="Main">
         {visibleNav.map((n) => (
@@ -191,12 +192,12 @@ export default function App() {
             onClick={() => openPage(n.id)} aria-current={page === n.id ? "page" : undefined}>
             <Icon name={n.icon} />
             {n.label}
-            {!LIVE.includes(n.id) && <span className="soon">soon</span>}
+            {!LIVE.includes(n.id) && <span className="soon">{t("shell.soon")}</span>}
             {n.id === "notifications" && unread > 0 && <span className="count">{unread}</span>}
           </button>
         ))}
         <div className="side-foot">
-          <div>Signed in as {session.login}</div>
+          <div>{t("account.signedInAs")} {session.login}</div>
           <div className="cell">{me?.cell ?? "…"}</div>
         </div>
       </nav>
@@ -204,8 +205,8 @@ export default function App() {
         {me?.email?.email && !me.email.verified && <VerifyBanner address={me.email.email} />}
         {error && (
           <div className="error" role="alert">
-            Cannot reach the backend: {error}. Is it running (<code>docker compose up -d</code>)?
-            {asOf && ` The information below is old: it was last updated at ${new Date(asOf).toLocaleTimeString()}.`}
+            {t("pat.shell.cannotReach", { error })} (<code>docker compose up -d</code>)?
+            {asOf && ` ${t("shell.staleData", { time: formatClock(asOf) })}`}
           </div>
         )}
         {body}
@@ -221,12 +222,12 @@ function VerifyBanner({ address }: { address: string }) {
   }
   return (
     <div className="notice" role="status" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-      <span>Please verify your email address ({address}). We sent you a link when you signed up.</span>
+      <span>{t("pat.shell.verify", { address })}</span>
       <button className="btn ghost" onClick={() => void resend()} disabled={state === "sent"}>
-        {state === "sent" ? "Email sent" : "Resend email"}
+        {state === "sent" ? t("pat.shell.emailSent") : t("pat.shell.resend")}
       </button>
-      {state === "wait" && <span>Please wait a minute before asking again.</span>}
-      {state === "error" && <span>Could not send right now.</span>}
+      {state === "wait" && <span>{t("pat.shell.waitMinute")}</span>}
+      {state === "error" && <span>{t("pat.shell.couldNotSend")}</span>}
     </div>
   );
 }
@@ -235,8 +236,8 @@ function VerifyBanner({ address }: { address: string }) {
 function SwitchedOff({ label }: { label: string }) {
   return (
     <div className="card" role="status">
-      <h2>{label} is not available here</h2>
-      <p>This feature is not yet switched on for your clinic&apos;s country.</p>
+      <h2>{t("pat.shell.offTitle", { label })}</h2>
+      <p>{t("pat.shell.offBody")}</p>
     </div>
   );
 }

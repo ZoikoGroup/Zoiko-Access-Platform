@@ -14,8 +14,8 @@ const STATUS = translated({
   RETIRED: { text: "ops.ai.wRetired", kind: "warn" },
 } as const);
 const SCALE = ["1", "2", "3", "4", "5"];
-const SEVERITY_WORDS = ["", "negligible", "minor", "serious", "critical", "catastrophic"];
-const PROBABILITY_WORDS = ["", "rare", "unlikely", "possible", "likely", "frequent"];
+const SEVERITY_WORDS = translated(["", "plat.hazards.sevNegligible", "plat.hazards.sevMinor", "plat.hazards.sevSerious", "plat.hazards.sevCritical", "plat.hazards.sevCatastrophic"]);
+const PROBABILITY_WORDS = translated(["", "plat.hazards.probRare", "plat.hazards.probUnlikely", "plat.hazards.probPossible", "plat.hazards.probLikely", "plat.hazards.probFrequent"]);
 
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
@@ -75,8 +75,8 @@ function Controls({ hazard, canDecide, version, onChanged }: {
             <div className="info">
               <b>{c.control_no} · {KINDS[c.kind]} <Pill kind={CONTROL_STATE[c.state].kind}>{CONTROL_STATE[c.state].text}</Pill></b>
               <small>{c.description}</small>
-              <small>Where: {c.implementation} · Test: <code>{c.test_ref}</code> <Pill kind={TEST_STATE[c.test].kind}>{TEST_STATE[c.test].text}</Pill></small>
-              <small>Proposed by {c.proposed_by || "—"}{c.verified_by ? ` · verified by ${c.verified_by} on build ${c.verified_build || "?"}: ${c.evidence_note}` : ""}
+              <small>{t("plat.hazards.where", { where: c.implementation })} · {t("plat.hazards.test")} <code>{c.test_ref}</code> <Pill kind={TEST_STATE[c.test].kind}>{TEST_STATE[c.test].text}</Pill></small>
+              <small>{t("plat.hazards.proposedBy", { by: c.proposed_by || "—" })}{c.verified_by ? t("plat.hazards.verifiedBy", { by: c.verified_by, build: c.verified_build || "?", note: c.evidence_note }) : ""}
                 {c.state === "withdrawn" ? t("plat.hazards.withdrawnByWithdrawnBy", { withdrawn_by: c.withdrawn_by, withdrawn_reason: c.withdrawn_reason }) : ""}</small>
             </div>
             {canDecide && c.state !== "withdrawn" && (
@@ -187,7 +187,7 @@ export function Hazards() {
                 <b>{h.ref_no} <Pill kind={STATUS[h.status].kind}>{STATUS[h.status].text}</Pill></b>
                 <small>{h.title}</small>
                 <small>{h.assessed
-                  ? `Severity ${h.severity} (${SEVERITY_WORDS[h.severity]}), probability ${h.probability} (${PROBABILITY_WORDS[h.probability]}), remaining risk ${h.residual_risk}. Assessed by ${h.assessed_by}${h.reviewer ? `, reviewed by ${h.reviewer}` : ""}.`
+                  ? t("plat.hazards.assessment", { severity: h.severity, sevWord: SEVERITY_WORDS[h.severity], probability: h.probability, probWord: PROBABILITY_WORDS[h.probability], risk: h.residual_risk, by: h.assessed_by, reviewed: h.reviewer ? t("plat.hazards.reviewedBy", { reviewer: h.reviewer }) : "" })
                   : t("plat.hazards.notAssessedYet")}</small>
               </div>
               <button className="btn ghost" aria-label={t("plat.hazards.openRefNo", { ref_no: h.ref_no })} onClick={() => setOpen(open === h.id ? "" : h.id)}>{open === h.id ? t("notes.close") : t("messages.open")}</button>

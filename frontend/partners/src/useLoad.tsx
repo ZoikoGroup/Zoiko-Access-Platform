@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { t } from "@shared/i18n";
+import { t, formatClock } from "@shared/i18n";
 import { ApiError } from "./api";
 
 export interface Loaded<T> {
@@ -49,7 +49,7 @@ export function Gate<T>({ result, children }: { result: Loaded<T>; children: (da
       {result.error && (
         <div className="error" role="alert">
           {result.error}
-          {result.asOf && ` ${t("shell.staleData", { time: new Date(result.asOf).toLocaleTimeString() })}`}
+          {result.asOf && ` ${t("shell.staleData", { time: formatClock(result.asOf) })}`}
         </div>
       )}
       {children(result.data)}

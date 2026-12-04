@@ -38,7 +38,7 @@ export function Responsibilities() {
             {data.hospitals.map((h) => (
               <div key={h.id} className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
                 <div className="info">
-                  <b>{h.name} {h.status !== "active" && <Pill kind="warn">{h.status}</Pill>} {h.gaps.length === 0 ? <Pill kind="ok">{t("plat.responsibilities.complete")}</Pill> : <Pill kind="warn">{h.gaps.length} gap{h.gaps.length === 1 ? "" : "s"}</Pill>}</b>
+                  <b>{h.name} {h.status !== "active" && <Pill kind="warn">{h.status}</Pill>} {h.gaps.length === 0 ? <Pill kind="ok">{t("plat.responsibilities.complete")}</Pill> : <Pill kind="warn">{t(h.gaps.length === 1 ? "plat.responsibilities.gapsOne" : "plat.responsibilities.gapsMany", { count: h.gaps.length })}</Pill>}</b>
                   <small>{t("plat.responsibilities.administrators")} <b>{h.administrators}</b> {t("plat.responsibilities.receptionists")} <b>{h.receptionists}</b> {t("plat.responsibilities.doctors")} <b>{h.doctors}</b> {t("plat.responsibilities.sites")} <b>{h.sites}</b></small>
                   <small>Journeys in use: {h.journeys.length ? h.journeys.join(", ") : "none"} · two-step: {h.two_step_required ? "required" : t("plat.responsibilities.notRequired")} ({h.staff_with_two_step} of {h.staff} staff use it)</small>
                   {h.gaps.map((g) => <small key={g} style={{ color: "var(--warn, #9a6700)" }}>• {g}</small>)}
