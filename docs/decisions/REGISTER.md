@@ -3998,3 +3998,33 @@ These entries were written on the maruthi branch while main used the same number
 - **What:** in development settings only, a connection is closed with its request (`CONN_MAX_AGE = 0`). Production settings are unchanged. Robot 21 also fills the patient's OWN "My details" card, so a developer's data with family members does not confuse it.
 - **Checked:** robot 21 five times in a row and robots 14, 16, 22 and 24, with no refused connection in the log and a handful of connections held. This removes a cause we could see; CI timing on a busy machine can still vary.
 
+
+### DEV-576: filtering a list asks about all its patients at once (3 December 2026)
+
+- **Why:** staff screens were slow, and slower with every patient: each name or row on a list was its own permission check, with its own transaction, role lookup, link lookup, decision row and audit event. The bills list also read credit notes one bill at a time.
+- **What:** `policy.allowed_among` answers for a whole list in one transaction. Roles and patient links are looked up once. Every patient asked about, allowed or refused, still gets their own stored decision and their own link in the audit chain (`evidence.record_many`); `decide` and `relationship_verified` now go through the same code with a list of one, so there is one set of rules. Used for patient names on every list, the doctor's schedule, patients and messages, and the patient's requests, claims and programmes. Bills read their credit notes together. No migration.
+- **Changed behaviour:** the decisions of one list are saved together (all or none) where before each was saved on its own; a patient listed twice is asked about once.
+- **Checked:** `tests/test_batch_access.py` (same answers as one at a time, a record for each, the chain verifies, queries do not grow with the list, works with the application's database rights).
+- **Measured** (patient list on one machine's test database, median of five): 5 patients 0.56 s and 136 queries before, 0.15 s and 68 after; 50 patients 4.0 s and 901 queries before, 0.15 s and 68 after; 200 patients 7.8 s before, 0.25 s after.
+
+### DEV-577: insurer claims in the ledger, and search and export on the inbox and patient list (3 December 2026)
+
+- **Claims in the ledger:** when an insurer approves a claim, the clinic's ledger records it as owed by insurers against its own income account (income from insurer claims); payment clears it, and paying less or more than approved changes that income. Claims now record the clinic site that sent them. The posting follows the insurer's saved step: if it fails, the ledger checks report the claim as missing and the administrator's "bring in" posts it; so do claims sent before the site was recorded.
+- **Chosen with a known limit:** claims are not linked to patients' bills, so a visit both billed to the patient and claimed from an insurer counts in both incomes. The screen says so. Linking a claim to a bill is the later, larger change.
+- **Inbox:** the clinic can filter conversations by state, patient and the day of the newest message, on the server (a page cursor belongs to its filters). Subjects and messages are stored encrypted, so there is no word search, and the downloaded file never holds them.
+- **Patients:** filters for record status, identity check and sign-in account beside the name search, and a CSV of the rows shown.
+- **Migrations:** `billing.0005` (two ledger accounts), `claim.0006` (the sending site).
+- **Held money:** browser robot 28 covers its screen with answers given by the robot (the pretend payment provider never answers late, so real held money cannot be made from the screens).
+
+### DEV-578: a claim can cover a patient's bill (3 December 2026)
+
+- **Why:** a visit billed to the patient and claimed from an insurer counted as income twice (the known limit of DEV-577).
+- **What:** when sending a claim, staff may name the patient's issued or paid bill it covers (same patient, site and currency; no more than the bill has left). When the insurer approves, that amount moves from owed by the patient to owed by the insurer, in the ledger and on the bill, and the patient is asked only for the rest. A bill covered in full is closed, with the claim number as its payment reference. A bill the patient had already paid shows what the clinic owes them back. Anything approved beyond what the bill has left (it changed meanwhile, or was cancelled) is claim income.
+- **Rules:** a bill with insurer cover cannot be cancelled, and credit notes only reduce what no claim has taken. If the insurer pays less than it approved, the clinic carries the difference (claim income); it is never put back on the patient. The bill is named when the claim is sent; claims already sent cannot be linked. The insurer never sees the bill.
+- **Migrations:** `billing.0006` (two amounts on a bill), `claim.0007` (the bill a claim covers), both with database defaults.
+
+### DEV-579: money overview and monthly statement (3 December 2026)
+
+- **Why:** the ledger records patient and insurer money correctly, but staff had to read journal entries to see how the clinic stands.
+- **What:** a staff page, Money. Today: owed by patients (one patient's credit never hides another's debt; money to give back is shown apart), owed by insurers, received this month, held money. Unpaid bills by days past their due date and approved claims by days since approval, with the ten that have waited longest. A monthly statement for any month: opening amount, each kind of change and closing amount for what patients owe, what insurers owe and held money; money received by source; income. Downloadable as CSV (amounts only, no patient).
+- **Rules:** read only, from the ledger, bills and claims; needs the right to read billing. A month runs on the clinic's own clock (UTC when its places use different ones). When the ledger checks find something to look at, the page says the totals may be incomplete. No migration.

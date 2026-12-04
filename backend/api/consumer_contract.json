@@ -96,6 +96,8 @@
   "GET /staff/billing/invoices/{x}",
   "GET /staff/billing/ledger",
   "GET /staff/billing/ledger/journal",
+  "GET /staff/billing/money",
+  "GET /staff/billing/money/statement",
   "GET /staff/billing/payments",
   "GET /staff/booking-system",
   "GET /staff/business-hours",

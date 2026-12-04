@@ -163,6 +163,7 @@ export interface MessageThread {
   patient: string;
   patient_name?: string | null;
   last_message_at: string;
+  created_at: string;
   erased?: boolean;                     // its content was erased after the retention period
   unread: number;
   unread_for_me?: number;                // what THIS login has not opened (others' openings do not count)
@@ -441,6 +442,9 @@ export interface InvoiceRow {
   total_minor: number;
   credited_minor: number;
   balance_minor: number;
+  /** Covered by an insurer's claim: while unpaid, and (to be given back) after the patient paid. */
+  insurer_minor?: number;
+  insurer_back_minor?: number;
   status: "draft" | "issued" | "paid" | "void";
   created_at?: string;
   issued_at?: string | null;
@@ -574,6 +578,8 @@ export interface ClaimAttachment {
 export interface Claim {
   id: string; claim_no: string; payer: string; payer_ref: string; patient: string; patient_name?: string | null;
   member_tail: string; category: string; label: string; amount_minor: number; currency: string; service_date: string;
+  /** The patient's bill this claim covers, if one was named (DEV-578). */
+  invoice_ref?: string; invoice_number?: string;
   state: ClaimState; decision_reason: string | null; payment_ref: string | null; created_at: string;
   amount_paid_minor?: number | null; paid_on?: string | null; remittance_advice?: string | null;
   decided_at: string | null; paid_at: string | null;

@@ -241,7 +241,8 @@ UNGATED: dict[str, str] = {
         "coverage/<str:coverage_id>/check", "coverage/<str:coverage_id>/checks",
         "staff/billing", "staff/billing/ledger", "staff/billing/ledger/journal",
         "staff/billing/ledger/history", "staff/billing/ledger/apply",
-        "staff/billing/ledger/refund")},
+        "staff/billing/ledger/refund", "staff/billing/money",
+        "staff/billing/money/statement")},
     **{r: _PARTNER for r in ("portal/certification",)},
 }
 

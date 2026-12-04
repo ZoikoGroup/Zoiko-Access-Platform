@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { t } from "@shared/i18n";
 import { OlderButton, usePagedList } from "@shared/paging";
-import { closeMessageThread, draftMessageReply, getMessageThread, listMessageThreadsPage, replyMessageThread, type Staff, downloadMessageAttachment } from "../api";
+import { closeMessageThread, draftMessageReply, getMessageThread, getPatients, listMessageThreadsPage, replyMessageThread, type ListFilter, type Staff, downloadMessageAttachment } from "../api";
+import { FilterBar } from "../FilterBar";
+import { allRows, saveCsv } from "../listCsv";
 import { AttachPicker, AttachmentLinks, toPayloads } from "@shared/Attachments";
-import type { MessageThread, ThreadView } from "../types";
+import type { MessageThread, PatientRow, ThreadView } from "../types";
 import { Card, Patient, Pill } from "../ui";
 import { NoStaff } from "./Appointments";
 
@@ -80,21 +82,46 @@ const getThreads = (p: { threads: MessageThread[] }) => p.threads;
 const threadKey = (th: MessageThread) => th.id;
 
 export function Messages({ staff }: { staff: Staff | null }) {
-  const { rows: threads, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(listMessageThreadsPage, getThreads, threadKey);
+  const [filter, setFilter] = useState<ListFilter>({});
+  // A new search starts the list again from its newest page.
+  return <Inbox key={JSON.stringify(filter)} staff={staff} filter={filter} onFilter={setFilter} />;
+}
+
+function Inbox({ staff, filter, onFilter }: { staff: Staff | null; filter: ListFilter; onFilter: (f: ListFilter) => void }) {
+  const page = useCallback((cursor?: string | null) => listMessageThreadsPage(cursor, filter), [filter]);
+  const { rows: threads, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(page, getThreads, threadKey);
+  const [patients, setPatients] = useState<PatientRow[]>([]);
+  const [downloading, setDownloading] = useState(false);
+  const [note, setNote] = useState("");
+  useEffect(() => { getPatients().then(setPatients).catch(() => setPatients([])); }, []);
+  const filtered = Object.values(filter).some(Boolean);
   const [open, setOpen] = useState("");
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     if (!staff) return;
-    try { applyFirst(await listMessageThreadsPage()); setError(""); }
+    try { applyFirst(await page()); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : t("ops.messages.couldNotLoad")); }
-  }, [staff, applyFirst]);
+  }, [staff, applyFirst, page]);
 
   useEffect(() => {
     void load();
     const timer = setInterval(() => void load(), 15_000);
     return () => clearInterval(timer);
   }, [load]);
+
+  /** Who, when and whether open: never the subject or the words of a message. */
+  async function download() {
+    setDownloading(true); setError(""); setNote("");
+    try {
+      const got = await allRows(async (cursor) => { const r = await page(cursor); return { rows: r.threads, next: r.next_cursor }; });
+      saveCsv("zoiko-conversations",
+        ["Patient", "Patient reference", "State", "Started", "Last message", "New for you"],
+        got.rows.map((r) => [r.patient_name ?? "", r.patient, r.status, r.created_at, r.last_message_at, r.unread_for_me ?? r.unread]));
+      if (got.cut) setNote(t("ops.find.cut", { count: got.rows.length }));
+    } catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
+    finally { setDownloading(false); }
+  }
 
   if (!staff) return <NoStaff />;
   const waiting = (threads ?? []).filter((row) => (row.unread_for_me ?? row.unread) > 0).length;
@@ -111,8 +138,15 @@ export function Messages({ staff }: { staff: Staff | null }) {
       </div>
       <div className="grid">
         <Card title={t("ops.messages.conversationsTitle", { count: threads?.length ?? 0 })}>
+          <FilterBar label={t("ops.find.messagesLabel")} applied={filter} onSearch={onFilter} downloading={downloading} onDownload={() => void download()}
+            choices={[
+              { key: "status", label: t("ops.find.status"), any: t("ops.find.allStatuses"), options: [{ value: "open", label: t("ops.messages.open") }, { value: "closed", label: t("ops.messages.closed") }] },
+              { key: "person", label: t("ops.find.patient"), any: t("ops.find.allPatients"), options: patients.map((p) => ({ value: p.id, label: p.patient_name ?? p.id })) },
+            ]} />
+          <small>{t("ops.find.messagesCsvNote")}</small>
+          {note && <div className="info" role="status">{note}</div>}
           {threads === null ? <div className="empty">{t("common.loading")}</div> : threads.length === 0
-            ? <div className="empty">{t("ops.messages.empty")}</div>
+            ? <div className="empty">{filtered ? t("ops.find.noThread") : t("ops.messages.empty")}</div>
             : threads.map((row) => (
               <div className="appt" key={row.id}>
                 <div className="info">

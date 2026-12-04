@@ -6849,7 +6849,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the threads this login may see (a clinic: its own; a patient: their people's).     POST: a patient or guardian writes to their clinic."
+    "summary": "GET: the threads this login may see (a clinic: its own; a patient: their people's). A     clinic may filter: ?person=<id> ?status=open|closed ?since= ?until= (day of the newest     message). POST: a p"
    },
    "post": {
     "operationId": "post_message_threads",
@@ -6903,7 +6903,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the threads this login may see (a clinic: its own; a patient: their people's).     POST: a patient or guardian writes to their clinic."
+    "summary": "GET: the threads this login may see (a clinic: its own; a patient: their people's). A     clinic may filter: ?person=<id> ?status=open|closed ?since= ?until= (day of the newest     message). POST: a p"
    }
   },
   "/messages/threads/{thread_id}": {
@@ -15606,7 +15606,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The checks, the trial balance and what each patient owes or has paid that matched no bill."
+    "summary": "The checks, the trial balance, what each patient owes or has paid that matched no bill,     and what insurers still owe on approved claims."
    }
   },
   "/staff/billing/ledger/apply": {
@@ -15718,7 +15718,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Bring bills issued before the ledger existed into it (the clinic administrator only).     Safe to repeat: what is already in the ledger is skipped."
+    "summary": "Bring bills issued before the ledger existed, and claims not posted yet, into it (the     clinic administrator only).     Safe to repeat: what is already in the ledger is skipped."
    }
   },
   "/staff/billing/ledger/journal": {
@@ -15809,6 +15809,74 @@
      }
     ],
     "summary": "Record that held money was given back, elsewhere: {person, currency, amount_minor,     reference}. The clinic administrator (R13) only."
+   }
+  },
+  "/staff/billing/money": {
+   "get": {
+    "operationId": "get_staff_money",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Where the money stands today: totals per currency, what has waited how long, and the     longest-waiting bills and claims."
+   }
+  },
+  "/staff/billing/money/statement": {
+   "get": {
+    "operationId": "get_staff_money_statement",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "?month=YYYY-MM: that month's statement, read from the ledger. Amounts only, no patient."
    }
   },
   "/staff/billing/payments": {
