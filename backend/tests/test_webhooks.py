@@ -499,7 +499,7 @@ def test_one_failing_address_does_not_hold_up_another_and_its_backlog_stays_visi
 
 # ------------------------------------------------ dead-letter backlog threshold (GHE-16 TC43)
 def test_dead_letter_backlog_above_threshold_opens_one_platform_incident_without_payloads(
-    p, settings, monkeypatch
+    p, receiver, settings, monkeypatch
 ):
     from tests.test_platform import Platform
 
