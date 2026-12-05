@@ -86,3 +86,28 @@ def test_the_platform_sees_the_breaker_and_the_counts_but_no_numbers():
     got = json.loads(r.content)["texts"]
     assert got["breaker"] == "closed" and got["queue"]["sent"] == 2
     assert "7700" not in r.content.decode()
+
+
+def test_opening_the_breaker_raises_one_platform_incident_without_phone_numbers():
+    from modules.comms import api as comms
+    from modules.trust import api as trust
+
+    world = Platform()
+    texts(6)
+    comms.send_texts_and_alert(send=broken, limit=20)
+    assert circuit_state()["breaker"] == "open"
+    with tenant_transaction(world.ctx):
+        open_rows = [
+            i for i in trust.list_incidents()
+            if i["status"] == "open" and "circuit breaker" in i["title"].lower()
+        ]
+    assert len(open_rows) == 1
+    assert "7700" not in open_rows[0]["details"] and "44" not in open_rows[0]["details"]
+    # Running again while still open does not duplicate the open incident.
+    comms.send_texts_and_alert(send=broken, limit=20)
+    with tenant_transaction(world.ctx):
+        again = [
+            i for i in trust.list_incidents()
+            if i["status"] == "open" and "circuit breaker" in i["title"].lower()
+        ]
+    assert len(again) == 1

@@ -39,10 +39,11 @@ class CommsConfig(AppConfig):
 
         periodic.register("comms.weekly_report", REPORT_EVERY_SECONDS, send_weekly_reports)
 
-        # Every 30 seconds the worker sends text messages that are due (DEV-194).
-        from foundation.texts import send_due_texts
+        # Every 30 seconds the worker sends text messages that are due (DEV-194) and alerts the
+        # platform incident log if the provider breaker opens (DEV-434, TC42).
+        from .breaker_alerts import send_texts_and_alert
 
-        periodic.register("comms.texts", 30.0, lambda: send_due_texts())
+        periodic.register("comms.texts", 30.0, lambda: send_texts_and_alert())
 
         # Every 30 seconds: push notifications that are due, then end devices that are gone (A11).
         from .push import send_and_tidy

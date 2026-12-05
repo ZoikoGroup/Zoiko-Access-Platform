@@ -5,7 +5,7 @@ from django.conf import settings
 from django.db import connection
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 
-from . import metrics
+from . import crypto, metrics
 
 
 def healthz(request: HttpRequest) -> JsonResponse:
@@ -24,11 +24,12 @@ def metrics_text(request: HttpRequest) -> HttpResponse:
 
 
 def readyz(request: HttpRequest) -> JsonResponse:
-    """Readiness: the process can serve traffic (database reachable)."""
+    """Readiness: the process can serve traffic (database reachable and field keys loaded)."""
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
             cursor.fetchone()
+        crypto.check_ready()
     except Exception:  # noqa: BLE001 - any failure means not ready; never leak the error text
         return JsonResponse({"status": "unavailable"}, status=503)
     return JsonResponse({"status": "ready"})

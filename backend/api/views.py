@@ -7811,10 +7811,15 @@ def stripe_events(request: HttpRequest) -> HttpResponse:
 def twilio_status(request: HttpRequest) -> HttpResponse:
     """Twilio's delivery receipt for a text (DEV-199). No sign-in: Twilio's signature over the
     exact public address and the form fields is the credential, checked before anything is used.
-    The address must be the one Twilio was given (TWILIO_STATUS_URL), not one rebuilt here."""
+    The address must be the one Twilio was given (TWILIO_STATUS_URL, plus the `?ref=` naming our
+    own text, GHE-16 TC22), not one rebuilt here."""
     from foundation.texts import record_receipt
 
-    url = settings.TWILIO_STATUS_URL or request.build_absolute_uri()
+    url = request.build_absolute_uri()
+    if settings.TWILIO_STATUS_URL:
+        query = request.META.get("QUERY_STRING", "")
+        url = settings.TWILIO_STATUS_URL + (
+            ("&" if "?" in settings.TWILIO_STATUS_URL else "?") + query if query else "")
     status = record_receipt(
         url=url, params=request.POST.dict(), signature=request.headers.get("X-Twilio-Signature", "")
     )

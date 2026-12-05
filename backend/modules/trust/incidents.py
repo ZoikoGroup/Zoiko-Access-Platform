@@ -10,7 +10,7 @@ from typing import Any
 
 from django.db.models import Q
 
-from foundation.cell_context import require_context
+from foundation.cell_context import require_context, tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
@@ -242,3 +242,34 @@ def list_incidents(limit: int = 100) -> list[dict[str, Any]]:
     rows.sort(key=lambda r: (r.status != IncidentStatus.OPEN, -r.happened_on.toordinal(),
                              -r.created_at.timestamp()))
     return [incident_dict(r) for r in rows[: max(1, min(limit, MAX_LIST))]]
+
+
+def open_platform_incident(
+    *,
+    title: str,
+    details: str = "",
+    safety_impact: bool = False,
+    clock: Clock | None = None,
+) -> dict[str, Any] | None:
+    """Open an unassessed platform incident once while an open incident with the same title
+    already stands. No-ops safely if no active platform tenant exists."""
+    from .services import context_for, list_tenants
+
+    plat = next(
+        (t for t in list_tenants() if t["type"] == "platform" and t["status"] == "active"),
+        None,
+    )
+    if plat is None:
+        return None
+    clean_title = _clean(title, "title", 120, required=True)
+    with tenant_transaction(context_for(plat["public_id"])):
+        ctx = require_context()
+        already = Incident.objects.filter(
+            title=clean_title, status=IncidentStatus.OPEN,
+            cell_id=ctx.cell_id, tenant_id=ctx.tenant_id,
+        ).first()
+        if already is not None:
+            return None
+        return record_system_incident(
+            title=clean_title, details=details, safety_impact=safety_impact, clock=clock,
+        )
