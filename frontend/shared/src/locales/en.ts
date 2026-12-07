@@ -1606,7 +1606,7 @@ export const en = {
   "plat.overview.sendTriesThatFailed": "Send tries that failed, last 24 hours",
   "plat.serviceLevels.burn": "Burn rate, last hour: {e1}x (errors), {s1}x (slow). Last 6 hours: {e6}x, {s6}x.",
   "plat.serviceLevels.intro": "Two measures of whether the service is working for people: requests that did not fail with a server error, and requests answered within {ms} ms. The targets are proposals (99.9% and 95%), not commitments. A green number here does not prove a booking or handoff was correct.",
-  "plat.serviceLevels.textCounts": "Waiting {queued}, sent {sent}, given up {failed} (of which refused by the provider, not retried: {rejected}). Receipts: delivered {delivered}, undelivered {undelivered}, failed {lost}.",
+  "plat.serviceLevels.textCounts": "Waiting {queued}, sent {sent}, given up {failed} (of which refused by the provider, not retried: {rejected}). Sent but not confirmed, never resent: {unconfirmed}. Receipts: delivered {delivered}, undelivered {undelivered}, failed {lost}.",
   "plat.overview.emailsRefused": "Emails the mail server refused (not retried)",
   "plat.overview.oldestWaitingEvent": "Oldest waiting event",
   "plat.overview.whenTheseNumbersWere": "When these numbers were read",

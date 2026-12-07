@@ -269,11 +269,16 @@ REMINDER_LEAD_HOURS = int(env("REMINDER_LEAD_HOURS", "24"))
 WAITLIST_OFFER_HOURS = int(env("WAITLIST_OFFER_HOURS", "24"))
 # The clinic's response target: a booking or message waiting longer than this is flagged late.
 RESPONSE_TARGET_HOURS = int(env("RESPONSE_TARGET_HOURS", "24"))
-# AI (DEV-399): "" (the fixed template) or "anthropic" (Claude drafts staff replies, with
-# personal details removed, only under a permit signed by a clinic administrator and a Zoiko
-# officer). The key is ANTHROPIC_API_KEY in the server's environment, read by the SDK.
+# AI (DEV-399): "" (the fixed template), "anthropic" (Claude drafts staff replies, key
+# ANTHROPIC_API_KEY read by the SDK) or "nvidia" (NVIDIA NIM OpenAI-compatible; a SECOND outside
+# model needing DEV-399 amended; key NVIDIA_API_KEY read from server env, never logged/stored).
+# Personal details removed first, only `message.reply_draft`, only under a permit signed by a
+# clinic administrator and a Zoiko officer pinning model+prompt; AI stays off without it.
 AI_PROVIDER = env("AI_PROVIDER", "")
 AI_MODEL = env("AI_MODEL", "claude-opus-5-5")
+# NVIDIA (AI_PROVIDER=nvidia); NVIDIA_API_KEY is read straight from the environment, not here.
+NVIDIA_MODEL = env("NVIDIA_MODEL", "")
+NVIDIA_BASE_URL = env("NVIDIA_BASE_URL", "")
 
 # --- Partner connectors and the pretend insurer ---------------------------------------------------
 # The pretend insurer that answers cover checks from the end of the member number (development

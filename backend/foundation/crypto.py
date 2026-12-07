@@ -119,6 +119,13 @@ def current_key_id() -> str:
     return str(wanted)
 
 
+def check_ready() -> None:
+    """Confirm the active field key can be loaded (unwrapping via KMS if configured).
+
+    Raises CryptoError with no detail and no fallback if keys are unavailable or malformed."""
+    current_key_id()
+
+
 def _tenant_key(master: bytes, tenant_id: uuid.UUID | str) -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=KEY_BYTES, salt=str(tenant_id).encode(),
                 info=_INFO).derive(master)

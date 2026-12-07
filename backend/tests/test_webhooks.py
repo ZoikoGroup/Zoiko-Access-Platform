@@ -495,3 +495,38 @@ def test_one_failing_address_does_not_hold_up_another_and_its_backlog_stays_visi
         integration.deliver_due(transport=route)
     rows = {d["endpoint"]: d["state"] for d in deliveries(p)}
     assert rows[ok["public_id"]] == "delivered" and rows[sick["public_id"]] == "retrying"
+
+
+# ------------------------------------------------ dead-letter backlog threshold (GHE-16 TC43)
+def test_dead_letter_backlog_above_threshold_opens_one_platform_incident_without_payloads(
+    p, receiver, settings, monkeypatch
+):
+    from tests.test_platform import Platform
+
+    settings.WEBHOOK_DLQ_ALERT_THRESHOLD = 3
+    world = Platform()
+    active(p, url="https://dlq.example.org/hooks", label="Slow endpoint")
+    refuse = Receiver(400)
+    monkeypatch.setattr(services, "http_post", refuse)
+
+    for i in range(2):
+        happen(p, ref=f"dlq-below-{i}")
+    integration.deliver_all_tenants(transport=refuse)
+    with tenant_transaction(world.ctx):
+        assert [
+            i for i in trust.list_incidents()
+            if i["status"] == "open" and "dead-letter" in i["title"].lower()
+        ] == []
+
+    happen(p, ref="dlq-cross")
+    integration.deliver_all_tenants(transport=refuse)
+    integration.deliver_all_tenants(transport=refuse)
+    with tenant_transaction(world.ctx):
+        alerts = [
+            i for i in trust.list_incidents()
+            if i["status"] == "open" and p.clinic.tenant_public_id in i["title"]
+        ]
+    assert len(alerts) == 1
+    assert "3 webhook deliveries in dead_letter" in alerts[0]["details"]
+    assert "dlq.example.org" not in alerts[0]["details"]
+    assert "dlq-cross" not in alerts[0]["details"]

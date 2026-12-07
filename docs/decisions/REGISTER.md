@@ -3369,6 +3369,35 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Why:** DEV-427 said every screen's words were in the catalogue. A wider check on 3 December found screens it had not covered: the patient app's sign-in page and shell (menu, header, verify-email banner), and parts of staff Settings, Billing, Dashboard, Reports, a patient's insurance and "sent elsewhere", the shared sign-in shell, email and name cards, and lines on nine platform pages, the doctor app's switched-off notice and the partner home page.
 - **What:** all moved into `shared/src/locales/en.ts`, word for word (new prefixes `pat.in`, `pat.nav`, `pat.shell`, `ops.set2`, `ops.pay`, `ops.dash2`, `ops.rep2`, `ops.sent`, `sh.auth`, plus keys under existing ones). The patient sign-in page's brand panel, tabs and menu use `translated()`. The five apps type-check. A scan for capitalised English in JSX finds none left; short words (a lone "Save") can still hide from that scan.
 
+### DEV-432: a text whose send timed out is never sent twice (4 December 2026)
+
+- **Why:** GHE-16 TC22 ("vendor times out then delivers previously submitted message: no duplicate delivery; the record matches what really happened"). A timeout was treated like any failure, so the text went back in the queue and was sent again, while the provider might already have taken the first copy and be delivering it: the person got it twice. And the late receipt for the first copy matched nothing, because Twilio's id comes in the answer that was lost.
+- **What:**
+  - `foundation/texts.py` raises `TextOutcomeUnknown` when the request went out but no answer came: Twilio's call timing out, or SNS answering "timed out" (`foundation/aws.py` now tells a timeout apart from "could not be reached"). A provider that could not be reached at all, or answered with an error, is unchanged: that text is safe to retry.
+  - `send_due_texts` records such a text as sent but unconfirmed (`last_error = "unconfirmed"`, body wiped, number masked) and never sends it again. The missing answer counts against the provider's breaker.
+  - Twilio's delivery-receipt address now carries `?ref=` with our own text's public id. A late receipt with no known Twilio id is matched by that ref, but only to a text still unconfirmed and with no id, and only once; from then on it matches by Twilio's id as before, and still only moves forward. The signature covers the ref (the receipt view checks it over `TWILIO_STATUS_URL` plus the query Twilio called), so a ref cannot be swapped.
+  - `circuit_state()["unconfirmed"]` counts unconfirmed texts with no receipt yet; shown on the platform Service levels page.
+- **Choice made:** a possible duplicate is avoided rather than a possible loss. Texts carry no care details and urgent results never count as reaching a doctor by a text alone (DEV-381), so a lost text is caught by escalation; a duplicate cannot be taken back.
+- **Not built:** asking the provider afterwards whether it has the message (Twilio's message list); SNS has no receipts here, so an SNS text that timed out stays unconfirmed.
+- **Tests:** `tests/test_text_timeouts.py` (8), with the receipt, refusal and breaker tests.
+
+### DEV-433: unavailable field keys or KMS mark `/readyz` unavailable with no bypass (4 December 2026)
+
+- **Why:** `OPERATIONS-TRACE.md` B-06 ("KMS key unavailable at application startup -> Cell health degraded; cannot decrypt; no bypass") and `COMMS-TRACE.md` TC44 ("Regional KMS unavailable -> Nothing reports it as degraded"). `foundation/crypto.py` already refused to decrypt with no fallback when KMS failed, but `/readyz` only checked `SELECT 1` on Postgres.
+- **What:**
+  - `foundation/crypto.py` adds `check_ready()` calling `current_key_id()`, validating `FIELD_KEYS`/`FIELD_KEY_ID` (and unwrapping via AWS KMS on startup / rotation when `FIELD_KEY_SOURCE=aws_kms`, cached per key string on success so load-balancer probes do not hit KMS repeatedly).
+  - `foundation/health.py` calls `crypto.check_ready()` inside `readyz()`; any missing, malformed, or unreachable KMS key fails readiness with `503 {"status": "unavailable"}` and leaks zero error details.
+- **Tests:** `tests/test_health_db.py` (KMS unavailability -> 503 + `CryptoError`, recovery -> 200 + decrypts, misconfigured keys -> 503), with `tests/test_crypto.py` and `tests/test_named_roles.py`.
+
+### DEV-434: platform incident alerts on open text circuit breaker and webhook dead-letter threshold (4 December 2026)
+
+- **Why:** `COMMS-TRACE.md` TC42 ("no alert is sent when the text circuit breaker opens") and TC43 ("there is no threshold that raises an alert on the webhook dead-letter queue").
+- **What:**
+  - `modules/trust/incidents.py` adds `open_platform_incident(...)` (exported via `modules/trust/api.py`), opening one unassessed platform incident while no open incident with the same title already exists (and no-oping if no active platform tenant exists).
+  - `modules/comms/breaker_alerts.py` adds `send_texts_and_alert` / `check_text_breaker_alert` and registers it for the 30-second `comms.texts` periodic worker job (`modules/comms/apps.py`), raising `"Text provider circuit breaker open"` with counts/pause time only and no phone numbers.
+  - `modules/integration/services.py` checks `gave_up_count() >= dlq_alert_threshold()` (`WEBHOOK_DLQ_ALERT_THRESHOLD`, default `5`) inside `deliver_all_tenants()`, raising `"Webhook dead-letter threshold exceeded (<tenant_public_id>)"` with counts only and no payloads or URLs.
+- **Tests:** `tests/test_text_breaker.py` (breaker alert & deduplication, no phone numbers), `tests/test_webhooks.py` (below vs at threshold, deduplication, no payload/URL leak), plus `test_incidents.py` / `test_incident_oncall.py`.
+
 ### Note: the whole backend suite, run once on 23 November
 
 3,097 passed, 2 skipped, 4 failed (3 hours). The 4 failures were the API and event snapshot checks, because code was changed while the run was going (the merge events of DEV-365 and the endpoints of DEV-366 to DEV-368 were added after it started). Run again on the final code, the event catalogue and OpenAPI tests pass (31 passed, then the snapshot refreshed for the last new endpoint: 7 passed).
