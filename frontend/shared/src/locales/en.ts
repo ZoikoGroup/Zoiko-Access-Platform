@@ -212,7 +212,7 @@ export const en = {
   "programme.codeWrong": "That code did not work. Check it, or ask your employer for a new one.",
   "programme.alreadyIn": "You are already part of that employer's programme.",
   "programme.title": "Employer Programme",
-  "programme.lead": "If your employer runs a health programme, you can choose to be counted in it. Your employer is then told only how many appointments and visits all the people who joined had each month, and only when enough people joined that nobody can be picked out. It is never told who you are, which clinic you use or what you had done. You can leave at any time.",
+  "programme.lead": "If your employer runs a health programme, you can choose to be counted in it. Your employer can see that the person it gave the code to has joined, and when. About your care it is told only how many appointments and visits all the people who joined had each month, and only when enough of them had any that nobody can be picked out. It is never told which clinic you use or what you had done. You can leave at any time, and your employer can see that you did.",
   "programme.joinTitle": "Join with a code",
   "programme.codeLabel": "The one-time code your employer gave you",
   "programme.agree": "I agree to be counted",

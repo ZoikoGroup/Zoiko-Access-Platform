@@ -4104,3 +4104,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Not at once:** a message stays listed as held until the hourly job runs or somebody tries it.
 - **Migrations:** `exchange.0016` adds one empty column, `result_received_at` (results filed earlier use the time they were filed); `integration.0009` adds the state "superseded" (choices only).
 - **Checked:** `tests/test_fhir_out_of_date.py` (6), browser robot 34.
+
+### DEV-586: the employer programme says what the employer learns (FIX, 7 December 2026)
+
+- **Why:** the patient page said the employer "is never told who you are". The employer makes each code for its own member reference and sees that reference marked as linked, with the date, and later as ended. If it knows whose reference it is, it knows that the person joined or left.
+- **What:** the words on the page say so before the patient agrees. Nothing else changed: the employer is still told only monthly totals, hidden below the minimum group.
+- **Owner to confirm:** privacy: whether people who joined under the earlier wording must be told or asked again. The app does not record which wording a patient agreed to.
+- **Checked:** browser robot 25.
+
