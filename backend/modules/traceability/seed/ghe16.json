@@ -172,8 +172,8 @@
   "req_id": "TC22",
   "group": "Acceptance",
   "title": "Vendor times out then delivers previously submitted message",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "A text whose send timed out, or that was with the provider when the worker stopped, is never sent again; a late delivery receipt is matched to it (test_text_timeouts.py, test_message_failures.py)."
  },
  {
   "source": "GHE-16",
@@ -188,8 +188,8 @@
   "req_id": "TC24",
   "group": "Acceptance",
   "title": "Attempt cancellation after irreversible external delivery",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "Cancelling after a text has gone changes nothing and it stays recorded as sent (test_message_failures.py)."
  },
  {
   "source": "GHE-16",

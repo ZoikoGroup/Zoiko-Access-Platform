@@ -4112,3 +4112,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Owner to confirm:** privacy: whether people who joined under the earlier wording must be told or asked again. The app does not record which wording a patient agreed to.
 - **Checked:** browser robot 25.
 
+### DEV-587: interrupted and cancelled messages (FIX, 7 December 2026)
+
+- **Why:** writing tests for untested messaging cases found three faults. A text or push alert whose send was interrupted (the worker stopped) stayed "sending" for ever; email already recovered. A text or email to a number or address reported as wrong WHILE it was being sent was queued again if that attempt failed, against "no automatic resend" (GHE-16 TC15, TC46). Other texts to that number already picked up in the same batch were still sent.
+- **What:** push alerts, and texts not yet handed to the provider, left unfinished for 5 minutes are picked up again. A text that was already with the provider when the worker stopped is recorded as unconfirmed and never resent, the rule of DEV-432. Cancelling a number or address also stops the one in flight from ever being retried. Each message is checked again just before it is sent. No migration.
+- **Accepted risk:** an email or push alert interrupted after the provider had taken it is sent again, so the same words can arrive twice. Texts are not resent in that case, so one may be lost instead (DEV-432).
+- **Also tested:** identity cases GHE-06 AT-25 and AT-38. Matrix: AT-25, TC22 and TC24 met; AT-38 and AT-40 partly.
+- **Checked:** `tests/test_message_failures.py` (8), with `tests/test_text_timeouts.py`, `tests/test_identity_failures.py` (2).

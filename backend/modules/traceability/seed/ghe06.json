@@ -196,8 +196,8 @@
   "req_id": "AT-25",
   "group": "Acceptance",
   "title": "Revocation store unavailable",
-  "status": "not_built",
-  "evidence": "No test found for this case. (Patient matching, emergency access and single sign-on have since been built.)"
+  "status": "met",
+  "evidence": "Every request re-checks the session in the database; when that check fails nothing is answered (test_identity_failures.py)."
  },
  {
   "source": "GHE-06",
@@ -300,8 +300,8 @@
   "req_id": "AT-38",
   "group": "Acceptance",
   "title": "Identity provider outage during urgent care",
-  "status": "not_built",
-  "evidence": "No test found for this case. (Patient matching, emergency access and single sign-on have since been built.)"
+  "status": "partly",
+  "evidence": "With an outside sign-in provider unreachable, the password still signs a person in (test_identity_failures.py). There is no urgent-care mode, and a person with no password has no other way in."
  },
  {
   "source": "GHE-06",
@@ -316,7 +316,7 @@
   "req_id": "AT-40",
   "group": "Acceptance",
   "title": "Patient challenges identity association",
-  "status": "not_built",
-  "evidence": "No test found for this case. (Patient matching, emergency access and single sign-on have since been built.)"
+  "status": "partly",
+  "evidence": "A patient can say a result is not theirs and it is withheld (test_result_holds.py). Challenging which record a login is linked to is not built."
  }
 ]
