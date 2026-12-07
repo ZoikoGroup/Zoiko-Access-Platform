@@ -4057,3 +4057,33 @@ These entries were written on the maruthi branch while main used the same number
 - **Why:** the ledger records patient and insurer money correctly, but staff had to read journal entries to see how the clinic stands.
 - **What:** a staff page, Money. Today: owed by patients (one patient's credit never hides another's debt; money to give back is shown apart), owed by insurers, received this month, held money. Unpaid bills by days past their due date and approved claims by days since approval, with the ten that have waited longest. A monthly statement for any month: opening amount, each kind of change and closing amount for what patients owe, what insurers owe and held money; money received by source; income. Downloadable as CSV (amounts only, no patient).
 - **Rules:** read only, from the ledger, bills and claims; needs the right to read billing. A month runs on the clinic's own clock (UTC when its places use different ones). When the ledger checks find something to look at, the page says the totals may be incomplete. No migration.
+
+### DEV-580: the requirements matrix re-read against what is built (4 December 2026)
+
+- **Why:** work since the matrix was written (held and corrected results, registration checks, emergency access, handoffs, urgent failures, contact problems, provider refusals, push, message sign-offs) was never recorded in it, so rows read as not built when they were.
+- **What:** only the rows then marked not built, and only those a search of tests, code and this register pointed to. 16 are now met, each naming a test that asserts the behaviour: GHE-06 AT-33; GHE-08 AT13, AT14, AT15, AT19; GHE-12 WF-T22, WF-T30; GHE-16 TC13, TC15, TC23, TC31, TC40, TC46, TC50, TC54, TC62. 14 are now partly, saying what is missing: GHE-06 AT-04, AT-08, AT-34, AT-35, AT-37; GHE-08 AT07, AT12, AT27; GHE-12 WF-T12, WF-T20; GHE-16 TC32, TC45; GHE-18 G-02, B-04. Notes on 23 other rows that claimed there was no messaging channel, patient matching, emergency access or single sign-on now say that no test was found.
+- **Totals (398 rows):** met 79 to 95, partly 184 to 198, not built 135 to 105.
+- **Not done:** the rows already marked partly were not re-read, and a row left not built was not proved absent: only no test was found for it. These readings are the developer's own, as before; nobody independent has verified them.
+
+### DEV-581: a correction for the wrong patient is held, and releasing a held critical result alerts (FIX, 4 December 2026)
+
+- **Why:** writing tests for safety behaviour the matrix called partly proven found two faults. A partner's CORRECTION was never compared with the request (DEV-563 compared only the first result), so a correction naming another order or date of birth replaced the real result and could alert on it. And when two people released a held result rated critical, nobody was alerted.
+- **What:** a correction that states another order number or date of birth is now held like a first result; the result already filed stays as it is, and releasing the held one files it as a new version that must be reviewed. The Exceptions page says when a held result is a correction. Confirming a release of a critical result now alerts the person who ordered it. No migration.
+- **Still true:** only what the partner states is compared; a partner that sends neither is not checked. Corrections arriving as FHIR reports follow their own intake checks and were not changed.
+- **Checked:** `tests/test_safety_gaps.py` (14), which also proves behaviour that already worked: a result with another date of birth is held; an expired or withdrawn registration blocks a review; emergency access needs a listed reason and ends; the Dashboard flags a stale urgent contact. Matrix: 6 more rows met (GHE-06 AT-08, AT-34, AT-35; GHE-08 AT12; GHE-12 WF-T12, WF-T20): met 101, partly 192, not built 105.
+
+### DEV-582: a lab system's report that names another order's patient reference is held (FIX, 4 December 2026)
+
+- **Why:** found by checking the FHIR and HL7 routes for the fault of DEV-581. A FHIR report names the order it answers (`basedOn`) and a patient reference (`subject`), and nothing compared them: a report for one order carrying the per-order reference Zoiko had sent with another was filed, and alerted on if critical.
+- **What:** such a report, first or correction, is held in the clinic's FHIR quarantine (`wrong_patient`); nothing is filed and nobody is alerted; trying it again holds it again. A reference that matches none of Zoiko's orders (a lab's own patient number) is left alone, because there is nothing to compare it with. No migration.
+- **HL7 v2:** the patient reference is made from the order number, so the two cannot disagree. The PID segment is still ignored by design (DEV-340): a message carrying the wrong ORDER number for a patient is not detected.
+- **Checked:** `tests/test_fhir_wrong_patient.py` (4), with the existing FHIR intake and HL7 tests.
+
+### DEV-583: an HL7 message for someone born on another day is held (ADD, changes DEV-340, decided 4 December 2026)
+
+- **Why:** an HL7 v2 result carries only the order number as its link to a request, and the patient segment was ignored entirely (DEV-340), so a message with the wrong order number for a patient was filed.
+- **What:** the intake reads ONE field of the patient segment, the date of birth (PID-7), and compares it with the date the patient agreed to share for that order. A different date holds the message in the clinic's FHIR quarantine (`wrong_patient`): nothing is filed, nobody is alerted, and trying it again holds it again; corrections are treated the same. The date is not filed, not in the reason shown, and not in the audit log. Names and numbers are still not read.
+- **Not compared:** a message with no patient segment or only a partial date; an order whose patient shared no date of birth; two patients born on the same day.
+- **As before:** a held message is stored as received, encrypted, patient segment included. No migration.
+- **Owner to confirm:** privacy: that comparing the date of birth in a partner's message is within the patient's agreement to that order.
+- **Checked:** `tests/test_hl7_birth_date.py` (15), with the existing HL7 and FHIR intake tests.

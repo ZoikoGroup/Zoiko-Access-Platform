@@ -92,8 +92,8 @@
   "req_id": "WF-T12",
   "group": "Identity",
   "title": "Provider credential expires between request and review.",
-  "status": "not_built",
-  "evidence": "Review attestations are references; no provider credential is checked."
+  "status": "met",
+  "evidence": "Where the clinic enforces credentials, a registration that expires or is withdrawn after the result arrived blocks the review (test_safety_gaps.py, DEV-564)."
  },
  {
   "source": "GHE-12",
@@ -156,8 +156,8 @@
   "req_id": "WF-T20",
   "group": "Lifecycle",
   "title": "Signed result correlation does not match patient/order.",
-  "status": "not_built",
-  "evidence": "No result correlation to a patient or order."
+  "status": "met",
+  "evidence": "A result or correction whose stated order number or date of birth does not match the request is held (test_safety_gaps.py, test_batch9_batch10.py, DEV-563, DEV-581)."
  },
  {
   "source": "GHE-12",
@@ -172,8 +172,8 @@
   "req_id": "WF-T22",
   "group": "Lifecycle",
   "title": "Signed review arrives with wrong source version.",
-  "status": "not_built",
-  "evidence": "No source versions on results."
+  "status": "met",
+  "evidence": "A review that names a version other than the current one is refused (test_exchange.py, test_batch9_batch10.py, DEV-373)."
  },
  {
   "source": "GHE-12",
@@ -236,8 +236,8 @@
   "req_id": "WF-T30",
   "group": "Evidence",
   "title": "Attestation by valid but wrong-scope clinician arrives.",
-  "status": "not_built",
-  "evidence": "No attester scope or relationship check."
+  "status": "met",
+  "evidence": "Staff, the clinic administrator and a doctor with no care link to the patient are each refused when they try to review a result (test_exchange.py)."
  },
  {
   "source": "GHE-12",

@@ -52,8 +52,8 @@
   "req_id": "AT07",
   "group": "Acceptance",
   "title": "Unapproved use population, clinician specialty or intended user blocked.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "partly",
+  "evidence": "Each capability states its intended users in an approved statement (test_purposes.py, DEV-184). Nothing blocks a user outside them."
  },
  {
   "source": "GHE-08",
@@ -92,32 +92,32 @@
   "req_id": "AT12",
   "group": "Acceptance",
   "title": "Wrong patient match quarantines report; no notification.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "A result stating another date of birth or order number is held: it reaches no doctor or patient and raises no alert until two people release it; corrections are held the same way (test_safety_gaps.py, DEV-563, DEV-581). Only what the partner states is compared."
  },
  {
   "source": "GHE-08",
   "req_id": "AT13",
   "group": "Acceptance",
   "title": "Wrong order/accession prevents result association.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "A result or correction naming a different order is held, reaches nobody and is filed only after two different people release it (test_batch9_batch10.py, test_safety_gaps.py)."
  },
  {
   "source": "GHE-08",
   "req_id": "AT14",
   "group": "Acceptance",
   "title": "Preliminary or revoked report cannot satisfy reviewed-final milestone.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "A preliminary report is shown labelled and cannot be marked reviewed or reach the patient as finished (test_exchange.py, DEV-370); a withdrawn report cannot be reviewed (test_batch9_batch10.py)."
  },
  {
   "source": "GHE-08",
   "req_id": "AT15",
   "group": "Acceptance",
   "title": "Correction/retraction reopens already closed clinical handoff.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "A correction after a review puts the result back for review, and a withdrawn report is flagged with its reason (test_batch9_batch10.py, DEV-563)."
  },
  {
   "source": "GHE-08",
@@ -148,8 +148,8 @@
   "req_id": "AT19",
   "group": "Acceptance",
   "title": "Reviewer attesting previous report version rejected.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "A review names the version read; an older version is refused (test_exchange.py, test_batch9_batch10.py, DEV-373)."
  },
  {
   "source": "GHE-08",
@@ -212,8 +212,8 @@
   "req_id": "AT27",
   "group": "Acceptance",
   "title": "Expired physician affiliation invalidates task ownership/attestation.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "partly",
+  "evidence": "A review is bound to the version read (test_exchange.py); where credentials are enforced, an expired or withdrawn registration blocks it (test_safety_gaps.py). Work already waiting opens no exception."
  },
  {
   "source": "GHE-08",
