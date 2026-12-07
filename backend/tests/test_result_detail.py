@@ -5,7 +5,6 @@ import pytest
 from foundation.cell_context import tenant_transaction
 from modules.evidence.models import AuditEvent
 from tests.test_exchange import (
-    VALUES,
     _reviewed_with_values,
     accepted,
     body,
@@ -32,7 +31,7 @@ def test_a_reviewed_result_says_who_asked_who_sent_it_and_who_reviewed_it(world)
     assert got["source"] == lab.tenant_name and got["ordered_by"]
     assert got["state"] == "reviewed" and got["reviewed_at"] and got["reviewed_by"]
     assert [v["version"] for v in got["versions"]] == [1] and got["versions"][0]["current"]
-    assert got["values"][0]["name"] == VALUES[0]["name"]
+    assert got["values"][0]["name"] == "Haemoglobin"          # the first of test_exchange.VALUES
     for hidden in ("person", "summary", "result_ref", "subject_token", "reviewed_by_ref"):
         assert hidden not in got
     assert "Clinician-only" not in r.content.decode() and "RES-0042" not in r.content.decode()
