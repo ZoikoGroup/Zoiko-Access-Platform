@@ -4087,3 +4087,11 @@ These entries were written on the maruthi branch while main used the same number
 - **As before:** a held message is stored as received, encrypted, patient segment included. No migration.
 - **Owner to confirm:** privacy: that comparing the date of birth in a partner's message is within the patient's agreement to that order.
 - **Checked:** `tests/test_hl7_birth_date.py` (15), with the existing HL7 and FHIR intake tests.
+
+### DEV-584: held results never pile up or linger (FIX, 7 December 2026)
+
+- **Why:** each time a partner sent a mismatched result again, another held entry appeared, and nothing closed an entry once the request had moved on. A temporary test showed the worst case: releasing an older held correction replaced a newer, correct result.
+- **What:** one request has at most one result waiting. The same one sent again adds nothing; a different one takes the older one's place, and a release already proposed for the older one no longer counts. When a result or correction is filed, the report is withdrawn or the request is cancelled, what was held for it is closed. Closed entries stay on record and cannot be released. An entry held before this change cannot be released once its request has moved on. The Exceptions page says how many earlier versions an entry replaces and lists what closed in the last 7 days.
+- **Not changed:** the FHIR quarantine (messages from a lab's system) still keeps one entry per message.
+- **Migration:** `exchange.0015` adds the status "closed" (choices only, no database change).
+- **Checked:** `tests/test_held_leftovers.py` (8).

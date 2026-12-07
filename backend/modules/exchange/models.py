@@ -239,6 +239,7 @@ class HeldStatus(models.TextChoices):
     RELEASE_PROPOSED = "proposed", "Release proposed, waiting for a second person"
     RELEASED = "released", "Released to the request"
     REJECTED = "rejected", "Sent back to the partner"
+    CLOSED = "closed", "Closed: the request moved on"      # DEV-584; the note says why
 
 
 class HeldResult(CellScopedModel):

@@ -100,8 +100,8 @@
   "req_id": "AT-13",
   "group": "Acceptance",
   "title": "Duplicate result arrives while adjudication pending",
-  "status": "not_built",
-  "evidence": "No test found for this case. (Patient matching, emergency access and single sign-on have since been built.)"
+  "status": "partly",
+  "evidence": "A mismatched result sent again while the clinic is still deciding adds no second entry (test_held_leftovers.py, DEV-584). A duplicate while a duplicate-patient case is open has no test."
  },
  {
   "source": "GHE-06",
