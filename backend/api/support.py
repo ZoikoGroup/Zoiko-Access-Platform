@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from functools import wraps
 from typing import Any
 
@@ -211,3 +211,14 @@ def is_allowed(auth: trust.Authenticated, operation: str, **kwargs: Any) -> bool
     except ZoikoError:
         return False
     return True
+
+
+def allowed_among(
+    auth: trust.Authenticated, operation: str, subject_refs: Iterable[str], **kwargs: Any
+) -> set[str]:
+    """`is_allowed` for a list of patients, asked in one go: use it wherever a list is filtered.
+    Each patient still gets their own stored decision and audit event."""
+    refs = sorted({r for r in subject_refs if r})
+    return policy.allowed_among(
+        actor_public_id=auth.actor_public_id, operation=operation,
+        purpose_code=purpose_for(auth), subject_refs=refs, **kwargs)

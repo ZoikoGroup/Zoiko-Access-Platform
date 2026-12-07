@@ -105,6 +105,7 @@ def clinic_dict(c: Claim) -> dict[str, Any]:
         "payer": c.to_name,
         "payer_ref": c.to_tenant_ref,
         "patient": c.person_ref,
+        "invoice_ref": c.invoice_ref,
         "member_tail": c.member_tail,
         "category": c.category,
         "label": c.label,
@@ -385,6 +386,8 @@ def send(
     actor_ref: str,
     clock: Clock | None = None,
     authorization_ref: Any = "",
+    organization_ref: str = "",
+    invoice_ref: str = "",
 ) -> dict[str, Any]:
     if not isinstance(person_ref, str) or not _PERSON.match(person_ref):
         raise _bad("patient")
@@ -434,6 +437,8 @@ def send(
             from_name=from_name,
             to_tenant_ref=to_tenant_ref,
             to_name=to_name,
+            organization_ref=organization_ref,
+            invoice_ref=invoice_ref,
             person_ref=person_ref,
             member_enc="",
             member_tail=member_id[-4:],
@@ -657,6 +662,39 @@ def payer_step(
         _event(row, step, "payer", actor_ref)
         _audit(actor_ref, f"claim.{step}", row)
         return payer_dict(row)
+
+
+def _money_facts(c: Claim) -> dict[str, Any]:
+    """What a clinic's ledger needs to know about a claim's money: amounts and dates only."""
+    approved = c.amount_minor if c.approved_minor is None else c.approved_minor
+    paid = 0
+    if c.state == ClaimState.PAID:
+        paid = approved if c.amount_paid_minor is None else c.amount_paid_minor
+    return {
+        "public_id": c.public_id, "claim_no": c.claim_no, "payer": c.to_name,
+        "from_tenant_ref": c.from_tenant_ref, "organization_ref": c.organization_ref,
+        "person_ref": c.person_ref, "currency": c.currency, "state": c.state,
+        "invoice_ref": c.invoice_ref,
+        "approved_minor": approved, "paid_minor": paid,
+        "decided_at": c.decided_at or c.created_at, "paid_at": c.paid_at,
+    }
+
+
+def money_facts(*, tenant_ref: str, organization_ref: str) -> list[dict[str, Any]]:
+    """The approved and paid claims of one clinic site, oldest first, for its ledger (DEV-577).
+    Claims from before sites were recorded are included for whichever site asks."""
+    rows = Claim.objects.filter(
+        from_tenant_ref=tenant_ref, organization_ref__in=[organization_ref, ""],
+        state__in=[ClaimState.APPROVED, ClaimState.PAID], **_scope()).order_by("created_at")
+    return [_money_facts(c) for c in rows]
+
+
+def money_fact(claim_ref: str) -> dict[str, Any] | None:
+    """The same for one claim, if it is approved or paid. For the code that posts it to the
+    sending clinic's ledger; never returned to a payer."""
+    row = Claim.objects.filter(
+        public_id=claim_ref, state__in=[ClaimState.APPROVED, ClaimState.PAID], **_scope()).first()
+    return _money_facts(row) if row else None
 
 
 def history(*, claim_ref: str, tenant_ref: str) -> list[dict[str, Any]]:

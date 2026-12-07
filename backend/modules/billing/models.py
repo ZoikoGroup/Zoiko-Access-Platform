@@ -46,6 +46,11 @@ class Invoice(CellScopedModel):
     currency = models.CharField(max_length=3)
     lines = models.JSONField(default=list)                    # service_ref, name, quantity, unit
     total_minor = models.PositiveBigIntegerField()
+    # What an insurer's approved claim covers (DEV-578): of what was still to pay, and of a bill the
+    # patient had already paid (which the clinic then owes them back). Database defaults, so a
+    # server still running the previous version can keep making bills.
+    insurer_minor = models.PositiveBigIntegerField(default=0, db_default=0)
+    insurer_back_minor = models.PositiveBigIntegerField(default=0, db_default=0)
     status = models.CharField(max_length=8, choices=InvoiceStatus.choices,
                               default=InvoiceStatus.DRAFT)
     due_on = models.DateField(null=True, blank=True)
@@ -140,6 +145,8 @@ class LedgerAccount(models.TextChoices):
     CASH_DESK = "cash.desk", "Payments taken by the clinic"
     CASH_ONLINE = "cash.online", "Online payments (with the payment provider)"
     UNAPPLIED = "unapplied.payments", "Payments not matched to a bill"
+    INSURER_RECEIVABLE = "receivable.insurer", "Owed by insurers"
+    CLAIM_REVENUE = "revenue.claims", "Income from insurer claims"
 
 
 class LedgerEntry(CellScopedModel):

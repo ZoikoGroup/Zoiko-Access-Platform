@@ -485,32 +485,48 @@ def relationship_verified(
     site: str = "", scope: str = "",
 ) -> bool:
     """Is the OWN / REL / PROXY link between this actor and this patient real right now?"""
+    return subject_ref in relationships_verified(
+        actor_public_id=actor_public_id, condition=condition, subject_refs=[subject_ref], at=at,
+        site=site, scope=scope)
+
+
+def relationships_verified(
+    *, actor_public_id: str, condition: str, subject_refs: list[str],
+    at: dt.datetime | None = None, site: str = "", scope: str = "",
+) -> set[str]:
+    """Which of these patients the link is real for, right now: `relationship_verified` for many
+    at once, in a fixed number of database queries."""
     when = utc_now() if at is None else _aware(at, "at")
     ctx = require_context()
     tenant = {"cell_id": ctx.cell_id, "tenant_id": ctx.tenant_id}
     actor = Actor.objects.filter(public_id=actor_public_id, status=Status.ACTIVE, **tenant).first()
-    person = Person.objects.filter(public_id=subject_ref, status=Status.ACTIVE, **tenant).first()
-    if actor is None or person is None:
-        return False
+    if actor is None or not subject_refs:
+        return set()
+    people = list(Person.objects.filter(
+        public_id__in=subject_refs, status=Status.ACTIVE, **tenant))
+    if not people:
+        return set()
+    refs = {p.pk: p.public_id for p in people}
     if condition == "SITE":
-        return person_at_site(subject_ref, site)
+        return people_at_site(list(refs.values()), site)
     if condition == "OWN":
-        return person.linked_actor_id == actor.pk
+        return {p.public_id for p in people if p.linked_actor_id == actor.pk}
     if condition == "REL":
         links = _in_window(
             CareRelationship.objects.filter(
-                actor=actor, person=person, status=Status.ACTIVE, contested=False, **tenant),
+                actor=actor, person__in=people, status=Status.ACTIVE, contested=False, **tenant),
             when, "valid_from", "valid_until",
         ).select_related("actor")
         held: dict[str, set[str]] = {}
-        return any(_site_holds(link, held, when) for link in links)
+        return {refs[link.person_id] for link in links if _site_holds(link, held, when)}
     if condition == "PROXY":
         grants = ProxyGrant.objects.filter(
-            delegate=actor, person=person, status=ProxyStatus.ACTIVE, **tenant)
+            delegate=actor, person__in=people, status=ProxyStatus.ACTIVE, **tenant)
         if scope:                       # the part of the grant this kind of data needs
             grants = grants.filter(rights__contains=[scope])
-        return _in_window(grants, when, "valid_from", "valid_until").exists()
-    return False
+        return {refs[pk] for pk in _in_window(grants, when, "valid_from", "valid_until")
+                .values_list("person_id", flat=True)}
+    return set()
 
 
 LANGUAGE_NAMES = {"en": "English", "cy": "Cymraeg (Welsh)", "pl": "Polski (Polish)",

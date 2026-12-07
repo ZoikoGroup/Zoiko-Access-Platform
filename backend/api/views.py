@@ -58,6 +58,7 @@ from modules.workflow import api as workflow
 
 from .result_holds import IDENTITY_CHECK, identity_held, refuse_if_identity_held
 from .support import (
+    allowed_among,
     endpoint,
     held_organizations,
     home_for,
@@ -90,11 +91,7 @@ def _names(auth: trust.Authenticated, refs: set[str]) -> dict[str, str]:
     """Display names for the patients THIS login may read (the policy engine decides for each).
     Anyone else's name is simply absent, and the apps then show the patient's id."""
     org = _catalog_org(auth)
-    allowed = [
-        p
-        for p in sorted(refs)
-        if p and is_allowed(auth, "read:person", organization_public_id=org, subject_ref=p)
-    ]
+    allowed = sorted(allowed_among(auth, "read:person", refs, organization_public_id=org))
     if not allowed:
         return {}
     with tenant_transaction():
@@ -3716,7 +3713,6 @@ def exchange_mine(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
     with tenant_transaction():
         reachable = trust.reachable_persons(auth.actor_public_id)
     mine = _my_customer(auth)
-    allowed: dict[tuple[str, str], bool] = {}
     pg = _page_req(request, auth, "exchange_mine")
     with tenant_transaction(_platform_context()):
         rows = exchange.list_for_patients(tenant_ref=mine, person_refs=reachable, page=pg)
@@ -3726,13 +3722,14 @@ def exchange_mine(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
         if r["person"] in checking:
             r["values_ready"] = False
             r["held"] = r.get("held") or IDENTITY_CHECK
-    out = []
-    for r in rows:
-        key = (r["kind"], r["person"])
-        if key not in allowed:
-            allowed[key] = is_allowed(auth, _EXCHANGE_READ[r["kind"]], subject_ref=r["person"])
-        if allowed[key]:
-            out.append({k: v for k, v in r.items() if k != "person"})
+    readable = {
+        operation: allowed_among(
+            auth, operation,
+            [r["person"] for r in rows if _EXCHANGE_READ[r["kind"]] == operation])
+        for operation in sorted({_EXCHANGE_READ[r["kind"]] for r in rows})
+    }
+    out = [{k: v for k, v in r.items() if k != "person"}
+           for r in rows if r["person"] in readable[_EXCHANGE_READ[r["kind"]]]]
     return JsonResponse(_with_cursor({"requests": out}, pg))
 
 
@@ -4046,6 +4043,9 @@ def staff_held_result_step(
         done = exchange.decide_held(held_ref=held_id, tenant_ref=mine, step=step,
                                     actor_ref=auth.actor_public_id,
                                     note=json_body(request).get("note", ""))
+    partner_ref = done.pop("partner_ref")
+    if step == "confirm":           # DEV-581: a critical result held back must alert once filed
+        _alert_critical(done["request"], partner_ref)
     return JsonResponse({"held": done})
 
 
@@ -4611,10 +4611,8 @@ def programme_mine(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
     mine = _my_customer(auth)
     with tenant_transaction(_platform_context()):
         rows = programme.list_for_patients(clinic_tenant_ref=mine, person_refs=reachable)
-    shown = []
-    for r in rows:
-        if is_allowed(auth, "read:person", subject_ref=r["person"]):
-            shown.append({k: v for k, v in r.items() if k != "person"})
+    allowed = allowed_among(auth, "read:person", [r["person"] for r in rows])
+    shown = [{k: v for k, v in r.items() if k != "person"} for r in rows if r["person"] in allowed]
     return JsonResponse({"programmes": shown})
 
 
@@ -4678,11 +4676,20 @@ def claim_payers(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
     return JsonResponse({"payers": payers})
 
 
+def _add_bill_numbers(rows: list[dict[str, Any]]) -> None:
+    """The number of the patient's bill a claim covers (the clinic's own record)."""
+    with tenant_transaction():
+        numbers = billing.bill_numbers([r["invoice_ref"] for r in rows if r.get("invoice_ref")])
+    for r in rows:
+        r["invoice_number"] = numbers.get(r.get("invoice_ref", ""), "")
+
+
 @endpoint("GET", "POST")
 def claims_sent(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """GET: the claims this clinic sent; ?state= ?payer= ?patient= ?q=<part of the claim number or
     of what was done> ?since= ?until= (service date) filter them, a page at a time.
-    POST {payer, patient, member_id, category, label, amount, currency, service_date}: send one.
+    POST {payer, patient, member_id, category, label, amount, currency, service_date, invoice?}:
+    send one; `invoice` names the patient's bill it covers.
     The payer sees the member id, the service, the amount and the date, and nothing about the
     patient."""
     org = _clinic_org(auth)
@@ -4691,6 +4698,13 @@ def claims_sent(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
         body = json_body(request)
         person = text(body, "patient")
         _authorize(auth, "write:coverage", organization_public_id=org, subject_ref=person)
+        bill = text(body, "invoice", required=False)
+        if bill:                                    # DEV-578: the patient's bill it covers
+            _authorize(auth, "read:billing", organization_public_id=org, subject_ref=person)
+            with tenant_transaction():
+                billing.claimable_bill(
+                    invoice_ref=bill, organization_ref=org, person_ref=person,
+                    currency=body.get("currency"), amount=body.get("amount"))
         target = next(
             (
                 t
@@ -4718,6 +4732,8 @@ def claims_sent(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
                 service_date=body.get("service_date"),
                 actor_ref=auth.actor_public_id,
                 authorization_ref=body.get("authorization", ""),
+                organization_ref=org,
+                invoice_ref=bill,
             )
         with tenant_transaction():
             evidence.record(
@@ -4733,6 +4749,7 @@ def claims_sent(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
                 organization_ref=org, actor_ref=auth.actor_public_id)
             claim.announce_consent_needed(claim_ref=made["id"], person_ref=person)
         out = [made]
+        _add_bill_numbers(out)
         _add_names(auth, out, "patient")  # runs a policy check: outside a transaction
         return JsonResponse({"claim": out[0]}, status=201)
     _authorize(auth, "read:coverage", organization_public_id=org)
@@ -4758,6 +4775,7 @@ def claims_sent(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
             )
         else:
             rows = claim.list_sent(tenant_ref=mine)
+    _add_bill_numbers(rows)
     _add_names(auth, rows, "patient")
     return JsonResponse({"claims": rows, **({"next_cursor": next_cursor} if paged else {})})
 
@@ -4866,13 +4884,8 @@ def claims_mine(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
     pg = _page_req(request, auth, "claims_mine")
     with tenant_transaction(_platform_context()):
         rows = claim.list_for_patients(tenant_ref=mine, person_refs=reachable, page=pg)
-    allowed: dict[str, bool] = {}
-    out = []
-    for r in rows:
-        if r["person"] not in allowed:
-            allowed[r["person"]] = is_allowed(auth, "read:coverage", subject_ref=r["person"])
-        if allowed[r["person"]]:
-            out.append({k: v for k, v in r.items() if k != "person"})
+    allowed = allowed_among(auth, "read:coverage", [r["person"] for r in rows])
+    out = [{k: v for k, v in r.items() if k != "person"} for r in rows if r["person"] in allowed]
     return JsonResponse(_with_cursor({"claims": out}, pg))
 
 
@@ -5010,7 +5023,28 @@ def claim_payer_step(
             object_ref=claim_id,
             outcome=evidence.AuditOutcome.ALLOWED,
         )
+    if step in ("approve", "pay"):
+        _post_claim_to_ledger(claim_id)
     return JsonResponse({"claim": done})
+
+
+def _post_claim_to_ledger(claim_id: str) -> None:
+    """Write an approved or paid claim into the sending clinic's ledger (DEV-577). The insurer's
+    step is already saved: if this fails it is logged, the clinic's ledger checks report the claim
+    as missing, and "bring in" posts it."""
+    try:
+        with tenant_transaction(_platform_context()):
+            found = claim.money_fact(claim_id)
+        if found is None or not found["organization_ref"]:
+            return                       # an older claim with no site: the clinic brings it in
+        with tenant_transaction(trust.context_for(found["from_tenant_ref"])):
+            if billing.post_claim(found["organization_ref"], found):
+                evidence.record(
+                    actor_ref="system", action="billing.claim_posted", object_type="claim",
+                    object_ref=claim_id, outcome=evidence.AuditOutcome.ALLOWED)
+    except Exception:                    # never undo or hide the insurer's saved step
+        logging.getLogger("zoiko.claims").exception(
+            "claim %s was not posted to the clinic's ledger", claim_id)
 
 
 SANDBOX_MAX_BYTES = 64 * 1024
@@ -5219,6 +5253,8 @@ def exchange_incoming_step(
                 flag=body.get("flag"),
                 correction=body.get("correction") or "corrected",
                 values=body.get("values"),
+                order_ref=body.get("order_ref"),
+                patient_birth_date=body.get("patient_birth_date"),
             )
         else:
             done = exchange.partner_step(
@@ -5472,8 +5508,7 @@ def clinician_schedule(request: HttpRequest, auth: trust.Authenticated) -> HttpR
     _clinician_only(auth)
     with tenant_transaction():
         rows = scheduling.list_bookings_for_provider(auth.actor_public_id)
-    patients = {r["person_ref"] for r in rows}
-    allowed = {p for p in sorted(patients) if is_allowed(auth, "read:booking", subject_ref=p)}
+    allowed = allowed_among(auth, "read:booking", [r["person_ref"] for r in rows])
     with tenant_transaction():
         orgs, labels = trust.organization_names(), trust.actor_labels()
         svc: dict[str, Any] = {}
@@ -5497,6 +5532,7 @@ def clinician_patients(request: HttpRequest, auth: trust.Authenticated) -> HttpR
     count: dict[str, int] = {}
     for v in visits:
         count[v["person_ref"]] = count.get(v["person_ref"], 0) + 1
+    allowed = allowed_among(auth, "read:person", [link["person_ref"] for link in links])
     out = [
         {
             "id": link["person_ref"],
@@ -5505,7 +5541,7 @@ def clinician_patients(request: HttpRequest, auth: trust.Authenticated) -> HttpR
             "appointments": count.get(link["person_ref"], 0),
         }
         for link in links
-        if is_allowed(auth, "read:person", subject_ref=link["person_ref"])
+        if link["person_ref"] in allowed
     ]
     return JsonResponse({"patients": _add_names(auth, out, "id")})
 
@@ -5946,6 +5982,7 @@ def _thread_json(t: dict[str, Any], staff: bool) -> dict[str, Any]:
         "status": t["status"],
         "patient": t["person_ref"],
         "last_message_at": t["last_message_at"],
+        "created_at": t["created_at"],
         "unread": t["staff_unread"] if staff else t["patient_unread"],
         # What THIS login has not opened (others' replies or openings never clear it for them).
         "unread_for_me": t.get(
@@ -5977,8 +6014,9 @@ def _once(
 
 @endpoint("GET", "POST")
 def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    """GET: the threads this login may see (a clinic: its own; a patient: their people's).
-    POST: a patient or guardian writes to their clinic."""
+    """GET: the threads this login may see (a clinic: its own; a patient: their people's). A
+    clinic may filter: ?person=<id> ?status=open|closed ?since= ?until= (day of the newest
+    message). POST: a patient or guardian writes to their clinic."""
     org = _catalog_org(auth)
     staff = _is_staff(auth)
     if request.method == "POST":
@@ -6019,14 +6057,22 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
         return JsonResponse(
             {"thread": _thread_json(made, False)}, status=200 if outcome.replayed else 201
         )
-    pg = _page_req(request, auth, "messages.threads")
+    q = request.GET
+    person, status = q.get("person", "")[:22], q.get("status", "")
+    since, until = q.get("since", ""), q.get("until", "")
+    wanted = "|".join((person, status, since, until)) if staff else ""
+    pg = _page_req(request, auth, f"messages.threads:{wanted}" if wanted.strip("|")
+                   else "messages.threads")
     if staff:
         _staff_only(auth)
+        if person and org is not None:      # one patient's: only a patient this login may read
+            _authorize(auth, "read:comms", organization_public_id=org, subject_ref=person)
         if org is None or not is_allowed(auth, "read:comms", organization_public_id=org):
             return JsonResponse(_with_cursor({"threads": []}, pg))
         with tenant_transaction():
             rows = messaging.list_threads(
-                organization_ref=org, viewer_ref=auth.actor_public_id, viewer_side="staff", page=pg
+                organization_ref=org, viewer_ref=auth.actor_public_id, viewer_side="staff", page=pg,
+                person_refs=[person] if person else None, status=status, since=since, until=until,
             )
     else:
         with tenant_transaction():
@@ -6168,9 +6214,7 @@ def clinician_messages(request: HttpRequest, auth: trust.Authenticated) -> HttpR
     org = _catalog_org(auth)
     with tenant_transaction():  # a doctor's patients come from care relationships
         mine = sorted({c["person_ref"] for c in trust.care_patients(auth.actor_public_id)})
-    persons = [
-        p for p in mine if is_allowed(auth, "read:comms", organization_public_id=org, subject_ref=p)
-    ]
+    persons = sorted(allowed_among(auth, "read:comms", mine, organization_public_id=org))
     pg = _page_req(request, auth, "clinician.messages")
     with tenant_transaction():           # a patient may keep their messages to the desk (DEV-358)
         persons = sorted(consent.allowed_for(persons, DOCTOR_MESSAGES))

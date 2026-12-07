@@ -1575,6 +1575,12 @@ def test_only_a_treating_doctor_sees_a_trend_and_the_key_is_checked(world):
 
 
 # ------------------------------------------------ HL7 v2 lab results, end to end (DEV-340)
+def _for_this_patient(text):
+    """The message with the date of birth of the patient these tests order for (DEV-583): one for
+    anybody else is held (test_hl7_birth_date.py)."""
+    return text.replace("||19800101|F", "||19900412|F")
+
+
 def _send_hl7(sender, text, delivery):
     import time
 
@@ -1595,7 +1601,7 @@ def test_a_labs_hl7_result_reaches_the_doctor_with_its_values(world):
     sender = _fhir_partner(world)
     give_email(clinic, clinic.desk, "desk@clinic.test")
     request_id = accepted(clinic, lab)
-    r = _send_hl7(sender, oru(placer=request_id), "hl7-e2e-0001")
+    r = _send_hl7(sender, _for_this_patient(oru(placer=request_id)), "hl7-e2e-0001")
     assert r.status_code == 202 and r.json()["quarantined"] is False, r.content
     got = body(result(clinic, request_id))["result"]
     assert got["flag"] == "critical" and [v["value"] for v in got["values"]][:2] == [128, 6.8]
@@ -1770,7 +1776,7 @@ def test_an_hl7_result_carrying_its_pdf_attaches_it(world, scanner_on):
     data = base64.b64encode(_pdf()).decode()
     text = oru(placer=request_id) + (
         f"\rOBX|4|ED|PDF^Full report^L||^application^pdf^Base64^{data}||||||F")
-    r = _send_hl7(sender, text, "hl7-pdf-0001")
+    r = _send_hl7(sender, _for_this_patient(text), "hl7-pdf-0001")
     assert r.status_code == 202 and r.json()["quarantined"] is False, r.content[:300]
     [att] = files(clinic, request_id).json()["attachments"]
     assert att["filename"] == "Full report.pdf"

@@ -4,10 +4,10 @@ import { OlderButton, mergeUnique } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
 import { Authorizations } from "./SafetyCards";
 import { StepHistory } from "@shared/StepHistory";
-import { deleteClaimAttachment, downloadClaimAttachmentSent, getPatients, listClaimPayers, listClaimsPage, sendClaim, uploadClaimAttachment, withdrawClaim, getClaimHistory, type ListFilter } from "../api";
+import { deleteClaimAttachment, downloadClaimAttachmentSent, getPatients, listClaimPayers, getInvoices, listClaimsPage, sendClaim, uploadClaimAttachment, withdrawClaim, getClaimHistory, type ListFilter } from "../api";
 import { FilterBar } from "../FilterBar";
 import { allRows, saveCsv } from "../listCsv";
-import type { Claim, ClaimState, PatientRow } from "../types";
+import type { Claim, ClaimState, InvoiceRow, PatientRow } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
 
 const STATE: Record<ClaimState, { textKey: MessageKey; kind: PillKind }> = {
@@ -20,6 +20,8 @@ const REASON: Record<string, MessageKey> = {
 };
 const money = (minor: number, currency: string) => `${(minor / 100).toFixed(2)} ${currency}`;
 const today = () => new Date().toISOString().slice(0, 10);
+/** What of a bill no credit note and no claim has taken yet (the server checks this again). */
+const coverable = (i: InvoiceRow) => i.total_minor - i.credited_minor - (i.insurer_minor ?? 0) - (i.insurer_back_minor ?? 0);
 
 function Row({ c, onDone }: { c: Claim; onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
@@ -65,6 +67,7 @@ function Row({ c, onDone }: { c: Claim; onDone: () => Promise<void> }) {
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
         <b>{c.label} <Pill kind={state.kind}>{t(state.textKey)}</Pill></b>
+        {c.invoice_number && <small>{t("ops.claims.forBill", { number: c.invoice_number })}</small>}
         <small>{t("ops.claims.metaLine", { payer: c.payer, patient: c.patient_name || c.patient, tail: c.member_tail, money: money(c.amount_minor, c.currency), date: c.service_date, claimNo: c.claim_no })}</small>
         {c.state === "declined" && c.decision_reason && <small>{t("ops.claims.reasonGiven", { reason: REASON[c.decision_reason] ? t(REASON[c.decision_reason]) : c.decision_reason })}</small>}
         {c.state === "paid" && c.payment_ref && <small>{t("ops.claims.paymentRef", {
@@ -120,16 +123,37 @@ function Send({ payers, patients, onDone }: { payers: { id: string; name: string
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (k: string, v: string) => setF((cur) => ({ ...cur, [k]: v }));
+  const [bill, setBill] = useState("");
+  const [bills, setBills] = useState<InvoiceRow[]>([]);
+  // The chosen patient's bills a claim can cover. Someone who may not see bills simply gets none.
+  const [billsAsked, setBillsAsked] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setBill(""); setBills([]);
+    if (f.patient) {
+      getInvoices(undefined, { person: f.patient })
+        .then((r) => { if (current) setBills(r.invoices.filter((i) => (i.status === "issued" || i.status === "paid") && coverable(i) > 0)); })
+        .catch(() => undefined);
+    }
+    return () => { current = false; };
+  }, [f.patient, billsAsked]);
+  function chooseBill(id: string) {
+    setBill(id);
+    const found = bills.find((i) => i.public_id === id);
+    if (found) setF((cur) => ({ ...cur, currency: found.currency, amount: (coverable(found) / 100).toFixed(2) }));
+  }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError("");
     const pence = Math.round(Number(f.amount) * 100);
     try {
-      await sendClaim({ ...f, amount: pence });
-      setF((cur) => ({ ...cur, label: "", amount: "", member_id: "" })); await onDone();
+      await sendClaim({ ...f, amount: pence, ...(bill ? { invoice: bill } : {}) });
+      setF((cur) => ({ ...cur, label: "", amount: "", member_id: "" })); setBillsAsked((n) => n + 1); await onDone();
     } catch (err) {
       const code = (err as { code?: string }).code;
-      setError(code === "VALIDATION_FAILED" ? t("ops.claims.validationFailed")
+      const fields = (err as { fields?: string[] }).fields ?? [];
+      setError(fields.includes("amount_over_bill") ? t("ops.claims.overBill")
+        : code === "VALIDATION_FAILED" ? t("ops.claims.validationFailed")
         : code === "CONFLICT_VERSION" ? t("ops.claims.conflictOpen")
         : code === "POLICY_DENIED" || code === "SUBJECT_LINK_UNVERIFIED" ? t("ops.claims.cannotClaimPatient")
         : err instanceof Error ? err.message : t("common.didNotWork"));
@@ -145,6 +169,12 @@ function Send({ payers, patients, onDone }: { payers: { id: string; name: string
       <label>{t("ops.lists.colPatient")}
         <select value={f.patient} onChange={(e) => set("patient", e.target.value)}>
           {patients.map((p) => <option key={p.id} value={p.id}>{p.patient_name || p.id}</option>)}
+        </select>
+      </label>
+      <label>{t("ops.claims.coversBill")}
+        <select value={bill} onChange={(e) => chooseBill(e.target.value)}>
+          <option value="">{t("ops.claims.noBill")}</option>
+          {bills.map((i) => <option key={i.public_id} value={i.public_id}>{`${i.number} · ${money(coverable(i), i.currency)}${i.status === "paid" ? ` · ${t("ops.billing.statusPaid")}` : ""}`}</option>)}
         </select>
       </label>
       <label>{t("ops.claims.memberId")}<input value={f.member_id} onChange={(e) => set("member_id", e.target.value)} required maxLength={40} /></label>
@@ -196,8 +226,8 @@ export function Claims() {
       const got = await allRows(async (cursor) => { const r = await listClaimsPage(cursor, filter); return { rows: r.claims, next: r.next_cursor }; });
       const amount = (minor: number | null | undefined) => (minor === null || minor === undefined ? "" : (minor / 100).toFixed(2));
       saveCsv("zoiko-claims",
-        ["Claim", "State", "Payer", "Patient reference", "What was done", "Service date", "Currency", "Claimed", "Paid", "Paid on", "Payment reference"],
-        got.rows.map((c) => [c.claim_no, c.state, c.payer, c.patient, c.label, c.service_date, c.currency, amount(c.amount_minor), amount(c.amount_paid_minor), c.paid_on ?? "", c.payment_ref ?? ""]));
+        ["Claim", "State", "Payer", "Patient reference", "Covers bill", "What was done", "Service date", "Currency", "Claimed", "Paid", "Paid on", "Payment reference"],
+        got.rows.map((c) => [c.claim_no, c.state, c.payer, c.patient, c.invoice_number ?? "", c.label, c.service_date, c.currency, amount(c.amount_minor), amount(c.amount_paid_minor), c.paid_on ?? "", c.payment_ref ?? ""]));
       if (got.cut) setNote(t("ops.find.cut", { count: got.rows.length }));
     } catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setDownloading(false); }

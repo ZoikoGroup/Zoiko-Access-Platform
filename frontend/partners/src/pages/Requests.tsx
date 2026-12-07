@@ -34,13 +34,22 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
   const [fulfilment, setFulfilment] = useState("dispensed");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // What the partner may state to be checked against the request, for a first result or a correction.
+  const checks = { ...(orderRef.trim() ? { order_ref: orderRef.trim() } : {}), ...(birth ? { patient_birth_date: birth } : {}) };
+  const checkFields = (
+    <>
+      <label style={{ display: "flex", flexDirection: "column", gap: 4, flex: "1 1 220px", minWidth: 0 }}>{t("part.req.orderCheck")}<input className="field" value={orderRef} onChange={(e) => setOrderRef(e.target.value)} placeholder={r.token} /></label>
+      <label style={{ display: "flex", flexDirection: "column", gap: 4, flex: "1 1 220px", minWidth: 0 }}>{t("part.req.birthCheck")}<input className="field" type="date" value={birth} onChange={(e) => setBirth(e.target.value)} /></label>
+      <small style={{ flexBasis: "100%" }}>{t("part.req.mismatchHeld")}</small>
+    </>
+  );
   async function run(step: "accept" | "decline" | "start" | "deliver" | "correct" | "withdraw") {
     setBusy(true); setError("");
     try {
       await incomingStep(r.id, step, step === "decline" ? { note }
-        : step === "deliver" ? { result_ref: result, ...(preliminary ? { preliminary: true } : {}), ...(orderRef.trim() ? { order_ref: orderRef.trim() } : {}), ...(birth ? { patient_birth_date: birth } : {}), ...(r.kind === "pharmacy_request" ? { fulfilment } : {}), ...(summary.trim() || toValues(rows).length ? { flag } : {}), ...(summary.trim() ? { summary } : {}), ...(toValues(rows).length ? { values: toValues(rows) } : {}) }
+        : step === "deliver" ? { result_ref: result, ...(preliminary ? { preliminary: true } : {}), ...checks, ...(r.kind === "pharmacy_request" ? { fulfilment } : {}), ...(summary.trim() || toValues(rows).length ? { flag } : {}), ...(summary.trim() ? { summary } : {}), ...(toValues(rows).length ? { values: toValues(rows) } : {}) }
         : step === "withdraw" ? { note }
-        : step === "correct" ? { result_ref: result, summary, flag, correction, values: toValues(rows) } : {});
+        : step === "correct" ? { result_ref: result, summary, flag, correction, values: toValues(rows), ...checks } : {});
       onChanged();
     } catch (err) {
       const code = (err as { code?: string }).code;
@@ -52,7 +61,7 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
   }
   const state = STATE[r.state];
   return (
-    <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
+    <div className="appt" style={{ flexDirection: "column", alignItems: "stretch", flexWrap: "nowrap" }}>
       <div className="info">
         <b>{r.label} <Pill kind={state.kind}>{t(state.text)}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">{t("clin.res.urgent")}</Pill></>}{r.on_hold && <> <Pill kind="warn">{t("part.req.onHold")}</Pill></>}</b>
         <small>{t("part.req.meta", { kind: KIND[r.kind] ? t(KIND[r.kind]) : r.kind, from: r.from, token: r.token, no: r.ref_no })}</small>
@@ -76,7 +85,7 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input className="field" aria-label={t("part.req.resultRefFor", { token: r.token })} placeholder={t("part.req.resultRefPh")} value={result} onChange={(e) => setResult(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
           <label style={{ flexBasis: "100%" }}>{t("part.req.summary")}
-            <textarea className="field" rows={4} maxLength={2000} value={summary} onChange={(e) => setSummary(e.target.value)} style={{ width: "100%" }} />
+            <textarea className="field" rows={4} maxLength={2000} value={summary} onChange={(e) => setSummary(e.target.value)} style={{ width: "100%", boxSizing: "border-box" }} />
           </label>
           <label>{t("part.req.rating")}{" "}
             <select value={flag} onChange={(e) => setFlag(e.target.value)} aria-label={t("part.req.ratingFor", { token: r.token })}>
@@ -89,9 +98,7 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
             <label>{t("part.req.whatYouDid")}<select value={fulfilment} onChange={(e) => setFulfilment(e.target.value)} aria-label={t("part.req.dispensingFor", { token: r.token })}>
               <option value="dispensed">{t("part.req.dispensed")}</option><option value="partly_dispensed">{t("part.req.partlyDispensed")}</option><option value="not_dispensed">{t("part.req.notDispensed")}</option></select></label>
           )}
-          <label>{t("part.req.orderCheck")}<input value={orderRef} onChange={(e) => setOrderRef(e.target.value)} placeholder={r.token} /></label>
-          <label>{t("part.req.birthCheck")}<input type="date" value={birth} onChange={(e) => setBirth(e.target.value)} /></label>
-          <small style={{ flexBasis: "100%" }}>{t("part.req.mismatchHeld")}</small>
+          {checkFields}
           <small style={{ flexBasis: "100%" }}>{t("part.req.onlyDoctor")}</small>
           <button className="btn" disabled={busy || result.trim().length < 3} onClick={() => void run("deliver")}>{t("part.req.markAvailable")}</button>
         </div>
@@ -111,8 +118,8 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
       {r.withdrawn && <small>{t("part.req.youWithdrew")}</small>}
       {(r.state === "result_available" || r.state === "reviewed") && correcting && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }} role="region" aria-label={t("part.req.correctionFor", { token: r.token })}>
-          <label>{t("part.req.whatChanged")}{" "}
-            <select value={correction} onChange={(e) => setCorrection(e.target.value)} aria-label={t("part.req.kindFor", { token: r.token })}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0, maxWidth: "100%" }}>{t("part.req.whatChanged")}
+            <select value={correction} onChange={(e) => setCorrection(e.target.value)} aria-label={t("part.req.kindFor", { token: r.token })} style={{ maxWidth: "100%" }}>
               <option value="corrected">{t("part.req.corrected")}</option>
               <option value="amended">{t("part.req.amended")}</option>
               <option value="appended">{t("part.req.appended")}</option>
@@ -120,7 +127,7 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
           </label>
           <input className="field" aria-label={t("part.req.newRefFor", { token: r.token })} placeholder={t("part.req.newRefPh")} value={result} onChange={(e) => setResult(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
           <label style={{ flexBasis: "100%" }}>{t("part.req.newSummary")}
-            <textarea className="field" rows={4} maxLength={2000} value={summary} onChange={(e) => setSummary(e.target.value)} style={{ width: "100%" }} />
+            <textarea className="field" rows={4} maxLength={2000} value={summary} onChange={(e) => setSummary(e.target.value)} style={{ width: "100%", boxSizing: "border-box" }} />
           </label>
           <label>{t("part.req.rating")}{" "}
             <select value={flag} onChange={(e) => setFlag(e.target.value)} aria-label={t("part.req.newRatingFor", { token: r.token })}>
@@ -128,6 +135,7 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
             </select>
           </label>
           <ValuesEditor rows={rows} onChange={setRows} label={t("part.req.newValuesFor", { token: r.token })} />
+          {checkFields}
           <small style={{ flexBasis: "100%" }}>{t("part.req.reviewAgain")}</small>
           <button className="btn" disabled={busy || result.trim().length < 3} onClick={() => void run("correct")}>{t("part.req.sendTheCorrection")}</button>
           <button className="btn ghost" disabled={busy} onClick={() => setCorrecting(false)}>{t("appts.cancel")}</button>

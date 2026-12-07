@@ -52,6 +52,11 @@ class Claim(CellScopedModel):
     from_name = models.CharField(max_length=120)
     to_tenant_ref = models.CharField(max_length=22)  # the payer
     to_name = models.CharField(max_length=120)
+    # The clinic site that sent it, for that site's ledger (DEV-577). Blank on older claims. The
+    # database default lets a server still running the previous version keep sending claims.
+    organization_ref = models.CharField(max_length=22, blank=True, default="", db_default="")
+    # The patient's bill this claim covers, if the clinic named one (DEV-578). Clinic only.
+    invoice_ref = models.CharField(max_length=22, blank=True, default="", db_default="")
     person_ref = models.CharField(max_length=22)  # the clinic's patient (clinic only)
     member_enc = models.TextField()  # the payer's member id, sealed
     member_tail = models.CharField(max_length=4)  # its last four characters

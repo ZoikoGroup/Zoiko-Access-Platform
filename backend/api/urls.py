@@ -400,6 +400,8 @@ urlpatterns = [
     path("staff/billing/ledger/apply", ledger.staff_ledger_apply),
     path("staff/billing/ledger/refund", ledger.staff_ledger_refund),
     path("staff/billing/ledger/history", ledger.staff_ledger_history),
+    path("staff/billing/money", ledger.staff_money),                        # DEV-579
+    path("staff/billing/money/statement", ledger.staff_money_statement),
     path("staff/connector/circuits", views.staff_connector_circuits),
     path("staff/connector/circuits/<str:connector_key>/reset", views.staff_connector_circuit_reset),
     path("platform/connectors", views.platform_connectors),

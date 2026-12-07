@@ -62,6 +62,7 @@ MAX_FHIR_BYTES = 7_500_000
 WRITE = "write:integration"
 
 _RESULT_REF_CLEAN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{2,39}$")
+_OUR_ID = re.compile(r"^[A-Za-z0-9_-]{22}$")                    # foundation.ids.new_public_id
 Answer = tuple[int, dict[str, Any], dict[str, str]]
 
 
@@ -295,6 +296,15 @@ def _parse_payload(text: str) -> Any:
     return json.loads(text)
 
 
+def _born(text: str) -> str:
+    """The date of birth an HL7 v2 message states, for comparing only (DEV-583); "" for FHIR."""
+    if not text.startswith("MSH"):
+        return ""
+    from .hl7 import birth_date
+
+    return birth_date(text)
+
+
 def _accept_fhir(
     client: PartnerClient,
     raw_body: bytes,
@@ -386,7 +396,7 @@ def _accept_fhir(
     if resource_type in ("DiagnosticReport", "Bundle"):
         return _handle_diagnostic_report(
             client, fhir_validator.report_of(data), delivery_id, digest, raw_body, clock,
-            values=fhir_validator.values_of(data),
+            values=fhir_validator.values_of(data), born=_born(text),
         )
 
     if resource_type == "ServiceRequest":
@@ -437,6 +447,7 @@ def _handle_diagnostic_report(
     raw_body: bytes,
     clock: Clock | None,
     values: list[dict[str, Any]] | None = None,
+    born: str = "",
 ) -> Answer:
     based_on = data.get("basedOn") or []
     ref_str = based_on[0]["reference"] if based_on else ""
@@ -504,9 +515,22 @@ def _handle_diagnostic_report(
     problem: tuple[str, str, str, str] | None = None
     with tenant_transaction(_platform_ctx()):
         req = exchange.delivery_lookup(request_public_id)
+        crossed = req is not None and _names_another_order(data, request_public_id)
+        other_birth = bool(born and req is not None
+                           and exchange.birth_date_differs(request_public_id, born))
     if req is None or req["from_tenant_ref"] != clinic_tenant_public:
         problem = ("basedOn[0]", "not_found",
                    "referenced ServiceRequest not found for this clinic", "request_not_found")
+    elif crossed:
+        # DEV-582: it answers one order but names the patient reference of another: never filed.
+        problem = ("subject", "business-rule",
+                   "the patient reference belongs to a different order than the one answered",
+                   "wrong_patient")
+    elif other_birth:
+        # DEV-583: an HL7 message for someone born on another day. The reason names no date.
+        problem = ("PID-7", "business-rule",
+                   "the date of birth does not match the patient this order is about",
+                   "wrong_patient")
     elif req.get("person_ref") and trust.open_case_people([req["person_ref"]]):
         # DEV-385: hold arriving results in quarantine while a duplicate-record case is open.
         problem = (
@@ -563,6 +587,20 @@ def _handle_diagnostic_report(
         attachments=attached,
         attachments_refused=refused,
     )
+
+
+def _names_another_order(report: dict[str, Any], request_ref: str) -> bool:
+    """Is the report's patient reference the per-order one Zoiko sent with a DIFFERENT order
+    (foundation.fhir.service_request)? A lab's own patient numbers match none of ours and are left
+    alone: they cannot be checked. Call with the platform tenant bound."""
+    subject = report.get("subject")
+    reference = str(subject.get("reference", "")) if isinstance(subject, dict) else ""
+    if not reference.startswith("Patient/"):
+        return False
+    named = fhir_validator.from_fhir_id(reference.split("/", 1)[1])
+    if named == request_ref or not _OUR_ID.match(named):
+        return False                       # its own, or not shaped like any order of ours
+    return exchange.delivery_lookup(named) is not None
 
 
 def _attach_forms(
@@ -749,7 +787,7 @@ def _retry_row(row: FhirQuarantine, actor_ref: str, clock: Clock | None) -> dict
     if data.get("resourceType") in ("DiagnosticReport", "Bundle"):
         answer = _handle_diagnostic_report(
             row.client, fhir_validator.report_of(data), row.delivery_id, row.body_digest,
-            text.encode("utf-8"), clock, values=fhir_validator.values_of(data))
+            text.encode("utf-8"), clock, values=fhir_validator.values_of(data), born=_born(text))
     if answer[1].get("quarantined"):
         return quarantine_dict(row)  # held again for another reason; the row says why
     row.state = FhirQuarantineState.RELEASED

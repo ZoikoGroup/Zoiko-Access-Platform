@@ -32,7 +32,15 @@ from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
 
 from . import ledger, payments
-from .models import CreditNote, FeeItem, Invoice, InvoiceEvent, InvoiceStatus, PaymentAttempt
+from .models import (
+    CreditNote,
+    FeeItem,
+    Invoice,
+    InvoiceEvent,
+    InvoiceStatus,
+    LedgerEntry,
+    PaymentAttempt,
+)
 from .payments import FINAL, PaymentStatus
 
 WRITE = "write:billing"
@@ -141,14 +149,41 @@ def _credited(inv: Invoice) -> int:
         "amount_minor", flat=True))
 
 
-def invoice_dict(inv: Invoice, with_credits: bool = True) -> dict[str, Any]:
-    credits = list(CreditNote.objects.filter(invoice=inv, **_scope()).order_by("created_at"))
+def _due(inv: Invoice) -> int:
+    """What the patient still has to pay on an issued bill: the total, less credit notes, less what
+    an insurer's claim covers."""
+    return inv.total_minor - _credited(inv) - inv.insurer_minor
+
+
+def _coverable(inv: Invoice) -> int:
+    """How much of this bill no credit note and no insurer's claim has taken yet."""
+    return inv.total_minor - _credited(inv) - inv.insurer_minor - inv.insurer_back_minor
+
+
+def _credit_notes_of(invoices: list[Invoice]) -> dict[Any, list[CreditNote]]:
+    """The credit notes of several invoices, oldest first, in one query."""
+    found: dict[Any, list[CreditNote]] = {i.pk: [] for i in invoices}
+    if found:
+        for note in CreditNote.objects.filter(invoice__in=invoices, **_scope()).order_by(
+                "created_at"):
+            found[note.invoice_id].append(note)
+    return found
+
+
+def invoice_dict(
+    inv: Invoice, with_credits: bool = True, notes: list[CreditNote] | None = None
+) -> dict[str, Any]:
+    """`notes`: this invoice's credit notes where the caller already has them (for lists)."""
+    credits = notes if notes is not None else list(
+        CreditNote.objects.filter(invoice=inv, **_scope()).order_by("created_at"))
     credited = sum(c.amount_minor for c in credits)
     return {
         "public_id": inv.public_id, "number": inv.number, "person_ref": inv.person_ref,
         "organization_ref": inv.organization_ref, "booking_ref": inv.booking_ref,
         "currency": inv.currency, "lines": inv.lines, "total_minor": inv.total_minor,
-        "credited_minor": credited, "balance_minor": inv.total_minor - credited,
+        "credited_minor": credited,
+        "balance_minor": inv.total_minor - credited - inv.insurer_minor,
+        "insurer_minor": inv.insurer_minor, "insurer_back_minor": inv.insurer_back_minor,
         "status": inv.status, "due_on": inv.due_on.isoformat() if inv.due_on else None,
         "issued_at": inv.issued_at.isoformat() if inv.issued_at else None,
         "paid_at": inv.paid_at.isoformat() if inv.paid_at else None,
@@ -262,7 +297,7 @@ def _record_paid(
         raise _conflict()
     if not _PAYMENT_REF.match(payment_ref or ""):
         raise _bad("payment_ref")
-    balance = inv.total_minor - _credited(inv)
+    balance = _due(inv)
     if balance <= 0:
         raise _conflict()                                        # nothing left to pay
     inv.status, inv.paid_at, inv.payment_ref = InvoiceStatus.PAID, now, payment_ref
@@ -303,6 +338,8 @@ def step(
                 raise _bad("reason")
             if CreditNote.objects.filter(invoice=inv, **_scope()).exists():
                 raise _conflict()                                # already reduced by a credit note
+            if inv.insurer_minor or inv.insurer_back_minor:
+                raise _conflict()                                # an insurer's claim covers part
             inv.status, inv.void_reason, kind = InvoiceStatus.VOID, reason, "cancelled"
         inv.entity_version += 1
         inv.save()
@@ -332,7 +369,7 @@ def credit_note(
         inv = _own(invoice_ref, organization_ref)
         if inv.status not in (InvoiceStatus.ISSUED, InvoiceStatus.PAID):
             raise _conflict()
-        if amount_minor > inv.total_minor - _credited(inv):
+        if amount_minor > _coverable(inv):
             raise _bad("amount_minor")
         for _ in range(5):
             try:
@@ -377,7 +414,7 @@ def apply_held(
             return invoice_dict(inv)                              # a harmless repeat
         if inv.status != InvoiceStatus.ISSUED:
             raise _conflict()
-        balance = inv.total_minor - _credited(inv)
+        balance = _due(inv)
         if balance <= 0 or ledger.held(organization_ref, inv.person_ref, inv.currency) < balance:
             raise _conflict()                                     # not enough held to cover it
         inv.status, inv.paid_at, inv.payment_ref = InvoiceStatus.PAID, now, f"held-{inv.number}"
@@ -448,8 +485,9 @@ def list_invoices(
         if status not in InvoiceStatus.values:
             raise _bad("status")
         rows = rows.filter(status=status)
-    shown = pagination.apply(rows, page, cap=min(limit, 200))
-    return [invoice_dict(i, with_credits=False) for i in shown]
+    shown = list(pagination.apply(rows, page, cap=min(limit, 200)))
+    notes = _credit_notes_of(shown)
+    return [invoice_dict(i, with_credits=False, notes=notes[i.pk]) for i in shown]
 
 
 def get_invoice(invoice_ref: str, organization_ref: str) -> dict[str, Any]:
@@ -475,9 +513,91 @@ def _own_read(ref: str, organization_ref: str) -> Invoice:
 def patient_invoices(person_ref: str) -> list[dict[str, Any]]:
     """What a patient may see of their own bills: everything but drafts. The caller has authorized
     the read for exactly this person."""
-    rows = Invoice.objects.filter(person_ref=person_ref, **_scope()).exclude(
-        status=InvoiceStatus.DRAFT).order_by("-created_at")[:200]
-    return [invoice_dict(i) for i in rows]
+    rows = list(Invoice.objects.filter(person_ref=person_ref, **_scope()).exclude(
+        status=InvoiceStatus.DRAFT).order_by("-created_at")[:200])
+    notes = _credit_notes_of(rows)
+    return [invoice_dict(i, notes=notes[i.pk]) for i in rows]
+
+
+# ------------------------------------------------------------------ insurer claims on a bill
+_BILLABLE = (InvoiceStatus.ISSUED, InvoiceStatus.PAID)
+
+
+def claimable_bill(
+    *, invoice_ref: str, organization_ref: str, person_ref: str, currency: object, amount: object,
+) -> None:
+    """May a claim for `amount` be sent as covering this bill (DEV-578)? The bill must be this
+    patient's at this site, issued or paid, in the claim's currency, with at least that much not
+    yet taken by a credit note or another claim. The caller has authorized reading the bill."""
+    inv = Invoice.objects.filter(public_id=invoice_ref, organization_ref=organization_ref,
+                                 person_ref=person_ref, **_scope()).first()
+    if inv is None or inv.status not in _BILLABLE or inv.currency != currency:
+        raise _bad("invoice")
+    if isinstance(amount, int) and amount > _coverable(inv):
+        raise _bad("amount_over_bill")
+
+
+def bill_numbers(invoice_refs: list[str]) -> dict[str, str]:
+    if not invoice_refs:
+        return {}
+    return dict(Invoice.objects.filter(public_id__in=invoice_refs, **_scope())
+                .values_list("public_id", "number"))
+
+
+def _cover(organization_ref: str, claim: dict[str, Any], actor: str, now: dt.datetime) -> int:
+    """An approved claim linked to a bill takes its amount off what the patient owes on it. Done
+    once, in the same transaction as the ledger entry. Returns 1 if it did it now; 0 if there is
+    nothing to take (no link, already posted, or the bill was cancelled or fully taken: the claim
+    is then posted as income of its own)."""
+    ref, approved = claim.get("invoice_ref") or "", claim["approved_minor"]
+    if not ref or approved <= 0:
+        return 0
+    inv = Invoice.objects.select_for_update().filter(
+        public_id=ref, organization_ref=organization_ref, person_ref=claim["person_ref"],
+        currency=claim["currency"], **_scope()).first()
+    if inv is None or inv.status not in _BILLABLE:
+        return 0
+    share = min(approved, _coverable(inv))
+    if share <= 0 or not ledger.on_claim_covers_bill(inv, claim, share, actor):
+        return 0
+    if inv.status == InvoiceStatus.ISSUED:
+        inv.insurer_minor += share
+        if _due(inv) == 0:                    # nothing left for the patient: the bill is closed
+            inv.status, inv.paid_at, inv.payment_ref = InvoiceStatus.PAID, now, claim["claim_no"]
+    else:
+        inv.insurer_back_minor += share       # they had paid: the clinic owes it back
+    inv.entity_version += 1
+    inv.save()
+    _log(inv, "insurer", actor, now)
+    record(actor_ref=actor, action="billing.insurer_covered", object_type="invoice",
+           object_ref=inv.public_id, outcome=AuditOutcome.ALLOWED)
+    return 1
+
+
+def post_claim(
+    organization_ref: str, claim: dict[str, Any], *, actor: str = "system",
+    clock: Clock | None = None,
+) -> int:
+    """Bring one approved or paid claim up to date: its bill (if linked) and the ledger. `claim` is
+    what the claim module's `money_facts` gives. Safe to repeat. Returns the entries written."""
+    with transaction.atomic():
+        if LedgerEntry.objects.filter(
+                kind__in=ledger.CLAIM_KINDS, document_ref=claim["public_id"], **_scope(),
+        ).exclude(organization_ref=organization_ref).exists():
+            return 0                          # an older claim another site already brought in
+        covered = _cover(organization_ref, claim, actor, utc_now(clock))
+        return covered + ledger.sync_claim(organization_ref, claim, actor=actor)
+
+
+def bring_into_ledger(
+    organization_ref: str, claims: list[dict[str, Any]], *, actor_public_id: str,
+) -> dict[str, int]:
+    """Bills issued before the ledger existed, then approved and paid claims not posted yet. Safe
+    to repeat. Call inside a transaction."""
+    done = ledger.post_history(organization_ref, actor_public_id=actor_public_id)
+    for claim in claims:
+        done["entries_written"] += post_claim(organization_ref, claim)
+    return done
 
 
 # ------------------------------------------------------------------ paying through a provider
@@ -557,7 +677,7 @@ def _apply_answer(
             record(actor_ref=actor, action=f"billing.payment_{a.status}", object_type="payment",
                    object_ref=a.public_id, outcome=AuditOutcome.ALLOWED, reason_code=a.provider)
         if a.status == PaymentStatus.SUCCEEDED and before != a.status:
-            balance = inv.total_minor - _credited(inv)
+            balance = _due(inv)
             if inv.status == InvoiceStatus.ISSUED and balance == a.amount_minor and a.provider_ref:
                 _record_paid(inv, a.provider_ref, actor, now, method=ledger.ONLINE)
             else:
@@ -597,7 +717,7 @@ def start_payment(
             if earlier.invoice_id != inv.id:
                 raise ZoikoError(ErrorCode.DUPLICATE_COMMAND)   # the key was used for another bill
             return {**payment_dict(earlier, inv), "replayed": True}
-        balance = inv.total_minor - _credited(inv)
+        balance = _due(inv)
         if inv.status != InvoiceStatus.ISSUED or balance <= 0:
             raise _conflict()                                   # paid, cancelled or nothing owed
         if PaymentAttempt.objects.filter(invoice=inv, status__in=_OPEN, **_scope()).exists():
