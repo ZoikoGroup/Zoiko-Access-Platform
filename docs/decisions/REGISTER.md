@@ -4095,3 +4095,12 @@ These entries were written on the maruthi branch while main used the same number
 - **Not changed:** the FHIR quarantine (messages from a lab's system) still keeps one entry per message.
 - **Migration:** `exchange.0015` adds the status "closed" (choices only, no database change).
 - **Checked:** `tests/test_held_leftovers.py` (8).
+
+### DEV-585: an out-of-date lab message is never applied (FIX, 7 December 2026)
+
+- **Why:** a message held in the FHIR quarantine could be taken in after a newer result had been filed for the same order: by staff trying it again, or on its own by the hourly retry once a code mapping was approved. Tests confirmed that an older correction replaced a newer one, and that a held correction brought back a withdrawn report.
+- **What:** before a held message is tried again, its order is checked. If a result that reached Zoiko later has been filed, the report has been withdrawn since, or the request is cancelled, the message is closed as "superseded" and not applied. The hourly job also closes such messages held for other reasons. Messages held together are still taken in in the order they arrived. The Integrations page says why each one closed.
+- **How "newer" is decided:** by when each reached Zoiko, not by dates inside the message. A lab that sends an older correction after a newer one is not detected.
+- **Not at once:** a message stays listed as held until the hourly job runs or somebody tries it.
+- **Migrations:** `exchange.0016` adds one empty column, `result_received_at` (results filed earlier use the time they were filed); `integration.0009` adds the state "superseded" (choices only).
+- **Checked:** `tests/test_fhir_out_of_date.py` (6), browser robot 34.

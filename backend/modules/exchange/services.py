@@ -618,6 +618,7 @@ def partner_step(
     patient_birth_date: Any = None,
     checked: bool = False,
     fulfilment: Any = None,
+    received_at: Any = None,
 ) -> dict[str, Any]:
     if step == "withdraw":
         return _withdraw(request_ref=request_ref, tenant_ref=tenant_ref, actor_ref=actor_ref,
@@ -673,6 +674,7 @@ def partner_step(
             row.decision_note = note
         if step == "deliver":
             row.result_ref, row.result_at = result_ref, now
+            row.result_received_at = received_at or now
             row.result_flag = str(flag or "")
             row.result_version = 1
             row.result_preliminary = bool(preliminary)
@@ -1098,7 +1100,8 @@ def decide_held(*, held_ref: str, tenant_ref: str, step: str, actor_ref: str,
                 "actor_ref": h.delivered_by_ref, "result_ref": payload["result_ref"],
                 "summary": payload["summary"] or None, "flag": payload["flag"] or None,
                 "values": payload["values"] or None,
-                "preliminary": bool(payload.get("preliminary")), "checked": True}
+                "preliminary": bool(payload.get("preliminary")), "checked": True,
+                "received_at": h.created_at}
             if "correction" in payload:                     # DEV-581: filed as a new version
                 correct_result(correction=payload["correction"], **filed)
             else:
@@ -1208,6 +1211,7 @@ def correct_result(
     order_ref: Any = None,
     patient_birth_date: Any = None,
     checked: bool = False,
+    received_at: Any = None,
 ) -> dict[str, Any]:
     """The lab sends a later version of a result it already delivered (DEV-325, FHIR step 5). The
     current version is kept as it was (ExchangeResultVersion) and the new one replaces it. The
@@ -1278,6 +1282,7 @@ def correct_result(
         row.result_correction = correction
         row.result_preliminary = bool(preliminary)
         row.result_ref, row.result_at, row.result_flag = result_ref, now, flag
+        row.result_received_at = received_at or now
         row.result_summary_enc = (
             encrypt(
                 clean_summary,
@@ -1300,6 +1305,22 @@ def correct_result(
         _event(row, "correct", "partner", actor_ref)
         _audit(actor_ref, "exchange.result_corrected", row)
         return {**partner_dict(row), "changed": True}
+
+
+def moved_on(request_ref: str, from_tenant_ref: str, received_at: Any) -> str:
+    """Has this clinic's request moved on since a message held at `received_at` arrived? Then the
+    message must never be applied (DEV-585): "newer_result", "withdrawn", "cancelled", or "".
+    Locks the request until the caller's transaction ends. Call with the platform tenant bound."""
+    row = ExchangeRequest.objects.select_for_update().filter(
+        public_id=request_ref, from_tenant_ref=from_tenant_ref, **_scope()).first()
+    if row is None:
+        return ""
+    if row.state == State.CANCELLED:
+        return "cancelled"
+    if row.withdrawn_at is not None and row.withdrawn_at > received_at:
+        return "withdrawn"
+    filed = row.result_received_at or row.result_at
+    return "newer_result" if filed is not None and filed > received_at else ""
 
 
 def critical_target(*, request_ref: str, tenant_ref: str) -> dict[str, str] | None:

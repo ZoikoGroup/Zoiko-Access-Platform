@@ -448,6 +448,7 @@ def _handle_diagnostic_report(
     clock: Clock | None,
     values: list[dict[str, Any]] | None = None,
     born: str = "",
+    received_at: dt.datetime | None = None,
 ) -> Answer:
     based_on = data.get("basedOn") or []
     ref_str = based_on[0]["reference"] if based_on else ""
@@ -544,7 +545,7 @@ def _handle_diagnostic_report(
             try:
                 done = _apply_report(req, request_public_id, client.public_id, result_ref,
                                      summary, flag, correction, clock, values or [],
-                                     preliminary=preliminary)
+                                     preliminary=preliminary, received_at=received_at)
             except ZoikoError as ze:
                 reason_text = "cannot deliver result: patient agreement missing or invalid state"
                 if ze.code == ErrorCode.NOT_FOUND:
@@ -651,6 +652,7 @@ def _apply_report(
     values: list[dict[str, Any]],
     *,
     preliminary: bool = False,
+    received_at: dt.datetime | None = None,
 ) -> dict[str, Any]:
     """Deliver the result, or a new version of one already delivered (DEV-325), with its measured
     values (DEV-330). Call with the platform tenant bound. A result already delivered as
@@ -670,6 +672,7 @@ def _apply_report(
             clock=clock,
             values=values,
             preliminary=preliminary,
+            received_at=received_at,
         )
     if req["state"] == "accepted":
         exchange.partner_step(
@@ -690,6 +693,7 @@ def _apply_report(
         clock=clock,
         values=values,
         preliminary=preliminary,
+        received_at=received_at,
     )
 
 
@@ -766,15 +770,61 @@ def _code_held(issues: list[dict[str, Any]]) -> bool:
                or str(i.get("path", "")).endswith("code") for i in issues)
 
 
+def _opened(row: FhirQuarantine) -> tuple[str, Any]:
+    """A held message as it was received, and as data; ("", None) if it cannot be read."""
+    try:
+        text = decrypt(row.payload_enc, tenant_id=row.tenant_id,
+                       context=_quarantine_context(row.delivery_id))
+        return text, _parse_payload(text)
+    except (CryptoError, ValueError):
+        return "", None
+
+
+def _order_of(data: Any) -> str:
+    """The Zoiko order a report says it answers, or "" if it does not say."""
+    if not isinstance(data, dict) or data.get("resourceType") not in ("DiagnosticReport", "Bundle"):
+        return ""
+    try:
+        report = fhir_validator.report_of(data)
+        reference = str(report["basedOn"][0]["reference"])
+    except (AttributeError, KeyError, IndexError, TypeError):
+        return ""
+    kind, _, ident = reference.partition("/")
+    return fhir_validator.from_fhir_id(ident) if kind == "ServiceRequest" and ident else ""
+
+
+def _close_if_out_of_date(
+    row: FhirQuarantine, data: Any, actor_ref: str, clock: Clock | None
+) -> bool:
+    """DEV-585: a held message whose order has moved on is closed, never applied. It stays on
+    record. Call with the clinic's tenant bound, inside a transaction."""
+    order = _order_of(data)
+    if not order:
+        return False
+    clinic = trust.tenant_public_id(row.tenant_id)
+    with tenant_transaction(_platform_ctx()):
+        why = exchange.moved_on(order, clinic, row.created_at)
+    if not why:
+        return False
+    row.state, row.decision_note = FhirQuarantineState.SUPERSEDED, why
+    row.decided_by_ref, row.decided_at = actor_ref, utc_now(clock)
+    row.entity_version += 1
+    row.save(update_fields=["state", "decided_by_ref", "decided_at", "decision_note",
+                            "entity_version", "updated_at"])
+    record(actor_ref=actor_ref, action="integration.fhir_quarantine_superseded",
+           object_type="fhir_quarantine", object_ref=row.public_id,
+           outcome=AuditOutcome.ALLOWED)
+    return True
+
+
 def _retry_row(row: FhirQuarantine, actor_ref: str, clock: Clock | None) -> dict[str, Any]:
     """Take a held message in again, as if it had just arrived: approved code mappings first, then
     the same checks. Passes: it is delivered and marked "released". Fails: it stays held, with its
     problems brought up to date. Call with the clinic's tenant bound."""
-    try:
-        text = decrypt(row.payload_enc, tenant_id=row.tenant_id,
-                       context=_quarantine_context(row.delivery_id))
-        data = _parse_payload(text)
-    except (CryptoError, ValueError):
+    text, data = _opened(row)
+    if data is None:
+        return quarantine_dict(row)
+    if _close_if_out_of_date(row, data, actor_ref, clock):
         return quarantine_dict(row)
     data, mapped = _with_approved_mappings(data)
     issues = fhir_validator.validate(data, profile=fhir_validator.UK_CORE)
@@ -787,7 +837,8 @@ def _retry_row(row: FhirQuarantine, actor_ref: str, clock: Clock | None) -> dict
     if data.get("resourceType") in ("DiagnosticReport", "Bundle"):
         answer = _handle_diagnostic_report(
             row.client, fhir_validator.report_of(data), row.delivery_id, row.body_digest,
-            text.encode("utf-8"), clock, values=fhir_validator.values_of(data), born=_born(text))
+            text.encode("utf-8"), clock, values=fhir_validator.values_of(data), born=_born(text),
+            received_at=row.created_at)
     if answer[1].get("quarantined"):
         return quarantine_dict(row)  # held again for another reason; the row says why
     row.state = FhirQuarantineState.RELEASED
@@ -821,17 +872,20 @@ def retry_quarantined(
 
 def retry_code_held(limit: int = 50, clock: Clock | None = None) -> int:
     """The worker's job: try again the messages this clinic holds over a code, so a mapping
-    approved since lets them in without anyone asking the partner to resend. Returns how many
+    approved since lets them in without anyone asking the partner to resend, and close every
+    held message whose order has moved on (DEV-585). Returns how many
     were taken in. Call with the clinic's tenant bound."""
     released = 0
     rows = (FhirQuarantine.objects.select_related("client")
             .filter(state=FhirQuarantineState.HELD, **_scope()).order_by("created_at")[:limit])
     for row in rows:
-        if not _code_held(list(row.issues)):
-            continue
         with transaction.atomic():
             locked = (FhirQuarantine.objects.select_for_update().select_related("client")
                       .filter(pk=row.pk, state=FhirQuarantineState.HELD).first())
-            if locked is not None and _retry_row(locked, "system", clock)["state"] == "released":
+            if locked is None:
+                continue
+            if not _code_held(list(locked.issues)):
+                _close_if_out_of_date(locked, _opened(locked)[1], "system", clock)
+            elif _retry_row(locked, "system", clock)["state"] == "released":
                 released += 1
     return released
