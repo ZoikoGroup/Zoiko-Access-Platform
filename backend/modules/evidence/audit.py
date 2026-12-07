@@ -60,6 +60,21 @@ def compute_hash(event: AuditEvent) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+@dataclass(frozen=True)
+class Entry:
+    """One event to append; see `record` for what the fields mean."""
+
+    actor_ref: str
+    action: str
+    object_type: str
+    object_ref: str
+    outcome: AuditOutcome
+    reason_code: str = ""
+    details: dict[str, Any] | None = None
+    purpose_code: str = ""
+    policy_digest: str = ""
+
+
 def record(
     *,
     actor_ref: str,
@@ -77,18 +92,28 @@ def record(
     Who the signed-in person is (kind, session, stated purpose) comes from the request, and only
     for events that person caused; `purpose_code` and `policy_digest` are given by the policy
     engine for its own decisions."""
+    entry = Entry(actor_ref, action, object_type, object_ref, outcome, reason_code, details,
+                  purpose_code, policy_digest)
+    return record_many([entry], clock=clock)[0]
+
+
+def record_many(entries: list[Entry], *, clock: Clock | None = None) -> list[AuditEvent]:
+    """Append several events, in order, as `record` would one by one: every event is its own link
+    in the chain. The lock, the look at the newest event and the write each happen once."""
     if not connection.in_atomic_block:
         raise AuditError("record() must run inside the same transaction as the action")
-    for value in (actor_ref, object_type, object_ref):
-        if not _NAME.match(value):
-            raise AuditError("actor, object type and object ref must be plain identifiers")
-    if not _ACTION.match(action):
-        raise AuditError("action must look like 'booking.confirm'")
-    if reason_code and not _NAME.match(reason_code):
-        raise AuditError("reason code must be a plain identifier")
+    for entry in entries:
+        for value in (entry.actor_ref, entry.object_type, entry.object_ref):
+            if not _NAME.match(value):
+                raise AuditError("actor, object type and object ref must be plain identifiers")
+        if not _ACTION.match(entry.action):
+            raise AuditError("action must look like 'booking.confirm'")
+        if entry.reason_code and not _NAME.match(entry.reason_code):
+            raise AuditError("reason code must be a plain identifier")
+    if not entries:
+        return []
     ctx = require_context()
     who = get_audit_extra()
-    mine = who if who.get("actor_ref") == actor_ref else {}    # never label someone else's event
 
     with transaction.atomic():
         # One writer per tenant at a time, or two events could claim the same position.
@@ -99,31 +124,40 @@ def record(
                 [f"audit:{ctx.cell_id}:{ctx.tenant_id}"],
             )
         last = _chain(ctx).order_by("-chain_seq").first()
-        event = AuditEvent(
-            chain_seq=1 if last is None else last.chain_seq + 1,
-            occurred_at=utc_now(clock),
-            actor_ref=actor_ref,
-            action=action,
-            object_type=object_type,
-            object_ref=object_ref,
-            outcome=outcome,
-            reason_code=reason_code,
-            request_id=get_request_id(),
-            actor_kind=mine.get("actor_kind", ""),
-            purpose_code=purpose_code or mine.get("purpose_code", ""),
-            session_ref=mine.get("session_ref", ""),
-            source_service=str(settings.ZOIKO_SERVICE_NAME)[:32],
-            build_digest=str(settings.ZOIKO_BUILD)[:64],
-            policy_digest=policy_digest,
-            hash_version=2,
-            details=check_reference_payload(details or {}),
-            prev_hash=GENESIS_HASH if last is None else last.event_hash,
-        )
-        # Fill in cell/tenant first so the hash covers them, then seal the row.
-        event.cell_id, event.tenant_id = ctx.cell_id, ctx.tenant_id
-        event.event_hash = compute_hash(event)
-        event.save()
-        return event
+        seq = 0 if last is None else last.chain_seq
+        prev = GENESIS_HASH if last is None else last.event_hash
+        events: list[AuditEvent] = []
+        for entry in entries:
+            # never label someone else's event
+            mine = who if who.get("actor_ref") == entry.actor_ref else {}
+            seq += 1
+            event = AuditEvent(
+                chain_seq=seq,
+                occurred_at=utc_now(clock),
+                actor_ref=entry.actor_ref,
+                action=entry.action,
+                object_type=entry.object_type,
+                object_ref=entry.object_ref,
+                outcome=entry.outcome,
+                reason_code=entry.reason_code,
+                request_id=get_request_id(),
+                actor_kind=mine.get("actor_kind", ""),
+                purpose_code=entry.purpose_code or mine.get("purpose_code", ""),
+                session_ref=mine.get("session_ref", ""),
+                source_service=str(settings.ZOIKO_SERVICE_NAME)[:32],
+                build_digest=str(settings.ZOIKO_BUILD)[:64],
+                policy_digest=entry.policy_digest,
+                hash_version=2,
+                details=check_reference_payload(entry.details or {}),
+                prev_hash=prev,
+            )
+            # Fill in cell/tenant first so the hash covers them, then seal the row.
+            event.cell_id, event.tenant_id = ctx.cell_id, ctx.tenant_id
+            event.event_hash = prev = compute_hash(event)
+            events.append(event)
+        # bulk_create does not call save(): cell and tenant were set above from the bound context.
+        AuditEvent.objects.bulk_create(events)
+        return events
 
 
 @dataclass(frozen=True)

@@ -977,6 +977,14 @@ def _mismatch(row: ExchangeRequest, order_ref: Any, birth_date: Any) -> str:
     return ""
 
 
+def birth_date_differs(request_ref: str, birth_date: str) -> bool:
+    """Is this another date of birth than the one the patient agreed to share for this order?
+    False when there is nothing to compare. For a lab system's message (DEV-583). Call with the
+    platform tenant bound."""
+    row = ExchangeRequest.objects.filter(public_id=request_ref, **_scope()).first()
+    return row is not None and _mismatch(row, None, birth_date) == "patient_mismatch"
+
+
 def _held_context(row: HeldResult) -> str:
     return f"exchange:{row.request.public_id}:held:{row.public_id}"
 
@@ -997,12 +1005,25 @@ def _last_held(r: ExchangeRequest) -> dict[str, Any] | None:
     return {"status": found.status, "reason": found.reason, "note": found.note}
 
 
+def _held_payload(h: HeldResult) -> dict[str, Any]:
+    """What the partner sent, as it will be filed if released."""
+    return dict(json.loads(decrypt(h.payload_enc, tenant_id=h.request.tenant_id,
+                                   context=_held_context(h))))
+
+
+def _is_correction(h: HeldResult) -> bool:
+    try:
+        return "correction" in _held_payload(h)
+    except CryptoError:
+        return False
+
+
 def held_dict(h: HeldResult) -> dict[str, Any]:
     r = h.request
     return {"id": h.public_id, "request": r.public_id, "ref_no": r.ref_no, "token": r.subject_token,
             "label": r.label, "partner": r.to_name, "patient": r.person_ref, "reason": h.reason,
             "status": h.status, "proposed_by": h.proposed_by_ref, "note": h.note,
-            "created_at": h.created_at.isoformat()}
+            "is_correction": _is_correction(h), "created_at": h.created_at.isoformat()}
 
 
 def list_held(tenant_ref: str) -> list[dict[str, Any]]:
@@ -1042,18 +1063,22 @@ def decide_held(*, held_ref: str, tenant_ref: str, step: str, actor_ref: str,
                 raise ZoikoError(ErrorCode.CONFLICT_VERSION)
             if h.proposed_by_ref == actor_ref:
                 raise ZoikoError(ErrorCode.POLICY_DENIED)        # a second person, always
-            payload = json.loads(decrypt(h.payload_enc, tenant_id=h.request.tenant_id,
-                                         context=_held_context(h)))
-            partner_step(request_ref=h.request.public_id, tenant_ref=h.request.to_tenant_ref,
-                         step="deliver", actor_ref=h.delivered_by_ref,
-                         result_ref=payload["result_ref"], summary=payload["summary"] or None,
-                         flag=payload["flag"] or None, values=payload["values"] or None,
-                         preliminary=bool(payload.get("preliminary")), checked=True)
+            payload = _held_payload(h)
+            filed: dict[str, Any] = {
+                "request_ref": h.request.public_id, "tenant_ref": h.request.to_tenant_ref,
+                "actor_ref": h.delivered_by_ref, "result_ref": payload["result_ref"],
+                "summary": payload["summary"] or None, "flag": payload["flag"] or None,
+                "values": payload["values"] or None,
+                "preliminary": bool(payload.get("preliminary")), "checked": True}
+            if "correction" in payload:                     # DEV-581: filed as a new version
+                correct_result(correction=payload["correction"], **filed)
+            else:
+                partner_step(step="deliver", **filed)
             h.status, h.decided_by_ref = HeldStatus.RELEASED, actor_ref
         h.entity_version += 1
         h.save()
         _audit(actor_ref, f"exchange.held_{step}", h.request)
-        return held_dict(h)
+        return {**held_dict(h), "partner_ref": h.request.to_tenant_ref}
 
 
 def _withdraw(*, request_ref: str, tenant_ref: str, actor_ref: str, note: Any) -> dict[str, Any]:
@@ -1150,13 +1175,17 @@ def correct_result(
     clock: Clock | None = None,
     values: Any = None,
     preliminary: bool = False,
+    order_ref: Any = None,
+    patient_birth_date: Any = None,
+    checked: bool = False,
 ) -> dict[str, Any]:
     """The lab sends a later version of a result it already delivered (DEV-325, FHIR step 5). The
     current version is kept as it was (ExchangeResultVersion) and the new one replaces it. The
     result goes back to "result available": a clinician must review the new version, even if the
     old one was reviewed. Sending the same version twice changes nothing. It needs no new
     agreement from the patient: a correction to a result already given must always reach the
-    doctor. Call with the platform tenant bound."""
+    doctor. One that names another order or date of birth is held, like a first result
+    (DEV-581): the result already filed stays as it is. Call with the platform tenant bound."""
     if correction not in Correction.values:
         raise _bad("correction")
     if not isinstance(result_ref, str) or not _RESULT.match(result_ref):
@@ -1191,6 +1220,14 @@ def correct_result(
             result_ref, flag, clean_summary, correction, clean_values, bool(preliminary)
         ):
             return {**partner_dict(row), "changed": False}  # the same correction again
+        if not checked:
+            mismatch = _mismatch(row, order_ref, patient_birth_date)
+            if mismatch:
+                _hold(row, mismatch, actor_ref, {
+                    "correction": str(correction), "result_ref": result_ref,
+                    "summary": clean_summary, "flag": flag, "values": clean_values,
+                    "preliminary": bool(preliminary)})
+                return {**partner_dict(row), "changed": False, "held": True}
         ExchangeResultVersion.objects.create(
             request=row,
             version=max(row.result_version, 1),

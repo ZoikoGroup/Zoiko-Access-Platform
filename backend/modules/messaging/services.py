@@ -263,11 +263,20 @@ def close_thread(
         return thread_dict(thread)
 
 
+def _start_of(day: str, field: str) -> dt.datetime:
+    try:
+        return dt.datetime.combine(dt.date.fromisoformat(day), dt.time.min, tzinfo=dt.timezone.utc)
+    except ValueError:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[field]) from None
+
+
 def list_threads(
     *, person_refs: list[str] | None = None, organization_ref: str = "", limit: int = 100,
     viewer_ref: str = "", viewer_side: str = "", page: Any = None,
+    status: str = "", since: str = "", until: str = "",
 ) -> list[dict[str, Any]]:
-    """Newest activity first. The caller has authorized each patient or organization it asks for.
+    """`since` and `until` are days (YYYY-MM-DD, both included, UTC) of the newest message.
+    Newest activity first. The caller has authorized each patient or organization it asks for.
     With a viewer, each thread also says how many messages from the other side THIS login has not
     opened (`unread_for_me`): one staff member's reply or opening never clears it for another."""
     from foundation import pagination
@@ -277,6 +286,14 @@ def list_threads(
         rows = rows.filter(person_ref__in=person_refs)
     if organization_ref:
         rows = rows.filter(organization_ref=organization_ref)
+    if status:
+        if status not in ThreadStatus.values:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["status"])
+        rows = rows.filter(status=status)
+    if since:
+        rows = rows.filter(last_message_at__gte=_start_of(since, "since"))
+    if until:
+        rows = rows.filter(last_message_at__lt=_start_of(until, "until") + dt.timedelta(days=1))
     if page is not None:
         threads = pagination.apply(rows, page)
     else:

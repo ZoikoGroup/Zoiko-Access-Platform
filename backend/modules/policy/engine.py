@@ -11,7 +11,9 @@ Rules of the engine
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -25,7 +27,8 @@ from foundation.outbox import emit
 from foundation.request_context import get_request_id
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome
-from modules.evidence.api import record as audit
+from modules.evidence.api import Entry as AuditEntry
+from modules.evidence.api import record_many as audit_many
 from modules.trust import api as trust
 
 from .models import AccessDecision
@@ -89,6 +92,26 @@ class TrustRelationships:
         )
 
 
+class _PreparedRelationships:
+    """TrustRelationships for a known list of patients: each kind of link is looked up once for
+    all of them, then answered from that. Lives for one transaction only."""
+
+    def __init__(self, subject_refs: list[str]) -> None:
+        self._subjects = subject_refs
+        self._found: dict[tuple[str, str, str, str], set[str]] = {}
+
+    def verified(
+        self, *, actor_public_id: str, condition: str, subject_ref: str, site: str = "",
+        scope: str = "",
+    ) -> bool:
+        key = (actor_public_id, condition, site, scope)
+        if key not in self._found:
+            self._found[key] = trust.relationships_verified(
+                actor_public_id=actor_public_id, condition=condition,
+                subject_refs=self._subjects, site=site, scope=scope)
+        return subject_ref in self._found[key]
+
+
 class NoRelationships:
     """Verifies nothing, so every patient-linked door stays shut. Useful in tests."""
 
@@ -148,9 +171,17 @@ def _judge_role(
     return Reason.ALLOWED
 
 
+def _roles_of(actor: str) -> list[tuple[str, str]] | None:
+    """The roles in force now, or None if there is no such login."""
+    try:
+        return trust.active_roles(actor)
+    except ZoikoError:
+        return None
+
+
 def _evaluate(
     actor: str, operation: str, purpose: str, org_asked: str | None, subject: str | None,
-    checker: RelationshipChecker,
+    checker: RelationshipChecker, roles_of: Callable[[str], list[tuple[str, str]] | None],
 ) -> tuple[Reason, str]:
     match = _OPERATION.match(operation)
     if not match or match[1] not in VERBS or match[2] not in RESOURCE_CLASSES:
@@ -158,9 +189,8 @@ def _evaluate(
     if purpose not in PURPOSES:
         return Reason.PURPOSE_NOT_ALLOWED, ""
     verb, cls = match[1], match[2]
-    try:
-        held = trust.active_roles(actor)
-    except ZoikoError:
+    held = roles_of(actor)
+    if held is None:
         return Reason.ACTOR_UNKNOWN, ""
     if not held:
         return Reason.NO_ROLE, ""
@@ -188,42 +218,69 @@ def decide(
     relationships: RelationshipChecker | None = None,
 ) -> Decision:
     """Decide, store the decision and audit it. Needs a bound tenant (see cell_context)."""
+    return decide_each(
+        actor_public_id=actor_public_id, operation=operation, purpose_code=purpose_code,
+        organization_public_id=organization_public_id, subject_refs=[subject_ref],
+        relationships=relationships)[0]
+
+
+def decide_each(
+    *,
+    actor_public_id: str,
+    operation: str,
+    purpose_code: str,
+    organization_public_id: str | None = None,
+    subject_refs: list[str | None],
+    relationships: RelationshipChecker | None = None,
+) -> list[Decision]:
+    """`decide` once for each patient, in order. Every patient still gets their own decision row
+    and their own audit event; the roles and links are only looked up once, and the rows are
+    written together. Needs a bound tenant."""
     actor_ok = bool(_REF.match(actor_public_id))
     actor = actor_public_id if actor_ok else "unknown"
     org = organization_public_id if organization_public_id and _REF.match(
         organization_public_id) else None
-    subject = subject_ref if subject_ref and _REF.match(subject_ref) else None
-    if not actor_ok:
-        reason, role = Reason.ACTOR_UNKNOWN, ""
-    else:
-        reason, role = _evaluate(
-            actor, operation, purpose_code, org, subject, relationships or TrustRelationships()
-        )
-    allowed = reason == Reason.ALLOWED
+    subjects = [s if s and _REF.match(s) else None for s in subject_refs]
+    checker = relationships or _PreparedRelationships([s for s in subjects if s])
+    roles_of = functools.cache(_roles_of)             # this call only: never kept between requests
+    ctx = require_context()
     with transaction.atomic():
-        row = AccessDecision.objects.create(
-            actor_ref=actor,
-            operation=operation[:64],
-            purpose_code=purpose_code[:32],
-            organization_ref=org or "",
-            subject_ref=subject or "",
-            allowed=allowed,
-            reason_code=reason.value,
-            role_code=role,
-            policy_version=POLICY_VERSION,
-            request_id=get_request_id(),
-        )
-        audit(
-            actor_ref=actor,
-            action="access.decide",
-            object_type="access_decision",
-            object_ref=row.public_id,
-            outcome=AuditOutcome.ALLOWED if allowed else AuditOutcome.DENIED,
-            reason_code=reason.value,
-            purpose_code=purpose_code[:32] if purpose_code in PURPOSES else "",
-            policy_digest=POLICY_DIGEST,
-        )
-    return Decision(allowed, reason, row.public_id, role)
+        rows: list[AccessDecision] = []
+        for subject in subjects:
+            if not actor_ok:
+                reason, role = Reason.ACTOR_UNKNOWN, ""
+            else:
+                reason, role = _evaluate(
+                    actor, operation, purpose_code, org, subject, checker, roles_of)
+            rows.append(AccessDecision(
+                cell_id=ctx.cell_id,                  # bulk_create does not call save()
+                tenant_id=ctx.tenant_id,
+                actor_ref=actor,
+                operation=operation[:64],
+                purpose_code=purpose_code[:32],
+                organization_ref=org or "",
+                subject_ref=subject or "",
+                allowed=reason == Reason.ALLOWED,
+                reason_code=reason.value,
+                role_code=role,
+                policy_version=POLICY_VERSION,
+                request_id=get_request_id(),
+            ))
+        AccessDecision.objects.bulk_create(rows)
+        audit_many([
+            AuditEntry(
+                actor_ref=actor,
+                action="access.decide",
+                object_type="access_decision",
+                object_ref=row.public_id,
+                outcome=AuditOutcome.ALLOWED if row.allowed else AuditOutcome.DENIED,
+                reason_code=row.reason_code,
+                purpose_code=purpose_code[:32] if purpose_code in PURPOSES else "",
+                policy_digest=POLICY_DIGEST,
+            )
+            for row in rows
+        ])
+    return [Decision(r.allowed, Reason(r.reason_code), r.public_id, r.role_code) for r in rows]
 
 
 def recent_decisions(limit: int = 50) -> list[dict[str, object]]:
@@ -295,6 +352,29 @@ def decisions_about(
          "subject": r.subject_ref}
         for r in rows.order_by("-created_at")[: max(1, min(limit, 200))]
     ]
+
+
+def allowed_among(
+    *,
+    actor_public_id: str,
+    operation: str,
+    purpose_code: str,
+    subject_refs: list[str],
+    organization_public_id: str | None = None,
+) -> set[str]:
+    """The quiet check that filters a list: which of these patients may this actor do this for?
+    The same as `authorize(announce=False)` for each, in ONE committed transaction: every patient
+    asked about, allowed or refused, gets a stored decision and an audit event."""
+    if connection.in_atomic_block:
+        raise RuntimeError("allowed_among() must run outside a transaction so a denial is recorded")
+    ctx = require_context()
+    if not subject_refs:
+        return set()
+    with tenant_transaction(ctx):
+        decisions = decide_each(
+            actor_public_id=actor_public_id, operation=operation, purpose_code=purpose_code,
+            organization_public_id=organization_public_id, subject_refs=list(subject_refs))
+    return {ref for ref, d in zip(subject_refs, decisions, strict=True) if d.allowed}
 
 
 RECEIPT_MAX_AGE = dt.timedelta(minutes=2)

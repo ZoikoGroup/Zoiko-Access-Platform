@@ -3,9 +3,11 @@
 Many lab systems still send HL7 v2. Rather than a second path with its own rules, a message is
 translated into exactly the FHIR shape we accept (a DiagnosticReport and its Observations,
 DEV-330), and then goes through the same checks: UK Core, approved code mappings, matching the
-order, and held for a person when anything is wrong. Nothing about the patient is taken from the
-message: the PID segment (names, numbers, birth dates) is ignored, and the report is about a
-per-order pseudonym, as every FHIR message is. The original text is what gets stored if held.
+order, and held for a person when anything is wrong. Nothing about the patient is taken INTO the
+report: names and numbers in the PID segment are ignored, and the report is about a per-order
+pseudonym, as every FHIR message is. The one exception (DEV-583): the date of birth (PID-7) is read
+to compare it with the one the patient agreed to share for this order, so a message for the wrong
+patient is held; it is never filed or repeated. The original text is what gets stored if held.
 
 Read: MSH (separators, message type), ORC/OBR (OBR-2 or ORC-2 placer order number = our request
 id; OBR-4 what was tested; OBR-25 result status), OBX (OBX-2 value type NM or ST, OBX-3 the test,
@@ -15,6 +17,7 @@ after OBR becomes the report's conclusion).
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 from typing import Any
 
@@ -79,6 +82,28 @@ def parse(text: str) -> list[list[str]]:
 
 def _field(seg: list[str], n: int) -> str:
     return seg[n] if len(seg) > n else ""
+
+
+def birth_date(text: str) -> str:
+    """The date of birth (PID-7) of the patient the first result is for, as YYYY-MM-DD, or "" when
+    the message gives no whole, real date: nothing to compare. Only ever used to compare."""
+    try:
+        segments = parse(text)
+    except Hl7Error:
+        return ""
+    found = ""
+    for segment in segments:
+        if segment[0] == "OBR":
+            break
+        if segment[0] == "PID":              # the patient segment nearest before the result
+            found = _field(segment, 7).strip()
+    digits = found[:8]
+    if len(digits) != 8 or not digits.isdigit():
+        return ""
+    try:
+        return dt.date(int(digits[:4]), int(digits[4:6]), int(digits[6:])).isoformat()
+    except ValueError:
+        return ""
 
 
 def _concept(raw: str, enc: str) -> dict[str, Any] | None:

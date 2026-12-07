@@ -24,6 +24,7 @@ import { FamilyRequests } from "./pages/FamilyRequests";
 import { Messages } from "./pages/Messages";
 import { Referrals } from "./pages/Referrals";
 import { Billing } from "./pages/Billing";
+import { Money } from "./pages/Money";
 import { Ledger } from "./pages/Ledger";
 import { Engine } from "./pages/Engine";
 import { Integrations } from "./pages/Integrations";
@@ -53,7 +54,7 @@ const PATHS: PathTable<PageId> = {
     messages: "messages", team: "team", integrations: "integrations", audit: "audit",
     patients: "patients", matches: "duplicates", providers: "providers", organizations: "organizations",
     services: "services", waitlist: "waiting-list", family: "family-requests", billing: "billing",
-    ledger: "ledger", compliance: "compliance", rights: "data-requests", engine: "workflow-engine",
+    ledger: "ledger", money: "money", compliance: "compliance", rights: "data-requests", engine: "workflow-engine",
     exceptions: "exceptions", "partner-systems": "partner-systems", ai: "ai-permits",
     retention: "keeping-records", settings: "settings",
   },
@@ -118,6 +119,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (page === "engine") body = <Engine />;
   else if (page === "billing") body = <Billing />;
   else if (page === "ledger") body = <Ledger />;
+  else if (page === "money") body = <Money onGo={setPage} />;
   else if (page === "integrations") body = <Integrations />;
   else if (page === "reports") body = <Reports staff={staff} />;
   else if (page === "providers") body = <Providers staff={staff} />;

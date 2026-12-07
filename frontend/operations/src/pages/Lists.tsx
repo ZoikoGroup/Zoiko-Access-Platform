@@ -4,23 +4,44 @@ import { getDirectory, getPatients } from "../api";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Patient, Pill, Table } from "../ui";
 import { PatientDeath } from "./PatientDeath";
+import type { ListFilter } from "../api";
+import { FilterBar } from "../FilterBar";
+import { saveCsv } from "../listCsv";
+import type { PatientRow } from "../types";
 import { PatientContact } from "./PatientContact";
 import { PatientCoverage } from "./PatientCoverage";
 import { PatientDetails } from "./PatientDetails";
 import { PatientIdentity } from "./PatientIdentity";
 
+/** The rows shown, as a spreadsheet. */
+function downloadPatients(rows: PatientRow[]) {
+  saveCsv("zoiko-patients",
+    ["Patient", "Patient reference", "Status", "Identity", "Own login", "Clinicians", "Guardians"],
+    rows.map((p) => [
+      p.patient_name ?? "", p.id, p.status, p.identity_status, p.has_login ? "yes" : "no",
+      p.care.filter((c) => c.status === "active" && !c.contested).map((c) => c.clinician).join("; "),
+      p.proxies.filter((g) => g.status === "active").map((g) => `${g.guardian} (${g.type})`).join("; "),
+    ]));
+}
+
 export function Patients({ initialSearch = "" }: { initialSearch?: string }) {
   const [version, setVersion] = useState(0);        // a new number reloads the list
   const [editing, setEditing] = useState("");
   const [search, setSearch] = useState(initialSearch);
+  const [filter, setFilter] = useState<ListFilter>({});
   const result = useLoad(getPatients, 10_000, version);
   return (
     <Gate result={result}>
       {(all) => {
         const word = search.trim().toLowerCase();
-        const patients = word
+        const named = word
           ? all.filter((p) => (p.patient_name ?? "").toLowerCase().includes(word) || p.id.toLowerCase().startsWith(word))
           : all;
+        const patients = named.filter((p) =>
+          (!filter.status || p.status === filter.status)
+          && (!filter.identity || (p.identity_status === "verified") === (filter.identity === "verified"))
+          && (!filter.login || p.has_login === (filter.login === "yes")));
+        const narrowed = Boolean(word) || Object.values(filter).some(Boolean);
         return (
         <>
           <div className="hero"><div>
@@ -33,9 +54,16 @@ export function Patients({ initialSearch = "" }: { initialSearch?: string }) {
             style={{ padding: "9px 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)", minWidth: 220 }} />
           </div>
           <div className="grid">
-            <Card title={word ? `${patients.length} of ${all.length} patients` : `${all.length} patient${all.length === 1 ? "" : "s"}`}>
+            <Card title={narrowed ? `${patients.length} of ${all.length} patients` : `${all.length} patient${all.length === 1 ? "" : "s"}`}>
+              <FilterBar label={t("ops.find.patientsLabel")} dates={false} applied={filter} onSearch={setFilter} downloading={false}
+                onDownload={() => downloadPatients(patients)}
+                choices={[
+                  { key: "status", label: t("ops.find.recordStatus"), any: t("ops.find.allStatuses"), options: [...new Set(all.map((p) => p.status))].sort().map((s) => ({ value: s, label: s })) },
+                  { key: "identity", label: t("ops.find.identity"), any: t("ops.find.any"), options: [{ value: "verified", label: t("ops.lists.verified") }, { value: "not", label: t("ops.lists.notVerified") }] },
+                  { key: "login", label: t("ops.find.ownLogin"), any: t("ops.find.any"), options: [{ value: "yes", label: t("ops.lists.yes") }, { value: "no", label: t("ops.lists.noLogin") }] },
+                ]} />
               <Table headers={["Patient", "Status", "Identity", "Own login", "Clinicians with a care relationship", "Guardians with a proxy", "Details"]}
-                empty={word ? t("ops.lists.noMatch") : t("ops.lists.noPatients")}
+                empty={narrowed ? t("ops.find.noPatient") : t("ops.lists.noPatients")}
                 rows={patients.map((p) => [
                   <Patient key="i" name={p.patient_name} id={p.id} />,
                   <Pill key="s" kind={p.status === "active" ? "ok" : "bad"}>{p.status}</Pill>,

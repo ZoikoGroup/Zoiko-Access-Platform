@@ -41,6 +41,7 @@ export function HeldResults() {
           <div className="info">
             <b>{t("ops.safety.fromPartner", { label: h.label, partner: h.partner })} <Pill kind="warn">{h.status === "proposed" ? t("ops.safety.proposed") : t("ops.safety.heldPill")}</Pill></b>
             <small>{t("ops.safety.orderLine", { token: h.token, ref: h.ref_no, reason: REASON[h.reason] ? t(REASON[h.reason]) : h.reason })}</small>
+            {h.is_correction && <small>{t("ops.safety.heldCorrection")}</small>}
           </div>
           <div className="row">
             {h.status === "held" && <button className="btn ghost" disabled={busy} onClick={() => void run(() => decideHeld(h.id, "propose"))}>{t("ops.safety.propose")}</button>}
