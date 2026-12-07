@@ -4043,6 +4043,9 @@ def staff_held_result_step(
         done = exchange.decide_held(held_ref=held_id, tenant_ref=mine, step=step,
                                     actor_ref=auth.actor_public_id,
                                     note=json_body(request).get("note", ""))
+    partner_ref = done.pop("partner_ref")
+    if step == "confirm":           # DEV-581: a critical result held back must alert once filed
+        _alert_critical(done["request"], partner_ref)
     return JsonResponse({"held": done})
 
 
@@ -5250,6 +5253,8 @@ def exchange_incoming_step(
                 flag=body.get("flag"),
                 correction=body.get("correction") or "corrected",
                 values=body.get("values"),
+                order_ref=body.get("order_ref"),
+                patient_birth_date=body.get("patient_birth_date"),
             )
         else:
             done = exchange.partner_step(

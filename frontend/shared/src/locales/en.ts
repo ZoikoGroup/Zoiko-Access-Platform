@@ -3714,6 +3714,7 @@ export const en = {
   "ops.safety.heldSub": "A partner's result did not match its request. Nobody was told and nobody sees it until two people release it to the request, or it is sent back.",
   "ops.safety.fromPartner": "{label} from {partner}",
   "ops.safety.proposed": "release proposed: needs a second person",
+  "ops.safety.heldCorrection": "A correction to a result already delivered. The earlier result stays until this is released.",
   "ops.safety.heldPill": "held",
   "ops.safety.orderLine": "Order {token} ({ref}): {reason}.",
   "ops.safety.propose": "Propose release",

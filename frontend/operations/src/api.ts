@@ -668,7 +668,7 @@ export const listClaimsPage = (cursor?: string | null, f: ListFilter = {}) =>
   v1<{ claims: Claim[]; next_cursor?: string | null }>(`claims/sent?${pageQuery(f, cursor)}`);
 
 // ---- DEV-377 held results, DEV-379 emergency access, DEV-381 urgent, DEV-384 authorizations ----
-export interface HeldResult { id: string; request: string; ref_no: string; token: string; label: string; partner: string; reason: string; status: "held" | "proposed"; created_at: string }
+export interface HeldResult { id: string; request: string; ref_no: string; token: string; label: string; partner: string; reason: string; status: "held" | "proposed"; is_correction?: boolean; created_at: string }
 export const getHeldResults = async () => (await v1<{ held: HeldResult[] }>("exchange/held")).held;
 export const decideHeld = (id: string, step: "propose" | "confirm" | "reject", note = "") =>
   post(`exchange/held/${encodeURIComponent(id)}/${step}`, { note });
