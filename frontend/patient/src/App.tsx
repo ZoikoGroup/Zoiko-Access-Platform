@@ -28,6 +28,7 @@ import { QuickSearch } from "./QuickSearch";
 import { Doctors } from "./pages/Doctors";
 import { Icon, Logo } from "./ui";
 import { formatClock, t, translated } from "@shared/i18n";
+import { usePathPage, useSignInAddress, type PathTable } from "@shared/paths";
 
 export type PageId =
   | "results" | "dashboard" | "find" | "doctors" | "appointments" | "referrals" | "records" | "careteam" | "family"
@@ -59,10 +60,26 @@ const NAV: NavItem[] = translated<NavItem[]>([  // labels are catalogue keys, re
 ]);
 const LIVE: PageId[] = ["dashboard", "find", "doctors", "appointments", "referrals", "notifications", "profile", "insurance", "records", "careteam", "privacy", "family", "messages", "help", "bills", "requests", "notes", "claims", "programme", "results"];
 
-function startPage(): PageId {
-  const wanted = new URLSearchParams(window.location.search).get("page");
-  return NAV.find((n) => n.id === wanted)?.id ?? "dashboard";
-}
+// Each page's address (URL path architecture v1.0, section 14; DEV-446). "coverage" and the pages
+// the document does not list are named here; the account pages live under /account.
+const PATHS: PathTable<PageId> = {
+  base: "/portal/patient",
+  home: "dashboard",
+  pages: {
+    dashboard: "", find: "appointments/new", appointments: "appointments", referrals: "referrals",
+    results: "results", messages: "messages", notifications: "notifications",
+    records: "health-information", claims: "authorizations", insurance: "coverage",
+    family: "representatives", doctors: "doctors", careteam: "care-team", bills: "bills",
+    requests: "requests", notes: "notes", programme: "programme", help: "help",
+    profile: "/account/profile", privacy: "/account/privacy",
+  },
+  extra: {
+    "/": "dashboard", "/account": "profile", "/account/security": "profile",
+    "/account/notifications": "profile", "/account/permissions": "privacy",
+    "/portal/caregiver": "family",
+  },
+};
+const isPage = (p: string): p is PageId => NAV.some((n) => n.id === p);
 
 export default function App() {
   const [session, setSessionState] = useState<Session | null>(loadSession());
@@ -77,14 +94,16 @@ export default function App() {
   const [coverage, setCoverage] = useState<CoverageRow[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [unread, setUnread] = useState(0);
-  const [page, setPage] = useState<PageId>(startPage());
+  const { page, id: recordId, go } = usePathPage(PATHS, isPage);
+  const setPage = useCallback((id: PageId) => go(id), [go]);
   const [findQuery, setFindQuery] = useState("");        // set by the top-bar search
   const [findService, setFindService] = useState("");    // a service to open straight away (DEV-357)
   const openPage = (id: PageId) => { setFindQuery(""); setFindService(""); setPage(id); };
   const bookAgain = (serviceId: string) => { setFindQuery(""); setFindService(serviceId); setPage("find"); };
   const [error, setError] = useState("");
   const [asOf, setAsOf] = useState<number | null>(null);   // when the data on screen last loaded
-  const [link, setLink] = useState(readLinkAction());
+  const [link, setLink] = useState(readLinkAction);
+  useSignInAddress(!!session, !!link, { forgot: true });    // /login and back (DEV-447)
 
   const forget = useCallback(() => {
     setSession(null);
@@ -172,7 +191,7 @@ export default function App() {
   else if (page === "profile") body = <Profile key={profiles.map((x) => x.name).join("|")} profiles={profiles} onSaved={refresh} />;
   else if (page === "referrals") body = <Referrals referrals={referrals} />;
   else if (page === "requests") body = <MyRequests />;
-  else if (page === "results") body = <Results />;
+  else if (page === "results") body = <Results openId={recordId} onOpen={(id) => go("results", id)} />;
   else if (page === "notes") body = <MyNotes />;
   else if (page === "claims") body = <MyClaims />;
   else if (page === "programme") body = <MyProgramme />;

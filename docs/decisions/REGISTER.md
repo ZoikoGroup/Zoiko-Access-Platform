@@ -3558,6 +3558,56 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
   - the platform (Zoiko staff) has no viewer across customers here.
 - **Tests:** `tests/test_audit_viewer.py` (6); the operations app type-checks.
 
+### DEV-446: every screen has a real address, as the URL document lays out (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, sections 13 to 15) gives each private screen an address (`/portal/patient/results/{record-id}`, `/portal/{role}/team`, `/account/security`...). The apps kept the page in memory: every screen was at `/`, Back left the app, and a screen could not be bookmarked or linked (only `?page=` when the app opened).
+- **What:**
+  - New `frontend/shared/src/paths.ts`. It adds no router library; it keeps the address bar in step with the page each app already keeps:
+    - opening a page adds a history entry, and Back and Forward change the page;
+    - a typed or bookmarked address opens its page;
+    - a bare `/` or an old `?page=` link is rewritten to the page's real address. Other query values, such as an email link's `?action=`, are kept.
+  - **Rules kept from the document:**
+    - paths are lowercase with hyphens and no trailing slash;
+    - only a page name and an opaque record id ever appear in a path (letters, digits, `_` and `-`; anything else is ignored);
+    - an address grants nothing, and the server still checks every request.
+  - **Patient app:** `/portal/patient` and the document's names (`appointments`, `appointments/new` for finding care, `referrals`, `results`, `messages`, `notifications`, `health-information`, `authorizations`, `representatives`).
+    - `/portal/patient/results/{id}` opens one result.
+    - The account pages are at `/account/profile` and `/account/privacy`. `/account/security`, `/account/notifications` and `/account/permissions` open the page that holds them.
+    - `/portal/caregiver` opens family access.
+  - **Staff (operations) app:** `/portal/hospital/...`, with the document's words where it has them: `worklist`, `appointments`, `referrals`, `diagnostics` (partner requests), `claims`, `eligibility` (insurance status), `reports`, `messages`, `team`, `integrations`, `audit`. `permissions` opens the Team page.
+  - **Doctor app:** `/portal/clinician/...`: `diagnostics` (orders and results), `transitions` (handoffs), `prescriptions` (medicines), `appointments`, and the account at `/account`.
+  - **Partners app:** the role in the path comes from the document's allowlist: `/portal/laboratory`, `/portal/pharmacy`, `/portal/payer`, `/portal/employer`, `/portal/developer`, or `/portal/organization` for another partner. The developer paths are the document's own (`sandbox`, `credentials`, `events`); an employer's programme is at `reports`.
+  - A path for another workspace opens this app's home: the default is to deny.
+- **Hosting:** the AWS and GCP front ends already serve `index.html` for any deep path, and so does the Vite development server; nothing changed there.
+- **Temporary, for the lead:**
+  - the role names are my mapping: a clinic's staff as `hospital`, and a home-care or other partner as `organization`;
+  - the paths for screens the document does not list are my own names (`coverage`, `care-team`, `duplicates`, `waiting-list`...).
+- **Not built:**
+  - `/login` and `/auth/...` (sign-in still shows on the page that was asked for);
+  - `/portal/select-context`;
+  - record ids in the address for anything but a patient's result;
+  - the platform (Zoiko staff) app, which the document does not cover;
+  - email links still carry their one-time token in the query string. The document asks for a POST or session instead; that is a change to the sign-in flows.
+- **Tests:** a script checked the path matching (pages, record ids, bad ids refused, case and trailing slash, the account paths, old `?page=`). The five development servers returned the app at deep addresses. All five apps type-check.
+
+### DEV-447: sign-in at /login, and email links out of the address bar at once (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, section 13) lists `/login`, `/auth/forgot-password`, `/auth/invite`, `/auth/verify` and `/auth/reset-password`. It also says "single-use invite/reset state via secure POST/session (avoid raw tokens in URL)" and "no tokens in path, query or fragment". Sign-in showed on whatever address was asked for. An email link's token stayed in the address bar, the history and anything copied from it.
+- **What:**
+  - **Signing in:** signed out, every app (the platform's too) shows its sign-in at `/login` and remembers, for this tab only, the page that was asked for. After signing in it goes back there.
+    - Only the path and an old `?page=` are remembered, never a query with a password or token. The return address is one of our own paths only: not another site, and never a sign-in page again.
+    - The patient's "forgot password" tab is at `/auth/forgot-password`, and that address opens it.
+  - **Email links:** the links still arrive as `?action=...&token=...`. On opening, the app at once moves the token out of the address into this tab's session storage, until the step is finished or abandoned, and shows `/auth/verify`, `/auth/reset-password` or `/auth/invite`. The token is then not in the history, a bookmark or a copied address.
+- **Not done (for the lead):**
+  - the token is still in the link itself, so it reaches the browser once. The document's full rule needs the server to swap the link for a short-lived cookie (a POST) before the page opens, which is a change to the backend's sign-in flows and to how the front ends and API share an origin;
+  - `/auth/callback` (the identity provider still returns to `/`; moving it changes the address registered with each provider and the server's allowlist);
+  - `/auth/verify-identity` (the two-step code is asked on the sign-in page);
+  - `/auth/logout` (signing out is already a POST to the API).
+- **Also fixed (CI):**
+  - the audit search call was written in a form the consumer-contract scanner could not read (`staff/audit${tail`). It is now `staff/audit?${query}`, and the contract is regenerated;
+  - `test_guardian_email` lists the `clinic_news` consent added by DEV-435.
+- **Tests:** the guardian-email and consumer-contract files (19 passed, 1 skipped); all five apps type-check.
+
 ### Note: the whole backend suite, run once on 23 November
 
 3,097 passed, 2 skipped, 4 failed (3 hours). The 4 failures were the API and event snapshot checks, because code was changed while the run was going (the merge events of DEV-365 and the endpoints of DEV-366 to DEV-368 were added after it started). Run again on the final code, the event catalogue and OpenAPI tests pass (31 passed, then the snapshot refreshed for the last new endpoint: 7 passed).

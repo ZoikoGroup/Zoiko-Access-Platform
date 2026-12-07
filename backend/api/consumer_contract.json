@@ -90,7 +90,7 @@
   "GET /services/{x}/slots",
   "GET /staff/ai/permits",
   "GET /staff/alert-phone",
-  "GET /staff/audit${tail ",
+  "GET /staff/audit",
   "GET /staff/audit/{x}",
   "GET /staff/billing",
   "GET /staff/billing/fees",

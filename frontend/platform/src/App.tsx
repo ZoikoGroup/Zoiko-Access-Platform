@@ -32,6 +32,7 @@ import { Settings } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
 
 import { t, formatClock } from "@shared/i18n";
+import { useSignInAddress } from "@shared/paths";
 function startPage(): PageId {
   const wanted = new URLSearchParams(window.location.search).get("page");
   return NAV.find((n) => n.id === wanted)?.id ?? "overview";
@@ -40,7 +41,8 @@ function startPage(): PageId {
 export default function App() {
   const [session, setSessionState] = useState<Session | null>(loadSession());
   useEffect(() => { if (session) dropDevLogin(); }, [session]);   // development only
-  const [link, setLink] = useState(readLinkAction());
+  const [link, setLink] = useState(readLinkAction);
+  useSignInAddress(!!session, !!link);    // /login and back (DEV-447)
   if (link) {
     return <LinkPage link={link} onDone={() => { clearLink(); setLink(null); }} />;
   }

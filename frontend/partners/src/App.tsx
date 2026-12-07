@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
 import { changePassword, clearDisplayName, getDisplayName, getNameCheck, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, loadSession, setSession, signOutEverywhere, twoStepApi, type Session, securityCall } from "./api";
 import { navFor, type PageId } from "./nav";
@@ -22,10 +22,35 @@ import { Sidebar, Topbar } from "./Shell";
 import type { Health } from "./types";
 import { useLoad } from "./useLoad";
 import { t } from "@shared/i18n";
+import { usePathPage, useSignInAddress, type PathTable } from "@shared/paths";
+
+// Each page's address (URL path architecture v1.0, section 15; DEV-446). The document's role
+// allowlist names the workspace: a laboratory, a pharmacy, a payer, an employer, a developer, or
+// another partner organization. Static developer paths are the document's own.
+function workspaceRole(session: Session): string {
+  if (session.area !== "partner") return session.area;      // payer, employer, developer
+  const codes = session.roles.map((r) => r.role);
+  return codes.includes("R05") ? "laboratory" : codes.includes("R06") ? "pharmacy" : "organization";
+}
+
+function pathsFor(session: Session): PathTable<PageId> {
+  return {
+    base: `/portal/${workspaceRole(session)}`,
+    home: "home",
+    pages: {
+      home: "", services: "services", requests: "worklist", programme: "reports", plans: "plans",
+      claims: "claims", authorizations: "authorizations", keys: "credentials", webhooks: "events",
+      documents: "documents", sandbox: "sandbox", certification: "certification", team: "team",
+      account: "/account",
+    },
+    extra: { "/": "home", "/account/profile": "account", "/account/security": "account" },
+  };
+}
 
 export default function App() {
   const [session, setSessionState] = useState<Session | null>(loadSession());
-  const [link, setLink] = useState(readLinkAction());   // a link from one of our emails
+  const [link, setLink] = useState(readLinkAction);   // a link from one of our emails
+  useSignInAddress(!!session, !!link);    // /login and back (DEV-447)
   useEffect(() => { if (session) dropDevLogin(); }, [session]);   // development only
   if (link) {
     return <LinkPage link={link} onDone={() => { clearLink(); setLink(null); }} />;
@@ -39,7 +64,10 @@ export default function App() {
 
 function Console({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
   const items = navFor(session.area);
-  const [page, setPage] = useState<PageId>("home");
+  const paths = useMemo(() => pathsFor(session), [session]);
+  const isPage = useCallback((p: string): p is PageId => items.some((n) => n.id === p), [items]);
+  const { page, go } = usePathPage(paths, isPage);
+  const setPage = useCallback((id: PageId) => go(id), [go]);
   const [shownName, setShownName] = useState("");      // the name this person chose, if any
   useEffect(() => {
     getDisplayName().then(setShownName).catch(() => setShownName(""));

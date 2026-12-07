@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { showSignInAddress } from "@shared/paths";
 import { readDevLogin } from "@shared/devLogin";
 import { t, translated } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
@@ -41,7 +42,9 @@ const TABS = translated([
 ]);
 
 export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
-  const [mode, setMode] = useState<"signin" | "register" | "forgot">("signin");
+  // /auth/forgot-password opens the reset request; the other tabs live at /login (DEV-447).
+  const [mode, setMode] = useState<"signin" | "register" | "forgot">(
+    () => (window.location.pathname === "/auth/forgot-password" ? "forgot" : "signin"));
   const [organization, setOrganization] = useState("");
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
@@ -62,6 +65,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
 
   function switchTo(next: "signin" | "register" | "forgot") {
     setMode(next); setError(""); setElsewhere(null); setPassword(""); setConfirm("");
+    showSignInAddress(next === "forgot" ? "/auth/forgot-password" : "/login");
   }
 
   if (mode === "forgot") {

@@ -4,17 +4,35 @@ import { t } from "./i18n";
 
 export interface LinkAction { action: "verify" | "reset" | "invite"; token: string }
 
-/** Reads ?action=verify|reset|invite&token=... from the address bar (the links we email). An
- *  invitation sets the first password like a reset, but welcomes the person instead. */
+// Where each emailed link is shown (URL path architecture v1.0, section 13; DEV-447).
+const LINK_PATHS: Record<LinkAction["action"], string> = {
+  verify: "/auth/verify", reset: "/auth/reset-password", invite: "/auth/invite",
+};
+const KEPT = "zoiko.link";
+
+/** Reads ?action=verify|reset|invite&token=... from the links we email. The token is taken out of
+ *  the address at once (kept only for this tab, until the step is done) and the page moves to its
+ *  own address, so the token stays out of the history, bookmarks and anything copied from the
+ *  address bar. An invitation sets the first password like a reset, but welcomes the person. */
 export function readLinkAction(): LinkAction | null {
   const q = new URLSearchParams(window.location.search);
   const action = q.get("action");
   const token = q.get("token");
-  return token && (action === "verify" || action === "reset" || action === "invite") ? { action, token } : null;
+  if (token && (action === "verify" || action === "reset" || action === "invite")) {
+    try { window.sessionStorage.setItem(KEPT, JSON.stringify({ action, token })); } catch { /* kept in memory only */ }
+    window.history.replaceState({}, "", LINK_PATHS[action]);
+    return { action, token };
+  }
+  let kept: LinkAction | null = null;
+  try { kept = JSON.parse(window.sessionStorage.getItem(KEPT) ?? "null") as LinkAction | null; } catch { kept = null; }
+  if (kept && LINK_PATHS[kept.action] === window.location.pathname && typeof kept.token === "string") return kept;
+  try { window.sessionStorage.removeItem(KEPT); } catch { /* nothing kept */ }
+  return null;
 }
 
 export function clearLink(): void {
-  window.history.replaceState({}, "", window.location.pathname);
+  try { window.sessionStorage.removeItem(KEPT); } catch { /* nothing kept */ }
+  window.history.replaceState({}, "", "/");
 }
 
 export interface LinkCopy {

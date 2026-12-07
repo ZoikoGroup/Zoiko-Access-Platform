@@ -546,8 +546,7 @@ export const searchAudit = (filter: AuditFilter, before?: string) => {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(filter)) if (v) q.set(k, v);
   if (before) q.set("before", before);
-  const tail = q.toString();
-  return v1<{ events: AuditRow[]; next: string | null; families: string[] }>(`staff/audit${tail ? `?${tail}` : ""}`);
+  return v1<{ events: AuditRow[]; next: string | null; families: string[] }>(`staff/audit?${q.toString()}`);
 };
 export const getAuditEntry = (seq: number) => v1<{ event: AuditEntry }>(`staff/audit/${seq}`);
 export const getPatients = async () => (await v1<{ patients: PatientRow[] }>("staff/patients")).patients;

@@ -64,10 +64,13 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
 }
 
 /** My tests and scans, newest first; one opens with where it came from. */
-export function Results() {
+/** `openId` comes from the address (/portal/patient/results/<id>); `onOpen("")` goes back. */
+export function Results({ openId = "", onOpen }: { openId?: string; onOpen?: (id: string) => void }) {
   const [rows, setRows] = useState<MyRequest[] | null>(null);
   const [more, setMore] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const [own, setOwn] = useState<string | null>(null);
+  const open = onOpen ? openId || null : own;
+  const setOpen = (id: string | null) => (onOpen ? onOpen(id ?? "") : setOwn(id));
   const [error, setError] = useState("");
   const tests = (list: MyRequest[]) => list.filter((r) => r.kind === "lab_order");
   useEffect(() => {
