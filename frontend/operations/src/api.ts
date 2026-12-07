@@ -377,13 +377,22 @@ export const recordEscalation = (id: string, reached: boolean, note: string) =>
 export interface WorkflowDefinition {
   public_id: string; key: string; version: number; journey: string; path: string[];
   status: "draft" | "published" | "retired"; clinical: boolean;
+  /** GHE-16 TC32: a journey with clinical steps runs only on an approved safety plan. */
+  safety_plan: string; safety_plan_status: "absent" | "unapproved" | "approved";
+  safety_plan_approved_at: string | null;
 }
 export const listDefinitions = () =>
   v1<{ definitions: WorkflowDefinition[]; can_write: boolean }>("staff/workflows/definitions");
 export const createDefinition = (body: { key: string; journey: string; path: string[]; timer_policies: unknown[] }) =>
   post("staff/workflows/definitions", body);
-export const definitionStep = (id: string, step: "publish" | "version" | "retire") =>
+export const definitionStep = (id: string, step: "publish" | "version" | "retire" | "approve-plan") =>
   post(`staff/workflows/definitions/${encodeURIComponent(id)}/${step}`);
+/** Write the journey's safety plan (approved again by a second administrator after any change). */
+export const writeSafetyPlan = (id: string, plan: string) =>
+  post(`staff/workflows/definitions/${encodeURIComponent(id)}/plan`, { plan });
+/** Withdraw the plan's approval: new work on the journey stops at once. */
+export const withdrawSafetyPlan = (id: string, reason: string) =>
+  post(`staff/workflows/definitions/${encodeURIComponent(id)}/withdraw-plan`, { reason });
 export const startWorkflow = (body: {
   definition: string; subject: string; owner: string; evidence: { kind: string; ref: string }[];
   purpose: string; idempotency_key: string;
@@ -522,12 +531,39 @@ export interface ForecastData {
 export const getForecast = () => v1<ForecastData>("staff/forecast");
 export const getCompliance = () => v1<Compliance>("staff/compliance");
 export const getDirectory = () => v1<Directory>("staff/directory");
+
+// ---- the full audit trail (DEV-445): searched by who, what, result, record and day ----
+export interface AuditRow {
+  seq: number; at: string; actor: string; actor_label: string; actor_kind: string; action: string;
+  object_type: string; object_ref: string; outcome: string; reason: string; purpose: string;
+}
+export interface AuditEntry extends AuditRow {
+  details: Record<string, unknown>; request_id: string; session: string; source_service: string;
+  policy_digest: string; hash: string; prev: string; sealed_ok: boolean; linked_ok: boolean;
+}
+export interface AuditFilter { actor?: string; action?: string; outcome?: string; object?: string; since?: string; until?: string }
+export const searchAudit = (filter: AuditFilter, before?: string) => {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(filter)) if (v) q.set(k, v);
+  if (before) q.set("before", before);
+  const tail = q.toString();
+  return v1<{ events: AuditRow[]; next: string | null; families: string[] }>(`staff/audit${tail ? `?${tail}` : ""}`);
+};
+export const getAuditEntry = (seq: number) => v1<{ event: AuditEntry }>(`staff/audit/${seq}`);
 export const getPatients = async () => (await v1<{ patients: PatientRow[] }>("staff/patients")).patients;
 
 // ---- team management (administrators only; the server enforces it) ----
 export const inviteStaff = (email: string, role: string) => post("staff/members", { email, role });
+/** Switching someone off also hands their open work back to the clinic's queue and moves care
+ *  offered to them on (GHE-16 TC11): `released` and `rerouted` say how much. */
 export const setMemberStatus = (id: string, status: "active" | "suspended") =>
-  post(`staff/members/${encodeURIComponent(id)}/status`, { status });
+  post<{ member: { id: string; status: string; released?: number; rerouted?: number } }>(
+    `staff/members/${encodeURIComponent(id)}/status`, { status });
+/** Give a team member one more role here, or end one with a reason (DEV-444). */
+export const addMemberRole = (id: string, role: string) =>
+  post(`staff/members/${encodeURIComponent(id)}/roles`, { role });
+export const endMemberRole = (id: string, role: string, reason: string) =>
+  post(`staff/members/${encodeURIComponent(id)}/roles/${encodeURIComponent(role)}/end`, { reason });
 export const resendInvite = (id: string) => post(`staff/members/${encodeURIComponent(id)}/resend-invite`);
 export const resetMemberTwoStep = (id: string) =>
   post(`staff/members/${encodeURIComponent(id)}/reset-two-step`);
@@ -628,6 +664,23 @@ export const getContactProblems = (person: string) =>
   v1<{ problems: ContactProblem[] }>(`people/${enc(person)}/contact-problems`);
 export const reportContactProblem = (person: string, body: { channel: string; kind: string; note: string }) =>
   post<{ problem: ContactProblem }>(`people/${enc(person)}/contact-problems`, body);
+
+/** One notice from the clinic to many patients (GHE-16 TC16). One who is not approved is held back
+ *  with a reason; the rest still get it. The key makes a repeated click send nothing twice. */
+export interface ClinicNotice { code: string; title: string; body: string }
+export interface NoticeWithheld { person: string; reason: "not_found" | "not_this_clinic" | "deceased" | "no_marketing_consent" }
+/** A notice already sent, and what its recall did (GHE-16 TC24): what left cannot be taken back. */
+export interface NoticeBatch {
+  id: string; notice: string; sent: number; withheld: number; sent_at: string; recalled_at: string | null;
+  removed_in_app: number; seen_before: number; stopped: number; already_out: number;
+}
+export const getClinicNotices = () => v1<{ notices: ClinicNotice[]; batches: NoticeBatch[] }>("staff/clinic-notices");
+export const recallClinicNotice = (batch: string) =>
+  post<{ batch: NoticeBatch }>(`staff/clinic-notices/${enc(batch)}/recall`);
+export const sendClinicNotice = (notice: string, people: string[], key: string) =>
+  v1<{ result: { batch: string; notice: string; sent: number; withheld: number }; withheld: NoticeWithheld[] }>(
+    "staff/clinic-notices",
+    { method: "POST", body: JSON.stringify({ notice, people }), headers: { "Idempotency-Key": key } });
 
 
 export const listExchangePartners = async () =>

@@ -3,6 +3,7 @@
 This is the ONLY module other domain modules may import from `modules.orchestration`.
 """
 from .definitions import (
+    approve_plan,
     create_definition,
     create_from_template,
     edit_definition,
@@ -11,6 +12,8 @@ from .definitions import (
     publish_definition,
     retire_definition,
     templates,
+    withdraw_plan,
+    write_plan,
 )
 from .engine import (
     advance,
@@ -31,11 +34,12 @@ from .engine import (
 )
 
 __all__ = [
-    "advance", "advance_automatically", "subjects_moved_on",
+    "advance", "advance_automatically", "approve_plan", "subjects_moved_on",
     "create_definition", "create_from_template",
     "edit_definition", "fire_all_tenants", "fire_due_timers",
     "history", "list_definitions", "list_escalations", "list_instances", "new_version",
     "ownerless_count",
     "publish_definition", "reassign", "record_escalation", "resume", "retire_definition",
     "set_overlay", "start", "start_automatically", "templates",
+    "withdraw_plan", "write_plan",
 ]

@@ -261,6 +261,7 @@ FIELDS: dict[str, str] = {
     "applicant_tenant_ref": "tenant_ref",                           # DEV-373
     "person_a_ref": "person_ref", "person_b_ref": "person_ref",
     "incident_ref": "object_ref",                                   # DEV-428: a platform incident
+    "batch_ref": "object_ref",                                      # DEV-434: a notice batch
 }
 # Every name for a login: who did, approved, checked, owns or watches something.
 FIELDS.update(dict.fromkeys((
@@ -283,6 +284,7 @@ FIELDS.update(dict.fromkeys((
     "prioritized_by_ref",                                          # waiting-list priority
     "uploaded_by_ref",                                             # message attachments
     "granted_by_ref",                                              # DEV-357
+    "safety_plan_by_ref", "safety_plan_approved_by_ref",           # DEV-438
     "a_answered_by_ref", "b_answered_by_ref",                      # DEV-363
     "applicant_actor_ref",                                         # DEV-373
     "prescriber_ref",                                              # DEV-385

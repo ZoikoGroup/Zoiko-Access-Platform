@@ -228,6 +228,7 @@ export function loadSession(): Session | null {
 
 export function setSession(session: Session | null): void {
   current = session;
+  if (!session) setActingFor("");          // a new sign-in starts with everyone
   try {
     // A remembered session lives on this device until it expires; any other lasts for this tab only.
     const keep = !!session?.expiresAt;
@@ -239,9 +240,20 @@ export function setSession(session: Session | null): void {
   }
 }
 
+// Whose account a family member is acting in (DEV-443): one person's id, or "" for everyone they
+// may act for. Sent with every call; the server only ever NARROWS what this login reaches with it.
+const ACTING_KEY = "zoiko.patient.actingFor";
+let actingFor = (() => { try { return sessionStorage.getItem(ACTING_KEY) ?? ""; } catch { return ""; } })();
+export const getActingFor = () => actingFor;
+export function setActingFor(person: string): void {
+  actingFor = person;
+  try { if (person) sessionStorage.setItem(ACTING_KEY, person); else sessionStorage.removeItem(ACTING_KEY); }
+  catch { /* storage blocked: the choice lives in memory only */ }
+}
+
 function authHeader(): Record<string, string> {
   if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED", 401);
-  return { Authorization: `Bearer ${current.token}` };
+  return { Authorization: `Bearer ${current.token}`, ...(actingFor ? { "X-Zoiko-Acting-For": actingFor } : {}) };
 }
 
 export interface LoginReply {
@@ -444,6 +456,9 @@ export async function rescheduleBooking(id: string, slot: string): Promise<Booki
   return body.booking;
 }
 
+/** Everyone this login may act for, whatever is chosen right now: the choices (DEV-443). */
+export const getAllProfiles = async () =>
+  (await request<{ profiles: ProfileRow[] }>("profile", { headers: { "X-Zoiko-Acting-For": "" } })).body.profiles;
 export const getProfiles = async () => (await request<{ profiles: ProfileRow[] }>("profile")).body.profiles;
 
 export async function saveProfile(person: string, body: { name: string; birth_date: string; phone: string }) {
@@ -812,6 +827,30 @@ export const leaveProgramme = async (id: string) =>
   (await request<{ programme: MyProgramme }>(`programme/mine/${encodeURIComponent(id)}/leave`, { method: "POST", body: "{}" })).body.programme;
 export const getMyRequests = async () => (await request<{ requests: MyRequest[] }>("exchange/mine")).body.requests;
 // One page, newest first (DEV-337); the cursor from the last page gives older ones.
+/** One of my results with where it came from (DEV-441): who asked, which lab sent it, each version
+ *  and correction, who reviewed it, and its values once I may see them (null before). */
+export interface MyResultDetail extends MyRequest {
+  ordered_by: string; source: string; version: number; preliminary: boolean; withdrawn: boolean;
+  reviewed_version: number | null; reviewed_by: string;
+  versions: { version: number; received_at: string | null; correction: string | null; preliminary: boolean; current: boolean }[];
+  values: MyValue[] | null;
+}
+export const getMyResult = async (id: string) =>
+  (await request<{ result: MyResultDetail }>(`exchange/mine/${encodeURIComponent(id)}`)).body.result;
+
+/** An approval the clinic asked a payer for, before a service (DEV-442). */
+export interface MyAuthorization {
+  id: string; auth_no: string; label: string; category: string; payer: string; clinic: string; member: string;
+  state: "requested" | "info_needed" | "approved" | "declined" | "expired";
+  payer_ref: string; valid_until: string | null; reason: string; info_needed: string;
+  created_at: string; decided_at: string | null;
+  claims?: { id: string; label: string; service_date: string; state: string; amount_minor: number; currency: string }[];
+}
+export const getMyAuthorizations = async () =>
+  (await request<{ authorizations: MyAuthorization[] }>("claims/authorizations/mine")).body.authorizations;
+export const getMyAuthorization = async (id: string) =>
+  (await request<{ authorization: MyAuthorization }>(`claims/authorizations/mine/${encodeURIComponent(id)}`)).body.authorization;
+
 export const getMyRequestsPage = async (cursor?: string | null) =>
   (await request<{ requests: MyRequest[]; next_cursor?: string | null }>(
     `exchange/mine?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)).body;

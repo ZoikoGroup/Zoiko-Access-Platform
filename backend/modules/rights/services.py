@@ -24,6 +24,7 @@ from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
 from modules.trust import api as trust
 
+from . import legal_holds
 from .models import OPEN_STATES, CaseState, RequestType, RightsCase
 
 WRITE_RIGHTS = "write:rights"
@@ -215,9 +216,10 @@ def close(
         clean = _clean_note(note, MAX_DECISION_NOTE, "note", low=3 if outcome == "declined" else 0)
         if outcome == "completed" and row.identity_checked_at is None:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["identity"])
-        if (outcome == "completed" and row.lawful_hold
-                and row.request_type == RequestType.ERASURE):
-            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["hold"])   # WF-T35, DEV-192
+        if (outcome == "completed" and row.request_type == RequestType.ERASURE
+                and (row.lawful_hold or legal_holds.standing(row.person_ref) is not None)):
+            # WF-T35, DEV-192; or the clinic's own legal hold on the patient (TC54, DEV-437)
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["hold"])
         row.state = CaseState.COMPLETED if outcome == "completed" else CaseState.DECLINED
         row.decided_by_ref = actor_public_id
         row.decision_note = clean

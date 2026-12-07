@@ -21,9 +21,14 @@ class RightsConfig(AppConfig):
 
         retention.register_holds(persons_on_hold)
 
+        from .legal_holds import persons_held  # the clinic's own holds (TC54)
+
+        retention.register_holds(persons_held)
+
         # A patient-record merge (DEV-365): these rows never move, they are only counted.
         from foundation import person_refs
 
-        from .models import RightsCase
+        from .models import LegalHold, RightsCase
 
         person_refs.keep("rights.RightsCase", RightsCase)
+        person_refs.keep("rights.LegalHold", LegalHold)   # evidence of the duty: never moves

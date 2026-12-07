@@ -143,6 +143,7 @@ class QueuedEmail(CellScopedModel):
     # The approved template and version it was built from (DEV-386, GHE-16 template_version).
     template_key = models.CharField(max_length=40, blank=True, default="")
     template_version = models.CharField(max_length=16, blank=True, default="")
+    batch_ref = models.CharField(max_length=22, blank=True, default="")  # TC24: recall
     # What the provider later said happened (DEV-354): delivered, bounced, dropped or deferred.
     # "Sent" only means the provider accepted it; this is the closest we get to "arrived".
     delivery_status = models.CharField(max_length=12, blank=True, default="")
@@ -171,6 +172,7 @@ class QueuedText(CellScopedModel):
     sent_at = models.DateTimeField(null=True, blank=True)
     last_error = models.CharField(max_length=64, blank=True, default="")
     content_digest = models.CharField(max_length=64, blank=True, default="")
+    batch_ref = models.CharField(max_length=22, blank=True, default="")  # TC24: recall
     template_version = models.CharField(max_length=16, blank=True, default="")   # DEV-386
     # DEV-199: the provider's id for the message, and how far it got by the provider's receipts.
     provider_ref = models.CharField(max_length=64, blank=True, default="")
@@ -202,6 +204,7 @@ class QueuedPush(CellScopedModel):
     last_error = models.CharField(max_length=64, blank=True, default="")
     # The push service said the device is gone (404/410): its subscription is ended in the
     # customer's own space by the next run of comms.push (end_gone_subscriptions).
+    batch_ref = models.CharField(max_length=22, blank=True, default="")  # TC24: recall
     gone = models.BooleanField(default=False)
 
     class Meta(CellScopedModel.Meta):

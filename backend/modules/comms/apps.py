@@ -13,6 +13,14 @@ class CommsConfig(AppConfig):
 
         register_subscribers()
 
+        # In-app notices in the retention report and approved batches (TC54, DEV-437).
+        from foundation import retention
+
+        from .retention import count_older, erase_older
+
+        retention.register("notifications", "In-app notices", "when it was sent", count_older,
+                           erase=erase_older, suggested_days=2 * retention.YEAR)
+
         # Once an hour the worker checks for late work and emails clinic operations (once a day).
         from foundation import periodic
 

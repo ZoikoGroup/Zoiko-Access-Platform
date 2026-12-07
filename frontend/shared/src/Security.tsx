@@ -60,8 +60,57 @@ function OutsideSignIns({ call }: { call: SecurityCall }) {
   );
 }
 
-/** The account page's card of outside sign-ins (Google, an organization's own), shared by the five
- *  apps. Two-step sign-in has its own card (TwoStep.tsx, DEV-380). */
+interface SignInSession {
+  id: string; device: string; started_at: string; last_seen_at: string; expires_at: string; current: boolean;
+}
+
+/** Where this person is signed in (DEV-440): each other device can be signed out on its own,
+ *  without signing out everywhere. This device is signed out with the usual Sign out. */
+function Sessions({ call }: { call: SecurityCall }) {
+  const [rows, setRows] = useState<SignInSession[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const load = useCallback(async () => {
+    try { setRows((await call<{ sessions: SignInSession[] }>("auth/sessions")).sessions); }
+    catch (e) { setError(why(e, t("sh.couldNotLoad"))); }
+  }, [call]);
+  useEffect(() => { void load(); }, [load]);
+  async function end(row: SignInSession) {
+    setBusy(true); setError(""); setDone("");
+    try {
+      await call(`auth/sessions/${encodeURIComponent(row.id)}/end`, {});
+      setDone(t("sh.ses.ended", { device: row.device || t("sh.ses.unknown") }));
+      await load();
+    } catch (e) { setError(why(e, t("sh.didNotWork"))); }
+    finally { setBusy(false); }
+  }
+  const when = (iso: string) => new Date(iso).toLocaleString();
+  return (
+    <Card title={t("sh.ses.title")} sub={t("sh.ses.sub")}>
+      {error && <div className="error" role="alert">{error}</div>}
+      {done && <div className="success" role="status">{done}</div>}
+      {rows === null ? <div className="empty">{error ? t("sh.sec.couldNotLoad") : t("sh.loading")}</div>
+        : rows.length === 0 ? <div className="empty">{t("sh.ses.none")}</div> : rows.map((r) => (
+          <div key={r.id} className="appt">
+            <div className="info">
+              <b>{r.device || t("sh.ses.unknown")} {r.current && <Pill kind="ok">{t("sh.ses.thisDevice")}</Pill>}</b>
+              <small>{t("sh.ses.times", { started: when(r.started_at), seen: when(r.last_seen_at) })}</small>
+            </div>
+            {!r.current && (
+              <button className="btn ghost" disabled={busy} onClick={() => void end(r)}>
+                {t("sh.ses.end")}<span className="sr-only"> {r.device}</span>
+              </button>
+            )}
+          </div>
+        ))}
+    </Card>
+  );
+}
+
+/** The account page's security cards, shared by the five apps: where you are signed in, and
+ *  outside sign-ins (Google, an organization's own). Two-step sign-in has its own card
+ *  (TwoStep.tsx, DEV-380). */
 export function SecurityCards({ call }: { call: SecurityCall }) {
-  return <OutsideSignIns call={call} />;
+  return <><Sessions call={call} /><OutsideSignIns call={call} /></>;
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  ApiError, createDefinition, definitionStep, getDirectory, listDefinitions, startWorkflow, workflowStep,
-  type WorkflowDefinition,
+  ApiError, createDefinition, definitionStep, getDirectory, listDefinitions, startWorkflow, withdrawSafetyPlan,
+  workflowStep, writeSafetyPlan, type WorkflowDefinition,
 } from "../api";
 import type { Directory, WorkflowInstance } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
@@ -33,6 +33,51 @@ const ORDER = ["requested", "validated", "accepted", "in_progress", "output_avai
 const STATUS: Record<string, { text: MessageKey; kind: PillKind }> = {
   draft: { text: "ops.wf.draft", kind: "warn" }, published: { text: "ops.wf.released", kind: "ok" }, retired: { text: "ops.wf.retired", kind: "info" },
 };
+
+const PLAN_STATUS: Record<WorkflowDefinition["safety_plan_status"], { text: MessageKey; kind: PillKind }> = {
+  absent: { text: "ops.wf.planAbsent", kind: "warn" }, unapproved: { text: "ops.wf.planUnapproved", kind: "warn" },
+  approved: { text: "ops.wf.planApproved", kind: "ok" },
+};
+
+/** GHE-16 TC32: a journey with clinical steps is released, started and moved on only with a
+ *  written safety plan that a second administrator approved. */
+function SafetyPlan({ d, canWrite, busy, run }: {
+  d: WorkflowDefinition; canWrite: boolean; busy: boolean;
+  run: (work: () => Promise<unknown>, said: string) => Promise<boolean>;
+}) {
+  const [plan, setPlan] = useState(d.safety_plan);
+  const [reason, setReason] = useState("");
+  const status = PLAN_STATUS[d.safety_plan_status];
+  const open = canWrite && d.status !== "retired";
+  return (
+    <div style={{ marginTop: 8 }}>
+      <small>{t("ops.wf.safetyPlan")} <Pill kind={status.kind}>{t(status.text)}</Pill></small>
+      {d.safety_plan && !open && <p style={{ whiteSpace: "pre-wrap" }}>{d.safety_plan}</p>}
+      {open && (
+        <div className="profile-form">
+          <label>{t("ops.wf.planText")}
+            <textarea value={plan} maxLength={2000} rows={3} onChange={(e) => setPlan(e.target.value)} />
+          </label>
+          <div className="row">
+            <button className="btn ghost" disabled={busy || plan.trim().length < 20 || plan.trim() === d.safety_plan}
+              onClick={() => void run(() => writeSafetyPlan(d.public_id, plan), t("ops.wf.planSaved"))}>{t("ops.wf.planSave")}</button>
+            {d.safety_plan_status === "unapproved" && (
+              <button className="btn" disabled={busy}
+                onClick={() => void run(() => definitionStep(d.public_id, "approve-plan"), t("ops.wf.planIsApproved"))}>{t("ops.wf.planApprove")}</button>
+            )}
+          </div>
+          {d.safety_plan_status === "approved" && (
+            <div className="row">
+              <input value={reason} maxLength={300} placeholder={t("ops.wf.planWithdrawWhy")} onChange={(e) => setReason(e.target.value)} />
+              <button className="btn ghost" disabled={busy || reason.trim().length < 3}
+                onClick={() => void run(() => withdrawSafetyPlan(d.public_id, reason), t("ops.wf.planIsWithdrawn"))}>{t("ops.wf.planWithdraw")}</button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function problem(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
@@ -203,6 +248,7 @@ export function WorkflowSetup({ people, onStarted }: { people: { id: string; lab
             <div className="info">
               <b>{d.key} v{d.version} <Pill kind={STATUS[d.status]?.kind ?? "info"}>{STATUS[d.status] ? t(STATUS[d.status].text) : d.status}</Pill>{d.clinical && <> <Pill kind="info">{t("ops.wf.clinicalSteps")}</Pill></>}</b>
               <small>{d.path.map(stateText).join(" → ")}</small>
+              {d.clinical && <SafetyPlan d={d} canWrite={canWrite} busy={busy} run={run} />}
             </div>
             {canWrite && (
               <div className="row">

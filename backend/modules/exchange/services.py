@@ -355,6 +355,47 @@ def patient_values(
     }
 
 
+def patient_result_detail(
+    *, request_ref: str, tenant_ref: str, person_refs: list[str], actor_ref: str,
+    clock: Clock | None = None,
+) -> dict[str, Any]:
+    """One result, for the patient it is about, with where it came from (URL architecture
+    /portal/patient/results/{id}, "authorized source-linked result detail"; DEV-441): which clinic
+    asked, which lab or service sent it, every version received and how each came (a correction or
+    an amendment), and when a doctor reviewed it. The measured values come with it only when the
+    patient may see them (DEV-332), and reading them is audited as for `patient_values`. Never the
+    partner's own reference, the order number or the doctor's summary. Platform tenant bound."""
+    row = ExchangeRequest.objects.filter(
+        public_id=request_ref, from_tenant_ref=tenant_ref, person_ref__in=person_refs, **_scope()
+    ).first()
+    if row is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    shown = _patient_may_see_values(row, utc_now(clock))
+    earlier = ExchangeResultVersion.objects.filter(request=row, **_scope()).order_by("version")
+    versions = [{"version": v.version, "received_at": v.delivered_at.isoformat()
+                 if v.delivered_at else None, "correction": v.correction or None,
+                 "preliminary": v.preliminary, "current": False} for v in earlier]
+    if row.result_version:
+        versions.append({"version": row.result_version,
+                         "received_at": row.result_at.isoformat() if row.result_at else None,
+                         "correction": row.result_correction or None,
+                         "preliminary": bool(row.result_preliminary), "current": True})
+    if shown:
+        _audit(actor_ref, "exchange.values_read_by_patient", row)
+    return {
+        **patient_dict(row),
+        "ordered_by": row.from_name,
+        "source": row.to_name,
+        "version": row.result_version,
+        "preliminary": bool(row.result_preliminary),
+        "withdrawn": isinstance(row.withdrawn_at, dt.datetime),
+        "reviewed_version": row.reviewed_version,
+        "reviewed_by_ref": row.reviewed_by_ref,
+        "versions": versions,
+        "values": _open_values(row, row.result_values_enc) if shown else None,
+    }
+
+
 def send(
     *,
     from_tenant_ref: str,

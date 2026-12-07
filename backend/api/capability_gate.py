@@ -62,6 +62,8 @@ GATED: dict[str, str] = {
     "messages/threads/<str:thread_id>/close": MESSAGING,
     "messages/threads/<str:thread_id>/reply": MESSAGING,
     "messages/threads/<str:thread_id>/draft-reply": MESSAGING,      # DEV-399
+    "staff/clinic-notices": MESSAGING,                               # TC16, DEV-433
+    "staff/clinic-notices/<str:batch_id>/recall": MESSAGING,         # TC24, DEV-434
     "clinician/messages": MESSAGING,
     # referrals
     "referrals": REFERRALS,
@@ -114,7 +116,8 @@ UNGATED: dict[str, str] = {
         "me", "profile", "notifications", "notifications/<str:notification_id>/read", "family",
         "family/<str:grant_id>/withdraw", "auth/change-password", "auth/display-name",
         "auth/email", "auth/forgot-password", "auth/login", "auth/login/second-step",
-        "auth/logout", "auth/providers", "auth/register", "auth/resend-verification",
+        "auth/logout", "auth/sessions", "auth/sessions/<str:session_id>/end", "auth/providers",
+        "auth/register", "auth/resend-verification",
         "auth/reset-password", "auth/two-step", "auth/two-step/confirm", "auth/two-step/off",
         "auth/two-step/recheck", "auth/two-step/recovery-codes", "auth/two-step/set-up",
         "auth/verify-email", "my/email-notices", "my/push", "my/language", "my/phone-check",
@@ -138,7 +141,8 @@ UNGATED: dict[str, str] = {
         "exchange/incoming", "exchange/incoming/<str:request_id>/<str:step>",
         "exchange/incoming/<str:request_id>/attachment", "exchange/mine",
         "exchange/mine/<str:request_id>/<str:step>", "exchange/mine/<str:request_id>/trend",
-        "exchange/mine/<str:request_id>/values", "exchange/partners", "exchange/requests",
+        "exchange/mine/<str:request_id>", "exchange/mine/<str:request_id>/values",
+        "exchange/partners", "exchange/requests",
         "exchange/mine/<str:request_id>/dispute", "exchange/requests/<str:request_id>/dispute",
         "exchange/requests/<str:request_id>/<str:step>",
         "exchange/requests/<str:request_id>/attachments",
@@ -149,6 +153,7 @@ UNGATED: dict[str, str] = {
     **{r: _SAFETY for r in (
         "people/<str:person_id>/coverage", "people/<str:person_id>/death",
         "people/<str:person_id>/contact-problems",
+        "people/<str:person_id>/legal-hold", "people/<str:person_id>/legal-hold/lift",   # TC54
         "people/<str:person_id>/death/withdraw", "people/<str:person_id>/identity",
         "people/<str:person_id>/identity/check", "people/<str:person_id>/identity/withdraw",
         "people/<str:person_id>/profile", "staff/patients", "staff/matches",
@@ -172,8 +177,11 @@ UNGATED: dict[str, str] = {
         "staff/dashboard", "staff/directory", "staff/members",
         "staff/members/<str:member_id>/resend-invite",
         "staff/members/<str:member_id>/reset-two-step",
+        "staff/members/<str:member_id>/roles",
+        "staff/members/<str:member_id>/roles/<str:role_code>/end",
         "staff/members/<str:member_id>/status",
         "staff/settings", "staff/business-hours", "staff/compliance", "staff/reports",
+        "staff/audit", "staff/audit/<int:seq>",
         "staff/two-step-rule", "staff/support-access",
         "staff/support-access/<str:access_id>/<str:step>", "staff/insurance-status")},
     **{r: _MONEY for r in (
@@ -181,6 +189,7 @@ UNGATED: dict[str, str] = {
         "billing/payments/<str:payment_id>/refresh", "claims/<str:claim_id>/history",
         "claims/incoming", "claims/incoming/<str:claim_id>/<str:step>",
         "claims/incoming/<str:claim_id>/check", "claims/mine",
+        "claims/authorizations/mine", "claims/authorizations/mine/<str:auth_id>",
         "claims/mine/<str:claim_id>/<str:step>", "claims/payers", "claims/sent",
         "claims/sent/<str:claim_id>/withdraw", "coverage", "coverage/<str:coverage_id>/end",
         "claims/sent/<str:claim_id>/attachments",

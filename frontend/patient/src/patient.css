@@ -97,3 +97,12 @@
 .appt .pill { flex: none; }
 
 .profile-form select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+
+/* Where a result came from (DEV-441): a plain list of steps with a line down the side. */
+.timeline { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 2px solid var(--line); }
+.timeline li { position: relative; padding: 6px 0 6px 8px; }
+.timeline li::before { content: ""; position: absolute; left: -22px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--brand); }
+
+/* Whose account a family member is looking at (DEV-443). */
+.acting-for { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.acting-for select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }

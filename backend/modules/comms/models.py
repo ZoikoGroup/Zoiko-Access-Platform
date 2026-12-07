@@ -64,6 +64,7 @@ class Notification(CellScopedModel):
     title = models.CharField(max_length=120)
     body = models.CharField(max_length=300)
     booking_ref = models.CharField(max_length=22, blank=True, default="")
+    batch_ref = models.CharField(max_length=22, blank=True, default="")   # TC24: NoticeBatch
     source_event_id = models.UUIDField()                  # the event that caused it
     read_at = models.DateTimeField(null=True, blank=True)
 
@@ -157,3 +158,26 @@ class ContactProblem(CellScopedModel):
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id", "actor_ref"],
                                 name="contactprob_actor_idx")]
+
+
+class NoticeBatch(CellScopedModel):
+    """One notice sent by a clinic to many patients at once (GHE-16 TC16), and its recall if it
+    was sent by mistake (TC24, DEV-434). Counts only: who was held back is in the audit. A recall
+    removes the in-app notices and stops what has not left yet; what already left is counted, not
+    hidden, because a sent email, text or push cannot be taken back."""
+
+    organization_ref = models.CharField(max_length=22)
+    notice = models.CharField(max_length=32)
+    created_by_ref = models.CharField(max_length=22)
+    sent = models.PositiveIntegerField(default=0)
+    withheld = models.PositiveIntegerField(default=0)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_by_ref = models.CharField(max_length=22, blank=True, default="")
+    removed_in_app = models.PositiveIntegerField(default=0)   # in-app notices taken away
+    seen_before = models.PositiveIntegerField(default=0)      # of those, already opened
+    stopped = models.PositiveIntegerField(default=0)          # emails, texts, pushes not sent
+    already_out = models.PositiveIntegerField(default=0)      # sent before the recall
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id", "organization_ref", "created_at"],
+                                name="noticebatch_org_idx")]

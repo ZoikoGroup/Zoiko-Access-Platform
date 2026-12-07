@@ -3398,6 +3398,166 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
   - `modules/integration/services.py` checks `gave_up_count() >= dlq_alert_threshold()` (`WEBHOOK_DLQ_ALERT_THRESHOLD`, default `5`) inside `deliver_all_tenants()`, raising `"Webhook dead-letter threshold exceeded (<tenant_public_id>)"` with counts only and no payloads or URLs.
 - **Tests:** `tests/test_text_breaker.py` (breaker alert & deduplication, no phone numbers), `tests/test_webhooks.py` (below vs at threshold, deduplication, no payload/URL leak), plus `test_incidents.py` / `test_incident_oncall.py`.
 
+### DEV-433: one notice to many patients, checked person by person (5 December 2026)
+
+- **Why:** GHE-16 TC16 ("mass send with one unapproved recipient in batch: the unapproved recipient is excluded with a reason, the rest are sent, nothing leaks"). There was no way for a clinic to tell many patients the same thing (a closure, "please contact us", a change of services), so the case could not be tested at all.
+- **What:**
+  - `POST /staff/clinic-notices {notice, people}`, for the clinic's administrator (`write:staff`), gated with messaging. `GET` lists the notices on offer.
+  - A notice is one of a fixed list in `modules/comms/clinic_notices.py` (`clinic_closed`, `contact_clinic`, `service_change`), never free text, so nothing about anyone's care can be put in it.
+  - Each recipient is checked on its own: an active patient record of this customer (another customer's patient is simply not found), connected to this clinic, and not recorded as having died. One who fails is held back with a reason code (`not_found`, `not_this_clinic`, `deceased`), audited, and named back to the sender; the rest still get it. Only a malformed request (an unknown notice, no recipients, more than 500, a badly formed id) refuses the whole batch.
+  - Each patient gets an in-app notice; their own email, text and push choices then apply as for any update, and like a reminder it waits out their quiet hours. The email says only "your clinic has posted a notice for you".
+  - With an `Idempotency-Key`, a repeated click sends nothing twice; the staff screen sends one key per batch.
+  - Staff app: a "Send a notice to many patients" card on Messages, for the administrator, with search, choose-all-shown, the patient's own wording as a preview, and the held-back list after sending.
+- **Not built:** notices written by the clinic, scheduled sends, sending to a saved group, and per-recipient delivery status for the batch.
+- **Tests:** `tests/test_clinic_notices.py` (14); OpenAPI snapshot refreshed; capability gate, consumer contract and email-notice tests; the staff app type-checks.
+
+### DEV-434: recalling a notice after some of it has already gone out (5 December 2026)
+
+- **Why:** GHE-16 TC24 ("attempt cancellation after irreversible external delivery: what can be stopped is stopped, what has been delivered is recorded as not recallable, nothing is hidden"). A clinic notice sent by mistake (DEV-433) could not be taken back at all, and there was no record of which emails, texts and pushes belonged to it.
+- **What:**
+  - `foundation/batches.py`: while a batch is sent, `tagged(batch_ref)` marks it, and `queue_email`, `queue_text` and `queue_push` stamp each row with `batch_ref` (a new column on the three queues). `recall(batch_ref)` cancels that batch's rows still queued or held (wiped and masked as after a send) and counts the ones sent or being sent.
+  - `comms.NoticeBatch` (row-level secured) keeps each batch's counts; the in-app notices carry `batch_ref`.
+  - `POST /staff/clinic-notices/<batch>/recall`, for the clinic's administrator: the in-app notices are removed (and how many had already been opened is counted), queued messages are stopped, and what had already left is counted as `already_out` and shown, never hidden. Once only (a second recall is 409); another clinic's batch is not found. Audited with the counts.
+  - Staff app: the notice card lists recent batches with a Recall button, a warning before recalling, and afterwards says how many had already gone out and cannot be taken back, so the clinic can follow up.
+- **Not built:** a correction notice sent automatically to those who already had it; recall of single messages outside a batch.
+- **Tests:** `tests/test_clinic_notices.py` (7 more, 21 in all), with the identifier, capability gate, database grant and person-merge checks; OpenAPI snapshot refreshed; the staff app type-checks.
+
+### DEV-435: marketing only with a yes, and a no stops it at once (5 December 2026)
+
+- **Why:** GHE-16 TC51 ("patient withdraws optional marketing consent: marketing stops, including anything already queued; care messages continue"). There was no marketing at all and no choice to withdraw.
+- **What:**
+  - A consent purpose `clinic_news` ("Send me news and offers from my clinic"), off until the patient says yes (opt-in, as UK direct-marketing rules expect). It appears on the patient's privacy page with the other choices.
+  - A clinic notice `clinic_news` ("News and offers from your clinic") is the only marketing a clinic can send. It reaches only patients who said yes; anyone else is held back with `no_marketing_consent`, like any other unapproved recipient (DEV-433).
+  - Saying no (`POST /access/consent`) at once stops every marketing email, text and push still waiting for that patient (their confirmed address, their phone, their own devices; `foundation.batches.recall_to`) and removes their unread marketing notices from the app. Audited with the counts. Care notices and every other message are untouched; marketing that already went out stays recorded as sent.
+- **Not built:** an unsubscribe link in the marketing email itself; marketing by guardians' consent.
+- **Tests:** `tests/test_clinic_notices.py` (3 more, 24 in all) with the consent tests; the staff and patient apps type-check.
+
+### DEV-436: someone who leaves the team holds no waiting work (7 December 2026)
+
+- **Why:** GHE-16 TC11 ("change clinician team membership while a work item is pending: the item is re-routed to an eligible person or the team queue, never left with someone who can no longer act"). Switching a member off signed them out at once, but every work item they had taken stayed assigned to them (nobody else could take it: claiming someone else's item is refused), and a care handoff offered to them waited a full day before moving on.
+- **What:**
+  - `POST /staff/members/<id>/status` with `suspended` now also, in the same transaction, gives every open work item that person holds back to the clinic's shared queue (`workflow.release_all_held_by`: a "released" step in the item's history and an audit entry with reason `member_left`, both by the administrator), and moves each care handoff waiting for their answer on, as if they had declined (`workflow.handoffs.reroute_from`: to the fallback once, otherwise back to the sender, who sees it). The answer says how many (`released`, `rerouted`); the Team page shows it.
+  - A handoff is never passed to a fallback who has already left the team, whether after a decline, a timeout or this: it goes back to the sender instead.
+  - Switching the person back on gives nothing back automatically.
+- **Not built:** care links and patients a departing doctor looks after are not moved (a clinic decision, through handoffs); the partner portal's team has no work items.
+- **Tests:** `tests/test_member_left.py` (6), with the team, handoff and work-queue tests (55 in all); the staff app type-checks.
+
+### DEV-437: a clinic's own legal hold keeps a patient's records (7 December 2026)
+
+- **Why:** GHE-16 TC54 ("legal hold prevents immediate erasure"). A hold existed only on a data request (DEV-192, WF-T35), so a clinic under a legal duty to keep someone's records (a claim, an investigation, a regulator's request) had no way to record it unless the patient had asked for something.
+- **What:**
+  - New `rights.LegalHold` (RLS, append-only in spirit: lifting sets `ended_at`, the row stays). At most one standing hold per patient (a unique constraint); a second gives 409.
+  - `GET/POST /people/<id>/legal-hold` and `POST /people/<id>/legal-hold/lift`: the clinic administrator (R13) only, with a reason or note of 3 to 300 characters, for a patient linked to the clinic. Audited as `rights.legal_hold_placed` and `rights.legal_hold_lifted`. The reason is for staff and is never shown to the patient.
+  - While a hold stands, completing an erasure request is refused (as for a hold on the request), and the hold is a hold source for retention, so every batch leaves the patient's records alone, including a batch prepared before the hold.
+  - In-app notices are now a retention kind ("notifications", suggested 2 years): past the period, their title and text are replaced and the patient is removed.
+- **Not built:** a staff screen for placing a hold (API only for now); holds on a whole organisation or a date range.
+- **Tests:** `tests/test_legal_hold.py` (9), with the retention, rights and registry tests (149 in all).
+
+### DEV-438: a safety-critical journey runs only on an approved safety plan (7 December 2026)
+
+- **Why:** GHE-16 TC32 ("safety plan absent or unapproved: the safety-critical workflow cannot activate or dispatch"). A journey with clinical steps needed only the clinical switch (WFL-06); nothing said who acts, and how, when something urgent goes wrong on it.
+- **What:**
+  - A workflow definition whose path has a clinical review or handoff step is safety-critical. It carries a safety plan (20 to 2,000 characters), written by an administrator and approved by a different one (`POST /staff/workflows/definitions/<id>/plan`, `/approve-plan`, `/withdraw-plan` with a reason).
+  - Without an approved plan such a journey cannot be published, started by a person or automatically (DEV-395), or moved forward by a person or automatically; cancelling and blocking stay possible, so nothing is stranded. The check runs every time, like the clinical switch.
+  - The plan is not part of the frozen content: rewriting it clears the approval, and withdrawing the approval stops new work at once. A new version copies the text, which must be approved again.
+  - Writing, approving and withdrawing are audited (`orchestration.safety_plan_*`). The Workflows page shows the plan's state with Save, Approve and Withdraw.
+- **Not built:** timers and escalations already running on a journey keep firing after a withdrawal (stopping an alert would be less safe); the plan is free text, not a structured contact list.
+- **Tests:** `tests/test_safety_plan.py` (11), with the workflow engine, journey and pack tests (183 in all); the five apps type-check.
+
+### DEV-439: accepting an invitation is its own page, in every staff and partner app (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, section 13) lists `/auth/invite` ("accept invitation") apart from password reset. An invitation email opened the password-reset page, so a new person read "Choose a new password" and then "Password changed. You have been signed out everywhere". The partners app did not read the links in our emails at all: a lab, pharmacy, payer or employer user who was invited landed on the sign-in page with no way to choose a password.
+- **What:** invitation emails now link to `/?action=invite&token=…` (the server step is unchanged: the token's purpose decides what it may do, and older `action=reset` invitation links still work). The shared link page welcomes the person, asks for "your password", says "You have joined" afterwards, and, if the link expired or was used, tells them to ask their administrator for a new one. The partners app now has the link page (invitations, resets and email checks), like the staff, doctor and platform apps.
+- **Not built:** the address is still `/?action=invite`, not `/auth/invite`: the apps have no path routing yet (see the URL comparison). Patients are never invited, so the patient app is unchanged.
+- **Tests:** the team, onboarding, partner portal, sponsor and email tests check the new link; the five apps type-check.
+
+### DEV-440: see where you are signed in, and sign out one device (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, section 13) lists `/account/security` as "security and sessions". A person could only sign out everywhere: they could not see which browsers and phones held a session, or sign out one they lost.
+- **What:**
+  - New `trust.SignInSession` (RLS): one row per sign-in (password, registration, the second step, an outside sign-in) with a short device label made from the browser ("Chrome on Windows"; never the full browser string or the address), when it started, when it was last used (written at most every 5 minutes), when it expires, and when and by whom it was ended.
+  - The signed token carries the session's id; each request refuses a session that was ended. A token issued again on the same device (a new password, two-step switched on or off, the second step proved again) keeps the same session. Signing out everywhere still moves the epoch on, so every older session ends and drops off the list.
+  - `GET /auth/sessions` (your own, with "this device") and `POST /auth/sessions/<id>/end` (your own only; audited as `auth.session_ended`). The shared security section shows "Where you are signed in" in all five apps, with Sign out beside every other device.
+  - Tokens issued before this change carry no session: they keep working until they expire and are not listed.
+- **Not built:** an administrator cannot see or end a team member's sessions (they can suspend the member, which signs them out); old session rows are not yet in the retention list.
+- **Tests:** `tests/test_sign_in_sessions.py` (9), with the sign-in, password, two-step and registry tests.
+
+### DEV-441: a patient's test results, each with where it came from (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, section 14) lists `/portal/patient/results` ("diagnostic orders and results list") and `/portal/patient/results/{id}` ("authorized source-linked result detail"). Results were a card on the Records page and a line on My Tests & Requests; nothing showed one result with its source: who asked for it, which lab sent it, whether it was corrected, and who looked at it.
+- **What:**
+  - `GET /exchange/mine/<id>`: one of the patient's own requests with `ordered_by` (the clinic), `source` (the lab or service), every version received with how it came (a correction or an amendment, not final yet) and which is the latest, when it was reviewed and the reviewing doctor's name, and the measured values only when the patient may see them (a doctor reviewed this version a day ago, DEV-332; not while disputed or held for an identity check, DEV-385). The same checks as the values page; reading values here is audited the same way. Never the order number, the lab's reference or the doctor's summary.
+  - The patient app has a new **Results** page: tests and scans, newest first, each opening a detail with "Where this result came from" as a timeline, the values table and "Something wrong with this result?".
+- **Not built:** the address is still the app's own page, not `/portal/patient/results/{id}` (no path routing yet); the lab's PDF report is still for the clinic's doctors only (DEV-345).
+- **Tests:** `tests/test_result_detail.py` (6), with the exchange tests; the patient app type-checks.
+
+### DEV-442: a patient sees the approvals their clinic asked their insurer for (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, section 14) lists `/portal/patient/authorizations` ("coverage and authorization status") and `/{id}` ("authorization detail"). Prior authorizations (DEV-384) were seen only by the clinic and the payer; the patient, whose care waited on the answer, saw nothing until a claim.
+- **What:**
+  - `GET /claims/authorizations/mine`: the approvals the clinic asked for the patient (or a person a guardian acts for, with `read:coverage` for that person, as for their claims): what for, which insurer, the member number's last four only, where it stands (waiting, insurer needs more and what, approved with the insurer's reference and end date, ended, not approved and the reason), when asked and decided.
+  - `GET /claims/authorizations/mine/<id>`: the same, with the clinic that asked, the request number, and the claims that used the approval (what, when, how much, where each stands). Not found for anyone else.
+  - My Claims in the patient app has a card "Approvals asked for you", each opening its details.
+- **Not built:** the patient cannot ask for an approval or answer the insurer themselves (the clinic does both); no notice is sent when one is decided.
+- **Tests:** `tests/test_my_authorizations.py` (5), with the claims tests; the patient app type-checks.
+
+### DEV-443: a family member chooses whose account they are looking at (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, section 14) lists `/portal/caregiver` ("caregiver context selection"). A parent or guardian saw their own and every child's bookings, results, claims and messages mixed together, and a booking with no person named was refused as ambiguous.
+- **What:**
+  - Every request may carry `X-Zoiko-Acting-For: <person id>`. It only ever NARROWS: `trust.reachable_persons` keeps that one person if the login may already act for them (otherwise nobody), and the policy's OWN and PROXY checks fail for any other person, so reading and changing alike stay inside the chosen account. A malformed value is ignored; nothing is granted by it. `/me` still lists everyone the login may act for (the choices).
+  - A booking with no person named goes to the chosen person.
+  - The patient app shows a "Showing: Everyone / Me / <child>" choice in the top bar when the login acts for more than one person, a notice while looking at someone else's account, and reloads every page for the choice. The choice lasts for the browser tab and is cleared at sign-out, or when the access ends.
+- **Not built:** the address is not `/portal/caregiver`; the staff apps do not use this (staff reach patients through care relationships, not grants).
+- **Tests:** `tests/test_acting_for.py` (5), with the family, people, policy and API tests; the patient app type-checks.
+
+### DEV-444: an administrator sees what each role may do and changes a team member's roles (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0) lists `/portal/{role}/permissions`. The Team page could invite with one role and switch a person off or on. It could not show what a role allows, or change a person's roles afterwards.
+- **What:**
+  - `staff/directory` now gives each role this kind of organization can hand out with `can` (its areas, verbs and which records), read from `policy.role_capabilities`: the same rules the server decides with. It also gives `login_kind`. Only roles in `roles_allowed_here` are listed.
+  - `POST staff/members/<id>/roles {role}` adds a role. `POST staff/members/<id>/roles/<code>/end {reason}` ends one; the reason must be 3 to 64 characters. Both need `write:staff` and a recent second step, and both are audited (`staff.role_added`, `staff.role_ended`, plus `role.assign`, `role.end`). An ended role keeps its history.
+  - **Refused:**
+    - changing your own roles;
+    - a doctor's role for a login that is not a doctor's (only the administrator role crosses kinds);
+    - a role this kind of organization does not have;
+    - a role the person already holds;
+    - ending a person's only role (409: switch them off instead);
+    - ending the last active administrator.
+  - The operations Team page has a "Roles and what they may do" card, plus "Change roles" for each member. It lists the roles they hold, each with "End this role" and a reason, and has an "Add role" choice limited to roles that fit their login.
+- **Temporary, for the lead:** "only the administrator role crosses kinds" and "never end a person's only role" are my rules; the URL document does not say.
+- **Not built:**
+  - the address is not `/portal/{role}/permissions`;
+  - roles cannot be edited (what a role may do is fixed in the rules);
+  - there are no time-limited roles here (`effective_until` exists but is not offered).
+- **Tests:** `tests/test_member_roles.py` (6); the operations and partners apps type-check.
+
+### DEV-445: the full audit trail, searched and opened entry by entry (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0) lists a full audit viewer. Staff saw only the newest 50 entries, on the Compliance page and the dashboard.
+- **What:**
+  - `GET staff/audit` searches this customer's whole trail, newest first, 50 at a time:
+    - **Filters:** who (`actor`, a login id or `system`); what (`action`, a whole name or a family such as `staff`); result (`outcome`); which record (`object`); and days `since` and `until` (UTC, `until` inclusive).
+    - **Paging:** `next` is a sequence number to continue `before`.
+    - **Also returned:** `families`, the action families present.
+  - Bad values are refused with 422.
+  - `GET staff/audit/<seq>` gives one entry with everything stored on it:
+    - details, request, session fingerprint, purpose and rules digest;
+    - whether its seal still matches (`sealed_ok`) and whether it links to the entry before it (`linked_ok`).
+  - Both need `read:evidence` at the organization, under the existing rules. Clinic staff hold that right (doctor, receptionist, administrator); patients, employers and payers do not.
+  - Looking is recorded: one `evidence.audit_searched` per new search (not per page), and an `evidence.audit_entry_viewed` for each opened entry.
+  - The operations app has a new "Audit trail" page:
+    - filters: who, from the team list; what, from the families; result; record id; and dates;
+    - "Show older entries";
+    - an opened entry shows a "Seal intact" or "Seal broken" badge;
+    - "Save as spreadsheet" saves every match, up to 5,000 rows, a page at a time.
+- **For the lead:** the rules give receptionists and doctors the whole trail of their organization (`read:evidence` ORG). I kept the rules as they are; narrowing the viewer to administrators would be a change to the rules.
+- **Not built:**
+  - the address is not the URL document's path;
+  - there is no free-text search inside details;
+  - the platform (Zoiko staff) has no viewer across customers here.
+- **Tests:** `tests/test_audit_viewer.py` (6); the operations app type-checks.
+
 ### Note: the whole backend suite, run once on 23 November
 
 3,097 passed, 2 skipped, 4 failed (3 hours). The 4 failures were the API and event snapshot checks, because code was changed while the run was going (the merge events of DEV-365 and the endpoints of DEV-366 to DEV-368 were added after it started). Run again on the final code, the event catalogue and OpenAPI tests pass (31 passed, then the snapshot refreshed for the last new endpoint: 7 passed).

@@ -124,8 +124,10 @@ def queue_text(*, kind: str, to_number: str, template: str,
 
     version = version_of("text", wording, allowed)
     held = decide("text", template, version) == HOLD     # DEV-386: approved wording only
+    from .batches import current as current_batch
+
     return QueuedText.objects.create(
-        kind=kind[:32], to_number=number, template=template, body=body,
+        batch_ref=current_batch(), kind=kind[:32], to_number=number, template=template, body=body,
         template_version=version, state=MailState.HELD if held else MailState.QUEUED,
         content_digest=hashlib.sha256(f"{template}\n{body}".encode()).hexdigest())
 

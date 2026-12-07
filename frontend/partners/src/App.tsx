@@ -17,6 +17,7 @@ import { Requests } from "./pages/Requests";
 import { Services } from "./pages/Services";
 import { Team } from "./pages/Team";
 import { SignIn } from "./pages/SignIn";
+import { clearLink, LinkPage, readLinkAction } from "./pages/LinkActions";
 import { Sidebar, Topbar } from "./Shell";
 import type { Health } from "./types";
 import { useLoad } from "./useLoad";
@@ -24,7 +25,11 @@ import { t } from "@shared/i18n";
 
 export default function App() {
   const [session, setSessionState] = useState<Session | null>(loadSession());
+  const [link, setLink] = useState(readLinkAction());   // a link from one of our emails
   useEffect(() => { if (session) dropDevLogin(); }, [session]);   // development only
+  if (link) {
+    return <LinkPage link={link} onDone={() => { clearLink(); setLink(null); }} />;
+  }
   if (!session) {
     return <SignIn onSignedIn={(s) => { setSession(s); setSessionState(s); }} />;
   }

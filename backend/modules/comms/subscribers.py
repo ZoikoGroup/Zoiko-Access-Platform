@@ -69,12 +69,13 @@ _EMAIL_HEADLINE = {
     "exchange_reviewed": "Your doctor reviewed a result.",
     "exchange_consent": "A request is waiting for your agreement.",
     "claim_consent": "A claim is waiting for your agreement.",
+    "clinic_notice": "Your clinic has posted a notice for you.",       # TC16, DEV-433
 }
 
 
 # Only these wait for the end of the patient's quiet hours (DEV-181). A cancelled, moved or
 # confirmed appointment, a message from the clinic and a reviewed result go out at once.
-_ROUTINE = frozenset({"booking_reminder"})
+_ROUTINE = frozenset({"booking_reminder", "clinic_notice"})
 
 
 def _deceased(person_ref: str) -> bool:

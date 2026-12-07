@@ -14,7 +14,9 @@ from foundation.errors import ErrorCode, ZoikoError
 from foundation.request_context import (
     get_stated_purpose,
     reset_audit_extra,
+    reset_sign_in_session,
     set_audit_extra,
+    set_sign_in_session,
 )
 from modules.jurisdiction import api as jurisdiction
 from modules.policy import api as policy
@@ -114,10 +116,12 @@ def endpoint(
                 "purpose_code": purpose_for(auth),
                 "session_ref": hashlib.sha256(header.encode()).hexdigest()[:16],
             })
+            session = set_sign_in_session(auth.session_ref)
             try:
                 with bind_context(auth.context):
                     return view(request, auth, *args, **kwargs)
             finally:
+                reset_sign_in_session(session)
                 reset_audit_extra(token)
 
         run.allowed_methods = methods  # type: ignore[attr-defined]  # read by api/openapi.py

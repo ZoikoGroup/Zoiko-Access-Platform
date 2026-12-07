@@ -185,8 +185,10 @@ def queue_push(*, kind: str, subscription_ref: str, target: Target, template: st
     ctx = require_context()
     sealed = encrypt(json.dumps({"e": target.endpoint, "p": target.p256dh, "a": target.auth}),
                      tenant_id=ctx.tenant_id, context=_target_context(subscription_ref))
+    from .batches import current as current_batch
+
     return QueuedPush.objects.create(
-        cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, kind=kind[:32],
+        batch_ref=current_batch(), cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, kind=kind[:32],
         subscription_ref=subscription_ref, target_enc=sealed, title=TITLE, body=wording,
         urgency=urgency, next_attempt_at=not_before or utc_now())
 

@@ -25,6 +25,8 @@ urlpatterns = [
     path("auth/identities", views.auth_identities),
     path("auth/identities/<str:identity_id>/<str:step>", views.auth_identity_step),
     path("auth/logout", views.logout),
+    path("auth/sessions", views.auth_sessions),                                   # DEV-440
+    path("auth/sessions/<str:session_id>/end", views.auth_session_end),
     path("auth/login/second-step", two_step.login_second_step),
     path("auth/two-step", two_step.two_step),
     path("auth/two-step/set-up", two_step.two_step_set_up),
@@ -72,6 +74,8 @@ urlpatterns = [
     path("care-plans/<str:plan_id>/<str:step>", views.clinician_care_plan_step),
     path("care-tasks/<str:task_id>/<str:status>", views.care_task_step),
     path("my/care-plans", views.my_care_plans),
+    path("claims/authorizations/mine", views.authorizations_mine),                 # DEV-442
+    path("claims/authorizations/mine/<str:auth_id>", views.authorization_mine),
     path("claims/authorizations", views.claim_authorizations),
     path("claims/authorizations/<str:auth_id>/answer", views.claim_authorization_answer),
     path("claims/payer-authorizations", views.payer_authorizations),
@@ -96,6 +100,7 @@ urlpatterns = [
     path("my/notes", views.my_notes),
     path("my/notes/<str:note_id>", views.my_note),
     path("my/notes/<str:note_id>/attachments/<str:attachment_id>", views.my_note_attachment),
+    path("exchange/mine/<str:request_id>", views.exchange_mine_detail),           # DEV-441
     path("exchange/mine/<str:request_id>/values", views.exchange_mine_values),
     path("exchange/mine/<str:request_id>/trend", views.exchange_mine_trend),
     path("exchange/mine/<str:request_id>/<str:step>", views.exchange_mine_step),
@@ -242,6 +247,8 @@ urlpatterns = [
     path("webhooks/stripe/events", views.stripe_events),              # DEV-403
     path("staff/integrations/deliveries/<str:delivery_id>/redrive", views.staff_webhook_redrive),
     path("staff/rights/<str:case_id>/<str:step>", views.staff_rights_step),
+    path("people/<str:person_id>/legal-hold", views.person_legal_hold),            # TC54
+    path("people/<str:person_id>/legal-hold/lift", views.person_legal_hold_lift),  # TC54
     path("platform/overview", views.platform_overview),
     path("platform/forecast", views.platform_forecast),
     path("platform/completeness", views.platform_completeness),
@@ -306,6 +313,8 @@ urlpatterns = [
     path("platform/customers", views.platform_customers),
     path("staff/members", views.staff_invite),
     path("staff/members/<str:member_id>/status", views.staff_member_status),
+    path("staff/members/<str:member_id>/roles", views.staff_member_role_add),
+    path("staff/members/<str:member_id>/roles/<str:role_code>/end", views.staff_member_role_end),
     path("staff/members/<str:member_id>/resend-invite", views.staff_member_resend),
     path("staff/members/<str:member_id>/reset-two-step", two_step.staff_member_reset_two_step),
     path("directory/doctors", views.directory_doctors),
@@ -330,6 +339,8 @@ urlpatterns = [
     path("staff/dashboard", views.staff_dashboard),
     path("staff/forecast", views.staff_forecast),
     path("staff/compliance", views.staff_compliance),
+    path("staff/audit", views.staff_audit),
+    path("staff/audit/<int:seq>", views.staff_audit_event),
     path("staff/directory", views.staff_directory),
     path("staff/patients", views.staff_patients),
     path("staff/billing", billing.staff_billing),
@@ -358,6 +369,8 @@ urlpatterns = [
     path("my/phone-check", views.my_phone_check),
     path("my/phone-check/confirm", views.my_phone_confirm),
     path("my/contact-problem", views.my_contact_problem),                       # TC15
+    path("staff/clinic-notices", views.clinic_notices),                          # TC16
+    path("staff/clinic-notices/<str:batch_id>/recall", views.recall_clinic_notice),  # TC24
     path("people/<str:person_id>/contact-problems", views.person_contact_problems),  # TC15, TC46
     path("staff/alert-phone", views.staff_alert_phone),
     path("staff/alert-phone/confirm", views.staff_alert_phone_confirm),

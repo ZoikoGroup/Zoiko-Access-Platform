@@ -34,10 +34,20 @@ from django.db import IntegrityError, transaction
 from foundation.cell_context import build_context, require_context, tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.mail import queue_email
+from foundation.request_context import get_device, get_sign_in_session
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 
-from .models import Actor, ActorType, Credential, Organization, Person, Status, Tenant
+from .models import (
+    Actor,
+    ActorType,
+    Credential,
+    Organization,
+    Person,
+    SignInSession,
+    Status,
+    Tenant,
+)
 from .people import create_person, link_person_to_actor, preferred_language
 from .services import active_roles, assign_role, organization_names, register_actor
 
@@ -114,14 +124,17 @@ def _sign(body: str) -> str:
 
 def issue_token(
     *, tenant_public_id: str, actor_public_id: str, epoch: int, now: dt.datetime,
-    lifetime: dt.timedelta = TOKEN_LIFETIME, second_step_at: int = 0,
+    lifetime: dt.timedelta = TOKEN_LIFETIME, second_step_at: int = 0, session: str = "",
 ) -> str:
-    """`second_step_at`: when this person last proved their second step (Unix seconds), or 0."""
+    """`second_step_at`: when this person last proved their second step (Unix seconds), or 0.
+    `session`: the sign-in session (DEV-440) this token belongs to; empty for none."""
     payload = {
         "t": tenant_public_id, "a": actor_public_id, "e": epoch,
         "iat": int(now.timestamp()), "exp": int((now + lifetime).timestamp()),
         "m": int(second_step_at),
     }
+    if session:
+        payload["s"] = session
     body = _b64(json.dumps(payload, separators=(",", ":")).encode())
     return f"{TOKEN_PREFIX}.{body}.{_sign(body)}"
 
@@ -132,6 +145,7 @@ class TokenClaims:
     actor: str
     epoch: int
     second_step_at: int = 0
+    session: str = ""
 
 
 def read_token(token: str, *, now: dt.datetime | None = None) -> TokenClaims:
@@ -143,7 +157,8 @@ def read_token(token: str, *, now: dt.datetime | None = None) -> TokenClaims:
         data = json.loads(_unb64(body))
         if int(data["exp"]) <= int((now or utc_now()).timestamp()):
             raise ValueError
-        return TokenClaims(str(data["t"]), str(data["a"]), int(data["e"]), int(data.get("m", 0)))
+        return TokenClaims(str(data["t"]), str(data["a"]), int(data["e"]), int(data.get("m", 0)),
+                           str(data.get("s", "")))
     except (ValueError, KeyError, TypeError, binascii.Error):
         raise ZoikoError(ErrorCode.UNAUTHENTICATED) from None
 
@@ -249,7 +264,8 @@ def session_for(
     lifetime = REMEMBER_LIFETIME if kept else TOKEN_LIFETIME
     token = issue_token(
         tenant_public_id=tenant.public_id, actor_public_id=actor.public_id,
-        epoch=cred.session_epoch, now=now, lifetime=lifetime)
+        epoch=cred.session_epoch, now=now, lifetime=lifetime,
+        session=start_session(cred, now, lifetime))
     _audit(actor.public_id, action, AuditOutcome.ALLOWED, reason or ("remembered" if kept else ""))
     return LoginResult(
         token, now + lifetime, actor.public_id, actor.actor_type, cred.login,
@@ -326,7 +342,8 @@ def login(
                 lifetime = REMEMBER_LIFETIME if kept else TOKEN_LIFETIME
                 token = issue_token(
                     tenant_public_id=tenant.public_id, actor_public_id=actor.public_id,
-                    epoch=cred.session_epoch, now=now, lifetime=lifetime)
+                    epoch=cred.session_epoch, now=now, lifetime=lifetime,
+                    session=start_session(cred, now, lifetime))
                 _audit(actor.public_id, "auth.login", AuditOutcome.ALLOWED,
                        "remembered" if kept else "")
                 result = LoginResult(
@@ -430,13 +447,91 @@ def authenticate_token(token: str, *, clock: Clock | None = None) -> Authenticat
             if cred is not None and cred.actor.status == Status.ACTIVE else ()
         )
         deceased = cred is not None and login_of_deceased(cred.actor)
+        ended = cred is not None and claims.session != "" and not _session_in_use(
+            cred, claims.session, utc_now(clock))
     if (cred is None or cred.actor.status != Status.ACTIVE or cred.session_epoch != claims.epoch
-            or deceased):
+            or deceased or ended):
         raise _fail()
     return Authenticated(
         ctx, cred.actor.public_id, cred.actor.actor_type, tenant.name, tenant.type, roles,
         second_step_at=claims.second_step_at, two_step_on=cred.totp_enabled_at is not None,
-        must_set_up_two_step=must_set_up_two_step(tenant, cred.actor, cred))
+        must_set_up_two_step=must_set_up_two_step(tenant, cred.actor, cred),
+        session_ref=claims.session)
+
+
+# ------------------------------------------------------------------ sign-in sessions (DEV-440)
+SEEN_EVERY = dt.timedelta(minutes=5)     # how often "last used" is written: not on every request
+
+
+def start_session(cred: Credential, now: dt.datetime, lifetime: dt.timedelta) -> str:
+    """A new sign-in on the device this request came from. Inside the person's tenant."""
+    ctx = require_context()
+    row = SignInSession.objects.create(
+        actor=cred.actor, epoch=cred.session_epoch, device=get_device(),
+        expires_at=now + lifetime, last_seen_at=now, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id)
+    return row.public_id
+
+
+def carry_session(cred: Credential, now: dt.datetime, lifetime: dt.timedelta) -> str:
+    """The session of the current request, kept when its token is issued again (a new password,
+    two-step switched on or off, the second step proved again). Empty when there is none."""
+    ref = get_sign_in_session()
+    if not ref:
+        return ""
+    ctx = require_context()
+    row = SignInSession.objects.filter(public_id=ref, actor=cred.actor, ended_at__isnull=True,
+                                       cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
+    if row is None:
+        return ""
+    row.epoch, row.expires_at, row.last_seen_at = cred.session_epoch, now + lifetime, now
+    row.save(update_fields=["epoch", "expires_at", "last_seen_at", "updated_at"])
+    return ref
+
+
+def _session_in_use(cred: Credential, ref: str, now: dt.datetime) -> bool:
+    """Is this session still open? Notes when it was last used, at most every few minutes."""
+    row = SignInSession.objects.filter(public_id=ref, actor=cred.actor, cell_id=cred.cell_id,
+                                       tenant_id=cred.tenant_id).first()
+    if row is None or row.ended_at is not None:
+        return False
+    if now - row.last_seen_at >= SEEN_EVERY:
+        SignInSession.objects.filter(pk=row.pk).update(last_seen_at=now)
+    return True
+
+
+def list_sessions(actor_public_id: str, *, current: str = "",
+                  clock: Clock | None = None) -> list[dict[str, object]]:
+    """Where this person is signed in now: open, unexpired sessions of the current epoch (one
+    that signing out everywhere ended is not listed), most recently used first."""
+    now = utc_now(clock)
+    ctx = require_context()
+    cred = Credential.objects.filter(cell_id=ctx.cell_id, tenant_id=ctx.tenant_id,
+                                     actor__public_id=actor_public_id).first()
+    if cred is None:
+        return []
+    rows = SignInSession.objects.filter(
+        actor=cred.actor, epoch=cred.session_epoch, ended_at__isnull=True, expires_at__gt=now,
+        cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).order_by("-last_seen_at")
+    return [{"id": r.public_id, "device": r.device, "started_at": r.created_at.isoformat(),
+             "last_seen_at": r.last_seen_at.isoformat(), "expires_at": r.expires_at.isoformat(),
+             "current": r.public_id == current} for r in rows]
+
+
+def end_session(actor_public_id: str, session_ref: str, *, by: str,
+                clock: Clock | None = None) -> None:
+    """End ONE of this person's own sessions (a lost phone, a shared computer): its token stops
+    working at once; every other session goes on."""
+    ctx = require_context()
+    with transaction.atomic():
+        row = SignInSession.objects.select_for_update().filter(
+            public_id=session_ref, actor__public_id=actor_public_id, ended_at__isnull=True,
+            cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
+        if row is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        row.ended_at, row.ended_by_ref = utc_now(clock), by
+        row.save(update_fields=["ended_at", "ended_by_ref", "updated_at"])
+        record(actor_ref=by, action="auth.session_ended", object_type="sign_in_session",
+               object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
 
 
 def revoke_sessions(actor_public_id: str, *, by: str) -> None:
@@ -518,7 +613,7 @@ def change_password(
         token = issue_token(       # this session keeps its proved second step (DEV-380)
             tenant_public_id=Tenant.objects.get(id=ctx.tenant_id).public_id,
             actor_public_id=actor_public_id, epoch=cred.session_epoch, now=now,
-            second_step_at=second_step_at)
+            second_step_at=second_step_at, session=carry_session(cred, now, TOKEN_LIFETIME))
         return PasswordChange(ok=True, token=token, expires_at=now + TOKEN_LIFETIME)
 
 

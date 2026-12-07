@@ -27,7 +27,7 @@ from modules.policy import api as policy
 from .auth import set_password
 from .email_flows import send_invitation
 from .models import Actor, ActorType, Credential, Organization, RoleAssignment, Status, Tenant
-from .services import assign_role, register_actor, set_actor_status
+from .services import assign_role, end_assignment, register_actor, set_actor_status
 
 WRITE_STAFF = "write:staff"
 
@@ -212,3 +212,88 @@ def resend_invitation(
         )
         label = INVITABLE_ROLES.get(role.role.role_code if role else "", (None, "a team member"))[1]
         send_invitation(member.public_id, organization_name=org.name, role_label=label, clock=clock)
+
+
+# --- Changing what a team member may do (URL document: /portal/{role}/permissions, DEV-444) ---
+# An administrator adds one of the roles this kind of customer has, or ends one. Nobody changes
+# their own roles, a doctor's role goes only to a doctor's login, and the organization always keeps
+# at least one administrator. Every change is audited; an ended role stays in the history.
+
+ADMIN_ROLE = "R13"
+
+
+def _active_here(actor: Actor, org: Organization) -> Any:
+    return RoleAssignment.objects.filter(actor=actor, organization=org, status=Status.ACTIVE)
+
+
+def add_member_role(
+    member_public_id: str,
+    role_code: str,
+    *,
+    organization_public_id: str,
+    actor_public_id: str,
+    decision: policy.Decision,
+    clock: Clock | None = None,
+) -> dict[str, Any]:
+    """Give a team member one more role at this organization."""
+    _receipt(decision, actor_public_id, organization_public_id)
+    if role_code not in INVITABLE_ROLES:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["role"])
+    if role_code not in roles_allowed_here():
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["role"])
+    if member_public_id == actor_public_id:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)               # nobody raises their own access
+    with transaction.atomic():
+        org = _org(organization_public_id)
+        member = _member_at(member_public_id, org)
+        kind = INVITABLE_ROLES[role_code][0]
+        if role_code != ADMIN_ROLE and member.actor_type != kind:
+            # A receptionist's login cannot become a doctor's: a doctor is checked and named as one.
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["role"])
+        if _active_here(member, org).filter(role__role_code=role_code).exists():
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)        # they hold it already
+        done = assign_role(actor_public_id=member.public_id, organization_public_id=org.public_id,
+                           role_code=role_code, by=actor_public_id, clock=clock)
+        record(actor_ref=actor_public_id, action="staff.role_added", object_type="actor",
+               object_ref=member.public_id, outcome=AuditOutcome.ALLOWED,
+               details={"role": role_code, "assignment": done.public_id})
+        return {"id": member.public_id, "role": role_code, "assignment": done.public_id}
+
+
+def end_member_role(
+    member_public_id: str,
+    role_code: str,
+    *,
+    reason: str,
+    organization_public_id: str,
+    actor_public_id: str,
+    decision: policy.Decision,
+    clock: Clock | None = None,
+) -> dict[str, Any]:
+    """End one of a team member's roles at this organization. Their other roles stay."""
+    _receipt(decision, actor_public_id, organization_public_id)
+    why = " ".join(str(reason or "").split())
+    if not 3 <= len(why) <= 64:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["reason"])
+    if member_public_id == actor_public_id:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)               # nobody removes their own access
+    with transaction.atomic():
+        org = _org(organization_public_id)
+        member = _member_at(member_public_id, org)
+        held = list(_active_here(member, org).select_related("role"))
+        target = next((a for a in held if a.role.role_code == role_code), None)
+        if target is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        if len(held) == 1:
+            # Their only role: suspend the person instead, so nobody is left with a login and
+            # no role (which the screens could not explain).
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["role"])
+        if role_code == ADMIN_ROLE and not RoleAssignment.objects.filter(
+                organization=org, status=Status.ACTIVE, role__role_code=ADMIN_ROLE,
+                actor__status=Status.ACTIVE).exclude(actor=member).exists():
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["role"])  # the last administrator
+        end_assignment(target.public_id, reason=why, by=actor_public_id, clock=clock)
+        record(actor_ref=actor_public_id, action="staff.role_ended", object_type="actor",
+               object_ref=member.public_id, outcome=AuditOutcome.ALLOWED,
+               details={"role": role_code, "assignment": target.public_id})
+        return {"id": member.public_id, "role": role_code, "ended": True}

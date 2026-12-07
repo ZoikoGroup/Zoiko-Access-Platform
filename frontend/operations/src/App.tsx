@@ -7,6 +7,7 @@ import { Sidebar, Topbar } from "./Shell";
 import type { Health } from "./types";
 import { useLoad } from "./useLoad";
 import { Compliance } from "./pages/Compliance";
+import { AuditTrail } from "./pages/AuditTrail";
 import { Appointments } from "./pages/Appointments";
 import { Dashboard } from "./pages/Dashboard";
 import { Organizations, Patients } from "./pages/Lists";
@@ -16,6 +17,7 @@ import { PartnerSystems } from "./pages/PartnerSystems";
 import { Retention } from "./pages/Retention";
 import { Settings } from "./pages/Settings";
 import { AlertPhone } from "./pages/AlertPhone";
+import { ClinicNotices } from "./pages/ClinicNotices";
 import { WorkQueue } from "./pages/WorkQueue";
 import { FamilyRequests } from "./pages/FamilyRequests";
 import { Messages } from "./pages/Messages";
@@ -105,10 +107,11 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (page === "partner-systems") body = <PartnerSystems staff={staff} />;
   else if (page === "settings") body = <><Settings staff={staff} /><AlertPhone admin={session.roles.some((r) => r.role === "R13")} /></>;
   else if (page === "workflows") body = <WorkQueue staff={staff} onGo={setPage} />;
-  else if (page === "messages") body = <Messages staff={staff} />;
+  else if (page === "messages") body = <><Messages staff={staff} />{session.roles.some((r) => r.role === "R13") && <ClinicNotices />}</>;
   else if (page === "family") body = <FamilyRequests staff={staff} />;
   else if (page === "waitlist") body = <WaitingList staff={staff} />;
   else if (page === "compliance") body = <Compliance />;
+  else if (page === "audit") body = <AuditTrail />;
   else body = <Dashboard tenantName={session.tenantName} api={health.api} database={health.database} onGo={setPage} />;
 
   return (

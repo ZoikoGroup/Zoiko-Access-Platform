@@ -191,7 +191,7 @@ def me(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     with tenant_transaction():
         orgs = trust.organization_names()
         roles = trust.active_roles(auth.actor_public_id)
-        persons = trust.reachable_persons(auth.actor_public_id)
+        persons = trust.reachable_persons(auth.actor_public_id, everyone=True)   # DEV-443
         email = trust.email_status(auth.actor_public_id)
         display_name = trust.display_name_of(auth.actor_public_id)
         check = trust.name_check_states(only=auth.actor_public_id).get(
@@ -1827,6 +1827,65 @@ def staff_compliance(request: HttpRequest, auth: trust.Authenticated) -> HttpRes
     return JsonResponse({**_evidence_block(auth, org), "refused": summary})
 
 
+def _audit_day(request: HttpRequest, key: str, *, end: bool = False) -> dt.datetime | None:
+    raw = request.GET.get(key, "")
+    if not raw:
+        return None
+    try:
+        day = dt.date.fromisoformat(raw[:10])
+    except ValueError:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[key]) from None
+    start = dt.datetime.combine(day, dt.time.min, tzinfo=dt.timezone.utc)
+    return start + dt.timedelta(days=1) if end else start      # "until" includes that whole day
+
+
+@endpoint("GET")
+def staff_audit(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The whole audit trail of this customer, newest first, searched by who, what, result,
+    record and day, a page at a time (DEV-445). Needs the evidence right. Looking is recorded."""
+    org = _staff_only(auth)
+    _authorize(auth, "read:evidence", organization_public_id=org)
+    q = request.GET
+    before = q.get("before", "")
+    if before and not before.isdigit():
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["before"])
+    since, until = _audit_day(request, "since"), _audit_day(request, "until", end=True)
+    with tenant_transaction():
+        try:
+            found = evidence.search_events(
+                actor=q.get("actor", "")[:64], action=q.get("action", "")[:100],
+                outcome=q.get("outcome", ""), object_ref=q.get("object", "")[:64],
+                since=since, until=until, before_seq=int(before) if before else None)
+        except ValueError as bad:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[str(bad)]) from None
+        labels = trust.actor_labels()
+        families = evidence.action_families()
+        if not before:                       # one record per search, not per page
+            evidence.record(actor_ref=auth.actor_public_id, action="evidence.audit_searched",
+                            object_type="audit", object_ref="search",
+                            outcome=evidence.AuditOutcome.ALLOWED)
+    for row in found["events"]:
+        row["actor_label"] = labels.get(row["actor"], row["actor"])
+    return JsonResponse({**found, "next": str(found["next"]) if found["next"] else None,
+                         "families": families})
+
+
+@endpoint("GET")
+def staff_audit_event(request: HttpRequest, auth: trust.Authenticated, seq: int) -> HttpResponse:
+    """One audit entry with everything stored on it and whether its seal still holds."""
+    org = _staff_only(auth)
+    _authorize(auth, "read:evidence", organization_public_id=org)
+    with tenant_transaction():
+        event = evidence.event_detail(seq)
+        if event is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        event["actor_label"] = trust.actor_labels().get(event["actor"], event["actor"])
+        evidence.record(actor_ref=auth.actor_public_id, action="evidence.audit_entry_viewed",
+                        object_type="audit", object_ref=str(seq),
+                        outcome=evidence.AuditOutcome.ALLOWED)
+    return JsonResponse({"event": event})
+
+
 @endpoint("GET")
 def staff_directory(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     org = _staff_only(auth)
@@ -1836,11 +1895,48 @@ def staff_directory(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     # Only a hint for the screen (whether to show the buttons). The server enforces every change.
     data["can_manage"] = "R13" in auth.roles
     data["me"] = auth.actor_public_id
+    with tenant_transaction():
+        here = trust.roles_allowed_here()
+    # What each role may do, from the same rules the server decides with (DEV-444).
     data["grantable_roles"] = [
-        {"code": code, "label": label.removeprefix("a ").removeprefix("an ")}
-        for code, (_, label) in trust.INVITABLE_ROLES.items()
+        {"code": code, "label": label.removeprefix("a ").removeprefix("an "),
+         "login_kind": kind, "can": policy.role_capabilities(code)}
+        for code, (kind, label) in trust.INVITABLE_ROLES.items() if code in here
     ]
     return JsonResponse(data)
+
+
+@endpoint("POST")
+def staff_member_role_add(
+    request: HttpRequest, auth: trust.Authenticated, member_id: str
+) -> HttpResponse:
+    """An administrator gives a team member one more role here (DEV-444)."""
+    body = json_body(request)
+    org = _staff_only(auth)
+    decision = _authorize(auth, "write:staff", organization_public_id=org)
+    require_recent_second_step(auth)
+    with tenant_transaction():
+        done = trust.add_member_role(
+            member_id, text(body, "role"), organization_public_id=str(org),
+            actor_public_id=auth.actor_public_id, decision=decision)
+    return JsonResponse({"member": done}, status=201)
+
+
+@endpoint("POST")
+def staff_member_role_end(
+    request: HttpRequest, auth: trust.Authenticated, member_id: str, role_code: str
+) -> HttpResponse:
+    """An administrator ends one of a team member's roles here, with a reason (DEV-444)."""
+    body = json_body(request)
+    org = _staff_only(auth)
+    decision = _authorize(auth, "write:staff", organization_public_id=org)
+    require_recent_second_step(auth)
+    with tenant_transaction():
+        done = trust.end_member_role(
+            member_id, role_code, reason=str(body.get("reason") or ""),
+            organization_public_id=str(org), actor_public_id=auth.actor_public_id,
+            decision=decision)
+    return JsonResponse({"member": done})
 
 
 @endpoint("GET")
@@ -3763,6 +3859,35 @@ def exchange_mine_values(
 
 
 @endpoint("GET")
+def exchange_mine_detail(
+    request: HttpRequest, auth: trust.Authenticated, request_id: str
+) -> HttpResponse:
+    """One of my results with where it came from (DEV-441): who asked, which lab sent it, each
+    version and correction, who reviewed it and when, and its values once I may see them. The
+    same checks as the values: the patient, or a guardian allowed this kind of record."""
+    mine = _my_customer(auth)
+    with tenant_transaction():
+        reachable = trust.reachable_persons(auth.actor_public_id)
+    with tenant_transaction(_platform_context()):
+        rows = exchange.list_for_patients(tenant_ref=mine, person_refs=reachable)
+    found = next((r for r in rows if r["id"] == request_id), None)
+    if found is None or not is_allowed(auth, _EXCHANGE_READ[found["kind"]],
+                                       subject_ref=found["person"]):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    held = identity_held([found["person"]])     # a duplicate-record check (DEV-385)
+    with tenant_transaction(_platform_context()):
+        got = exchange.patient_result_detail(
+            request_ref=request_id, tenant_ref=mine, person_refs=[found["person"]],
+            actor_ref=auth.actor_public_id)
+    if held:
+        got.update(held="identity_check", values=None)
+    with tenant_transaction():
+        got["reviewed_by"] = trust.actor_labels().get(got.pop("reviewed_by_ref"), "")
+    got.pop("person", None)
+    return JsonResponse({"result": got})
+
+
+@endpoint("GET")
 def exchange_mine_trend(
     request: HttpRequest, auth: trust.Authenticated, request_id: str
 ) -> HttpResponse:
@@ -4876,6 +5001,36 @@ def claims_mine(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
     return JsonResponse(_with_cursor({"claims": out}, pg))
 
 
+@endpoint("GET")
+def authorizations_mine(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Approvals the clinic asked a payer for, before a service, for me or a person I act for
+    (URL architecture /portal/patient/authorizations; DEV-442). As for my claims: read:coverage
+    for each person."""
+    with tenant_transaction():
+        reachable = trust.reachable_persons(auth.actor_public_id)
+    mine = _my_customer(auth)
+    allowed = [p for p in reachable if is_allowed(auth, "read:coverage", subject_ref=p)]
+    with tenant_transaction(_platform_context()):
+        rows = claim.authorizations.for_patients(tenant_ref=mine, person_refs=allowed)
+    return JsonResponse({"authorizations": [
+        {k: v for k, v in r.items() if k != "person"} for r in rows]})
+
+
+@endpoint("GET")
+def authorization_mine(request: HttpRequest, auth: trust.Authenticated, auth_id: str
+                       ) -> HttpResponse:
+    """One approval, with the claims that used it. Not found for anyone else."""
+    with tenant_transaction():
+        reachable = trust.reachable_persons(auth.actor_public_id)
+    mine = _my_customer(auth)
+    allowed = [p for p in reachable if is_allowed(auth, "read:coverage", subject_ref=p)]
+    with tenant_transaction(_platform_context()):
+        got = claim.authorizations.for_patient_detail(auth_ref=auth_id, tenant_ref=mine,
+                                                      person_refs=allowed)
+    got.pop("person", None)
+    return JsonResponse({"authorization": got})
+
+
 @endpoint("POST")
 def claim_mine_step(
     request: HttpRequest, auth: trust.Authenticated, claim_id: str, step: str
@@ -5326,6 +5481,24 @@ def auth_reset_password(request: HttpRequest) -> HttpResponse:
     return _no_store(JsonResponse({"reset": True}))
 
 
+@endpoint("GET", during_set_up=True)
+def auth_sessions(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Where I am signed in now (URL architecture /account/security; DEV-440): device, when it
+    started and was last used, and which one is this. Never another person's."""
+    with tenant_transaction():
+        return JsonResponse({"sessions": trust.list_sessions(auth.actor_public_id,
+                                                             current=auth.session_ref)})
+
+
+@endpoint("POST", during_set_up=True)
+def auth_session_end(request: HttpRequest, auth: trust.Authenticated, session_id: str
+                     ) -> HttpResponse:
+    """End one of my own sessions: that device is signed out at once, the others go on."""
+    with tenant_transaction():
+        trust.end_session(auth.actor_public_id, session_id, by=auth.actor_public_id)
+    return JsonResponse({"ended": True, "was_this_device": session_id == auth.session_ref})
+
+
 @endpoint("POST")
 def auth_change_password(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """The signed-in person changes their own password. Needs the current one. Every other device
@@ -5439,6 +5612,13 @@ def staff_member_status(
             actor_public_id=auth.actor_public_id,
             decision=decision,
         )
+        # GHE-16 TC11 (DEV-436): someone who left holds nothing. In the same transaction, their
+        # open work goes back to the clinic's queue and care offered to them moves on.
+        if done["status"] == "suspended":
+            done["released"] = workflow.release_all_held_by(
+                done["id"], str(org), by=auth.actor_public_id)
+            done["rerouted"] = workflow.handoffs.reroute_from(
+                done["id"], str(org), by=auth.actor_public_id)
     return JsonResponse({"member": done})
 
 
@@ -5790,6 +5970,62 @@ def person_contact_problems(
             actor_ref=login, person_ref=person_id, channel=str(channel), kind=str(kind),
             source="staff", reported_by=auth.actor_public_id, note=note, incident_ref=incident)
     return JsonResponse({"problem": done}, status=201)
+
+
+@endpoint("GET", "POST")
+def clinic_notices(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: the notices a clinic may send to many patients at once. POST {notice, people}: send
+    one to each listed patient (up to 500). Each is checked on its own: one who is not approved
+    (not this clinic's patient, not an active record, or deceased) is held back with a reason,
+    and the rest still get it (GHE-16 TC16). The clinic's administrator only. With an
+    Idempotency-Key header, sending the same request again sends nothing twice: the repeat
+    answers 200 with the first send's counts (`result`) and no `withheld` list."""
+    org = _staff_only(auth)
+    if request.method == "GET":
+        _authorize(auth, "read:analytics", organization_public_id=org)
+        with tenant_transaction():
+            sent_before = comms.list_notice_batches(org) if org else []
+        return JsonResponse({"notices": [
+            {"code": code, "title": title, "body": body}
+            for code, (title, body) in comms.CLINIC_NOTICES.items()], "batches": sent_before})
+    _authorize(auth, "write:staff", organization_public_id=org)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    body = json_body(request)
+    notice, people = comms.check_clinic_notice(body.get("notice"), body.get("people"))
+
+    held: list[dict[str, str]] = []
+
+    def work() -> dict[str, Any]:
+        with tenant_transaction():
+            done = comms.send_clinic_notice(
+                organization_ref=org, notice=notice, people=people, by=auth.actor_public_id)
+        held.extend(done["withheld"])
+        # Kept for a repeat of this request: flat counts only (the list is in the audit).
+        return {"batch": done["batch"], "notice": notice, "sent": done["sent"],
+                "withheld": len(done["withheld"])}
+
+    outcome = _once(request, auth, scope="POST /staff/clinic-notices", body=body, work=work)
+    return JsonResponse({"result": outcome.result, "withheld": held},
+                        status=200 if outcome.replayed else 201)
+
+
+@endpoint("POST")
+def recall_clinic_notice(
+    request: HttpRequest, auth: trust.Authenticated, batch_id: str
+) -> HttpResponse:
+    """Recall a notice batch sent by mistake (GHE-16 TC24): its in-app notices are removed and
+    anything not yet sent is stopped; what already left by email, text or push cannot be taken
+    back and is counted in the answer (`already_out`). Once only: a second recall is a conflict.
+    The clinic's administrator only."""
+    org = _staff_only(auth)
+    _authorize(auth, "write:staff", organization_public_id=org)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    with tenant_transaction():
+        done = comms.recall_notice_batch(
+            organization_ref=org, batch_ref=batch_id, by=auth.actor_public_id)
+    return JsonResponse({"batch": done})
 
 
 @endpoint("POST")
@@ -7306,6 +7542,47 @@ def staff_rights_step(
     return JsonResponse({"request": _rights_json(done, staff=True)})
 
 
+@endpoint("GET", "POST")
+def person_legal_hold(
+    request: HttpRequest, auth: trust.Authenticated, person_id: str
+) -> HttpResponse:
+    """GET: the clinic's legal holds on this patient (newest first). POST {reason}: place one
+    (GHE-16 TC54): while it stands, no retention batch anonymises anything of theirs and no
+    erasure request of theirs can be completed. The clinic's administrator only; the reason is for
+    staff and is never shown to the patient."""
+    org = _staff_only(auth)
+    if request.method == "GET":
+        _authorize(auth, "read:rights", organization_public_id=org, subject_ref=person_id)
+        with tenant_transaction():
+            return JsonResponse({"holds": rights.legal_holds.holds_of(person_id)})
+    decision = _authorize(auth, "write:rights", organization_public_id=org, subject_ref=person_id)
+    if org is None or decision.role_code != "R13":
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    body = json_body(request)
+    with tenant_transaction():
+        if not trust.person_exists(person_id):
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        done = rights.legal_holds.place(person_ref=person_id, organization_ref=org,
+                                        reason=body.get("reason"), by=auth.actor_public_id)
+    return JsonResponse({"hold": done}, status=201)
+
+
+@endpoint("POST")
+def person_legal_hold_lift(
+    request: HttpRequest, auth: trust.Authenticated, person_id: str
+) -> HttpResponse:
+    """{note}: lift the standing hold, with a reason. The clinic's administrator only."""
+    org = _staff_only(auth)
+    decision = _authorize(auth, "write:rights", organization_public_id=org, subject_ref=person_id)
+    if org is None or decision.role_code != "R13":
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    body = json_body(request)
+    with tenant_transaction():
+        done = rights.legal_holds.lift(person_ref=person_id, note=body.get("note"),
+                                       by=auth.actor_public_id)
+    return JsonResponse({"hold": done})
+
+
 # ------------------------------------------------------------------ workflow engine (DEV-132)
 def _owners(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     labels = trust.actor_labels()
@@ -7350,9 +7627,13 @@ def staff_workflow_definitions(request: HttpRequest, auth: trust.Authenticated) 
 def staff_workflow_definition_step(
     request: HttpRequest, auth: trust.Authenticated, definition_id: str, step: str
 ) -> HttpResponse:
-    """edit | publish | version | retire."""
+    """edit | publish | version | retire | plan {plan} | approve-plan | withdraw-plan {reason}.
+
+    A safety-critical journey (one with a clinical review or handoff step) is published, started
+    and moved on only with a written safety plan that a second administrator approved (TC32)."""
     org = _staff_only(auth)
-    if step not in ("edit", "publish", "version", "retire"):
+    if step not in ("edit", "publish", "version", "retire", "plan", "approve-plan",
+                    "withdraw-plan"):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     body = json_body(request)
     decision = _authorize(auth, "write:workflow", organization_public_id=org)
@@ -7368,8 +7649,17 @@ def staff_workflow_definition_step(
                 organization_ref=org,
                 required_capabilities=body.get("required_capabilities"),
             )
+        elif step == "plan":
+            done = orchestration.write_plan(
+                definition_ref=definition_id, plan=body.get("plan"), actor_public_id=me,
+                decision=decision, organization_ref=org)
+        elif step == "withdraw-plan":
+            done = orchestration.withdraw_plan(
+                definition_ref=definition_id, reason=body.get("reason"), actor_public_id=me,
+                decision=decision, organization_ref=org)
         else:
             action = {
+                "approve-plan": orchestration.approve_plan,
                 "publish": orchestration.publish_definition,
                 "version": orchestration.new_version,
                 "retire": orchestration.retire_definition,

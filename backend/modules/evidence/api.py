@@ -5,10 +5,13 @@ Everything else (models, services, domain rules) is private. Enforced by import-
 """
 from .audit import (
     ChainReport,
+    action_families,
     activity_summary,
     chain_length,
+    event_detail,
     recent_events,
     record,
+    search_events,
     verify_chain,
     verify_since_checkpoint,
 )
@@ -17,6 +20,6 @@ from .models import AuditOutcome
 
 __all__ = [
     "AuditOutcome", "ChainReport", "activity_summary", "chain_length", "list_disclosures",
-    "recent_events",
+    "action_families", "event_detail", "recent_events", "search_events",
     "record", "record_disclosure", "verify_chain", "verify_since_checkpoint",
 ]

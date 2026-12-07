@@ -72,7 +72,11 @@ export interface Directory {
   }[];
   can_manage: boolean;
   me: string;
-  grantable_roles: { code: string; label: string }[];
+  grantable_roles: {
+    code: string; label: string; login_kind: string;
+    /** What the role may do, from the server's own rules (DEV-444). */
+    can: { resource: string; verbs: string[]; scope: string }[];
+  }[];
 }
 
 export interface PatientRow {

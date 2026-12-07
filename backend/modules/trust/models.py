@@ -392,6 +392,29 @@ class AuthToken(CellScopedModel):
         ]
 
 
+class SignInSession(CellScopedModel):
+    """One sign-in on one device (URL architecture: /account/security, "security and sessions";
+    DEV-440). Its id is carried in the signed token, so a person can see where they are signed in
+    and end one session without signing out everywhere. Nothing secret is kept: the device is a
+    short label from the browser ("Chrome on Windows"), never the full browser string or address.
+    `epoch` is the credential's session epoch when it started: signing out everywhere (or a new
+    password) moves the epoch on, which ends every older session at once."""
+
+    actor = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name="+")
+    epoch = models.PositiveIntegerField()
+    device = models.CharField(max_length=60, blank=True, default="")
+    expires_at = models.DateTimeField()
+    last_seen_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    ended_by_ref = models.CharField(max_length=22, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="signin_scope_idx"),
+            models.Index(fields=["actor", "ended_at"], name="signin_actor_idx"),
+        ]
+
+
 class ReleaseNote(CellScopedModel):
     """One line of the platform's release log: what version went live, when, and what changed.
     Written by Zoiko staff by hand. Add-only: a wrong entry is answered by a new one, never edited.

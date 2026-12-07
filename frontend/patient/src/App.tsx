@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
-import { ApiError, resendVerification, getBookings, getCoverage, getMe, getProfiles, getReferrals, getWaitlist, getNotifications, loadSession, setSession, signOutEverywhere, type Booking, type Me, type Notice, type CoverageRow, type ProfileRow, type Referral, type Session, type WaitEntry } from "./api";
+import { ApiError, resendVerification, getBookings, getCoverage, getMe, getAllProfiles, getActingFor, getProfiles, setActingFor, getReferrals, getWaitlist, getNotifications, loadSession, setSession, signOutEverywhere, type Booking, type Me, type Notice, type CoverageRow, type ProfileRow, type Referral, type Session, type WaitEntry } from "./api";
 import { displayName } from "./format";
 import { Appointments } from "./pages/Appointments";
 import { CareTeam } from "./pages/CareTeam";
@@ -21,6 +21,7 @@ import { MyClaims } from "./pages/MyClaims";
 import { Records } from "./pages/Records";
 import { MyNotes } from "./pages/MyNotes";
 import { MyProgramme } from "./pages/MyProgramme";
+import { Results } from "./pages/Results";
 import { MyRequests } from "./pages/MyRequests";
 import { SignIn } from "./pages/SignIn";
 import { QuickSearch } from "./QuickSearch";
@@ -29,7 +30,7 @@ import { Icon, Logo } from "./ui";
 import { formatClock, t, translated } from "@shared/i18n";
 
 export type PageId =
-  | "dashboard" | "find" | "doctors" | "appointments" | "referrals" | "records" | "careteam" | "family"
+  | "results" | "dashboard" | "find" | "doctors" | "appointments" | "referrals" | "records" | "careteam" | "family"
   | "bills" | "insurance" | "messages" | "notifications" | "privacy" | "profile" | "help" | "requests" | "notes" | "claims" | "programme";
 
 interface NavItem { id: PageId; label: string; icon: string; waitsFor?: string; capability?: string }
@@ -40,6 +41,7 @@ const NAV: NavItem[] = translated<NavItem[]>([  // labels are catalogue keys, re
   { id: "doctors", label: "pat.nav.doctors", icon: "providers", capability: "provider_directory" },
   { id: "appointments", label: "pat.nav.appointments", icon: "appointments", capability: "booking" },
   { id: "referrals", label: "pat.nav.referrals", icon: "referrals", capability: "referrals" },
+  { id: "results", label: "pat.nav.results", icon: "reports" },
   { id: "requests", label: "pat.nav.requests", icon: "services" },
   { id: "notes", label: "pat.nav.notes", icon: "services" },
   { id: "claims", label: "pat.nav.claims", icon: "compliance" },
@@ -55,7 +57,7 @@ const NAV: NavItem[] = translated<NavItem[]>([  // labels are catalogue keys, re
   { id: "profile", label: "pat.nav.profile", icon: "settings" },
   { id: "help", label: "pat.nav.help", icon: "integrations" },
 ]);
-const LIVE: PageId[] = ["dashboard", "find", "doctors", "appointments", "referrals", "notifications", "profile", "insurance", "records", "careteam", "privacy", "family", "messages", "help", "bills", "requests", "notes", "claims", "programme"];
+const LIVE: PageId[] = ["dashboard", "find", "doctors", "appointments", "referrals", "notifications", "profile", "insurance", "records", "careteam", "privacy", "family", "messages", "help", "bills", "requests", "notes", "claims", "programme", "results"];
 
 function startPage(): PageId {
   const wanted = new URLSearchParams(window.location.search).get("page");
@@ -70,6 +72,8 @@ export default function App() {
   const [referrals, setReferrals] = useState<Referral[]>([]);
   const [waiting, setWaiting] = useState<WaitEntry[]>([]);
   const [profiles, setProfiles] = useState<ProfileRow[]>([]);
+  const [everyone, setEveryone] = useState<ProfileRow[]>([]);       // whose account to act in
+  const [acting, setActing] = useState(getActingFor());
   const [coverage, setCoverage] = useState<CoverageRow[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [unread, setUnread] = useState(0);
@@ -84,6 +88,8 @@ export default function App() {
 
   const forget = useCallback(() => {
     setSession(null);
+    setActing("");
+    setEveryone([]);
     setSessionState(null);
     setMe(null);
     setBookings([]);
@@ -98,9 +104,13 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [who, list, inbox, sent, queue, mine, cover] = await Promise.all([
+      const [who, list, inbox, sent, queue, mine, cover, all] = await Promise.all([
         getMe(), getBookings(), getNotifications(), getReferrals(), getWaitlist(), getProfiles(),
-        getCoverage()]);
+        getCoverage(), getAllProfiles()]);
+      setEveryone(all);
+      if (getActingFor() && !all.some((x) => x.person === getActingFor())) {   // access ended
+        setActingFor(""); setActing("");
+      }
       setMe(who);
       setBookings(list);
       setReferrals(sent);
@@ -137,7 +147,12 @@ export default function App() {
   const off = me?.switched_off ?? [];
   const visibleNav = NAV.filter((n) => !n.capability || !off.includes(n.capability));
   // The patient's own saved name (My Profile) when there is one; otherwise a name made from the login.
-  const ownName = profiles.find((x) => x.own)?.name.trim() ?? "";
+  const ownName = everyone.find((x) => x.own)?.name.trim() ?? profiles.find((x) => x.own)?.name.trim() ?? "";
+  const label = (x: ProfileRow) => (x.own ? t("pat.act.me") : x.name.trim() || t("pat.act.unnamed"));
+  const actingAs = everyone.find((x) => x.person === acting);
+  function chooseAccount(person: string) {
+    setActingFor(person); setActing(person); void refresh();
+  }
   const name = ownName ? ownName.split(" ")[0] : displayName(session.login);
   let body;
   if (!me) body = <div className="notice">Loading…</div>;
@@ -157,6 +172,7 @@ export default function App() {
   else if (page === "profile") body = <Profile key={profiles.map((x) => x.name).join("|")} profiles={profiles} onSaved={refresh} />;
   else if (page === "referrals") body = <Referrals referrals={referrals} />;
   else if (page === "requests") body = <MyRequests />;
+  else if (page === "results") body = <Results />;
   else if (page === "notes") body = <MyNotes />;
   else if (page === "claims") body = <MyClaims />;
   else if (page === "programme") body = <MyProgramme />;
@@ -179,6 +195,14 @@ export default function App() {
           <Icon name="bell" size={20} />
           {unread > 0 && <span className="bell-badge">{unread > 9 ? "9+" : unread}</span>}
         </button>
+        {everyone.length > 1 && (
+          <label className="acting-for">{t("pat.act.label")}
+            <select value={acting} onChange={(e) => chooseAccount(e.target.value)}>
+              <option value="">{t("pat.act.everyone")}</option>
+              {everyone.map((x) => <option key={x.person} value={x.person}>{label(x)}</option>)}
+            </select>
+          </label>
+        )}
         <span className="chip" title={t("pat.shell.groupTitle")}>{me?.tenant ?? "…"}</span>
         <div className="user">
           <div className="avatar">{name.slice(0, 2).toUpperCase()}</div>
@@ -209,7 +233,13 @@ export default function App() {
             {asOf && ` ${t("shell.staleData", { time: formatClock(asOf) })}`}
           </div>
         )}
-        {body}
+        {actingAs && !actingAs.own && (
+          <div className="notice" role="status">
+            {t("pat.act.banner", { name: label(actingAs) })}{" "}
+            <button className="btn ghost" onClick={() => chooseAccount("")}>{t("pat.act.showAll")}</button>
+          </div>
+        )}
+        <div key={acting || "everyone"}>{body}</div>
       </main>
     </div>
   );

@@ -40,7 +40,7 @@ from modules.policy import api as policy
 from modules.trust import api as trust
 from modules.waitlist import api as waitlist
 
-from .definitions import CLINICAL
+from .definitions import CLINICAL, plan_ready, require_plan
 from .models import (
     DefinitionStatus,
     Escalation,
@@ -296,6 +296,7 @@ def _clinical_must_be_on(definition: Any) -> None:
     on = getattr(settings, "WORKFLOW_CLINICAL_ENABLED", False)
     if set(definition.path) & CLINICAL and not on:
         raise ZoikoError(ErrorCode.POLICY_DENIED)
+    require_plan(definition)       # GHE-16 TC32: and an approved safety plan, checked every time
 
 
 def _stale_timers(inst: WorkflowInstance, only_state: str | None = None) -> None:
@@ -413,6 +414,8 @@ def start_automatically(
         if set(definition.path) & CLINICAL and not getattr(
                 settings, "WORKFLOW_CLINICAL_ENABLED", False):
             return None
+        if not plan_ready(definition):
+            return None                                   # TC32: no approved safety plan
         if definition.required_capabilities:
             from modules.jurisdiction import api as jurisdiction
 
@@ -482,6 +485,8 @@ def advance_automatically(
             if to_state not in path or set(path) & CLINICAL and not getattr(
                     settings, "WORKFLOW_CLINICAL_ENABLED", False):
                 return None
+            if not plan_ready(inst.definition):
+                return None                                # TC32: no approved safety plan
             if inst.definition.required_capabilities:
                 from modules.jurisdiction import api as jurisdiction
 
