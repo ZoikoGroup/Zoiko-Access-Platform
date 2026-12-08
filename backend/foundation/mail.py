@@ -110,12 +110,15 @@ def cancel_queued(*, kind: str, to_address: str) -> int:
 def cancel_all_to(to_address: str) -> int:
     """Cancel every email still waiting for this address, of any kind (GHE-16 TC15/TC46): the
     address reaches the wrong person, so nothing queued for it may go, and nothing is resent
-    automatically. Queued or held rows only: one already being sent cannot be taken back. Wiped and
-    masked as after a send; the content fingerprint stays as evidence. Returns how many."""
+    automatically. One already being sent cannot be taken back, but it is never tried again
+    (DEV-587). Wiped and masked as after a send; the content fingerprint stays as evidence.
+    Returns how many were stopped before sending."""
     address = to_address.strip().lower()
-    rows = QueuedEmail.objects.filter(
-        to_address=address, state__in=[MailState.QUEUED, MailState.HELD])
-    return rows.update(state=MailState.CANCELLED, body="", to_address=mask_address(address))
+    gone = {"state": MailState.CANCELLED, "body": "", "to_address": mask_address(address)}
+    rows = QueuedEmail.objects.filter(to_address=address)
+    stopped = rows.filter(state__in=[MailState.QUEUED, MailState.HELD]).update(**gone)
+    rows.filter(state=MailState.SENDING).update(locked_until=None, **gone)
+    return stopped
 
 
 @dataclass(frozen=True)
@@ -154,6 +157,11 @@ def send_due(*, limit: int = 20, clock: Clock | None = None) -> SendResult:
 
     sent = retrying = failed = 0
     for pk, ref, address, subject, body, attempts in claimed:
+        # Only while it is still ours: one cancelled meanwhile is not sent, and a failure never
+        # puts a cancelled one back in the queue (DEV-587).
+        mine = QueuedEmail.objects.filter(pk=pk, state=MailState.SENDING)
+        if not mine.exists():
+            continue
         try:
             EmailMessage(subject=subject, body=body, to=[address],
                          from_email=settings.DEFAULT_FROM_EMAIL,
@@ -165,20 +173,17 @@ def send_due(*, limit: int = 20, clock: Clock | None = None) -> SendResult:
                 # (the server's answer may quote the message, so it is never kept).
                 _record_attempt(ref, attempts, "failed", REJECTED)
                 log.warning("email %s refused by the mail server, not retried", ref)
-                QueuedEmail.objects.filter(pk=pk).update(
-                    state=MailState.FAILED, last_error=REJECTED, locked_until=None, body="",
-                    to_address=mask_address(address))
+                mine.update(state=MailState.FAILED, last_error=REJECTED, locked_until=None,
+                            body="", to_address=mask_address(address))
                 failed += 1
                 continue
             _record_attempt(ref, attempts, "failed", error)
             if attempts >= MAX_ATTEMPTS:
-                QueuedEmail.objects.filter(pk=pk).update(
-                    state=MailState.FAILED, last_error=error, locked_until=None)
+                mine.update(state=MailState.FAILED, last_error=error, locked_until=None)
                 failed += 1
             else:
-                QueuedEmail.objects.filter(pk=pk).update(
-                    state=MailState.QUEUED, last_error=error, locked_until=None,
-                    next_attempt_at=now + _backoff(attempts))
+                mine.update(state=MailState.QUEUED, last_error=error, locked_until=None,
+                            next_attempt_at=now + _backoff(attempts))
                 retrying += 1
         else:
             _record_attempt(ref, attempts, "accepted")

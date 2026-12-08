@@ -338,6 +338,7 @@ def test_valid_diagnostic_report_advances_exchange_to_result_available(
         clock=None,
         values=[],
         preliminary=False,                 # a final report (DEV-370)
+        received_at=None,                  # it has only just arrived (DEV-585)
     )
 
 
@@ -536,7 +537,7 @@ def test_a_corrected_report_for_a_delivered_result_becomes_a_new_version(
     mock_exchange.correct_result.assert_called_once_with(
         request_ref="req-valid-001", tenant_ref="partner_tenant_99", actor_ref=client.public_id,
         result_ref="rep-201", summary="Corrected: haemoglobin 128 g/L.", flag="normal",
-        correction="corrected", clock=None, values=[], preliminary=False,
+        correction="corrected", clock=None, values=[], preliminary=False, received_at=None,
     )
     assert mock_rec.call_args.kwargs["action"] == "integration.fhir_report_corrected"
 

@@ -599,7 +599,7 @@ export interface FhirIssue {
   text: string;
 }
 
-export type FhirQuarantineState = "held" | "discarded" | "resend_requested" | "released";
+export type FhirQuarantineState = "held" | "discarded" | "resend_requested" | "released" | "superseded";
 
 export interface FhirQuarantineItem {
   public_id: string;

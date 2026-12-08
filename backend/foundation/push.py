@@ -38,6 +38,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from django.conf import settings
 from django.db import connection, transaction
+from django.db.models import Q
 
 from .crypto import CryptoError, decrypt, encrypt
 from .errors import ErrorCode, ZoikoError
@@ -236,8 +237,10 @@ def send_due_pushes(*, limit: int = 50, clock: Clock | None = None,
         return 0
     now = utc_now(clock)
     with transaction.atomic():
+        # due ones, and ones a worker took and never finished (it stopped), as for email
         rows = list(QueuedPush.objects.select_for_update(skip_locked=True).filter(
-            state=MailState.QUEUED, next_attempt_at__lte=now).order_by("created_at")[:limit])
+            Q(state=MailState.QUEUED, next_attempt_at__lte=now)
+            | Q(state=MailState.SENDING, locked_until__lt=now)).order_by("created_at")[:limit])
         for row in rows:
             row.state, row.attempts = MailState.SENDING, row.attempts + 1
             row.locked_until = now + CLAIM_FOR

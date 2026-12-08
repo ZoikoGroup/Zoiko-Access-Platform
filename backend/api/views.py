@@ -4025,8 +4025,8 @@ def staff_held_results(request: HttpRequest, auth: trust.Authenticated) -> HttpR
     _authorize(auth, "write:referral", organization_public_id=org)
     mine = _my_customer(auth)
     with tenant_transaction(_platform_context()):
-        rows = exchange.list_held(mine)
-    return JsonResponse({"held": rows})
+        rows, closed = exchange.list_held(mine), exchange.list_closed_held(mine)
+    return JsonResponse({"held": rows, "closed": closed})
 
 
 @endpoint("POST")

@@ -27,6 +27,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import connection, transaction
+from django.db.models import Q
 
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.models import MailState, ProviderCircuit, QueuedText
@@ -35,6 +36,8 @@ from foundation.timeutil import Clock, utc_now
 log = logging.getLogger("zoiko.texts")
 REJECTED = "rejected"          # last_error of a message the provider refused (GHE-16 TC23)
 UNCONFIRMED = "unconfirmed"    # last_error of a send whose answer never came (GHE-16 TC22)
+# last_error while a text is with the provider: if the worker stops here, it may have gone.
+HANDED_OVER = "handed_over"
 # The queued text being handed to the provider right now, so Twilio's delivery receipt can name it
 # even when Twilio's own answer (with its id) is lost to a timeout.
 _sending_ref: contextvars.ContextVar[str] = contextvars.ContextVar("sending_ref", default="")
@@ -132,15 +135,18 @@ def queue_text(*, kind: str, to_number: str, template: str,
 
 def cancel_texts_to(to_number: str) -> int:
     """Cancel every text still waiting for this number (GHE-16 TC15/TC46): the number reaches the
-    wrong person, so nothing queued for it may go, and nothing is resent automatically. Queued or
-    held rows only: one already being sent cannot be taken back. The body is wiped and the number
-    masked, as after a send; the content fingerprint stays as evidence. Returns how many."""
+    wrong person, so nothing queued for it may go, and nothing is resent automatically. One already
+    being sent cannot be taken back, but it is never tried again (DEV-587). The body is wiped and
+    the number masked, as after a send; the content fingerprint stays as evidence. Returns how many
+    were stopped before sending."""
     number = (to_number or "").replace(" ", "")
     if not number:
         return 0
-    rows = QueuedText.objects.filter(
-        to_number=number, state__in=[MailState.QUEUED, MailState.HELD])
-    return rows.update(state=MailState.CANCELLED, body="", to_number=mask_number(number))
+    gone = {"state": MailState.CANCELLED, "body": "", "to_number": mask_number(number)}
+    rows = QueuedText.objects.filter(to_number=number)
+    stopped = rows.filter(state__in=[MailState.QUEUED, MailState.HELD]).update(**gone)
+    rows.filter(state=MailState.SENDING).update(locked_until=None, **gone)
+    return stopped
 
 
 # ------------------------------------------------------------------ providers
@@ -275,8 +281,18 @@ def send_due_texts(*, limit: int = 20, clock: Clock | None = None,
     if _breaker_open(now):
         return 0                                   # the provider is resting: texts wait (DEV-200)
     with transaction.atomic():
+        # A worker that stopped with a text already handed over: it may have gone, so it is never
+        # sent again (TC22), and is recorded like a send that timed out.
+        for row in QueuedText.objects.select_for_update(skip_locked=True).filter(
+                state=MailState.SENDING, last_error=HANDED_OVER, locked_until__lt=now):
+            row.state, row.sent_at, row.last_error = MailState.SENT, now, UNCONFIRMED
+            row.body, row.to_number, row.locked_until = "", mask_number(row.to_number), None
+            row.save(update_fields=["state", "sent_at", "last_error", "body", "to_number",
+                                    "locked_until", "updated_at"])
+        # due ones, and ones a worker took but never handed over (it stopped first)
         rows = list(QueuedText.objects.select_for_update(skip_locked=True).filter(
-            state=MailState.QUEUED, next_attempt_at__lte=now).order_by("created_at")[:limit])
+            Q(state=MailState.QUEUED, next_attempt_at__lte=now)
+            | Q(state=MailState.SENDING, locked_until__lt=now)).order_by("created_at")[:limit])
         for row in rows:
             row.state, row.attempts = MailState.SENDING, row.attempts + 1
             row.locked_until = now + CLAIM_FOR
@@ -285,11 +301,15 @@ def send_due_texts(*, limit: int = 20, clock: Clock | None = None,
     sent = 0
     tripped = False
     for pk, public_id, number, body, attempts in claimed:
+        # Only while it is still ours: one cancelled meanwhile is not sent, and a failure never
+        # puts a cancelled one back in the queue.
+        mine = QueuedText.objects.filter(pk=pk, state=MailState.SENDING)
         if tripped:
             # The breaker opened during this batch: put the rest back untouched, try not used up.
-            QueuedText.objects.filter(pk=pk).update(
-                state=MailState.QUEUED, attempts=attempts - 1, locked_until=None)
+            mine.update(state=MailState.QUEUED, attempts=attempts - 1, locked_until=None)
             continue
+        if not mine.update(last_error=HANDED_OVER):
+            continue                               # cancelled since it was picked up
         token = _sending_ref.set(public_id)
         try:
             ref = deliver(number, body)
@@ -308,19 +328,17 @@ def send_due_texts(*, limit: int = 20, clock: Clock | None = None,
             # blamed (the breaker is for an unreachable provider). Logged with no text and only
             # the masked number; counted as "rejected" on the platform screen.
             log.warning("text refused by the provider, not retried: to %s", mask_number(number))
-            QueuedText.objects.filter(pk=pk).update(
-                state=MailState.FAILED, last_error=REJECTED, locked_until=None,
-                body="", to_number=mask_number(number))
+            mine.update(state=MailState.FAILED, last_error=REJECTED, locked_until=None,
+                        body="", to_number=mask_number(number))
             continue
         except Exception as exc:  # noqa: BLE001 - any failure means "try again later"
             tripped = _note(False, now)
             error = type(exc).__name__[:64]
             if attempts >= MAX_ATTEMPTS:
-                QueuedText.objects.filter(pk=pk).update(
-                    state=MailState.FAILED, last_error=error, locked_until=None,
-                    body="", to_number=mask_number(number))
+                mine.update(state=MailState.FAILED, last_error=error, locked_until=None,
+                            body="", to_number=mask_number(number))
             else:
-                QueuedText.objects.filter(pk=pk).update(
+                mine.update(
                     state=MailState.QUEUED, last_error=error, locked_until=None,
                     next_attempt_at=now + dt.timedelta(seconds=min(3600, 30 * 2 ** attempts)))
         else:

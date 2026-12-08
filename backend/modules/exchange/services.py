@@ -571,6 +571,8 @@ def clinic_step(
             row.needs_rereview = False
         row.entity_version += 1
         row.save()
+        if target == State.CANCELLED:
+            _close_held(row, "cancelled", actor_ref)
         _event(row, step, "clinic", actor_ref)
         _audit(actor_ref, f"exchange.{step}", row)
         return {**clinic_dict(row), "changed": True}
@@ -616,6 +618,7 @@ def partner_step(
     patient_birth_date: Any = None,
     checked: bool = False,
     fulfilment: Any = None,
+    received_at: Any = None,
 ) -> dict[str, Any]:
     if step == "withdraw":
         return _withdraw(request_ref=request_ref, tenant_ref=tenant_ref, actor_ref=actor_ref,
@@ -671,6 +674,7 @@ def partner_step(
             row.decision_note = note
         if step == "deliver":
             row.result_ref, row.result_at = result_ref, now
+            row.result_received_at = received_at or now
             row.result_flag = str(flag or "")
             row.result_version = 1
             row.result_preliminary = bool(preliminary)
@@ -685,6 +689,8 @@ def partner_step(
                 )
         row.entity_version += 1
         row.save()
+        if step == "deliver":
+            _close_held(row, "delivered", actor_ref)
         _event(row, step, "partner", actor_ref)
         _audit(actor_ref, f"exchange.{step}", row)
         return {**partner_dict(row), "changed": True}
@@ -873,6 +879,8 @@ def withdraw_consent(*, request_ref: str, tenant_ref: str, actor_ref: str) -> di
             row.state = State.CANCELLED
         row.entity_version += 1
         row.save()
+        if row.state == State.CANCELLED:
+            _close_held(row, "cancelled", actor_ref)
         _event(row, "consent_withdrawn", "patient", actor_ref)
         _audit(actor_ref, "exchange.consent_withdrawn", row)
         return patient_dict(row)
@@ -948,7 +956,35 @@ def _held_context(row: HeldResult) -> str:
     return f"exchange:{row.request.public_id}:held:{row.public_id}"
 
 
+_OPEN_HELD = (HeldStatus.HELD, HeldStatus.RELEASE_PROPOSED)
+CLOSED_SHOWN_DAYS = 7
+
+
+def _close_held(req: ExchangeRequest, why: str, actor: str) -> None:
+    """What is still held for this request is out of date: nobody may release it any more
+    (DEV-584). It stays on record. The caller holds the lock on the request."""
+    for h in HeldResult.objects.select_for_update().filter(
+            request=req, status__in=_OPEN_HELD, **_scope()):
+        h.status, h.note, h.decided_by_ref = HeldStatus.CLOSED, why, actor
+        h.entity_version += 1
+        h.save()
+        _audit(actor, f"exchange.held_closed_{why}", req)
+
+
+def _same_held(h: HeldResult, reason: str, payload: dict[str, Any]) -> bool:
+    try:
+        return h.reason == reason and _held_payload(h) == json.loads(json.dumps(payload))
+    except CryptoError:
+        return False
+
+
 def _hold(req: ExchangeRequest, reason: str, actor: str, payload: dict[str, Any]) -> None:
+    """One request has at most one result waiting: the same one sent again adds nothing, and a
+    different one takes the older one's place (DEV-584)."""
+    if any(_same_held(h, reason, payload) for h in HeldResult.objects.select_related(
+            "request").filter(request=req, status__in=_OPEN_HELD, **_scope())):
+        return
+    _close_held(req, "newer", actor)
     row = HeldResult(request=req, reason=reason, payload_enc="", delivered_by_ref=actor,
                      **_scope())
     row.payload_enc = encrypt(json.dumps(payload), tenant_id=req.tenant_id,
@@ -958,7 +994,7 @@ def _hold(req: ExchangeRequest, reason: str, actor: str, payload: dict[str, Any]
 
 
 def _last_held(r: ExchangeRequest) -> dict[str, Any] | None:
-    found = r.held.order_by("-created_at").first()
+    found = r.held.exclude(status=HeldStatus.CLOSED).order_by("-created_at").first()
     if found is None:
         return None
     return {"status": found.status, "reason": found.reason, "note": found.note}
@@ -982,7 +1018,35 @@ def held_dict(h: HeldResult) -> dict[str, Any]:
     return {"id": h.public_id, "request": r.public_id, "ref_no": r.ref_no, "token": r.subject_token,
             "label": r.label, "partner": r.to_name, "patient": r.person_ref, "reason": h.reason,
             "status": h.status, "proposed_by": h.proposed_by_ref, "note": h.note,
-            "is_correction": _is_correction(h), "created_at": h.created_at.isoformat()}
+            "is_correction": _is_correction(h), "replaces": _replaced_count(h),
+            "created_at": h.created_at.isoformat()}
+
+
+def _replaced_count(h: HeldResult) -> int:
+    """How many earlier held results this one took the place of, since the last filed result."""
+    earlier = h.request.held.filter(status=HeldStatus.CLOSED, note="newer")
+    if h.request.result_at is not None:
+        earlier = earlier.filter(created_at__gt=h.request.result_at)
+    return earlier.count()
+
+
+def list_closed_held(tenant_ref: str, clock: Clock | None = None) -> list[dict[str, Any]]:
+    """Held results the clinic no longer has to decide, closed in the last week because the
+    request moved on (DEV-584). Platform tenant bound."""
+    rows = HeldResult.objects.select_related("request").filter(
+        request__from_tenant_ref=tenant_ref, status=HeldStatus.CLOSED,
+        updated_at__gte=utc_now(clock) - timedelta(days=CLOSED_SHOWN_DAYS),
+        **_scope()).exclude(note="newer").order_by("-updated_at")
+    return [{"id": h.public_id, "ref_no": h.request.ref_no, "token": h.request.subject_token,
+             "label": h.request.label, "partner": h.request.to_name, "why": h.note,
+             "closed_at": h.updated_at.isoformat()} for h in rows[:20]]
+
+
+def _out_of_date(h: HeldResult) -> bool:
+    """Has the request moved on since this was held? Covers entries held before DEV-584."""
+    r = h.request
+    return r.state == State.CANCELLED or any(
+        at is not None and at > h.created_at for at in (r.result_at, r.withdrawn_at))
 
 
 def list_held(tenant_ref: str) -> list[dict[str, Any]]:
@@ -1003,6 +1067,10 @@ def decide_held(*, held_ref: str, tenant_ref: str, step: str, actor_ref: str,
         raise ZoikoError(ErrorCode.NOT_FOUND)
     words = " ".join(note.split()) if isinstance(note, str) else ""
     with transaction.atomic():
+        # The request first, then what is held for it: the same order as a partner's delivery.
+        ExchangeRequest.objects.select_for_update().filter(
+            pk__in=HeldResult.objects.filter(public_id=held_ref, **_scope()).values("request_id"),
+            from_tenant_ref=tenant_ref, **_scope()).first()
         h = HeldResult.objects.select_for_update().select_related("request").filter(
             public_id=held_ref, request__from_tenant_ref=tenant_ref, **_scope()).first()
         if h is None:
@@ -1022,13 +1090,18 @@ def decide_held(*, held_ref: str, tenant_ref: str, step: str, actor_ref: str,
                 raise ZoikoError(ErrorCode.CONFLICT_VERSION)
             if h.proposed_by_ref == actor_ref:
                 raise ZoikoError(ErrorCode.POLICY_DENIED)        # a second person, always
+            if _out_of_date(h):
+                raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+            # no longer waiting, so filing it does not close it with the others
+            HeldResult.objects.filter(pk=h.pk, **_scope()).update(status=HeldStatus.RELEASED)
             payload = _held_payload(h)
             filed: dict[str, Any] = {
                 "request_ref": h.request.public_id, "tenant_ref": h.request.to_tenant_ref,
                 "actor_ref": h.delivered_by_ref, "result_ref": payload["result_ref"],
                 "summary": payload["summary"] or None, "flag": payload["flag"] or None,
                 "values": payload["values"] or None,
-                "preliminary": bool(payload.get("preliminary")), "checked": True}
+                "preliminary": bool(payload.get("preliminary")), "checked": True,
+                "received_at": h.created_at}
             if "correction" in payload:                     # DEV-581: filed as a new version
                 correct_result(correction=payload["correction"], **filed)
             else:
@@ -1058,6 +1131,7 @@ def _withdraw(*, request_ref: str, tenant_ref: str, actor_ref: str, note: Any) -
         row.withdrawn_at, row.withdrawn_reason = utc_now(), words
         row.entity_version += 1
         row.save()
+        _close_held(row, "withdrawn", actor_ref)
         _event(row, "withdraw", "partner", actor_ref)
         _audit(actor_ref, "exchange.result_withdrawn", row)
         return {**partner_dict(row), "changed": True}
@@ -1137,6 +1211,7 @@ def correct_result(
     order_ref: Any = None,
     patient_birth_date: Any = None,
     checked: bool = False,
+    received_at: Any = None,
 ) -> dict[str, Any]:
     """The lab sends a later version of a result it already delivered (DEV-325, FHIR step 5). The
     current version is kept as it was (ExchangeResultVersion) and the new one replaces it. The
@@ -1207,6 +1282,7 @@ def correct_result(
         row.result_correction = correction
         row.result_preliminary = bool(preliminary)
         row.result_ref, row.result_at, row.result_flag = result_ref, now, flag
+        row.result_received_at = received_at or now
         row.result_summary_enc = (
             encrypt(
                 clean_summary,
@@ -1225,9 +1301,26 @@ def correct_result(
         row.responded_by_ref = actor_ref
         row.entity_version += 1
         row.save()
+        _close_held(row, "delivered", actor_ref)
         _event(row, "correct", "partner", actor_ref)
         _audit(actor_ref, "exchange.result_corrected", row)
         return {**partner_dict(row), "changed": True}
+
+
+def moved_on(request_ref: str, from_tenant_ref: str, received_at: Any) -> str:
+    """Has this clinic's request moved on since a message held at `received_at` arrived? Then the
+    message must never be applied (DEV-585): "newer_result", "withdrawn", "cancelled", or "".
+    Locks the request until the caller's transaction ends. Call with the platform tenant bound."""
+    row = ExchangeRequest.objects.select_for_update().filter(
+        public_id=request_ref, from_tenant_ref=from_tenant_ref, **_scope()).first()
+    if row is None:
+        return ""
+    if row.state == State.CANCELLED:
+        return "cancelled"
+    if row.withdrawn_at is not None and row.withdrawn_at > received_at:
+        return "withdrawn"
+    filed = row.result_received_at or row.result_at
+    return "newer_result" if filed is not None and filed > received_at else ""
 
 
 def critical_target(*, request_ref: str, tenant_ref: str) -> dict[str, str] | None:
@@ -1390,6 +1483,7 @@ def cancel_open_for_patient(*, person_ref: str, tenant_ref: str, actor_ref: str)
             row.shared_identity_enc = ""
             row.entity_version += 1
             row.save(update_fields=["state", "shared_identity_enc", "entity_version", "updated_at"])
+            _close_held(row, "cancelled", actor_ref)
             _event(row, "cancel", "clinic", actor_ref)
             _audit(actor_ref, "exchange.cancel_patient_died", row)
             done += 1

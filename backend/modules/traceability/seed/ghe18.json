@@ -108,8 +108,8 @@
   "req_id": "B-04",
   "group": "Keys, access and release supply chain",
   "title": "Unresolved critical launch vulnerability -> Release veto, exception signoff not silently assumed.",
-  "status": "not_built",
-  "evidence": "There is no build pipeline, artefact signing or key service in this project yet."
+  "status": "partly",
+  "evidence": "CI fails on a dependency with a known flaw (DEV-371). No release veto or recorded exception sign-off is tested."
  },
  {
   "source": "GHE-18",
@@ -492,8 +492,8 @@
   "req_id": "G-02",
   "group": "G",
   "title": "Critical communication channel unavailable -> Approved out-of-band pathway activated; no false clinician signoff.",
-  "status": "not_built",
-  "evidence": "There is no on-call, incident-response tooling or status communication in this project yet."
+  "status": "partly",
+  "evidence": "An urgent alert that reaches nobody is shown with the clinic's urgent contact and never as delivered (test_batch9_batch10.py, DEV-567). The other route is a person ringing; nothing switches over by itself."
  },
  {
   "source": "GHE-18",

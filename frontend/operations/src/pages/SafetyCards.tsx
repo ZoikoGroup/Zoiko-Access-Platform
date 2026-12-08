@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   answerAuthorization, decideHeld, getAuthorizations, getEmergencyUses, getHeldResults, requestAuthorization, resolveUrgent, reviewEmergency,
-  type Authorization, type EmergencyUse, type HeldResult,
+  type Authorization, type ClosedHeld, type EmergencyUse, type HeldResult,
 } from "../api";
 import type { PatientRow } from "../types";
 import { Card, Pill } from "../ui";
@@ -9,6 +9,7 @@ import { t, formatClock, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
 const REASON: Record<string, MessageKey> = { order_mismatch: "ops.safety.orderMismatch", patient_mismatch: "ops.safety.patientMismatch" };
+const CLOSED_WHY: Record<ClosedHeld["why"], MessageKey> = { delivered: "ops.safety.closedDelivered", withdrawn: "ops.safety.closedWithdrawn", cancelled: "ops.safety.closedCancelled" };
 
 function useRun(load: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
@@ -18,6 +19,7 @@ function useRun(load: () => Promise<void>) {
     try { await work(); await load(); }
     catch (e) {
       const code = (e as { code?: string }).code;
+      if (code === "CONFLICT_VERSION") await load().catch(() => undefined);   // it moved on: show what is there now
       setError(code === "POLICY_DENIED" ? t("ops.safety.differentPerson") : code === "VALIDATION_FAILED" ? t("ops.safety.giveReason") : e instanceof Error ? e.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
@@ -28,11 +30,15 @@ function useRun(load: () => Promise<void>) {
  *  them, or sent back. They reach no doctor and no patient meanwhile. */
 export function HeldResults() {
   const [rows, setRows] = useState<HeldResult[] | null>(null);
+  const [closed, setClosed] = useState<ClosedHeld[]>([]);
   const [note, setNote] = useState<Record<string, string>>({});
-  const load = useCallback(async () => { setRows(await getHeldResults().catch(() => [])); }, []);
+  const load = useCallback(async () => {
+    const found = await getHeldResults().catch(() => ({ held: [] as HeldResult[], closed: [] as ClosedHeld[] }));
+    setRows(found.held); setClosed(found.closed ?? []);
+  }, []);
   const { busy, error, run } = useRun(load);
   useEffect(() => { void load(); }, [load]);
-  if (!rows || rows.length === 0) return null;
+  if (!rows || (rows.length === 0 && closed.length === 0 && !error)) return null;
   return (
     <Card title={t("ops.safety.held", { n: rows.length })} sub={t("ops.safety.heldSub")}>
       {error && <div className="error" role="alert">{error}</div>}
@@ -42,6 +48,7 @@ export function HeldResults() {
             <b>{t("ops.safety.fromPartner", { label: h.label, partner: h.partner })} <Pill kind="warn">{h.status === "proposed" ? t("ops.safety.proposed") : t("ops.safety.heldPill")}</Pill></b>
             <small>{t("ops.safety.orderLine", { token: h.token, ref: h.ref_no, reason: REASON[h.reason] ? t(REASON[h.reason]) : h.reason })}</small>
             {h.is_correction && <small>{t("ops.safety.heldCorrection")}</small>}
+            {!!h.replaces && <small>{t("ops.safety.heldReplaces", { n: h.replaces })}</small>}
           </div>
           <div className="row">
             {h.status === "held" && <button className="btn ghost" disabled={busy} onClick={() => void run(() => decideHeld(h.id, "propose"))}>{t("ops.safety.propose")}</button>}
@@ -51,6 +58,20 @@ export function HeldResults() {
           </div>
         </div>
       ))}
+      {closed.length > 0 && (
+        <div role="region" aria-label={t("ops.safety.closedTitle")}>
+          <h3 style={{ margin: "12px 0 4px", fontSize: 14 }}>{t("ops.safety.closedTitle")}</h3>
+          {closed.map((c) => (
+            <div key={c.id} className="appt">
+              <div className="info">
+                <b>{t("ops.safety.fromPartner", { label: c.label, partner: c.partner })}</b>
+                <small>{t("ops.safety.closedLine", { token: c.token, ref: c.ref_no, when: formatWhen(c.closed_at) })}</small>
+                <small>{CLOSED_WHY[c.why] ? t(CLOSED_WHY[c.why]) : c.why}</small>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }
