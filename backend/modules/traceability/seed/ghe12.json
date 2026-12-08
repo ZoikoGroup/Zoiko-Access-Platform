@@ -212,8 +212,8 @@
   "req_id": "WF-T27",
   "group": "Lifecycle",
   "title": "A pending partner action exists when cancellation occurs.",
-  "status": "not_built",
-  "evidence": "No partner actions to reconcile on cancellation."
+  "status": "met",
+  "evidence": "Cancelling or moving an appointment withdraws what has not been sent to the clinic's booking system and never sends it later; where the system may already hold it, the clinic gets work to cancel it there (test_cancel_partner.py, DEV-589)."
  },
  {
   "source": "GHE-12",

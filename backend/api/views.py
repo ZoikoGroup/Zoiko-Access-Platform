@@ -1363,7 +1363,44 @@ def staff_work(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
             unassigned=bool(request.GET.get("unassigned")),
         )
         labels = trust.actor_labels()
-    return JsonResponse({"me": auth.actor_public_id, "items": _work_json(rows, labels)})
+        appointments = _appointments_to_tell(rows)
+    items = _work_json(rows, labels)
+    for item in items:
+        if item["id"] in appointments:
+            item["appointment"] = appointments[item["id"]]
+    return JsonResponse({"me": auth.actor_public_id, "items": items})
+
+
+def _appointments_to_tell(rows: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
+    """For "cancel it in the booking system" work: which appointment, by time, service and the
+    system's own reference. Never who it was for. Call inside the tenant's transaction."""
+    from modules.connector import api as connector
+
+    out: dict[str, dict[str, str]] = {}
+    for r in rows:
+        if r["kind"] != "tell_cancelled":
+            continue
+        op = connector.get_operation(r["subject_ref"])
+        slot = scheduling.get_booking(op["subject_ref"])["slot"]
+        out[r["public_id"]] = {
+            "when": slot["local_start"], "zone": slot["local_zone"],
+            "service": catalog.get_service(slot["service_ref"])["name"],
+            "partner_ref": op["partner_ref"]}
+    return out
+
+
+@endpoint("POST")
+def staff_work_partner_told(request: HttpRequest, auth: trust.Authenticated, item_id: str
+                            ) -> HttpResponse:
+    """Reception or an administrator has cancelled the appointment in the booking system."""
+    org = _staff_only(auth)
+    if org is None or not set(auth.roles) & {"R04", "R13"}:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "read:analytics", organization_public_id=org)
+    with tenant_transaction():
+        done = workflow.partner_told(item_id, org, auth.actor_public_id)
+        labels = trust.actor_labels()
+    return JsonResponse({"item": _work_json([done], labels)[0]})
 
 
 def _work_action(auth: trust.Authenticated, item_id: str, verb: str) -> HttpResponse:

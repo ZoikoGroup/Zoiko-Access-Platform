@@ -17,6 +17,7 @@ const STATE: Record<PartnerOperation["state"], { textKey: MessageKey; kind: "ok"
   rejected: { textKey: "ops.psys.stateRejected", kind: "bad" },
   unknown: { textKey: "ops.psys.stateUnknown", kind: "warn" },
   dead: { textKey: "ops.psys.stateDead", kind: "bad" },
+  withdrawn: { textKey: "ops.psys.stateWithdrawn", kind: "info" },
 };
 
 function when(iso: string | null) {

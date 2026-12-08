@@ -17,12 +17,14 @@ const STATE: Record<OperationState, { word: MessageKey; kind: PillKind }> = {
   rejected: { word: "ops.exc.rejected", kind: "bad" },
   unknown: { word: "ops.exc.unknown", kind: "warn" },
   dead: { word: "ops.exc.dead", kind: "bad" },
+  withdrawn: { word: "ops.exc.withdrawn", kind: "info" },
 };
 
 const EVENT: Record<string, MessageKey> = {
   requested: "ops.exc.evRequested", sent: "ops.exc.evSent", accepted: "ops.exc.evAccepted",
   confirmed: "ops.exc.confirmed", rejected: "ops.exc.rejected", unknown: "ops.exc.unknown", retry: "ops.exc.evRetry",
   dead: "ops.exc.evDead", redriven: "ops.exc.evRedriven", resolved: "ops.exc.evResolved",
+  withdrawn: "ops.exc.withdrawn",
 };
 const times = (n: number) => t(n === 1 ? "ops.exc.timeOne" : "ops.exc.timeMany", { n });
 

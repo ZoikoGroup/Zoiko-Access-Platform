@@ -4127,3 +4127,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** nothing is taken back if the person is switched on again. Appointments and results are listed, not moved or cancelled: that is a clinical decision.
 - **Checked:** `tests/test_departures.py` (11), browser test `35-work-left-behind.spec.ts`.
 
+### DEV-589: a cancelled appointment and the clinic's booking system (FIX, 8 December 2026)
+
+- **Why:** GHE-12 WF-T27. A question to the booking system not yet sent was still sent after the appointment was cancelled, and the system could confirm it. Where the system already had it, nobody was told to cancel it there.
+- **What:** cancelling or moving an appointment marks its questions withdrawn: what has not gone never goes, by any retry route. Where the system may have it (being sent, received, answer lost, or confirmed), the work queue gets "Cancel it in the booking system" with the service, time and the system's own reference, never the patient. A person closes it; a later refusal by the system closes it too. Migrations connector 0005, workflow 0006.
+- **Choice made:** the system is not sent a cancel message: no connector here has one. A person cancels it there.
+- **Checked:** `tests/test_cancel_partner.py` (11), browser test `36-cancel-in-booking-system.spec.ts`.
+

@@ -230,7 +230,7 @@ export interface Reports {
 
 export interface WorkItem {
   id: string;
-  kind: "confirm_booking" | "decide_referral" | "answer_message" | "answer_data_request" | "settle_partner_op";
+  kind: "confirm_booking" | "decide_referral" | "answer_message" | "answer_data_request" | "settle_partner_op" | "tell_cancelled";
   label: string;
   subject: string;
   created_at: string;
@@ -240,6 +240,8 @@ export interface WorkItem {
   assigned_to_name: string;
   status: "open" | "done" | "cancelled";
   closed_at: string | null;
+  /** Which appointment to cancel in the booking system (kind "tell_cancelled" only). */
+  appointment?: { when: string; zone: string; service: string; partner_ref: string };
 }
 
 export interface ClinicSettings {

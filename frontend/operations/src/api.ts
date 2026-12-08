@@ -249,6 +249,8 @@ export const advanceAiPermit = (id: string, to: string, reason = "", days?: numb
   post(`staff/ai/permits/${encodeURIComponent(id)}/advance`, { to, reason, ...(days ? { days } : {}) });
 export const claimWork = (id: string) => post(`staff/work/${encodeURIComponent(id)}/claim`);
 export const releaseWork = (id: string) => post(`staff/work/${encodeURIComponent(id)}/release`);
+/** "I have cancelled it in the booking system." */
+export const partnerTold = (id: string) => post(`staff/work/${encodeURIComponent(id)}/partner-told`);
 /** Every step of one work item, oldest first (who took it, gave it back, closed it). */
 export const getWorkHistory = (id: string) =>
   v1<BookingHistoryData>(`staff/work/${encodeURIComponent(id)}/history`);
@@ -773,7 +775,7 @@ export interface BookingSystem {
 }
 export interface PartnerOperation {
   public_id: string; connector_key: string; operation_type: string; subject_ref: string;
-  state: "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead";
+  state: "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead" | "withdrawn";
   attempts: number; polls: number; partner_ref: string; last_code: string; last_error: string;
   created_at: string; sent_at: string | null; finished_at: string | null; source_confirmed: boolean;
 }

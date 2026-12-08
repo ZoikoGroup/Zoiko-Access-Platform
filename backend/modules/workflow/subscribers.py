@@ -63,8 +63,21 @@ def on_booking_event(event: PublishedEvent) -> None:
         elif event.event_type == "booking.cancelled.v1":
             close_item(kind=Kind.CONFIRM_BOOKING, subject_ref=ref, status=Status.CANCELLED,
                        actor_ref=_closer(event))
+            _withdraw_from_partner(ref)
+        elif event.event_type == "booking.rescheduled.v1":
+            old = str(scheduling.get_booking(ref)["rescheduled_from_ref"])
+            if old:                                     # the old time is no longer wanted
+                _withdraw_from_partner(old)
     except ZoikoError as exc:
         _gone(exc)
+
+
+def _withdraw_from_partner(booking_ref: str) -> None:
+    """The appointment is off while the clinic's booking system was involved (WF-T27, DEV-589):
+    stop what has not gone, and give a person the job of cancelling what may be there already."""
+    for op in connector.withdraw(subject_ref=booking_ref, operation_type="booking.confirm"):
+        open_item(organization_ref=op["organization_ref"], kind=Kind.TELL_CANCELLED,
+                  subject_ref=op["public_id"], due_at=_due(op["organization_ref"]))
 
 
 def on_referral_event(event: PublishedEvent) -> None:
@@ -135,6 +148,8 @@ def on_partner_event(event: PublishedEvent) -> None:
         elif event.event_type in ("connector.operation.confirmed.v1",
                                   "connector.operation.rejected.v1"):
             close_item(kind=Kind.SETTLE_PARTNER_OPERATION, subject_ref=ref)
+            if event.event_type == "connector.operation.rejected.v1":    # it holds nothing
+                close_item(kind=Kind.TELL_CANCELLED, subject_ref=ref, status=Status.CANCELLED)
     except ZoikoError as exc:
         _gone(exc)
 

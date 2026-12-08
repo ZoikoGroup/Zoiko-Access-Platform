@@ -18,6 +18,7 @@ class Kind(models.TextChoices):
     ANSWER_MESSAGE = "answer_message", "Answer a patient message"
     ANSWER_DATA_REQUEST = "answer_data_request", "Answer a data request"
     SETTLE_PARTNER_OPERATION = "settle_partner_op", "Settle a partner operation"   # DEV-226
+    TELL_CANCELLED = "tell_cancelled", "Cancel it in the booking system"           # DEV-589
 
 
 class Status(models.TextChoices):

@@ -327,6 +327,7 @@ urlpatterns = [
     path("staff/work", views.staff_work),
     path("staff/work/<str:item_id>/claim", views.staff_work_claim),
     path("staff/work/<str:item_id>/history", views.staff_work_history),
+    path("staff/work/<str:item_id>/partner-told", views.staff_work_partner_told),
     path("staff/work/<str:item_id>/release", views.staff_work_release),
     path("staff/settings", views.staff_settings),
     path("staff/dashboard", views.staff_dashboard),
