@@ -61,7 +61,7 @@
   "group": "Acceptance",
   "title": "Unapproved overseas backup vendor failover",
   "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
  },
  {
   "source": "GHE-16",
@@ -85,7 +85,7 @@
   "group": "Acceptance",
   "title": "Change clinician team membership during work item pending",
   "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
  },
  {
   "source": "GHE-16",
@@ -100,8 +100,8 @@
   "req_id": "TC13",
   "group": "Acceptance",
   "title": "Send generic push to shared lock-screen device",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "met",
+  "evidence": "A push carries only approved wording: no value, patient or reference, so a shared lock screen shows nothing about anyone (test_push.py, DEV-423, DEV-425)."
  },
  {
   "source": "GHE-16",
@@ -116,8 +116,8 @@
   "req_id": "TC15",
   "group": "Acceptance",
   "title": "Suspected phone recycling flag set",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "met",
+  "evidence": "A recycled number stops counting as confirmed, waiting messages are cancelled and wiped, and nothing is resent (test_contact_problems.py, DEV-428)."
  },
  {
   "source": "GHE-16",
@@ -125,7 +125,7 @@
   "group": "Acceptance",
   "title": "Mass send with one unapproved recipient in batch",
   "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
  },
  {
   "source": "GHE-16",
@@ -172,24 +172,24 @@
   "req_id": "TC22",
   "group": "Acceptance",
   "title": "Vendor times out then delivers previously submitted message",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "met",
+  "evidence": "A text whose send timed out, or that was with the provider when the worker stopped, is never sent again; a late delivery receipt is matched to it (test_text_timeouts.py, test_message_failures.py)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC23",
   "group": "Acceptance",
   "title": "Provider rejects payload with unsafe text",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "met",
+  "evidence": "A message the provider refuses fails at once, is never retried, and the log holds neither number nor text (test_provider_rejects.py, DEV-429)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC24",
   "group": "Acceptance",
   "title": "Attempt cancellation after irreversible external delivery",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "met",
+  "evidence": "Cancelling after a text has gone changes nothing and it stays recorded as sent (test_message_failures.py)."
  },
  {
   "source": "GHE-16",
@@ -244,16 +244,16 @@
   "req_id": "TC31",
   "group": "Acceptance",
   "title": "Clinician declines handoff",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "met",
+  "evidence": "A declined handoff goes to the fallback, who accepts; the sender sees who holds it (test_batch9_batch10.py, DEV-566)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC32",
   "group": "Acceptance",
   "title": "Safety plan absent/unapproved",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "partly",
+  "evidence": "A discharge handoff is refused without a start day and a safeguarding contact (test_batch9_batch10.py, DEV-568). No separate safety plan is approved."
  },
  {
   "source": "GHE-16",
@@ -277,7 +277,7 @@
   "group": "Acceptance",
   "title": "User selects right-to-left locale",
   "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
  },
  {
   "source": "GHE-16",
@@ -309,15 +309,15 @@
   "group": "Acceptance",
   "title": "No usable digital channel / disability access needs",
   "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
  },
  {
   "source": "GHE-16",
   "req_id": "TC40",
   "group": "Acceptance",
   "title": "Timezone passes DST skip/repeat",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "met",
+  "evidence": "Quiet hours that end in a skipped or repeated hour give the right sending time (test_email_notices.py, DEV-430)."
  },
  {
   "source": "GHE-16",
@@ -356,16 +356,16 @@
   "req_id": "TC45",
   "group": "Acceptance",
   "title": "On-call roster becomes stale",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "partly",
+  "evidence": "The staff Dashboard flags the clinic's urgent contact as unset or not confirmed for 30 days (test_safety_gaps.py, DEV-567). There is no on-call roster, only that one contact."
  },
  {
   "source": "GHE-16",
   "req_id": "TC46",
   "group": "Acceptance",
   "title": "Breach candidate: wrong-recipient report",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "met",
+  "evidence": "A wrong-recipient report withdraws the address, keeps evidence that cannot be changed and opens a safety incident (test_contact_problems.py, DEV-428)."
  },
  {
   "source": "GHE-16",
@@ -381,7 +381,7 @@
   "group": "Acceptance",
   "title": "Failover proposed to unapproved geographic zone",
   "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
  },
  {
   "source": "GHE-16",
@@ -396,8 +396,8 @@
   "req_id": "TC50",
   "group": "Acceptance",
   "title": "New template approved by only marketing",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "met",
+  "evidence": "A message wording needs two different sign-offs, clinical and privacy; one alone leaves it held (test_message_templates.py, DEV-386)."
  },
  {
   "source": "GHE-16",
@@ -405,7 +405,7 @@
   "group": "Acceptance",
   "title": "Patient withdraws optional marketing consent",
   "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
  },
  {
   "source": "GHE-16",
@@ -428,8 +428,8 @@
   "req_id": "TC54",
   "group": "Acceptance",
   "title": "Legal hold prevents immediate erasure",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "met",
+  "evidence": "An erasure cannot be completed while a lawful hold stands, and the patient is told there is one (test_rights.py)."
  },
  {
   "source": "GHE-16",
@@ -445,7 +445,7 @@
   "group": "Acceptance",
   "title": "Partner vendor subprocessor changed unapproved",
   "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
  },
  {
   "source": "GHE-16",
@@ -453,7 +453,7 @@
   "group": "Acceptance",
   "title": "Map FHIR CommunicationRequest to dispatched intent",
   "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
  },
  {
   "source": "GHE-16",
@@ -461,7 +461,7 @@
   "group": "Acceptance",
   "title": "Import partner Communication delivery fact",
   "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
  },
  {
   "source": "GHE-16",
@@ -469,7 +469,7 @@
   "group": "Acceptance",
   "title": "Connector loses source event correlation",
   "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
  },
  {
   "source": "GHE-16",
@@ -492,8 +492,8 @@
   "req_id": "TC62",
   "group": "Acceptance",
   "title": "Simulate all urgent routes unavailable",
-  "status": "not_built",
-  "evidence": "There is no real communications channel (SMS, push or phone), vendor, template approval or regional routing in this project yet."
+  "status": "met",
+  "evidence": "A critical result that reaches nobody by any route is shown as not delivered until a person records who was reached (test_batch9_batch10.py, DEV-567)."
  },
  {
   "source": "GHE-16",

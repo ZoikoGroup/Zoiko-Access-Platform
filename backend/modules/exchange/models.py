@@ -89,6 +89,8 @@ class ExchangeRequest(CellScopedModel):
     result_ref = models.CharField(max_length=40, blank=True, default="")  # partner's own ref
     accepted_at = models.DateTimeField(null=True, blank=True)
     result_at = models.DateTimeField(null=True, blank=True)
+    # When the filed result reached Zoiko: for a released message, when it first arrived (DEV-585).
+    result_received_at = models.DateTimeField(null=True, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
     # Set when the other customer was suspended while this was still open (DEV-169): the request
     # waits for a person on the surviving side to cancel it or for the suspension to be lifted.
@@ -239,6 +241,7 @@ class HeldStatus(models.TextChoices):
     RELEASE_PROPOSED = "proposed", "Release proposed, waiting for a second person"
     RELEASED = "released", "Released to the request"
     REJECTED = "rejected", "Sent back to the partner"
+    CLOSED = "closed", "Closed: the request moved on"      # DEV-584; the note says why
 
 
 class HeldResult(CellScopedModel):

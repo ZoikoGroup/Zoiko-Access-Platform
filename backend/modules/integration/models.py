@@ -157,6 +157,7 @@ class FhirQuarantineState(models.TextChoices):
     DISCARDED = "discarded", "Discarded by staff"
     RESEND_REQUESTED = "resend_requested", "Resend requested by staff"
     RELEASED = "released", "Taken in after a retry"  # DEV-338
+    SUPERSEDED = "superseded", "Closed: its order has moved on"  # DEV-585
 
 
 class FhirQuarantine(CellScopedModel):

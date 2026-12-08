@@ -28,6 +28,11 @@ const QUARANTINE_STATE: Record<FhirQuarantineState, { textKey: MessageKey; kind:
   discarded: { textKey: "ops.integ.qDiscarded", kind: "bad" },
   resend_requested: { textKey: "ops.integ.qResend", kind: "info" },
   released: { textKey: "ops.integ.qReleased", kind: "ok" },
+  superseded: { textKey: "ops.integ.qSuperseded", kind: "info" },
+};
+// Why a held message closed on its own (DEV-585); the server keeps the code as the note.
+const SUPERSEDED_WHY: Record<string, MessageKey> = {
+  newer_result: "ops.integ.supersededNewer", withdrawn: "ops.integ.supersededWithdrawn", cancelled: "ops.integ.supersededCancelled",
 };
 
 function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone: () => Promise<void> }) {
@@ -89,7 +94,10 @@ function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone:
             </ul>
           </div>
         )}
-        {item.decided_at && (
+        {item.state === "superseded" && SUPERSEDED_WHY[item.decision_note ?? ""] && (
+          <small>{t(SUPERSEDED_WHY[item.decision_note ?? ""])}</small>
+        )}
+        {item.decided_at && item.state !== "superseded" && (
           <small style={{ color: "var(--muted)" }}>
             {t("ops.integ.decidedByOn", { by: item.decided_by ?? "", at: item.decided_at.slice(0, 16).replace("T", " "), note: item.decision_note ? `: "${item.decision_note}"` : "" })}
           </small>

@@ -20,6 +20,12 @@ test("an employer invites a member, the patient joins with the code and can leav
 
   await signIn(page, "patient", LOGINS.patient);
   await page.locator(".nav-item", { hasText: "Employer Programme" }).click();
+  // said before agreeing: the employer learns that its code was used (DEV-586)
+  await expect(page.getByText("Your employer can see that the person it gave the code to has joined", { exact: false })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: "test-results/programme-wording-320.png", fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByPlaceholder("XXXXX-XXXXX").fill(code);
   await page.getByRole("button", { name: "I agree to be counted" }).click();
   await expect(page.getByText(/You are now counted in/)).toBeVisible();

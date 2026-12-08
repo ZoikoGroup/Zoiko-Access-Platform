@@ -745,8 +745,10 @@ export const listClaimsPage = (cursor?: string | null, f: ListFilter = {}) =>
   v1<{ claims: Claim[]; next_cursor?: string | null }>(`claims/sent?${pageQuery(f, cursor)}`);
 
 // ---- DEV-377 held results, DEV-379 emergency access, DEV-381 urgent, DEV-384 authorizations ----
-export interface HeldResult { id: string; request: string; ref_no: string; token: string; label: string; partner: string; reason: string; status: "held" | "proposed"; is_correction?: boolean; created_at: string }
-export const getHeldResults = async () => (await v1<{ held: HeldResult[] }>("exchange/held")).held;
+export interface HeldResult { id: string; request: string; ref_no: string; token: string; label: string; partner: string; reason: string; status: "held" | "proposed"; is_correction?: boolean; replaces?: number; created_at: string }
+/** Held results that closed on their own because the request moved on (DEV-584). */
+export interface ClosedHeld { id: string; ref_no: string; token: string; label: string; partner: string; why: "delivered" | "withdrawn" | "cancelled"; closed_at: string }
+export const getHeldResults = () => v1<{ held: HeldResult[]; closed?: ClosedHeld[] }>("exchange/held");
 export const decideHeld = (id: string, step: "propose" | "confirm" | "reject", note = "") =>
   post(`exchange/held/${encodeURIComponent(id)}/${step}`, { note });
 export interface EmergencyUse { id: string; doctor: string; doctor_name: string; person: string; reason_text: string; note: string; started_at: string; expires_at: string; active: boolean }

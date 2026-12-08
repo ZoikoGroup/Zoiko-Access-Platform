@@ -34,10 +34,12 @@ from .services import (
     hold_open_for,
     kind_of,
     list_attachments,
+    list_closed_held,
     list_for_patients,
     list_held,
     list_incoming,
     list_sent,
+    moved_on,
     open_attachment,
     open_count_for,
     order_to_send,
@@ -60,7 +62,7 @@ from .services import (
 )
 
 __all__ = [
-    "decide_held", "list_held",                             # maruthi: mismatch holds
+    "decide_held", "list_closed_held", "list_held",         # maruthi: mismatch holds
     "DISPUTE_REASONS", "decide_dispute", "raise_dispute",   # DEV-385
     "attach_pdf",
     "list_attachments",
@@ -74,6 +76,7 @@ __all__ = [
     "clinic_counts",
     "clinic_step",
     "birth_date_differs",
+    "moved_on",
     "delivery_lookup",
     "correct_result",
     "critical_target",
