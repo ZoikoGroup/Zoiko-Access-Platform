@@ -102,7 +102,8 @@ def test_opening_the_breaker_raises_one_platform_incident_without_phone_numbers(
             if i["status"] == "open" and "circuit breaker" in i["title"].lower()
         ]
     assert len(open_rows) == 1
-    assert "7700" not in open_rows[0]["details"] and "44" not in open_rows[0]["details"]
+    details = open_rows[0]["details"]          # holds a timestamp: look for the number itself
+    assert "7700" not in details and "+44" not in details and "447700" not in details
     # Running again while still open does not duplicate the open incident.
     comms.send_texts_and_alert(send=broken, limit=20)
     with tenant_transaction(world.ctx):

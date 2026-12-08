@@ -134,7 +134,7 @@ export interface Inquiry {
   note: string; handled_by: string | null; handled_at: string | null; received_at: string;
 }
 export const listInquiries = async (status?: InquiryStatus) =>
-  (await v1<{ items: Inquiry[] }>(`platform/inquiries${status ? `?status=${status}` : ""}`)).items;
+  (await v1<{ items: Inquiry[] }>(`platform/inquiries?status=${status ?? ""}`)).items;   // empty = all
 export const stepInquiry = async (id: string, step: InquiryStep, note: string) =>
   (await v1<{ item: Inquiry }>(`platform/inquiries/${encodeURIComponent(id)}/${step}`, {
     method: "POST", body: JSON.stringify({ note }),

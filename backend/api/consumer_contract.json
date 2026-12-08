@@ -351,6 +351,7 @@
   "POST /platform/incidents/{x}/notices",
   "POST /platform/incidents/{x}/reported",
   "POST /platform/incidents/{x}/resolve",
+  "POST /platform/inquiries/{x}/{x}",
   "POST /platform/named-roles",
   "POST /platform/named-roles/{x}/{x}",
   "POST /platform/packs",
