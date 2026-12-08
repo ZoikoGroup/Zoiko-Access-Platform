@@ -234,7 +234,7 @@ export interface Reports {
 
 export interface WorkItem {
   id: string;
-  kind: "confirm_booking" | "decide_referral" | "answer_message" | "answer_data_request" | "settle_partner_op";
+  kind: "confirm_booking" | "decide_referral" | "answer_message" | "answer_data_request" | "settle_partner_op" | "contact_patient";
   label: string;
   subject: string;
   created_at: string;
@@ -460,6 +460,8 @@ export interface InvoiceRow {
   chain_ok?: boolean;
 }
 
+export interface Subprocessor { name: string; country: string; purpose: string }
+
 export interface PartnerClient {
   public_id: string;
   label: string;
@@ -470,6 +472,11 @@ export interface PartnerClient {
   created_at: string;
   checks: { identity: boolean; legal: boolean; security: boolean; sandbox_test?: boolean };    // what Zoiko has recorded so far
   last_used_at: string | null;
+  secret_expires_at?: string | null;
+  // TC56 (DEV-459): approved subprocessors, and a changed list waiting (the key is held meanwhile)
+  subprocessors?: Subprocessor[];
+  proposed_subprocessors?: Subprocessor[] | null;
+  held?: boolean;  // T-53 (DEV-457): after this the key is refused until rotated
   secret?: string;                  // only in the answer to "issue the secret" and "new secret"
 }
 

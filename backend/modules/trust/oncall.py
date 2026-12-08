@@ -78,25 +78,50 @@ def assign(*, incident_ref: str, owner_ref: str, deputy_ref: str, actor_ref: str
         row = _own(incident_ref)
         if row.status != IncidentStatus.OPEN:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if row.security and row.safety_impact:        # G-06 (DEV-470): both owners engaged
+            pair = (_roles(owner_ref), _roles(deputy_ref))
+            if not (("R11" in pair[0] and "R12" in pair[1])
+                    or ("R12" in pair[0] and "R11" in pair[1])):
+                raise ZoikoError(ErrorCode.VALIDATION_FAILED,
+                                 fields=["security_and_clinical_owner"])
         row.owner_ref, row.deputy_ref = owner_ref, deputy_ref
         row.assigned_at = utc_now()
         row.acknowledged_at, row.acknowledged_by_ref, row.escalated_at = None, "", None
+        row.co_acknowledged_at, row.co_acknowledged_by_ref = None, ""
         row.entity_version += 1
         row.save(update_fields=["owner_ref", "deputy_ref", "assigned_at", "acknowledged_at",
-                                "acknowledged_by_ref", "escalated_at", "entity_version",
-                                "updated_at"])
+                                "acknowledged_by_ref", "escalated_at", "co_acknowledged_at",
+                                "co_acknowledged_by_ref", "entity_version", "updated_at"])
         log_event(row, "assigned", actor_ref)
         record(actor_ref=actor_ref, action="incident.assign", object_type="incident",
                object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
         return row
 
 
+def _roles(actor_ref: str) -> set[str]:
+    return set(RoleAssignment.objects.filter(
+        actor__public_id=actor_ref, status=Status.ACTIVE, **_scope())
+        .values_list("role__role_code", flat=True))
+
+
 def acknowledge(*, incident_ref: str, actor_ref: str, clock: Clock | None = None) -> Incident:
-    """The owner or the deputy says "I have it". Once."""
+    """The owner or the deputy says "I have it". Once; on a joint security and safety incident
+    (G-06) each of the two says it, the second as the co-acknowledgement."""
     with transaction.atomic():
         row = _own(incident_ref)
         if actor_ref not in (row.owner_ref, row.deputy_ref) or not row.owner_ref:
             raise ZoikoError(ErrorCode.POLICY_DENIED)
+        joint = row.security and row.safety_impact
+        if (joint and row.status == IncidentStatus.OPEN and row.acknowledged_at is not None
+                and row.co_acknowledged_at is None and actor_ref != row.acknowledged_by_ref):
+            row.co_acknowledged_at, row.co_acknowledged_by_ref = utc_now(clock), actor_ref
+            row.entity_version += 1
+            row.save(update_fields=["co_acknowledged_at", "co_acknowledged_by_ref",
+                                    "entity_version", "updated_at"])
+            log_event(row, "co_acknowledged", actor_ref)
+            record(actor_ref=actor_ref, action="incident.co_acknowledge", object_type="incident",
+                   object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
+            return row
         if row.status != IncidentStatus.OPEN or row.acknowledged_at is not None:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         row.acknowledged_at, row.acknowledged_by_ref = utc_now(clock), actor_ref

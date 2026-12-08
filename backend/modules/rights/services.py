@@ -316,3 +316,17 @@ def open_count(organization_ref: str) -> int:
     """How many requests wait for this clinic (a number only; nothing is read)."""
     return RightsCase.objects.filter(
         organization_ref=organization_ref, state__in=OPEN_STATES, **_scope()).count()
+
+
+def obligations() -> dict[str, int]:
+    """What the bound customer still owes before it may be decommissioned (GHE-15 A-10, D-10,
+    DEV-465): standing legal holds, open requests (and of those, the exports a patient is owed),
+    and erasures waiting on a lawful hold. Numbers only."""
+    open_cases = RightsCase.objects.filter(state__in=OPEN_STATES, **_scope())
+    return {
+        "legal_holds": len(legal_holds.persons_held()),
+        "open_rights_requests": open_cases.count(),
+        "exports_owed": open_cases.filter(
+            request_type__in=[RequestType.ACCESS, RequestType.PORTABILITY]).count(),
+        "lawful_holds": open_cases.filter(lawful_hold=True).count(),
+    }

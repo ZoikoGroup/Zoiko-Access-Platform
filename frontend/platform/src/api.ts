@@ -210,11 +210,42 @@ export interface IncidentRow {
   owner: string; deputy: string; owner_ref: string; deputy_ref: string;
   acknowledged_at: string | null; escalated_at: string | null;
   restoration_notice: string;
+  // AT37 (DEV-452): the regulator's country, the deadline and whether it was met
+  country: string; report_due_at: string | null; reported_at: string | null;
+  report_number: string; report_overdue: boolean;
+  // G-09 (DEV-463): set when the incident is about one partner, not the platform itself
+  partner_ref: string;
+  // G-06 (DEV-470): a security incident; joint when it also touches patient safety
+  security: boolean; joint: boolean;
+  co_acknowledged_at: string | null; co_acknowledged_by: string;
 }
+
+/** AT37 (DEV-452): time limits for reporting to each country's regulator, by severity. */
+export interface ReportingLimit { country: string; severity: string; hours: number }
+export const getReportingLimits = async () =>
+  (await v1<{ limits: ReportingLimit[] }>("platform/reporting-limits")).limits;
+export const setReportingLimit = (country: string, severity: string, hours: number) =>
+  v1<unknown>("platform/reporting-limits", { method: "POST", body: JSON.stringify({ country, severity, hours }) });
+export const setIncidentCountry = (id: string, country: string) =>
+  v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/country`, {
+    method: "POST", body: JSON.stringify({ country }) });
+export const markIncidentReported = (id: string, report_number: string) =>
+  v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/reported`, {
+    method: "POST", body: JSON.stringify({ report_number }) });
+/** AT40 (DEV-452): notices to affected clinics, which each must acknowledge. */
+export interface IncidentNotice {
+  public_id: string; clinic: string; message: string; sent_at: string;
+  acknowledged_at: string | null; acknowledgment_note: string;
+}
+export const getIncidentNotices = async (id: string) =>
+  (await v1<{ notices: IncidentNotice[] }>(`platform/incidents/${encodeURIComponent(id)}/notices`)).notices;
+export const sendIncidentNotice = (id: string, clinic: string, message: string) =>
+  v1<{ notice: IncidentNotice }>(`platform/incidents/${encodeURIComponent(id)}/notices`, {
+    method: "POST", body: JSON.stringify({ clinic, message }) });
 
 /** The hand-written incident log. Reading: support and safety staff; adding and closing: support only. */
 export const getIncidents = async () => (await v1<{ incidents: IncidentRow[] }>("platform/incidents")).incidents;
-export const addIncident = (body: { title: string; severity: string; happened_on: string; details: string; safety_impact: boolean }) =>
+export const addIncident = (body: { title: string; severity: string; happened_on: string; details: string; safety_impact: boolean; security?: boolean }) =>
   v1<{ incident: IncidentRow }>("platform/incidents", { method: "POST", body: JSON.stringify(body) });
 export const assessIncident = (id: string, severity: string, note: string) =>
   v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/assess`, {
@@ -505,10 +536,12 @@ export interface PurposeRow {
   intended_users: string; legal_manufacturer: string;
   status: "draft" | "approved" | "superseded" | "retired"; note: string; created_at: string;
   reclassifies: boolean; reviews: number; reviews_needed: number;
+  rto_minutes: number | null;          // H-09 (DEV-471): recovery-time objective
 }
 export const getPurposes = async () => v1<{ purposes: PurposeRow[]; capabilities: string[] }>("platform/purposes");
 export const proposePurpose = (body: {
   capability: string; statement: string; classification: string; intended_users: string; legal_manufacturer: string;
+  rto_minutes?: number | null;
 }) => v1<{ purpose: PurposeRow }>("platform/purposes", { method: "POST", body: JSON.stringify(body) });
 export const purposeStep = (id: string, step: "approve" | "retire", reason = "") =>
   v1<{ purpose: PurposeRow }>(`platform/purposes/${encodeURIComponent(id)}/${step}`, {

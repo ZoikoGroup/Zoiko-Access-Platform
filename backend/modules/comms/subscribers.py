@@ -25,6 +25,7 @@ from modules.scheduling import api as scheduling
 from modules.trust import api as trust
 from modules.waitlist import api as waitlist
 
+from .contact_needs import open_fallback
 from .market import texts_allowed
 from .models import Notification
 from .phone import phone_verified
@@ -70,6 +71,7 @@ _EMAIL_HEADLINE = {
     "exchange_consent": "A request is waiting for your agreement.",
     "claim_consent": "A claim is waiting for your agreement.",
     "clinic_notice": "Your clinic has posted a notice for you.",       # TC16, DEV-433
+    "partner_notice": "A service handling one of your requests has a message for you.",  # TC57
 }
 
 
@@ -183,6 +185,16 @@ def _text_the_patient(person_ref: str, actor_ref: str, kind: str) -> None:
         text.save(update_fields=["next_attempt_at"])
 
 
+def _another_way(person_ref: str, organization_ref: str, kind: str,
+                 event: PublishedEvent) -> None:
+    """GHE-16 TC39 (DEV-449): an important update for a patient nothing digital reaches, or who
+    asked to be contacted another way, also goes on the clinic's work queue."""
+    if _deceased(person_ref):
+        return
+    open_fallback(person_ref=person_ref, organization_ref=organization_ref, notice_kind=kind,
+                  source_event_id=event.event_id)
+
+
 def _when(local_start: str) -> str:
     return dt.datetime.fromisoformat(local_start).strftime("%a %d %b %Y, %H:%M")
 
@@ -240,6 +252,7 @@ def on_booking_event(event: PublishedEvent) -> None:
         booking_ref=booking["public_id"], source_event_id=event.event_id)
     _email_the_patient(booking["person_ref"], kind)
     _email_the_guardians(booking["person_ref"], kind)
+    _another_way(booking["person_ref"], slot["organization_ref"], kind, event)
 
 
 REFERRAL_CONSUMER = "comms.referral_notifier"
@@ -277,6 +290,8 @@ def on_referral_event(event: PublishedEvent) -> None:
     _notify(
         person_ref=found["person_ref"], kind=kind, title=title, body=body[:300],
         source_event_id=event.event_id)
+    # The clinic that referred them follows up (TC39).
+    _another_way(found["person_ref"], found["from_organization_ref"], kind, event)
 
 
 CLAIM_CONSUMER = "comms.claim_notifier"
@@ -328,6 +343,37 @@ def on_exchange_event(event: PublishedEvent) -> None:
              "Open My Tests & Requests to see where it stands."[:300],
         source_event_id=event.event_id)
     _email_the_patient(person, "exchange_reviewed")
+
+
+PARTNER_NOTICE_CONSUMER = "comms.partner_notice_notifier"
+# GHE-16 TC57 (DEV-450): the partner picks which notice; Zoiko words it. Nothing names the partner,
+# the order or the patient, so a notice seen over a shoulder says no more than a reminder would.
+_PARTNER_NOTICE = {
+    "sample_needed": ("A sample is needed",
+                      "The service doing your {thing} needs a sample from you."),
+    "appointment_needed": ("A visit needs booking",
+                           "The service doing your {thing} needs you to book a visit."),
+    "please_contact": ("Please get in touch",
+                       "The service doing your {thing} asked you to contact them."),
+}
+
+
+def on_partner_notice(event: PublishedEvent) -> None:
+    """A partner asked us to tell the patient something about an order (a FHIR
+    CommunicationRequest that passed every check in integration/notices.py)."""
+    if event.event_type != "integration.partner_notice.v1":
+        return
+    person = str(event.payload.get("person_ref", ""))
+    wording = _PARTNER_NOTICE.get(str(event.payload.get("notice", "")))
+    if not person or wording is None:
+        return
+    thing = _EXCHANGE_THING.get(str(event.payload.get("kind")), "request")
+    title, sentence = wording
+    if _notify(person_ref=person, kind="partner_notice", title=title,
+               body=(sentence.format(thing=thing)
+                     + " Open My Tests & Requests to see which one, or ask your clinic.")[:300],
+               source_event_id=event.event_id) is not None:
+        _email_the_patient(person, "partner_notice")
 
 
 WAITLIST_CONSUMER = "comms.waitlist_notifier"
@@ -439,6 +485,8 @@ def register_subscribers() -> None:
         subscribe(MESSAGE_CONSUMER, "message.", on_message_event)
     if not any(s.consumer == EXCHANGE_CONSUMER for s in subscriptions()):
         subscribe(EXCHANGE_CONSUMER, "exchange.", on_exchange_event)
+    if not any(s.consumer == PARTNER_NOTICE_CONSUMER for s in subscriptions()):
+        subscribe(PARTNER_NOTICE_CONSUMER, "integration.partner_notice", on_partner_notice)
     if not any(s.consumer == CLAIM_CONSUMER for s in subscriptions()):
         subscribe(CLAIM_CONSUMER, "claim.", on_claim_event)
     if not any(s.consumer == ERASE_CONSUMER for s in subscriptions()):

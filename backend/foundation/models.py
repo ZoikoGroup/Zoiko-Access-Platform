@@ -313,6 +313,9 @@ class SloMinute(models.Model):
     minute = models.DateTimeField(unique=True)
     total = models.PositiveIntegerField(default=0)
     server_errors = models.PositiveIntegerField(default=0)   # 5xx: the availability indicator
+    # E-02 (DEV-464): answered, but the view found the answer wrong (foundation/sli.py). Counted
+    # as failures alongside server_errors.
+    invalid_results = models.PositiveIntegerField(default=0)
     fast = models.PositiveIntegerField(default=0)            # within the latency threshold
 
     def __str__(self) -> str:

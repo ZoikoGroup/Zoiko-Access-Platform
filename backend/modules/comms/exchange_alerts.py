@@ -37,18 +37,62 @@ def alert_critical_result(orderer_ref: str, request_ref: str = "") -> int:
         if not texted:
             _urgent_route_unavailable(orderer_ref, request_ref)
         return texted  # no confirmed address: the red mark on their page remains
-    queue_email(kind=CRITICAL_KIND, to_address=address, values={
+    mail = queue_email(kind=CRITICAL_KIND, to_address=address, values={
         "doctor_app_url": str(settings.CLINICIAN_APP_URL),
         "staff_app_url": str(settings.STAFF_APP_URL)})
+    if not texted:          # TC62 (DEV-458): the email is the only route; watch it
+        _urgent_route_unavailable(orderer_ref, request_ref, email_ref=mail.public_id)
     return 1
 
 
-def _urgent_route_unavailable(orderer_ref: str, request_ref: str) -> None:
+def _urgent_route_unavailable(orderer_ref: str, request_ref: str, email_ref: str = "") -> None:
     from .models import UrgentFailure
 
     ctx = require_context()
     UrgentFailure.objects.create(orderer_ref=orderer_ref, request_ref=request_ref,
+                                 email_ref=email_ref, waiting_on_email=bool(email_ref),
                                  cell_id=ctx.cell_id, tenant_id=ctx.tenant_id)
+
+
+def settle_watched_emails() -> int:
+    """GHE-16 TC62 (DEV-458): for each critical alert whose only route was an email, look at that
+    email. Failed after every retry, refused, bounced or dropped: no urgent route worked, so it
+    opens on the Dashboard for a person to reach the doctor another way. Accepted by the mail
+    server: closed by the system. Still trying: left waiting. Bound to one clinic. Returns how
+    many opened."""
+    from foundation.models import MailState
+
+    from .models import UrgentFailure
+
+    ctx = require_context()
+    scope = {"cell_id": ctx.cell_id, "tenant_id": ctx.tenant_id}
+    opened = 0
+    with transaction.atomic():
+        for row in UrgentFailure.objects.select_for_update(skip_locked=True).filter(
+                waiting_on_email=True, **scope):
+            mail = QueuedEmail.objects.filter(public_id=row.email_ref, **scope).first()
+            failed = (mail is None or mail.state == MailState.FAILED
+                      or mail.delivery_status in ("bounced", "dropped"))
+            if failed:
+                row.waiting_on_email = False
+                row.save(update_fields=["waiting_on_email", "updated_at"])
+                opened += 1
+            elif mail is not None and mail.state == MailState.SENT:
+                row.waiting_on_email = False
+                row.resolved_by_ref, row.resolved_at = "system", utc_now()
+                row.note = "The email was accepted by the mail server"
+                row.save(update_fields=["waiting_on_email", "resolved_by_ref", "resolved_at",
+                                        "note", "updated_at"])
+    return opened
+
+
+def settle_all_tenants() -> int:
+    total = 0
+    for tenant in trust.list_tenants():
+        if tenant["status"] == "active":
+            with tenant_transaction(trust.context_for(tenant["public_id"])):
+                total += settle_watched_emails()
+    return total
 
 
 def open_urgent_failures() -> list[dict[str, str]]:
@@ -56,7 +100,8 @@ def open_urgent_failures() -> list[dict[str, str]]:
     from .models import UrgentFailure
 
     ctx = require_context()
-    rows = UrgentFailure.objects.filter(resolved_by_ref="", cell_id=ctx.cell_id,
+    rows = UrgentFailure.objects.filter(resolved_by_ref="", waiting_on_email=False,
+                                        cell_id=ctx.cell_id,
                                         tenant_id=ctx.tenant_id).order_by("created_at")[:50]
     return [{"id": r.public_id, "orderer": r.orderer_ref, "request": r.request_ref,
              "created_at": r.created_at.isoformat()} for r in rows]

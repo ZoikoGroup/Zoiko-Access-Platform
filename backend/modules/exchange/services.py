@@ -1335,6 +1335,8 @@ def delivery_lookup(request_ref: str) -> dict[str, str] | None:
         "person_ref": row.person_ref,
         "state": str(row.state),
         "preliminary": "yes" if row.result_preliminary else "",
+        "kind": str(row.kind),                      # GHE-16 TC57 (DEV-450)
+        "consent": consent_of(row),
     }
 
 

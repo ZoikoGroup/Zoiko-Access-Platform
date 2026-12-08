@@ -51,6 +51,9 @@ for tenant in tenants:
             out["names_readable"] += len(trust.display_names())
     except Exception as error:
         out["skipped"] += 1
+# D-07 (DEV-466): what retention had anonymised must not come back with the restore.
+from modules.retention.api import reapply_all_tenants
+out["retention_reapplied"] = reapply_all_tenants()
 print("RESULT " + json.dumps(out))
 '''
 

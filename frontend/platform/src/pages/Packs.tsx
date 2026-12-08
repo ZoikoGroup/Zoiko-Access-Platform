@@ -100,7 +100,7 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
         )}
         {preview && (
           <div className="notice" role="status">
-            <b>{t("plat.packs.ifThisPackWere")}</b> {t("plat.packs.nothingIsChangedBy")}<ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+            <b>{t("plat.packs.ifThisPackWere")}</b> {t("plat.packs.nothingIsChangedBy")}<ul style={{ margin: "6px 0 0", paddingInlineStart: 18 }}>
               <li>{t("plat.packs.switchedOnFor", { country: preview.country, list: preview.would_enable.length ? preview.would_enable.map((c) => c.replace(/_/g, " ")).join(", ") : t("plat.packs.nothing") })}</li>
               <li>{t("plat.packs.newFor", { country: preview.country, list: preview.newly_enabled.length ? preview.newly_enabled.map((c) => c.replace(/_/g, " ")).join(", ") : t("plat.packs.nothingNewEverythingIt") })}</li>
               {preview.missing.length > 0 && <li>{t("plat.packs.stillNeeds", { list: preview.missing.join(", ") })}</li>}

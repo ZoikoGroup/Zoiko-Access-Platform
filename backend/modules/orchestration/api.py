@@ -18,6 +18,7 @@ from .definitions import (
 from .engine import (
     advance,
     advance_automatically,
+    closure_export,
     fire_all_tenants,
     fire_due_timers,
     history,
@@ -37,7 +38,8 @@ __all__ = [
     "advance", "advance_automatically", "approve_plan", "subjects_moved_on",
     "create_definition", "create_from_template",
     "edit_definition", "fire_all_tenants", "fire_due_timers",
-    "history", "list_definitions", "list_escalations", "list_instances", "new_version",
+    "closure_export", "history", "list_definitions", "list_escalations", "list_instances",
+    "new_version",
     "ownerless_count",
     "publish_definition", "reassign", "record_escalation", "resume", "retire_definition",
     "set_overlay", "start", "start_automatically", "templates",

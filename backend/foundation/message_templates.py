@@ -145,6 +145,13 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "Sign in to see it: {app_url}/?page=incidents" + _SIGN,
         {"app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
     EmailTemplate(
+        "partner_key_expiry", ADMIN, "staff", "A partner's key at {name} {state} on {day}",
+        "Hello,\n\nThe partner key '{label}' {state} on {day}. After that day the partner's "
+        "messages are refused until the key's secret is rotated (staff console, Integrations) "
+        "and the partner is given the new one." + _SIGN,
+        {"name": _NAME, "label": _NAME, "day": _DAY,
+         "state": re.compile(r"^(runs out|ran out)$")}),
+    EmailTemplate(
         "support_access_requested", ADMIN, "staff",
         "Zoiko support asks for short access to your organization",
         "Hello,\n\nZoiko support ({requester}) asks for {minutes} minutes of access, for ticket "
@@ -190,10 +197,16 @@ def render_email(key: str, values: dict[str, str] | None = None,
         if not isinstance(given[name], str) or not pattern.match(given[name]):
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[f"values.{name}"])
     # str.format would read "{x.y}" or "{0}" in a value; values are inserted literally instead.
+    from foundation.message_locales import is_rtl, isolate, mark_rtl
+
+    rtl = template.key != key and is_rtl(template.key.rsplit(":", 1)[-1])   # a translation, RTL
     subject, body = template.subject, template.body
     for name, value in given.items():
-        subject = subject.replace("{" + name + "}", value)
-        body = body.replace("{" + name + "}", value)
+        shown = isolate(value) if rtl else value
+        subject = subject.replace("{" + name + "}", shown)
+        body = body.replace("{" + name + "}", shown)
+    if rtl:
+        subject, body = mark_rtl(subject), mark_rtl(body)
     return template, subject, body
 
 

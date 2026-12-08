@@ -4,6 +4,7 @@ from . import (
     access,
     billing,
     console,
+    decommission,
     egress_permits,
     error_budget,
     hazard_controls,
@@ -38,6 +39,11 @@ urlpatterns = [
     path("auth/email", views.auth_set_email),
     path("auth/display-name", views.auth_display_name),
     path("auth/register", views.register),
+    path("public/inquiries", views.public_inquiry),                              # DEV-451
+    path("public/clinics", views.public_clinics),
+    path("public/capabilities", views.public_capabilities),                                # DEV-451
+    path("platform/inquiries", views.platform_inquiries),                        # DEV-451
+    path("platform/inquiries/<str:inquiry_id>/<str:step>", views.platform_inquiry_step),
     path("auth/verify-email", views.auth_verify_email),
     path("auth/resend-verification", views.auth_resend_verification),
     path("auth/forgot-password", views.auth_forgot_password),
@@ -229,6 +235,8 @@ urlpatterns = [
     ),
     path("staff/workflows", views.staff_workflows),
     path("staff/workflows/<str:instance_id>", views.staff_workflow_history),
+    path("staff/workflows/<str:instance_id>/closure-export",
+         views.staff_workflow_closure_export),
     path("staff/workflows/<str:instance_id>/<str:step>", views.staff_workflow_step),
     path("staff/integrations/webhooks", views.staff_webhooks),
     path("staff/integrations/webhooks/<str:endpoint_id>/<str:step>", views.staff_webhook_step),
@@ -240,6 +248,7 @@ urlpatterns = [
     path("fhir", views.fhir_inbound),
     path("hl7", views.hl7_inbound),
     path("staff/fhir/quarantine", views.staff_fhir_quarantine),
+    path("staff/fhir/partner-notices", views.staff_partner_notices),          # TC57, TC58
     path("staff/fhir/quarantine/<str:quarantine_id>/<str:step>", views.staff_fhir_quarantine_step),
     path("webhooks/twilio/status", views.twilio_status),
     path("webhooks/sendgrid/events", views.sendgrid_events),
@@ -283,6 +292,7 @@ urlpatterns = [
     path("platform/readiness/<str:release_id>/budget-override",
          error_budget.platform_budget_override),
     path("platform/error-budget", error_budget.platform_error_budget),
+    path("platform/decommission-check", decommission.platform_decommission_check),   # DEV-465
     path("platform/readiness/<str:release_id>/<str:step>", views.platform_readiness_step),
     path("platform/packs", views.platform_packs),
     path("platform/packs/<str:pack_id>/preflight", views.platform_pack_preflight),
@@ -310,6 +320,13 @@ urlpatterns = [
     path("platform/incidents/<str:incident_id>/assign", views.platform_incident_assign),
     path("platform/incidents/<str:incident_id>/acknowledge", views.platform_incident_acknowledge),
     path("platform/incidents/<str:incident_id>/timeline", views.platform_incident_timeline),
+    path("platform/incidents/<str:incident_id>/country", views.platform_incident_country),
+    path("platform/incidents/<str:incident_id>/reported", views.platform_incident_reported),
+    path("platform/incidents/<str:incident_id>/notices", views.platform_incident_notices),
+    path("platform/reporting-limits", views.platform_reporting_limits),
+    path("staff/incident-notices", views.staff_incident_notices),
+    path("staff/incident-notices/<str:notice_id>/acknowledge",
+         views.staff_incident_notice_acknowledge),
     path("platform/customers", views.platform_customers),
     path("staff/members", views.staff_invite),
     path("staff/members/<str:member_id>/status", views.staff_member_status),
@@ -372,6 +389,8 @@ urlpatterns = [
     path("staff/clinic-notices", views.clinic_notices),                          # TC16
     path("staff/clinic-notices/<str:batch_id>/recall", views.recall_clinic_notice),  # TC24
     path("people/<str:person_id>/contact-problems", views.person_contact_problems),  # TC15, TC46
+    path("people/<str:person_id>/contact-needs", views.person_contact_needs),      # TC39
+    path("staff/contact-tasks/<str:task_id>", views.staff_contact_task),           # TC39
     path("staff/alert-phone", views.staff_alert_phone),
     path("staff/alert-phone/confirm", views.staff_alert_phone_confirm),
     path("my/emergency", views.my_emergency),

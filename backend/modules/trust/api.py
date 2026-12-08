@@ -140,6 +140,16 @@ from .qualifications import (
 from .qualifications import list_for as qualifications_for
 from .qualifications import shown_to_patients as patient_qualifications
 from .releases import add_release, list_releases
+from .safety_reporting import (
+    acknowledge_notice,
+    list_received_notices,
+    list_reporting_limits,
+    list_sent_notices,
+    mark_reported,
+    send_notice,
+    set_incident_country,
+    set_reporting_limit,
+)
 from .services import (
     MAX_RESPONSE_TARGET_HOURS,
     active_roles,
@@ -214,6 +224,8 @@ from .two_step import switch_off as switch_off_two_step
 
 __all__ = [
     "actors_with_role",
+    "acknowledge_notice", "list_received_notices", "list_reporting_limits", "list_sent_notices",
+    "mark_reported", "send_notice", "set_incident_country", "set_reporting_limit",
     "acknowledge_incident", "assign_incident", "incident_timeline", "on_call_staff",
     "add_member_role", "end_member_role", "roles_allowed_here",
     "ActorType", "Authenticated", "CareBasis", "INVITABLE_ROLES", "LoginResult", "Status",

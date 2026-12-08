@@ -21,6 +21,7 @@ from foundation.timeutil import Clock, utc_now
 from modules.trust import api as trust
 
 from .inbound import _KEY, _secret_context, scopes_of
+from .key_expiry import refuse_if_expired
 from .models import ClientState, PartnerClient
 
 MAX_TOKEN = 300
@@ -36,6 +37,7 @@ class ApiCaller:
     scopes: tuple[str, ...]
     environment: str
     rate_per_minute: int
+    held: bool = False          # TC56 (DEV-459): a subprocessor change waits for approval
 
 
 def _fail() -> ZoikoError:
@@ -67,11 +69,13 @@ def authenticate(header: str | None, clock: Clock | None = None) -> ApiCaller:
             raise _fail() from None
         if not hmac.compare_digest(real.encode(), secret.encode()):
             raise _fail()
+        refuse_if_expired(client, utc_now(clock))                # T-53 (DEV-457)
         client.last_used_at = utc_now(clock)
         client.save(update_fields=["last_used_at", "updated_at"])
         name = next((t["name"] for t in trust.list_tenants() if t["public_id"] == customer), "")
         return ApiCaller(ctx, client.public_id, client.label, customer, name,
-                         tuple(scopes_of(client)), client.environment, client.rate_per_minute)
+                         tuple(scopes_of(client)), client.environment, client.rate_per_minute,
+                         held=client.proposed_subprocessors is not None)
 
 
 def require_scope(caller: ApiCaller, scope: str) -> None:

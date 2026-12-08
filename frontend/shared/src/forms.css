@@ -65,6 +65,12 @@ label > input[type="checkbox"], label > input[type="radio"] {
   background: var(--bg, #fff); color: inherit; font: inherit; font-size: 20px; letter-spacing: 3px; }
 .second-step-problem { color: var(--bad, #b00); font-size: 13px; }
 .second-step-actions { display: flex; gap: 8px; }
-.recovery { columns: 2; margin: 8px 0; padding-left: 18px; }
+.recovery { columns: 2; margin: 8px 0; padding-inline-start: 18px; }
 .secret-key { font-size: 15px; letter-spacing: 1px; word-break: break-all; }
 
+
+/* Right-to-left pages (GHE-16 TC35, DEV-448): phone numbers, email addresses, codes and record ids
+   stay left to right inside them, and a value never runs into the words around it. */
+[dir="rtl"] input[type="tel"], [dir="rtl"] input[type="email"], [dir="rtl"] input[type="url"],
+[dir="rtl"] input[inputmode="numeric"], [dir="rtl"] .mono, [dir="rtl"] code { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] input[type="tel"], [dir="rtl"] input[type="email"] { text-align: end; }

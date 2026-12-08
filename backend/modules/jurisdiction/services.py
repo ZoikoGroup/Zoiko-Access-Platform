@@ -360,6 +360,20 @@ def enabled_capabilities(country: str, clock: Clock | None = None) -> frozenset[
     return frozenset(on)
 
 
+def approved_markets(clock: Clock | None = None) -> list[dict[str, Any]]:
+    """GHE-14 AT-34 (DEV-456): what may be claimed publicly. For each country that has a signed,
+    current pack, the capabilities those packs switch on. Countries with none in force are left
+    out. Call with the platform tenant bound."""
+    countries = sorted(set(CountryPack.objects.filter(
+        status=PackStatus.SIGNED, **_scope()).values_list("country", flat=True)))
+    markets = []
+    for country in countries:
+        on = enabled_capabilities(country, clock)
+        if on:
+            markets.append({"country": country, "capabilities": sorted(on)})
+    return markets
+
+
 def preflight(ref: str, clock: Clock | None = None) -> dict[str, Any]:
     """What signing this pack would change, WITHOUT changing anything (AT-14, DEV-178): what it
     still lacks, which capabilities it would switch on for its country, and which of those are not

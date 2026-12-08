@@ -118,7 +118,12 @@ def queue_text(*, kind: str, to_number: str, template: str,
     number = (to_number or "").replace(" ", "")
     if not _NUMBER.match(number):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["to_number"])
-    body = wording.format(**given)
+    from .message_locales import is_rtl, isolate, mark_rtl
+
+    rtl = ":" in template and is_rtl(template.rsplit(":", 1)[-1])    # a right-to-left translation
+    body = wording.format(**({k: isolate(v) for k, v in given.items()} if rtl else given))
+    if rtl:
+        body = mark_rtl(body)                                       # GHE-16 TC35 (DEV-448)
     from .message_templates import version_of
     from .template_policy import HOLD, decide
 

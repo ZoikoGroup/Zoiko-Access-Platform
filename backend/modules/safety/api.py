@@ -13,6 +13,7 @@ from .purposes import (
 from .purposes import (
     list_purposes,
     missing_for,
+    missing_recovery_for,
     propose,
 )
 from .purposes import (
@@ -35,6 +36,7 @@ __all__ = [
     "approve_purpose",
     "list_purposes",
     "missing_for",
+    "missing_recovery_for",
     "propose",
     "retire_purpose",
     "accept",

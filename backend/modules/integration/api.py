@@ -2,6 +2,7 @@
 
 This is the ONLY module other domain modules may import from `modules.integration`.
 """
+from . import partner_slo, subprocessors
 from .egress import ask as ask_egress
 from .egress import decide as decide_egress
 from .egress import listing as egress_permits
@@ -27,6 +28,7 @@ from .inbound import (
 )
 from .jobs_retry import retry_all_tenants
 from .models import FhirQuarantineState
+from .notices import list_notices as list_partner_notices
 from .public_keys import ApiCaller
 from .public_keys import authenticate as authenticate_api_key
 from .public_keys import require_scope as require_api_scope
@@ -41,11 +43,14 @@ from .services import (
     rotate_secret,
     set_state,
     support_attempts,
+    undelivered_count,
     verify_endpoint,
 )
 
 __all__ = [
     "parse_payload",
+    "partner_slo",
+    "subprocessors",
     "ApiCaller", "authenticate_api_key", "require_api_scope",          # DEV-393
     "ask_egress", "decide_egress", "egress_mode", "egress_permits",     # DEV-384
     "retry_all_tenants",
@@ -57,12 +62,14 @@ __all__ = [
     "deliver_all_tenants",
     "deliver_due",
     "gave_up_count",
+    "undelivered_count",
     "issue_client_secret",
     "list_clients",
     "list_deliveries",
     "support_attempts",
     "list_endpoints",
     "list_events",
+    "list_partner_notices",
     "list_quarantined",
     "pending_for_platform",
     "quarantine_step",

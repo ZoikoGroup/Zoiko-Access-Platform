@@ -465,6 +465,14 @@ export async function saveProfile(person: string, body: { name: string; birth_da
   await request(`people/${encodeURIComponent(person)}/profile`, { method: "POST", body: JSON.stringify(body) });
 }
 
+/** How this patient needs to be contacted, and their access needs (GHE-16 TC39). */
+export interface ContactNeeds { preferred_way: string; needs: string[]; note: string; updated_at: string | null }
+export interface ContactNeedsView { contact: ContactNeeds; ways: string[]; needs: string[] }
+export const getContactNeeds = async (person: string) =>
+  (await request<ContactNeedsView>(`people/${encodeURIComponent(person)}/contact-needs`)).body;
+export const saveContactNeeds = async (person: string, body: { preferred_way: string; needs: string[]; note: string }) =>
+  (await request<ContactNeedsView>(`people/${encodeURIComponent(person)}/contact-needs`, { method: "POST", body: JSON.stringify(body) })).body;
+
 export const getCoverage = async () => (await request<{ coverage: CoverageRow[] }>("coverage")).body.coverage;
 
 export interface SharingChoice { person: string; share_with_staff: boolean }

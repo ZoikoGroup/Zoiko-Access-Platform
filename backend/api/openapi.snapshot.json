@@ -8371,6 +8371,111 @@
     "summary": "A partner's signed message (GHE-13 WF-08). No sign-in: the signature IS the credential, and     it is checked before anything in the body is read. Every identity failure is the same 401."
    }
   },
+  "/people/{person_id}/contact-needs": {
+   "get": {
+    "operationId": "get_person_contact_needs",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "How this patient needs to be contacted (GHE-16 TC39, DEV-449). GET: their choice. POST     {preferred_way, needs, note}: set it: the patient, someone who acts for them, or their clinic     (the same r"
+   },
+   "post": {
+    "operationId": "post_person_contact_needs",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "How this patient needs to be contacted (GHE-16 TC39, DEV-449). GET: their choice. POST     {preferred_way, needs, note}: set it: the patient, someone who acts for them, or their clinic     (the same r"
+   }
+  },
   "/people/{person_id}/contact-problems": {
    "get": {
     "operationId": "get_person_contact_problems",
@@ -9805,6 +9910,40 @@
     "summary": "Support asks to suspend (or reinstate) a customer. Nothing changes until a DIFFERENT     support person approves."
    }
   },
+  "/platform/decommission-check": {
+   "get": {
+    "operationId": "get_platform_decommission_check",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform decommission check"
+   }
+  },
   "/platform/delivery-attempts": {
    "get": {
     "operationId": "get_platform_delivery_attempts",
@@ -10925,6 +11064,70 @@
     "summary": "Name an owner and a different deputy from the on-call staff (DEV-202)."
    }
   },
+  "/platform/incidents/{incident_id}/country": {
+   "post": {
+    "operationId": "post_platform_incident_country",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "incident_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "AT37: a safety officer names the country whose regulator must hear of an incident."
+   }
+  },
   "/platform/incidents/{incident_id}/handoff": {
    "post": {
     "operationId": "post_platform_incident_handoff",
@@ -10987,6 +11190,175 @@
      }
     ],
     "summary": "TEMPORARY RULE (DEV-191): an incident that touches patient safety cannot be closed until a     safety officer (R12) records the hand-off or fallback that covers it (G-08)."
+   }
+  },
+  "/platform/incidents/{incident_id}/notices": {
+   "get": {
+    "operationId": "get_platform_incident_notices",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "incident_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "AT40 (DEV-452): notices to the clinics an incident affects, each of which the clinic's     administrator must acknowledge. POST {clinic, message} sends one (support, write:platform)."
+   },
+   "post": {
+    "operationId": "post_platform_incident_notices",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "incident_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "AT40 (DEV-452): notices to the clinics an incident affects, each of which the clinic's     administrator must acknowledge. POST {clinic, message} sends one (support, write:platform)."
+   }
+  },
+  "/platform/incidents/{incident_id}/reported": {
+   "post": {
+    "operationId": "post_platform_incident_reported",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "incident_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "AT37: a safety officer records that the regulator was told, with its reference."
    }
   },
   "/platform/incidents/{incident_id}/resolve": {
@@ -11094,6 +11466,112 @@
      }
     ],
     "summary": "The unchangeable timeline of one incident (DEV-202)."
+   }
+  },
+  "/platform/inquiries": {
+   "get": {
+    "operationId": "get_platform_inquiries",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Website demo and partnership requests, for Zoiko support (DEV-451).     ?status=new|contacted|closed"
+   }
+  },
+  "/platform/inquiries/{inquiry_id}/{step}": {
+   "post": {
+    "operationId": "post_platform_inquiry_step",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "inquiry_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "step",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Mark a website request contacted, close it, or reopen it, with a note (DEV-451)."
    }
   },
   "/platform/named-roles": {
@@ -12120,6 +12598,94 @@
      }
     ],
     "summary": "The platform's release log. Zoiko support and safety staff may read it; only those who may     write the platform (support) may add an entry."
+   }
+  },
+  "/platform/reporting-limits": {
+   "get": {
+    "operationId": "get_platform_reporting_limits",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "AT37 (DEV-452): how long there is to report an incident to each country's regulator, by     severity. Support and safety staff may read; only a safety officer (R12) sets one. POST     {country, severi"
+   },
+   "post": {
+    "operationId": "post_platform_reporting_limits",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "AT37 (DEV-452): how long there is to report an incident to each country's regulator, by     severity. Support and safety staff may read; only a safety officer (R12) sets one. POST     {country, severi"
    }
   },
   "/platform/responsibilities": {
@@ -14435,6 +15001,118 @@
      }
     ],
     "summary": "The patient types the one-time code their employer gave them and agrees to be counted. Only     for their own record."
+   }
+  },
+  "/public/capabilities": {
+   "get": {
+    "operationId": "get_public_capabilities",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [],
+    "summary": "GHE-14 AT-34 (DEV-456): what the public website may claim. The capabilities switched on by     signed, current country packs, by country, and all of them together. A claim on the website     names the"
+   }
+  },
+  "/public/clinics": {
+   "get": {
+    "operationId": "get_public_clinics",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [],
+    "summary": "Clinics where a patient may create their own account (DEV-451), for the sign-up page's     picker: names only, the same name `auth/register` takes."
+   }
+  },
+  "/public/inquiries": {
+   "post": {
+    "operationId": "post_public_inquiry",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [],
+    "summary": "The public website's \"talk to us\" form (DEV-451): no account needed. Stores the request     in Zoiko's own space and answers with a reference for the receipt page. Limited per network     address like"
    }
   },
   "/referrals": {
@@ -17042,6 +17720,111 @@
     "summary": "Record, after checking with the partner, how an unknown or given-up operation ended."
    }
   },
+  "/staff/contact-tasks/{task_id}": {
+   "get": {
+    "operationId": "get_staff_contact_task",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A \"contact this patient another way\" follow-up of this clinic (TC39). GET: who, why, their     contact needs and the number on their record. POST {outcome, note}: what was done; anything     but \"not_"
+   },
+   "post": {
+    "operationId": "post_staff_contact_task",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "task_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A \"contact this patient another way\" follow-up of this clinic (TC39). GET: who, why, their     contact needs and the number on their record. POST {outcome, note}: what was done; anything     but \"not_"
+   }
+  },
   "/staff/cross-matching": {
    "get": {
     "operationId": "get_staff_cross_matching",
@@ -17918,6 +18701,40 @@
     "summary": "staff family suspend"
    }
   },
+  "/staff/fhir/partner-notices": {
+   "get": {
+    "operationId": "get_staff_partner_notices",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "What partners asked us to tell this clinic's patients, and what they said happened (GHE-16     TC57, TC58). `?request=<order>` for one order. The same people as the held FHIR list."
+   }
+  },
   "/staff/fhir/quarantine": {
    "get": {
     "operationId": "get_staff_fhir_quarantine",
@@ -18056,6 +18873,104 @@
      }
     ],
     "summary": "The next four weeks of appointments, the missed-visit rate of the last eight, and the     waiting list's flow (DEV-375). Counts only."
+   }
+  },
+  "/staff/incident-notices": {
+   "get": {
+    "operationId": "get_staff_incident_notices",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "AT40: what Zoiko told this clinic about incidents that affect it, waiting ones first."
+   }
+  },
+  "/staff/incident-notices/{notice_id}/acknowledge": {
+   "post": {
+    "operationId": "post_staff_incident_notice_acknowledge",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "notice_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "AT40: the clinic's administrator acknowledges a notice, once, with an optional note."
    }
   },
   "/staff/insurance-status": {
@@ -21311,6 +22226,49 @@
      }
     ],
     "summary": "staff workflow history"
+   }
+  },
+  "/staff/workflows/{instance_id}/closure-export": {
+   "get": {
+    "operationId": "get_staff_workflow_closure_export",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "instance_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GHE-12 WF-T34 (DEV-453): a closed workflow's record without clinical disclosure: states,     times, roles and the closure digest; no notes and no clinical evidence. Clinic staff who may     read workf"
    }
   },
   "/staff/workflows/{instance_id}/{step}": {

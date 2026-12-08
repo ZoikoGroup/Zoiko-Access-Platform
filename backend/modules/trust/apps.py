@@ -50,3 +50,12 @@ class TrustConfig(AppConfig):
         from .oncall import ESCALATE_EVERY_SECONDS, escalate_all
 
         periodic.register("trust.incident_escalation", ESCALATE_EVERY_SECONDS, escalate_all)
+
+        # Every 15 minutes: an incident past its regulator's time limit is flagged (DEV-452).
+        # Loaded when the job runs: importing it here would load the policy engine too early.
+        def _report_deadlines() -> int:
+            from .safety_reporting import flag_overdue_all
+
+            return flag_overdue_all()
+
+        periodic.register("trust.report_deadlines", 15 * 60, _report_deadlines)

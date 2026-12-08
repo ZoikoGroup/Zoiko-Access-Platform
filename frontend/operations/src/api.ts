@@ -229,6 +229,18 @@ export async function downloadMessageAttachment(a: AttachmentRef): Promise<void>
   link.click();
   URL.revokeObjectURL(url);
 }
+/** GHE-12 WF-T34 (DEV-453): a closed workflow's record with no notes or clinical evidence, saved as a file. */
+export async function downloadClosureExport(id: string): Promise<void> {
+  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
+  const res = await fetch(`/api/v1/staff/workflows/${encodeURIComponent(id)}/closure-export?download=1`, { headers: { Authorization: `Bearer ${current.token}` } });
+  if (!res.ok) throw new ApiError("Could not download the closure record");
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `closure-${id}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 export const closeMessageThread = (id: string) => post(`messages/threads/${encodeURIComponent(id)}/close`);
 export const CLOSED_DAYS = 14;                       // how far back "recently closed" looks
 export const listWork = (filter: "" | "mine" | "unassigned" | "closed") =>
@@ -518,7 +530,7 @@ export const listPartners = async () =>
   (await v1<{ clients: PartnerClient[] }>("staff/integrations/partners")).clients;
 export const addPartner = async (label: string, allowed_types: string[]) =>
   (await post<{ client: PartnerClient }>("staff/integrations/partners", { label, allowed_types })).client;
-export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret") =>
+export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors") =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`)).client;
 export const listInboundEvents = async () =>
   (await v1<{ events: InboundEvent[] }>("staff/integrations/inbound")).events;
@@ -687,6 +699,17 @@ export const getContactProblems = (person: string) =>
 export const reportContactProblem = (person: string, body: { channel: string; kind: string; note: string }) =>
   post<{ problem: ContactProblem }>(`people/${enc(person)}/contact-problems`, body);
 
+/** "Contact this patient another way" (GHE-16 TC39): who, why, their needs and the number on file. */
+export interface ContactTask {
+  id: string; person: string; name: string; phone: string; notice_kind: string; reason: "asked" | "no_channel";
+  status: "open" | "done"; outcome: string; note: string; recorded_by: string;
+  needs: { preferred_way: string; needs: string[]; note: string };
+}
+export const getContactTask = (id: string) =>
+  v1<{ task: ContactTask; outcomes: string[] }>(`staff/contact-tasks/${enc(id)}`);
+export const recordContactTask = (id: string, body: { outcome: string; note: string }) =>
+  post<{ task: ContactTask }>(`staff/contact-tasks/${enc(id)}`, body);
+
 /** One notice from the clinic to many patients (GHE-16 TC16). One who is not approved is held back
  *  with a reason; the rest still get it. The key makes a repeated click send nothing twice. */
 export interface ClinicNotice { code: string; title: string; body: string }
@@ -841,6 +864,27 @@ export interface ConnectorCircuit {
 export const getCircuits = () => v1<{ circuits: ConnectorCircuit[]; can_act: boolean }>("staff/connector/circuits");
 export const resetCircuit = (key: string) =>
   post<{ circuit: ConnectorCircuit }>(`staff/connector/circuits/${encodeURIComponent(key)}/reset`);
+
+/** What partners asked us to tell this clinic's patients, and what they said happened
+ *  (GHE-16 TC57, TC58). Wording is Zoiko's own; no content from the partner is kept. */
+export interface PartnerNotice {
+  id: string; request: string; notice: "sample_needed" | "appointment_needed" | "please_contact";
+  priority: string; state: "sent" | "delivered" | "not_delivered" | "in_progress"; partner: string; sent_at: string;
+  fact: { status: string; medium: string; sent_at: string | null; recorded_at: string | null } | null;
+}
+export const listPartnerNotices = async () =>
+  (await v1<{ items: PartnerNotice[] }>("staff/fhir/partner-notices")).items;
+
+/** GHE-06 AT40 (DEV-452): what Zoiko told this clinic about an incident that affects it. */
+export interface IncidentNotice {
+  public_id: string; title: string; severity: string; message: string; sent_at: string;
+  acknowledged_at: string | null; acknowledgment_note: string;
+}
+export const listIncidentNotices = async () =>
+  (await v1<{ notices: IncidentNotice[] }>("staff/incident-notices")).notices;
+export const acknowledgeIncidentNotice = (id: string, note: string) =>
+  v1<{ notice: IncidentNotice }>(`staff/incident-notices/${encodeURIComponent(id)}/acknowledge`, {
+    method: "POST", body: JSON.stringify({ note }) });
 
 // One page of held messages, newest first (DEV-337).
 export const listFhirQuarantine = async (state?: string, cursor?: string) => {

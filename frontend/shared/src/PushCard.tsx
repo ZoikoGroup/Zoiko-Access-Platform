@@ -89,7 +89,7 @@ export function PushCard({ api, sub, urgent = false }: { api: PushApi; sub?: str
         : here ? <p><Pill kind="ok">{t(urgent ? "push.onHere" : "notices.pushOnHere")}</Pill></p>
         : <button className="btn" disabled={busy} onClick={() => void on()}>{t(urgent ? "push.turnOn" : "notices.pushTurnOn")}</button>}
       {state.devices.length > 0 && (
-        <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>
+        <ul style={{ margin: "8px 0 0", paddingInlineStart: 18 }}>
           {state.devices.map((d) => (
             <li key={d.id} style={{ margin: "4px 0" }}>
               {d.label || t("notices.pushDevice")}{d.id === here?.id ? ` (${t("notices.pushThisDevice")})` : ""}{" "}

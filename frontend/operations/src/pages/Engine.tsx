@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
-import { addStandardJourney, getWorkflowHistory, listEscalations, listWorkflowDefinitions, listWorkflows, recordEscalation } from "../api";
+import { addStandardJourney, downloadClosureExport, getWorkflowHistory, listEscalations, listWorkflowDefinitions, listWorkflows, recordEscalation } from "../api";
 import type { Escalation, TimerPolicy, WorkflowDefinitions, WorkflowHistory, WorkflowInstance } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
 import { InstanceActions, usePeople } from "./WorkflowControls";
@@ -44,6 +44,7 @@ function Timeline({ id }: { id: string }) {
 
 function InstanceRow({ w, people, onDone }: { w: WorkflowInstance; people: { id: string; label: string }[]; onDone: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
+  const [exportError, setExportError] = useState("");
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
@@ -53,7 +54,13 @@ function InstanceRow({ w, people, onDone }: { w: WorkflowInstance; people: { id:
       <InstanceActions w={w} people={people} onDone={onDone} />
       <div className="row">
         <button className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t("ops.engine.hideHistory") : t("ops.engine.showHistory")}</button>
+        {w.state === "closed" && (
+          <button className="btn ghost" title={t("ops.engine.closureExportHint")}
+            onClick={() => { setExportError(""); downloadClosureExport(w.public_id).catch((e) => setExportError(e instanceof Error ? e.message : t("common.didNotWork"))); }}>
+            {t("ops.engine.closureExport")}</button>
+        )}
       </div>
+      {exportError && <small role="alert" style={{ color: "var(--bad)" }}>{exportError}</small>}
       {open && <Timeline id={w.public_id} />}
     </div>
   );

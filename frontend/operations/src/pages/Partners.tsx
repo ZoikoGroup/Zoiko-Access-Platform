@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { t } from "@shared/i18n";
+import { formatWhen, t } from "@shared/i18n";
 import { OlderButton, usePagedList } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
 import { addPartner, listInboundEventsPage, listPartners, partnerStep } from "../api";
@@ -19,7 +19,7 @@ function PartnerRow({ c, onDone }: { c: PartnerClient; onDone: () => Promise<voi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [secret, setSecret] = useState("");
-  async function run(step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret") {
+  async function run(step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors") {
     setBusy(true); setError("");
     try {
       const done = await partnerStep(c.public_id, step);
@@ -38,7 +38,18 @@ function PartnerRow({ c, onDone }: { c: PartnerClient; onDone: () => Promise<voi
           rate: c.rate_per_minute,
           used: c.last_used_at ? t("ops.partners.lastHeard", { at: c.last_used_at.slice(0, 16).replace("T", " ") }) : t("ops.partners.neverUsed"),
         })}</small>
+        {c.secret_expires_at && c.state !== "revoked" && (
+          new Date(c.secret_expires_at) <= new Date()
+            ? <small style={{ color: "var(--bad)" }}>{t("ops.partners.keyExpired", { when: formatWhen(c.secret_expires_at) })}</small>
+            : <small>{t("ops.partners.keyExpires", { when: formatWhen(c.secret_expires_at) })}</small>)}
         {c.state === "pending" && <small>{t("ops.partners.pendingChecks", { checks: Object.entries(c.checks).filter(([, done]) => done).map(([name]) => name).join(", ") || t("ops.lists.none") })}</small>}
+        {c.held && c.proposed_subprocessors && (
+          <div role="alert">
+            <small style={{ color: "var(--bad)" }}>{t("ops.partners.subHeld")}</small>
+            <ul>{c.proposed_subprocessors.map((s) => <li key={`${s.name}-${s.country}`}><small>{s.name} ({s.country}): {s.purpose}</small></li>)}</ul>
+            <button className="btn" disabled={busy} onClick={() => void run("approve-subprocessors")}>{t("ops.partners.subApprove")}</button>
+          </div>
+        )}
         {secret && <small role="status">{t("ops.integ.newSecretCopied")}<b>{secret}</b></small>}
         {error && <small style={{ color: "var(--bad)" }} role="alert">{error}</small>}
       </div>

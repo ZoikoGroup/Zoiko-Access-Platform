@@ -17,11 +17,13 @@ from .audit import (
     verify_chain,
     verify_since_checkpoint,
 )
+from .completeness import privileged_gaps
 from .disclosures import list_disclosures, record_disclosure
 from .models import AuditOutcome
 
 __all__ = [
     "AuditOutcome", "ChainReport", "Entry", "activity_summary", "chain_length", "list_disclosures",
     "action_families", "event_detail", "recent_events", "search_events",
-    "record", "record_disclosure", "record_many", "verify_chain", "verify_since_checkpoint",
+    "privileged_gaps", "record", "record_disclosure", "record_many", "verify_chain",
+    "verify_since_checkpoint",
 ]

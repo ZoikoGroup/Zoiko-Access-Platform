@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 
 from foundation.cell_context import build_context, require_context, tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
@@ -427,10 +427,21 @@ def login_of_deceased(actor: Actor) -> bool:
 
 
 def authenticate_token(token: str, *, clock: Clock | None = None) -> Authenticated:
-    """Turn a signed token into an Authenticated result, re-checking the database each time."""
+    """Turn a signed token into an Authenticated result, re-checking the database each time.
+
+    GHE-05 AT-25 (DEV-454): the database is where revocation lives (the session epoch, ended
+    sign-in sessions, suspended logins and tenants). When it cannot be reached, the token is
+    NOT accepted on its signature alone: the request is refused as temporarily unavailable."""
+    claims = read_token(token, now=utc_now(clock))
+    try:
+        return _checked(claims, clock)
+    except DatabaseError:
+        raise ZoikoError(ErrorCode.SERVICE_UNAVAILABLE) from None
+
+
+def _checked(claims: TokenClaims, clock: Clock | None) -> Authenticated:
     from .dev_auth import Authenticated
 
-    claims = read_token(token, now=utc_now(clock))
     tenant = Tenant.objects.filter(
         public_id=claims.tenant, cell_id=settings.ZOIKO_CELL_ID, status=Status.ACTIVE).first()
     if tenant is None:

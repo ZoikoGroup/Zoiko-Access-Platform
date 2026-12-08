@@ -181,7 +181,7 @@ function RoleEditor({ dir, member, busy, onAdd, onEnd, onClose }: {
       <Card title={t("ops.perm.editTitle", { who })} sub={t("ops.perm.editSub")}
         action={<button className="btn ghost" onClick={onClose}>{t("ops.perm.close")}</button>}>
         <h3 style={{ margin: "0 0 6px", fontSize: 14 }}>{t("ops.perm.holds")}</h3>
-        <ul style={{ margin: "0 0 12px", paddingLeft: 18 }}>
+        <ul style={{ margin: "0 0 12px", paddingInlineStart: 18 }}>
           {held.map((code) => (
             <li key={code} style={{ marginBottom: 6 }}>
               {label(code)}{" "}

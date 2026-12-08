@@ -1,0 +1,33 @@
+{
+  "agreed_in": "DEV-468",
+  "definition": {
+    "availability_target": 0.999,
+    "budget_min_requests": 1000,
+    "budget_window_days": 30,
+    "excluded_routes": [
+      "healthz",
+      "metrics",
+      "readyz"
+    ],
+    "fast_burn": [
+      3600.0,
+      14.4
+    ],
+    "invalid_results_count_as_failures": true,
+    "latency_target": 0.95,
+    "latency_threshold_seconds": 0.75,
+    "partner_failures": [
+      "dead_letter",
+      "retrying"
+    ],
+    "partner_min_deliveries": 20,
+    "partner_target": 0.99,
+    "partner_window_hours": 24.0,
+    "server_error_from_status": 500,
+    "slow_burn": [
+      21600.0,
+      6.0
+    ]
+  },
+  "fingerprint": "5aa524e10d49cd48"
+}

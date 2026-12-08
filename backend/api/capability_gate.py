@@ -124,6 +124,11 @@ UNGATED: dict[str, str] = {
         "my/phone-check/confirm", "my/contact-problem",
         "my/emergency")},
     **{r: _PUBLIC for r in ("openapi.json", "asyncapi.json", "version")},
+    # DEV-451: the public website's demo form, and which clinics let patients sign up themselves.
+    **{r: "the public website: no account, no patient data" for r in (
+        "public/inquiries", "public/clinics", "public/capabilities")},
+    **{r: _PLATFORM for r in (
+        "platform/inquiries", "platform/inquiries/<str:inquiry_id>/<str:step>")},
     **{r: _RIGHTS for r in (
         "rights", "rights/<str:case_id>/withdraw", "my/export", "access-log", "staff/rights",
         "staff/rights/<str:case_id>/<str:step>", "staff/retention",
@@ -149,10 +154,14 @@ UNGATED: dict[str, str] = {
         "exchange/requests/<str:request_id>/attachments/<str:attachment_id>",
         "exchange/requests/<str:request_id>/history", "exchange/requests/<str:request_id>/result",
         "exchange/requests/<str:request_id>/trend", "fhir", "hl7", "staff/fhir/quarantine",
-        "staff/fhir/quarantine/<str:quarantine_id>/<str:step>")},
+        "staff/fhir/quarantine/<str:quarantine_id>/<str:step>",
+        "staff/fhir/partner-notices")},                                  # GHE-16 TC57-58
     **{r: _SAFETY for r in (
         "people/<str:person_id>/coverage", "people/<str:person_id>/death",
         "people/<str:person_id>/contact-problems",
+        "people/<str:person_id>/contact-needs", "staff/contact-tasks/<str:task_id>",   # TC39
+        "staff/incident-notices",                                                     # AT40
+        "staff/incident-notices/<str:notice_id>/acknowledge",
         "people/<str:person_id>/legal-hold", "people/<str:person_id>/legal-hold/lift",   # TC54
         "people/<str:person_id>/death/withdraw", "people/<str:person_id>/identity",
         "people/<str:person_id>/identity/check", "people/<str:person_id>/identity/withdraw",
@@ -169,6 +178,7 @@ UNGATED: dict[str, str] = {
         "staff/alert-phone/confirm", "staff/work", "staff/work/<str:item_id>/claim",
         "staff/work/<str:item_id>/history", "staff/work/<str:item_id>/release",
         "staff/workflows", "staff/workflows/<str:instance_id>",
+        "staff/workflows/<str:instance_id>/closure-export",                   # WF-T34
         "staff/workflows/<str:instance_id>/<str:step>", "staff/workflows/definitions",
         "staff/workflows/escalations", "staff/workflows/definitions/<str:definition_id>/<str:step>",
         "staff/workflows/escalations/<str:escalation_id>/record", "staff/ai/permits",

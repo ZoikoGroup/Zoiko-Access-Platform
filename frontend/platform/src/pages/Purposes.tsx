@@ -28,7 +28,7 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ capability: "", statement: "", classification: "", intended_users: "", legal_manufacturer: "" });
+  const [form, setForm] = useState({ capability: "", statement: "", classification: "", intended_users: "", legal_manufacturer: "", rto: "" });
   const [reason, setReason] = useState<{ id: string; value: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -53,7 +53,7 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
       <div className="grid">
         {canPropose && (
           <Card title={t("plat.purposes.proposeAStatement")}>
-            <form className="profile-form" onSubmit={(e) => { e.preventDefault(); void run(() => proposePurpose(form), t("plat.purposes.proposedASafetyOfficer"), () => setForm({ ...form, statement: "" })); }}>
+            <form className="profile-form" onSubmit={(e) => { e.preventDefault(); void run(() => proposePurpose({ ...form, rto_minutes: form.rto ? Number(form.rto) : null }), t("plat.purposes.proposedASafetyOfficer"), () => setForm({ ...form, statement: "" })); }}>
               <label>{t("plat.purposes.capability")}<select value={form.capability} onChange={(e) => setForm({ ...form, capability: e.target.value })} required>
                   <option value="">{t("plat.purposes.chooseOne")}</option>{caps.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
@@ -67,6 +67,7 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
               </label>
               <label>{t("plat.purposes.whoUsesIt")}<input maxLength={200} value={form.intended_users} onChange={(e) => setForm({ ...form, intended_users: e.target.value })} required /></label>
               <label>{t("plat.purposes.legalManufacturerNeededTo")}<input maxLength={120} value={form.legal_manufacturer} onChange={(e) => setForm({ ...form, legal_manufacturer: e.target.value })} /></label>
+              <label>{t("plat.purposes.rto")}<input type="number" min={1} max={10080} value={form.rto} required={form.classification === "clinical_support" || form.classification === "regulated"} onChange={(e) => setForm({ ...form, rto: e.target.value })} /></label>
               <div><button className="btn" type="submit" disabled={busy}>{t("plat.egress.propose")}</button></div>
             </form>
           </Card>
@@ -79,7 +80,7 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
               <b>{r.capability} <small>version {r.version}</small> <Pill kind={STATUS[r.status].kind}>{STATUS[r.status].text}</Pill> <Pill kind={r.classification === "regulated" ? "bad" : "info"}>{r.classification.replace("_", " ")}</Pill>{r.reclassifies && <> <Pill kind="warn">{t("plat.purposes.changesTheClass")}</Pill></>}</b>
               <span style={{ whiteSpace: "pre-wrap" }}>{r.statement}</span>
               {r.status === "draft" && r.reclassifies && <span className="sub">This changes what the capability is classed as, so two different safety officers must review it. Reviews so far: {r.reviews} of {r.reviews_needed}.</span>}
-              <span className="sub">For {r.intended_users}.{r.legal_manufacturer ? t("plat.purposes.legalManufacturerLegalManufacturer", { legal_manufacturer: r.legal_manufacturer }) : ""}{r.note ? t("plat.purposes.withdrawnNote", { note: r.note }) : ""}</span>
+              <span className="sub">For {r.intended_users}.{r.legal_manufacturer ? t("plat.purposes.legalManufacturerLegalManufacturer", { legal_manufacturer: r.legal_manufacturer }) : ""}{r.note ? t("plat.purposes.withdrawnNote", { note: r.note }) : ""}{r.rto_minutes ? t("plat.purposes.rtoShown", { minutes: r.rto_minutes }) : ""}</span>
               {canDecide && (r.status === "draft" || r.status === "approved") && (reason?.id === r.public_id ? (
                 <span className="form-row">
                   <input aria-label={t("plat.purposes.whyWithdrawCapabilityVersion", { capability: r.capability, version: r.version })} placeholder={t("plat.purposes.why3To300")} maxLength={300} value={reason.value} onChange={(e) => setReason({ id: r.public_id, value: e.target.value })} />

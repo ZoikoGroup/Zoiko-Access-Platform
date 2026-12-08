@@ -44,8 +44,10 @@ def test_login_requirements_are_stated_and_the_open_routes_are_few():
     assert spec["paths"]["/me"]["get"]["security"] == [{"bearerAuth": []}]
     assert spec["paths"]["/auth/login"]["post"]["security"] == []
     assert spec["paths"]["/openapi.json"]["get"]["security"] == []
-    # 20: the 18 of main, plus outside sign-in start and finish (they are signing in)
-    assert sum(1 for i in spec["paths"].values() for o in i.values() if not o["security"]) <= 20
+    # 23: the 18 of main, plus outside sign-in start and finish (they are signing in), plus the
+    # public website's form, its list of clinics open to sign-up (DEV-451) and the capabilities it
+    # may claim (DEV-456)
+    assert sum(1 for i in spec["paths"].values() for o in i.values() if not o["security"]) <= 23
 
 
 def test_the_error_shape_lists_every_error_code():

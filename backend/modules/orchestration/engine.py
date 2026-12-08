@@ -239,6 +239,42 @@ def history(instance_ref: str, organization_ref: str) -> dict[str, Any]:
     }
 
 
+def closure_export(
+    instance_ref: str, organization_ref: str, actor_public_id: str,
+) -> dict[str, Any]:
+    """GHE-12 WF-T34 (DEV-453): the record of a CLOSED workflow for someone outside the care
+    team, with no clinical disclosure. It carries the path, states, times, roles, the closure
+    digest and whether the history chain is intact. It never carries free-text notes, and for a
+    clinical step (a review or a handoff) not its evidence either: only that one was recorded.
+    Clinical detail stays in the clinical record. Each export is audited."""
+    inst = _find(instance_ref, organization_ref, lock=False)
+    if inst.state != "closed":
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+    rows = list(Transition.objects.select_related("instance").filter(
+        instance=inst, **_scope()).order_by("seq"))
+    ok, _ = verify_chain(rows, _parts)
+    steps = []
+    for r in rows:
+        clinical = r.to_state in CLINICAL
+        steps.append({
+            "seq": r.seq, "kind": r.kind, "from_state": r.from_state, "to_state": r.to_state,
+            "role": r.role_code, "occurred_at": r.occurred_at.isoformat(),
+            "evidence": [] if clinical else [
+                {"kind": e.get("kind", ""), "ref": e.get("ref", "")} for e in r.evidence],
+            "clinical_step": clinical,
+        })
+    record(actor_ref=actor_public_id, action="workflow.closure_export", object_type="workflow",
+           object_ref=inst.public_id, outcome=AuditOutcome.ALLOWED)
+    return {
+        "workflow": inst.public_id, "definition": inst.definition_key,
+        "definition_version": inst.definition_version, "journey": inst.journey,
+        "subject_ref": inst.subject_ref, "created_at": inst.created_at.isoformat(),
+        "closed_at": inst.closed_at.isoformat() if inst.closed_at else None,
+        "closure_digest": inst.closure_digest, "chain_ok": ok, "steps": steps,
+        "withheld": ["notes", "clinical_evidence"],
+    }
+
+
 # ------------------------------------------------------------------ looking things up
 def _find(ref: str, organization_ref: str, *, lock: bool = True) -> WorkflowInstance:
     query = WorkflowInstance.objects.select_related("definition")

@@ -91,7 +91,7 @@ function Row({ c, onDone }: { c: Claim; onDone: () => Promise<void> }) {
                   )}
                   <small>{t("ops.claims.sizeKb", { kb: Math.ceil(a.size / 1024) })}</small>
                   {c.state === "submitted" && (
-                    <button className="btn ghost" style={{ marginLeft: 8 }} disabled={busy} onClick={() => void handleDeleteAttachment(a.id)}>{t("ops.services.remove")}</button>
+                    <button className="btn ghost" style={{ marginInlineStart: 8 }} disabled={busy} onClick={() => void handleDeleteAttachment(a.id)}>{t("ops.services.remove")}</button>
                   )}
                 </li>
               ))}

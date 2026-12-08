@@ -44,6 +44,15 @@ ZOIKO_BUILD = env("ZOIKO_BUILD", "dev")
 # SAF-10 "fail closed"): enforce (refuse), report (allow and log) or off. Production must enforce;
 # development and test settings report, because demo customers have no signed pack.
 ZOIKO_PACK_GATING = env("ZOIKO_PACK_GATING", "enforce")
+# C-07 (DEV-467): operators stop every write on purpose (an incident, a failover). The database
+# reporting itself read-only has the same effect without this.
+ZOIKO_READ_ONLY = env("ZOIKO_READ_ONLY", "").lower() == "true"
+# G-07 (DEV-469): the scheduled pretend user. Empty base URL: not run (development). The login is
+# a test account holding no patient data; its password comes from the secret store.
+ZOIKO_SYNTHETIC_BASE_URL = env("ZOIKO_SYNTHETIC_BASE_URL", "")
+ZOIKO_SYNTHETIC_ORG = env("ZOIKO_SYNTHETIC_ORG", "")
+ZOIKO_SYNTHETIC_LOGIN = env("ZOIKO_SYNTHETIC_LOGIN", "")
+ZOIKO_SYNTHETIC_PASSWORD = env("ZOIKO_SYNTHETIC_PASSWORD", "")
 # Outgoing addresses (DEV-384, GHE-09 SEC-07): only hosts Zoiko approved for the customer receive
 # its webhooks. enforce (do not send), report (send and log) or off. Production must enforce.
 ZOIKO_EGRESS = env("ZOIKO_EGRESS", "enforce")
@@ -135,6 +144,7 @@ INSTALLED_APPS = [
     "modules.stages",
     "modules.medication",
     "modules.careplan",
+    "modules.inquiry",
     "modules.crossmatch",
 ]
 
@@ -142,6 +152,7 @@ MIDDLEWARE = [
     "foundation.middleware.RequestIdMiddleware",        # first: every request gets an id
     "foundation.middleware.MetricsMiddleware",          # second: times everything after it
     "foundation.middleware.RateLimitMiddleware",        # per network address (DEV-387)
+    "foundation.middleware.ReadOnlyMiddleware",         # a read-only database (C-07, DEV-467)
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
     "foundation.middleware.ErrorHandlingMiddleware",    # last: sees view exceptions first

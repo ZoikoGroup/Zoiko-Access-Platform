@@ -169,9 +169,9 @@ def test_a_new_release_is_not_ready_and_lists_everything_missing(world):
     assert len(rel["blockers"]) == 13            # eight G3, four G4, and the country pack
     assert "g4.country_pack:missing" in rel["blockers"]
     # the six system checks (hazards, incidents, purposes, matrix and, DEV-388, the error
-    # budget with no traffic yet, DEV-390, Zoiko staff two-step, and DEV-396, two key holders)
-    # are already clear here
-    assert sorted(q["status"] for q in rel["requirements"]) == ["missing"] * 13 + ["signed"] * 7
+    # budget with no traffic yet, DEV-390, Zoiko staff two-step, DEV-396, two key holders, and
+    # DEV-460, a complete record of privileged disclosures) are already clear here
+    assert sorted(q["status"] for q in rel["requirements"]) == ["missing"] * 13 + ["signed"] * 10
 
 
 def test_only_support_creates_a_release_and_nobody_else_can_see_them(world):
