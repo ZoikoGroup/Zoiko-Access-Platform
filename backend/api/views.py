@@ -4148,6 +4148,25 @@ def care_task_step(request: HttpRequest, auth: trust.Authenticated, task_id: str
     return JsonResponse({"task": done})
 
 
+@endpoint("POST")
+def care_task_owner(request: HttpRequest, auth: trust.Authenticated, task_id: str
+                    ) -> HttpResponse:
+    """{owner}: give an open staff task to a colleague at this clinic (DEV-588)."""
+    from modules.careplan import api as careplan
+
+    with tenant_transaction():
+        person = careplan.task_person(task_id)
+    org = _clinic_org(auth)
+    _authorize(auth, "write:note" if "R03" in auth.roles else "write:person",
+               organization_public_id=org, subject_ref=person)
+    body = json_body(request)
+    with tenant_transaction():
+        done = careplan.assign_task(
+            task_ref=task_id, owner_ref=body.get("owner"),
+            allowed=workflow.handoffs.recipients(org or ""), by=auth.actor_public_id)
+    return JsonResponse({"task": done})
+
+
 @endpoint("GET")
 def my_care_plans(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """The patient's own active care plans: goals as the clinic wrote them, and the tasks."""
@@ -5467,6 +5486,7 @@ def staff_member_status(
     org = _staff_only(auth)
     decision = _authorize(auth, "write:staff", organization_public_id=org)
     require_recent_second_step(auth)
+    moved: dict[str, int] = {}
     with tenant_transaction():
         done = trust.set_member_status(
             member_id,
@@ -5475,7 +5495,30 @@ def staff_member_status(
             actor_public_id=auth.actor_public_id,
             decision=decision,
         )
-    return JsonResponse({"member": done})
+        if done["status"] == "suspended":
+            moved = workflow.departures.release()      # nothing stays in their name (DEV-588)
+    return JsonResponse({"member": done, "moved": moved})
+
+
+@endpoint("GET")
+def staff_departed_work(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """What still needs a person because somebody left or was switched off (DEV-588). For the people
+    who manage the team; no patient is named."""
+    org = _staff_only(auth)
+    _authorize(auth, "write:staff", organization_public_id=org)
+    results: list[tuple[str, str]] = []
+    if org is not None and any(
+            t["type"] == "platform" and t["status"] == "active" for t in trust.list_tenants()):
+        with tenant_transaction(_platform_context()):        # partner requests live there
+            results = exchange.unreviewed(_my_customer(auth))
+    with tenant_transaction():
+        found = workflow.departures.waiting(str(org), results)
+        labels = trust.actor_labels()
+    for rows in found.values():
+        for row in rows:
+            if row.get("who"):
+                row["who"] = labels.get(row["who"], "")
+    return JsonResponse(found)
 
 
 @endpoint("POST")

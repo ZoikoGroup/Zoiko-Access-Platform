@@ -731,6 +731,14 @@ def clinic_counts(tenant_ref: str, actor_ref: str = "") -> dict[str, int]:
     }
 
 
+def unreviewed(tenant_ref: str) -> list[tuple[str, str]]:
+    """(request, who ordered it) for each of this clinic's results nobody has reviewed. Call with
+    the platform tenant bound (DEV-588)."""
+    rows = ExchangeRequest.objects.filter(
+        from_tenant_ref=tenant_ref, state=State.RESULT_AVAILABLE, **_scope())
+    return list(rows.order_by("created_at").values_list("public_id", "created_by_ref")[:200])
+
+
 def role_for(kind: str) -> str:
     return KIND_ROLE[Kind(kind)]
 

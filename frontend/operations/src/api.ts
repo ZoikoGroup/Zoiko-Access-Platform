@@ -549,8 +549,13 @@ export const getPatients = async () => (await v1<{ patients: PatientRow[] }>("st
 
 // ---- team management (administrators only; the server enforces it) ----
 export const inviteStaff = (email: string, role: string) => post("staff/members", { email, role });
+/** What was moved out of a person's name when they were switched off (DEV-588). */
+export interface MovedWork { work_items?: number; handoffs?: number; referral_inboxes?: number; care_tasks?: number }
 export const setMemberStatus = (id: string, status: "active" | "suspended") =>
-  post(`staff/members/${encodeURIComponent(id)}/status`, { status });
+  post<{ moved: MovedWork }>(`staff/members/${encodeURIComponent(id)}/status`, { status });
+export interface DepartedRow { who: string; when?: string; zone?: string }
+export type DepartedWork = Record<"appointments" | "results" | "care_tasks" | "handoffs", DepartedRow[]>;
+export const getDepartedWork = () => v1<DepartedWork>("staff/departed-work");
 export const resendInvite = (id: string) => post(`staff/members/${encodeURIComponent(id)}/resend-invite`);
 export const resetMemberTwoStep = (id: string) =>
   post(`staff/members/${encodeURIComponent(id)}/reset-two-step`);

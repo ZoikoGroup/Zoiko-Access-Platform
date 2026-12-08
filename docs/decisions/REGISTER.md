@@ -4119,3 +4119,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Accepted risk:** an email or push alert interrupted after the provider had taken it is sent again, so the same words can arrive twice. Texts are not resent in that case, so one may be lost instead (DEV-432).
 - **Also tested:** identity cases GHE-06 AT-25 and AT-38. Matrix: AT-25, TC22 and TC24 met; AT-38 and AT-40 partly.
 - **Checked:** `tests/test_message_failures.py` (8), with `tests/test_text_timeouts.py`, `tests/test_identity_failures.py` (2).
+
+### DEV-588: nothing stays in the name of somebody who has left (FIX, 7 December 2026)
+
+- **Why:** GHE-16 TC11. When a person was switched off, work they had taken stayed theirs and nobody else could take it; a handoff offered to them waited 24 hours; they stayed the referral owner; their care tasks kept their name; a critical result they had ordered could still be emailed, texted or pushed to them.
+- **What:** switching somebody off releases their work at once, and a worker job (every 5 minutes) does the same when a role ends any other way. Handoffs go to the fallback once, else back to the sender with the reason. Care tasks lose the name and a doctor gives them to a colleague. A critical result for them goes on the clinic's "could not reach" list instead. Team page: what moved, and what still needs a person (appointments booked with them, unreviewed partner results they ordered, care tasks with no owner, handoffs back with them); no patient is named. No migration.
+- **Choices made:** nothing is taken back if the person is switched on again. Appointments and results are listed, not moved or cancelled: that is a clinical decision.
+- **Checked:** `tests/test_departures.py` (11), browser test `35-work-left-behind.spec.ts`.
+

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { inviteStaff, resendInvite, resetMemberTwoStep, setMemberStatus, ApiError } from "../api";
+import { getDepartedWork, inviteStaff, resendInvite, resetMemberTwoStep, setMemberStatus, ApiError, type DepartedWork, type MovedWork } from "../api";
 import { getDirectory } from "../api";
 import type { Directory } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, Table } from "../ui";
-import { t } from "@shared/i18n";
+import { formatWhen, t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
 const TYPE_LABEL: Record<string, MessageKey> = {
@@ -18,6 +18,35 @@ export function Team() {
   return <Gate result={result}>{(dir) => <View dir={dir} onChanged={() => setVersion((v) => v + 1)} />}</Gate>;
 }
 
+const LEFT_KINDS: { key: keyof DepartedWork; what: MessageKey; next: MessageKey }[] = [
+  { key: "appointments", what: "ops.team.leftAppointment", next: "ops.team.nextAppointment" },
+  { key: "results", what: "ops.team.leftResult", next: "ops.team.nextResult" },
+  { key: "care_tasks", what: "ops.team.leftTask", next: "ops.team.nextTask" },
+  { key: "handoffs", what: "ops.team.leftHandoff", next: "ops.team.nextHandoff" },
+];
+
+/** Work left behind by people who were switched off or whose role ended (DEV-588). */
+function Departed({ reload }: { reload: number }) {
+  const result = useLoad(() => getDepartedWork(), 60_000, reload);
+  const found = result.data;
+  if (!found) return null;
+  const rows = LEFT_KINDS.flatMap(({ key, what, next }) => found[key].map((r, i) => [
+    <span key={`${key}${i}`}>{t(what)}</span>,
+    r.who || "-",
+    // an appointment is shown on the clinic's own clock, as everywhere else
+    !r.when ? "" : r.zone ? `${r.when.replace("T", " ").slice(0, 16)} (${r.zone})` : r.when.includes("T") ? formatWhen(r.when) : r.when,
+    t(next),
+  ]));
+  if (rows.length === 0) return null;
+  return (
+    <div className="grid">
+      <Card title={t("ops.team.leftTitle", { count: rows.length })} sub={t("ops.team.leftSub")}>
+        <Table headers={[t("ops.team.leftColWhat"), t("ops.team.leftColWho"), t("ops.team.leftColWhen"), t("ops.team.leftColNext")]} rows={rows} empty="" />
+      </Card>
+    </div>
+  );
+}
+
 function View({ dir, onChanged }: { dir: Directory; onChanged: () => void }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState(dir.grantable_roles[0]?.code ?? "");
@@ -25,9 +54,18 @@ function View({ dir, onChanged }: { dir: Directory; onChanged: () => void }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
 
+  const [changes, setChanges] = useState(0);
+
   async function run(key: string, work: () => Promise<unknown>, success: string) {
     setBusy(key); setError(""); setNote("");
-    try { await work(); setNote(success); onChanged(); }
+    try {
+      const done = await work() as { moved?: MovedWork } | undefined;
+      const m = done?.moved;
+      const any = m && Object.values(m).some((n) => n > 0);
+      setNote(any ? `${success}. ${t("ops.team.movedWork", { items: m.work_items ?? 0, handoffs: m.handoffs ?? 0, inboxes: m.referral_inboxes ?? 0, tasks: m.care_tasks ?? 0 })}` : success);
+      setChanges((n) => n + 1);
+      onChanged();
+    }
     catch (e) { setError(friendly(e)); }
     finally { setBusy(""); }
   }
@@ -62,6 +100,8 @@ function View({ dir, onChanged }: { dir: Directory; onChanged: () => void }) {
           </Card>
         </div>
       )}
+
+      {dir.can_manage && <Departed reload={changes} />}
 
       <div className="grid">
         <Card title={t(dir.staff.length === 1 ? "ops.team.memberCountOne" : "ops.team.memberCountMany", { count: dir.staff.length })}>

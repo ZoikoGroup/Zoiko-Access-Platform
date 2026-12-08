@@ -239,6 +239,8 @@ export const addCareTask = (plan: string, body: Record<string, string>) =>
   v1<{ task: CareTask }>(`care-plans/${encodeURIComponent(plan)}/task`, { method: "POST", body: JSON.stringify(body) });
 export const setCareTask = (task: string, status: "done" | "cancelled" | "open") =>
   v1<{ task: CareTask }>(`care-tasks/${encodeURIComponent(task)}/${status}`, { method: "POST", body: "{}" });
+export const assignCareTask = (task: string, owner: string) =>
+  v1<{ task: CareTask }>(`care-tasks/${encodeURIComponent(task)}/owner`, { method: "POST", body: JSON.stringify({ owner }) });
 
 async function ping(path: string): Promise<Health> {
   try {

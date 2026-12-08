@@ -56,6 +56,7 @@ from .services import (
     scan_pending_attachments,
     send,
     sent_kind_of,
+    unreviewed,
     value_trend,
     withdraw_consent,
 )
@@ -73,6 +74,7 @@ __all__ = [
     "announce_consent_needed",
     "announce_reviewed",
     "clinic_counts",
+    "unreviewed",
     "clinic_step",
     "birth_date_differs",
     "moved_on",

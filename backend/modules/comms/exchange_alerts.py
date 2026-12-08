@@ -9,6 +9,7 @@ from django.conf import settings
 from django.db import transaction
 
 from foundation.cell_context import require_context, tenant_transaction
+from foundation.errors import ErrorCode, ZoikoError
 from foundation.mail import queue_email
 from foundation.models import QueuedEmail
 from foundation.timeutil import Clock, utc_now
@@ -28,6 +29,10 @@ def alert_critical_result(orderer_ref: str, request_ref: str = "") -> int:
     """Tell the person who placed an order that its result came back critical. Runs with the
     CLINIC's tenant bound, inside a transaction. Returns 1 if an email was queued. When no channel
     can reach them, the clinic's staff are told to reach the doctor another way (DEV-381)."""
+    if _has_left(orderer_ref):
+        # Nothing goes to somebody who no longer works here (DEV-588): the clinic is told instead.
+        _urgent_route_unavailable(orderer_ref, request_ref)
+        return 0
     texted = text_critical(orderer_ref)  # DEV-334: a text too, if they asked and proved the number
     # A push to the doctor's own devices too (A11, A11b), marked high priority. It does NOT count
     # as reaching them: nothing confirms a push was seen, so the fallback below is unchanged.
@@ -41,6 +46,14 @@ def alert_critical_result(orderer_ref: str, request_ref: str = "") -> int:
         "doctor_app_url": str(settings.CLINICIAN_APP_URL),
         "staff_app_url": str(settings.STAFF_APP_URL)})
     return 1
+
+
+def _has_left(actor_ref: str) -> bool:
+    """A login we know that holds no role any more (suspended, or every role ended)."""
+    try:
+        return not trust.active_roles(actor_ref)
+    except ZoikoError:
+        return False
 
 
 def _urgent_route_unavailable(orderer_ref: str, request_ref: str) -> None:
@@ -64,8 +77,6 @@ def open_urgent_failures() -> list[dict[str, str]]:
 
 def resolve_urgent_failure(failure_ref: str, *, by: str, note: str) -> None:
     """A person reached the doctor (by phone, pager or in person) and says how."""
-    from foundation.errors import ErrorCode, ZoikoError
-
     from .models import UrgentFailure
 
     words = " ".join((note or "").split())
