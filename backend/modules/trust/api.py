@@ -74,6 +74,8 @@ from .identity_proof import withdraw as withdraw_identity_check
 from .incidents import (
     add_incident,
     assess_incident,
+    check_handoff,
+    flag_safety,
     get_incident,
     incident_dict,
     list_incidents,
@@ -89,7 +91,10 @@ from .name_checks import states as name_check_states
 from .name_checks import verified_providers, verify_name, withdraw_check
 from .onboarding import onboard_customer, set_customer_country, set_customer_sign_up
 from .oncall import acknowledge as acknowledge_incident
+from .oncall import add_shift as add_on_call_shift
 from .oncall import assign as assign_incident
+from .oncall import end_shift as end_on_call_shift
+from .oncall import rota as on_call_rota
 from .oncall import staff_choices as on_call_staff
 from .oncall import timeline as incident_timeline
 from .people import (
@@ -210,6 +215,7 @@ from .two_step import switch_off as switch_off_two_step
 __all__ = [
     "actors_with_role",
     "acknowledge_incident", "assign_incident", "incident_timeline", "on_call_staff",
+    "add_on_call_shift", "check_handoff", "end_on_call_shift", "flag_safety", "on_call_rota",
     "ActorType", "Authenticated", "CareBasis", "INVITABLE_ROLES", "LoginResult", "Status",
     "TenantType", "active_roles", "actor_labels", "approve_proxy_grant", "assign_role",
     "inactive_actors", "incident_dict",

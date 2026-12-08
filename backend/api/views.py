@@ -2679,6 +2679,10 @@ def _incident_json(r: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
         "safety_impact": r["safety_impact"],
         "handoff_note": r["handoff_note"],
         "handoff_by": labels.get(r["handoff_by_ref"], "Zoiko staff") if r["handoff_by_ref"] else "",
+        "handoff_by_ref": r["handoff_by_ref"], "handoff_evidence": r["handoff_evidence"],
+        "handoff_checked_by": (labels.get(r["handoff_checked_by_ref"], "Zoiko staff")
+                               if r["handoff_checked_by_ref"] else ""),
+        "handoff_checked_at": r["handoff_checked_at"], "all_paged_at": r["all_paged_at"],
         # DEV-202: who is on call for it, and whether anyone has said "I have it".
         "owner": labels.get(r["owner_ref"], "Zoiko staff") if r["owner_ref"] else "",
         "deputy": labels.get(r["deputy_ref"], "Zoiko staff") if r["deputy_ref"] else "",
@@ -2916,15 +2920,101 @@ def platform_incident_handoff(
     request: HttpRequest, auth: trust.Authenticated, incident_id: str
 ) -> HttpResponse:
     """TEMPORARY RULE (DEV-191): an incident that touches patient safety cannot be closed until a
-    safety officer (R12) records the hand-off or fallback that covers it (G-08)."""
+    safety officer (R12) records the hand-off or fallback that covers it, with what shows it is in
+    place (G-08). A second person then checks it (DEV-590)."""
     _safety_officer(auth)
     body = json_body(request)
     with tenant_transaction():
         made = trust.record_handoff(
-            incident_ref=incident_id, note=body.get("note"), actor_public_id=auth.actor_public_id
+            incident_ref=incident_id, note=body.get("note"), evidence=body.get("evidence"),
+            actor_public_id=auth.actor_public_id,
         )
         labels = trust.actor_labels()
     return JsonResponse({"incident": _incident_json(made, labels)})
+
+
+def _support_or_safety(auth: trust.Authenticated) -> str | None:
+    org = _platform_only(auth)
+    if not {"R11", "R12"} & set(auth.roles):
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    return org
+
+
+@endpoint("POST")
+def platform_incident_handoff_check(
+    request: HttpRequest, auth: trust.Authenticated, incident_id: str
+) -> HttpResponse:
+    """{in_place, note}: someone other than whoever recorded the hand-off says whether it really is
+    in place (DEV-590)."""
+    _support_or_safety(auth)
+    body = json_body(request)
+    with tenant_transaction():
+        made = trust.check_handoff(
+            incident_ref=incident_id, in_place=body.get("in_place"), note=body.get("note"),
+            actor_public_id=auth.actor_public_id,
+        )
+        labels = trust.actor_labels()
+    return JsonResponse({"incident": _incident_json(made, labels)})
+
+
+@endpoint("POST")
+def platform_incident_safety(
+    request: HttpRequest, auth: trust.Authenticated, incident_id: str
+) -> HttpResponse:
+    """Mark an open incident as touching patient safety (DEV-590)."""
+    _support_or_safety(auth)
+    with tenant_transaction():
+        made = trust.flag_safety(incident_ref=incident_id, actor_public_id=auth.actor_public_id)
+        labels = trust.actor_labels()
+    return JsonResponse({"incident": _incident_json(made, labels)})
+
+
+def _shift_json(shift: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
+    return {
+        "id": shift["public_id"],
+        "owner": labels.get(shift["owner_ref"], "Zoiko staff"),
+        "deputy": labels.get(shift["deputy_ref"], "Zoiko staff"),
+        "starts_at": shift["starts_at"], "ends_at": shift["ends_at"],
+    }
+
+
+@endpoint("GET", "POST")
+def platform_on_call(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: the on-call rota. POST {owner, deputy, starts_at?, ends_at}: add a shift (support).
+    DEV-590."""
+    org = _platform_only(auth)
+    if request.method == "POST":
+        _authorize(auth, "write:platform", organization_public_id=org)
+        body = json_body(request)
+        with tenant_transaction():
+            shift = trust.add_on_call_shift(
+                owner_ref=text(body, "owner"), deputy_ref=text(body, "deputy"),
+                starts_at=body.get("starts_at"), ends_at=body.get("ends_at"),
+                actor_ref=auth.actor_public_id,
+            )
+            labels = trust.actor_labels()
+        return JsonResponse({"shift": _shift_json(shift, labels)}, status=201)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    with tenant_transaction():
+        rota = trust.on_call_rota()
+        labels = trust.actor_labels()
+    return JsonResponse({
+        "covered_now": rota["covered_now"], "me": auth.actor_public_id,
+        "shifts": [_shift_json(s, labels) for s in rota["shifts"]],
+    })
+
+
+@endpoint("POST")
+def platform_on_call_end(
+    request: HttpRequest, auth: trust.Authenticated, shift_id: str
+) -> HttpResponse:
+    """End a shift early, or take a coming one off the rota (support). DEV-590."""
+    org = _platform_only(auth)
+    _authorize(auth, "write:platform", organization_public_id=org)
+    with tenant_transaction():
+        shift = trust.end_on_call_shift(shift_ref=shift_id, actor_ref=auth.actor_public_id)
+        labels = trust.actor_labels()
+    return JsonResponse({"shift": _shift_json(shift, labels)})
 
 
 @endpoint("GET")
@@ -2952,8 +3042,10 @@ def platform_incident_timeline(
     _authorize(auth, "read:platform", organization_public_id=org)
     with tenant_transaction():
         entries = trust.incident_timeline(incident_id)
+        labels = {**trust.actor_labels(), "system": "Zoiko system"}
     return JsonResponse({"timeline": [
-        {"kind": e["kind"], "by": e["actor_ref"], "note": e["note"], "at": e["at"]}
+        {"kind": e["kind"], "by": labels.get(e["actor_ref"], "Zoiko staff"), "note": e["note"],
+         "at": e["at"]}
         for e in entries
     ]})
 

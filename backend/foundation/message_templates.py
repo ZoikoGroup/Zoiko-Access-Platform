@@ -145,6 +145,11 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "Sign in to see it: {app_url}/?page=incidents" + _SIGN,
         {"app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
     EmailTemplate(
+        "incident_unattended", ADMIN, "staff", "A Zoiko incident has nobody answering for it",
+        "Hello,\n\nA serious incident has not been acknowledged by anyone. "
+        "Sign in and take it: {app_url}/?page=incidents" + _SIGN,
+        {"app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
+    EmailTemplate(
         "support_access_requested", ADMIN, "staff",
         "Zoiko support asks for short access to your organization",
         "Hello,\n\nZoiko support ({requester}) asks for {minutes} minutes of access, for ticket "

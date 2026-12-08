@@ -17,7 +17,7 @@ from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
 
 from .models import Incident, IncidentSeverity, IncidentStatus
-from .oncall import log_event
+from .oncall import cover, log_event
 from .releases import _clean
 
 MAX_LIST = 200
@@ -32,7 +32,11 @@ def incident_dict(row: Incident) -> dict[str, Any]:
         "recorded_by_ref": row.recorded_by_ref, "resolved_by_ref": row.resolved_by_ref,
         "assessed_by_ref": row.assessed_by_ref, "assessment_note": row.assessment_note,
         "safety_impact": row.safety_impact, "handoff_note": row.handoff_note,
-        "handoff_by_ref": row.handoff_by_ref,
+        "handoff_by_ref": row.handoff_by_ref, "handoff_evidence": row.handoff_evidence,
+        "handoff_checked_by_ref": row.handoff_checked_by_ref,
+        "handoff_checked_at": (
+            row.handoff_checked_at.isoformat() if row.handoff_checked_at else None),
+        "all_paged_at": row.all_paged_at.isoformat() if row.all_paged_at else None,
         "owner_ref": row.owner_ref, "deputy_ref": row.deputy_ref,
         "assigned_at": row.assigned_at.isoformat() if row.assigned_at else None,
         "acknowledged_at": row.acknowledged_at.isoformat() if row.acknowledged_at else None,
@@ -77,6 +81,7 @@ def add_incident(
     log_event(row, "recorded", actor_public_id)
     record(actor_ref=actor_public_id, action="incident.record", object_type="incident",
            object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
+    cover(row, clock)       # DEV-590: a serious one goes to whoever is on call
     return incident_dict(row)
 
 
@@ -107,6 +112,7 @@ def record_system_incident(
         object_ref=row.public_id,
         outcome=AuditOutcome.ALLOWED,
     )
+    cover(row, clock)
     return incident_dict(row)
 
 
@@ -148,6 +154,8 @@ def resolve_incident(
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["severity"])
     if row.safety_impact and not row.handoff_note:    # G-08: not while a safety item is unresolved
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["handoff"])
+    if row.safety_impact and row.handoff_checked_at is None:       # DEV-590: and it was checked
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["handoff_check"])
     notice = _clean(restoration_notice, "restoration_notice", 1000, required=False,
                     multiline=True)
     if row.severity in (IncidentSeverity.SEV0, IncidentSeverity.SEV1) and len(notice) < 10:
@@ -166,14 +174,18 @@ def resolve_incident(
 
 
 def record_handoff(
-    *, incident_ref: str, note: object, actor_public_id: str,
+    *, incident_ref: str, note: object, evidence: object, actor_public_id: str,
 ) -> dict[str, Any]:
     """A safety officer records the hand-off or fallback that covers an incident with a safety
-    impact (G-08, DEV-191). Only for an open incident flagged as touching safety, once. The caller
-    has already checked the person is a safety officer."""
+    impact (G-08, DEV-191), and what shows it is in place (DEV-590). Only for an open incident
+    flagged as touching safety, once until a check refuses it. The caller has already checked the
+    person is a safety officer."""
     clean = _clean(note, "note", 300, required=True)
     if len(clean) < 3:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
+    shown = _clean(evidence, "evidence", 300, required=True)
+    if len(shown) < 3:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["evidence"])
     ctx = require_context()
     row = Incident.objects.select_for_update().filter(
         public_id=incident_ref, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
@@ -181,12 +193,76 @@ def record_handoff(
         raise ZoikoError(ErrorCode.NOT_FOUND)
     if row.status != IncidentStatus.OPEN or not row.safety_impact or row.handoff_note:
         raise ZoikoError(ErrorCode.CONFLICT_VERSION)
-    row.handoff_note, row.handoff_by_ref = clean, actor_public_id
+    row.handoff_note, row.handoff_by_ref, row.handoff_evidence = clean, actor_public_id, shown
     row.entity_version += 1
-    row.save(update_fields=["handoff_note", "handoff_by_ref", "entity_version", "updated_at"])
+    row.save(update_fields=["handoff_note", "handoff_by_ref", "handoff_evidence",
+                            "entity_version", "updated_at"])
     log_event(row, "handoff", actor_public_id)
     record(actor_ref=actor_public_id, action="incident.handoff", object_type="incident",
            object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
+    return incident_dict(row)
+
+
+def _open_incident(incident_ref: str) -> Incident:
+    ctx = require_context()
+    row = Incident.objects.select_for_update().filter(
+        public_id=incident_ref, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
+    if row is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    if row.status != IncidentStatus.OPEN:
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+    return row
+
+
+def check_handoff(
+    *, incident_ref: str, in_place: object, note: object, actor_public_id: str,
+    clock: Clock | None = None,
+) -> dict[str, Any]:
+    """A second person says whether the recorded hand-off really is in place (G-08, DEV-590). If it
+    is not, it is taken off (the timeline keeps it) and has to be recorded again. The caller has
+    already checked the person is support or safety staff."""
+    if not isinstance(in_place, bool):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["in_place"])
+    found = _clean(note, "note", 300, required=True)
+    if len(found) < 3:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
+    row = _open_incident(incident_ref)
+    if not row.handoff_note:
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+    if row.handoff_by_ref == actor_public_id:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    if row.handoff_checked_at is not None:
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+    if in_place:
+        row.handoff_checked_by_ref, row.handoff_checked_at = actor_public_id, utc_now(clock)
+    else:
+        row.handoff_note, row.handoff_by_ref, row.handoff_evidence = "", "", ""
+    row.entity_version += 1
+    row.save(update_fields=["handoff_note", "handoff_by_ref", "handoff_evidence",
+                            "handoff_checked_by_ref", "handoff_checked_at", "entity_version",
+                            "updated_at"])
+    log_event(row, "handoff_checked" if in_place else "handoff_refused", actor_public_id, found)
+    record(actor_ref=actor_public_id, action="incident.handoff_check", object_type="incident",
+           object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
+    return incident_dict(row)
+
+
+def flag_safety(
+    *, incident_ref: str, actor_public_id: str, clock: Clock | None = None,
+) -> dict[str, Any]:
+    """Mark an open incident as touching patient safety after it was logged (DEV-590). It can only
+    be added, never taken away. The caller has already checked the person is support or safety
+    staff."""
+    row = _open_incident(incident_ref)
+    if row.safety_impact:
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+    row.safety_impact = True
+    row.entity_version += 1
+    row.save(update_fields=["safety_impact", "entity_version", "updated_at"])
+    log_event(row, "safety_flagged", actor_public_id)
+    record(actor_ref=actor_public_id, action="incident.safety_flag", object_type="incident",
+           object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
+    cover(row, clock)
     return incident_dict(row)
 
 

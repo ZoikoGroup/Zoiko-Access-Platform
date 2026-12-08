@@ -4134,3 +4134,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Choice made:** the system is not sent a cancel message: no connector here has one. A person cancels it there.
 - **Checked:** `tests/test_cancel_partner.py` (11), browser test `36-cancel-in-booking-system.spec.ts`.
 
+### DEV-590: an on-call rota, escalation that does not stop at the deputy, and a checked hand-off (FIX, 8 December 2026)
+
+- **Why:** GHE-18 G-01 and G-08. An incident the system opened itself had no owner and was never escalated. If the deputy did not answer either, nothing more happened. A safety incident closed on one person's free-text note, and could not be marked as touching safety after it was logged.
+- **What:** support keeps a rota of shifts (owner and deputy, up to 31 days, no overlap). A serious incident with nobody named goes to the shift running then. Nobody named, or neither answers within 15 minutes each: everyone who can be on call is emailed and paged, once. A hand-off now needs what shows it is in place, and a second person confirms it or sends it back before the incident can close. Support or safety staff can mark an open incident as touching safety. The timeline shows names, not internal ids. Migration trust 0040.
+- **Choices made:** 15 minutes is still the developer's number. The check may be done by support or safety staff, so one safety officer is not a dead end. The safety mark can be added, never removed. An open incident with an older hand-off note also needs the check.
+- **Not covered:** the evidence is a written reference that a person checks; the system cannot verify it. Pages go out only where the paging service is configured.
+- **Checked:** `tests/test_incident_cover.py` (15), `test_incidents.py`, browser test `37-on-call-and-hand-off.spec.ts`.
+
