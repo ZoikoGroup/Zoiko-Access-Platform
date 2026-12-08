@@ -124,8 +124,8 @@
   "req_id": "AT-16",
   "group": "Acceptance",
   "title": "Minor age threshold changes under market rule",
-  "status": "not_built",
-  "evidence": "No test found for this case. (Patient matching, emergency access and single sign-on have since been built.)"
+  "status": "met",
+  "evidence": "The age of majority is set per country and the clinic's country decides it; a child who comes of age has a parent's or guardian's access suspended (test_family_access.py)."
  },
  {
   "source": "GHE-06",

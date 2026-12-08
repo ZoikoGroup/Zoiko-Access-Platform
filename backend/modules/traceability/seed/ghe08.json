@@ -220,8 +220,8 @@
   "req_id": "AT28",
   "group": "Acceptance",
   "title": "Patient release forbidden before applicable provider review policy.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "A patient cannot read a partner's result values until a doctor has reviewed that version, and a correction waits for review again (test_exchange.py)."
  },
  {
   "source": "GHE-08",
@@ -284,8 +284,8 @@
   "req_id": "AT36",
   "group": "Acceptance",
   "title": "Unsigned/modified manifest rejected on regional startup.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "partly",
+  "evidence": "A pack marked signed or edited by hand switches nothing on (test_pack_signing.py). Packs are checked when read, not at a regional start-up."
  },
  {
   "source": "GHE-08",
@@ -364,8 +364,8 @@
   "req_id": "AT46",
   "group": "Acceptance",
   "title": "Local language warning validated for approved deployment language.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "partly",
+  "evidence": "A pack whose default language is not English cannot be signed without emergency wording in it and the clinical evidence (test_emergency_wording.py, DEV-591). Other warnings are not covered."
  },
  {
   "source": "GHE-08",

@@ -28,16 +28,16 @@
   "req_id": "AT-04",
   "group": "Verification",
   "title": "Missing licensing/legal entity blocks regulated service regardless of approved billing.",
-  "status": "not_built",
-  "evidence": "No licensing or legal-entity check exists; the pack only records an evidence status."
+  "status": "partly",
+  "evidence": "A service is refused unless a signed country pack with its legal evidence switches it on (test_capability_gate.py). No licence or legal entity is recorded as such."
  },
  {
   "source": "GHE-04",
   "req_id": "AT-05",
   "group": "Verification",
   "title": "Provider license expired or scoped to wrong subregion blocks clinical handoff.",
-  "status": "not_built",
-  "evidence": "Provider licences are not modelled."
+  "status": "partly",
+  "evidence": "An expired qualification counts for nothing and a withdrawn privilege stops bookings (test_qualifications.py, test_switchable_and_followups.py). Subregions are not modelled and clinical handoffs do not check them."
  },
  {
   "source": "GHE-04",
@@ -172,8 +172,8 @@
   "req_id": "AT-22",
   "group": "Verification",
   "title": "Any unapproved cross-cell payload movement is rejected and locally audited.",
-  "status": "not_built",
-  "evidence": "There is one cell, so no cross-cell movement to reject."
+  "status": "partly",
+  "evidence": "One region only: no customer, pack or outgoing address outside the allowed countries, and nothing is routed across regions (test_residency.py, test_prohibitions.py). There is no second cell to refuse or to audit."
  },
  {
   "source": "GHE-04",
@@ -204,16 +204,16 @@
   "req_id": "AT-26",
   "group": "Verification",
   "title": "Restricted country pack cannot access connector in another market.",
-  "status": "not_built",
-  "evidence": "No markets or connectors to separate."
+  "status": "partly",
+  "evidence": "A pack for another country counts for nothing, and a real partner system needs a signed pack for the customer's country (test_capability_gate.py, test_partner_pack_gate.py)."
  },
  {
   "source": "GHE-04",
   "req_id": "AT-27",
   "group": "Verification",
   "title": "Missing partner contract or disabled gateway blocks service with correct user notice.",
-  "status": "not_built",
-  "evidence": "No partner contract model."
+  "status": "partly",
+  "evidence": "A partner cannot go live before Zoiko records its checks, including a signed contract (test_partner_checklist.py). The notice shown to users is not specific to a missing contract."
  },
  {
   "source": "GHE-04",
@@ -268,8 +268,8 @@
   "req_id": "AT-34",
   "group": "Verification",
   "title": "Market claims in UI/marketing API cannot exceed approved capability set.",
-  "status": "not_built",
-  "evidence": "No marketing or capability-claim check."
+  "status": "partly",
+  "evidence": "The apps are told what a market has switched off so they can hide it, and the server refuses it (test_capability_gate.py). Marketing material is outside the system."
  },
  {
   "source": "GHE-04",

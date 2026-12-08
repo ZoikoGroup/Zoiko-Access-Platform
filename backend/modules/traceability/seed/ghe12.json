@@ -268,8 +268,8 @@
   "req_id": "WF-T34",
   "group": "Evidence",
   "title": "Closure export requested by employer without clinical disclosure rights.",
-  "status": "not_built",
-  "evidence": "No closure export."
+  "status": "partly",
+  "evidence": "An employer never receives a person's health information (test_prohibitions.py, test_programme.py). There is no closure export to request."
  },
  {
   "source": "GHE-12",
@@ -364,8 +364,8 @@
   "req_id": "WF-T46",
   "group": "Retries",
   "title": "Remote cancellation not acknowledged.",
-  "status": "not_built",
-  "evidence": "No external cancellation."
+  "status": "partly",
+  "evidence": "A cancellation the booking system may not know about stays on the clinic's work queue until a person confirms it (test_cancel_partner.py, DEV-589). No cancel message is sent to the system."
  },
  {
   "source": "GHE-12",
@@ -396,8 +396,8 @@
   "req_id": "WF-T50",
   "group": "Regional",
   "title": "Cross-border receiver is unapproved while source is valid.",
-  "status": "not_built",
-  "evidence": "No cross-border handling."
+  "status": "partly",
+  "evidence": "Only approved outgoing addresses are used, and none outside the allowed countries (test_egress.py, test_residency.py). A receiving organization's own approval is not modelled."
  },
  {
   "source": "GHE-12",
