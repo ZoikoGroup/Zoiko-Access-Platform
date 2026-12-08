@@ -647,8 +647,9 @@ def _comparable(out: list[Issue], where: str, value: Any, rr: dict[str, Any]) ->
         _issue(out, where, "business-rule",
                "the normal range is in a different unit from the value: they cannot be compared")
         return
-    ends = [e.get("value") for e in (low, high) if isinstance(e, dict)]
-    if len(ends) == 2 and all(isinstance(v, _NUMBER) for v in ends) and ends[0] > ends[1]:
+    ends = [e["value"] for e in (low, high)
+            if isinstance(e, dict) and isinstance(e.get("value"), _NUMBER)]
+    if len(ends) == 2 and ends[0] > ends[1]:
         _issue(out, where, "business-rule", "the normal range starts above where it ends")
 
 
