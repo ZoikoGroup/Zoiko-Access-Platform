@@ -1,3 +1,4 @@
+import { ReadOnlyBanner } from "@shared/readOnly";
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
 import { changePassword, clearDisplayName, getDisplayName, getNameCheck, getPartnerRequests, getThreads, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, getPurpose, loadSession, setPurpose, setSession, signOutEverywhere, twoStepApi, type Purpose, type Session, securityCall } from "./api";
@@ -111,7 +112,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut}
         onGo={(p, query) => { setPatientQuery(query ?? ""); setPage(p); }} off={off} />
       <Sidebar page={page} onPage={(p) => { setPatientQuery(""); setPage(p); }} cell={me.data?.cell ?? ""} api={health.api} database={health.database} badges={badges} off={off} />
-      <main className="content" id="main" tabIndex={0}>
+      <main className="content" id="main" tabIndex={0}><ReadOnlyBanner />
         <div className="notice" role="group" aria-label={t("clin.whyWorking")} style={{ marginBottom: 12 }}>
           <label>{t("clin.whyOpening")}{" "}
             <select value={why} onChange={(e) => { setPurpose(e.target.value as Purpose); setWhy(e.target.value as Purpose); }}>

@@ -1,7 +1,7 @@
 // The platform console menu. `live` screens show real backend data; the rest say what they wait for.
 import { t } from "@shared/i18n";
 
-export type PageId = "overview" | "customers" | "partnerchecks" | "purposes" | "incidents" | "hazards" | "releases" | "packs" | "connectors" | "codemaps" | "attempts" | "egress" | "aipermits" | "responsibilities" | "templates" | "support" | "levels" | "readiness" | "matrix" | "settings" | "account";
+export type PageId = "overview" | "customers" | "partnerchecks" | "purposes" | "incidents" | "inquiries" | "hazards" | "releases" | "packs" | "connectors" | "codemaps" | "attempts" | "egress" | "aipermits" | "responsibilities" | "templates" | "support" | "levels" | "readiness" | "matrix" | "settings" | "account";
 
 export interface NavItem {
   id: PageId;
@@ -17,6 +17,7 @@ export const NAV: NavItem[] = [
   { id: "partnerchecks", get label() { return t("plat.partnerChecks.partnerChecks"); }, icon: "integrations", live: true },
   { id: "purposes", get label() { return t("plat.purposes.intendedPurposes"); }, icon: "shield", live: true },
   { id: "incidents", get label() { return t("plat.incidents.incidents"); }, icon: "shield", live: true },
+  { id: "inquiries", get label() { return t("plat.inquiries.title"); }, icon: "messages", live: true },
   { id: "hazards", get label() { return t("plat.hazards.hazards"); }, icon: "shield", live: true },
   { id: "releases", get label() { return t("plat.releases.releases"); }, icon: "integrations", live: true },
   { id: "matrix", get label() { return t("plat.matrix.requirementsMatrix"); }, icon: "reports", live: true },

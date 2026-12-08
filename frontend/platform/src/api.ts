@@ -1,4 +1,5 @@
 // The only file that talks to the backend. Pages call these functions, never fetch().
+import { noteReadOnly, readOnlyMessage } from "@shared/readOnly";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
 import { friendlyEmailError } from "@shared/EmailCard";
@@ -96,6 +97,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
     ...init,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${current.token}` },
   });
+  noteReadOnly(res);
   if (!(res.headers.get("Content-Type") ?? "").includes("json")) {
     throw new ApiError("The server sent something that is not JSON (is the backend reachable?)");
   }
@@ -109,7 +111,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
       return v1<T>(path, init, true);
     }
     if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
-    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code);
+    throw new ApiError(readOnlyMessage(res.status, body) ?? (isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`), body.code);
   }
   return body;
 }
@@ -122,6 +124,21 @@ export const addCustomer = (body: { customer: string; site: string; admin_email:
   });
 
 export const getOverview = () => v1<Overview>("platform/overview");
+
+/** Website demo and partnership requests (DEV-451; screen DEV-476). Opening the list is recorded. */
+export type InquiryStatus = "new" | "contacted" | "closed";
+export type InquiryStep = "contacted" | "close" | "reopen";
+export interface Inquiry {
+  id: string; kind: string; topic: "demo" | "partner"; organization: string; city: string | null;
+  name: string; email: string; phone: string; message: string; status: InquiryStatus;
+  note: string; handled_by: string | null; handled_at: string | null; received_at: string;
+}
+export const listInquiries = async (status?: InquiryStatus) =>
+  (await v1<{ items: Inquiry[] }>(`platform/inquiries${status ? `?status=${status}` : ""}`)).items;
+export const stepInquiry = async (id: string, step: InquiryStep, note: string) =>
+  (await v1<{ item: Inquiry }>(`platform/inquiries/${encodeURIComponent(id)}/${step}`, {
+    method: "POST", body: JSON.stringify({ note }),
+  })).item;
 /** What each customer still has to set up (DEV-376). */
 export interface CompletenessRow {
   id: string; name: string; type: string; country: string; sites: number; sites_without_region: number;

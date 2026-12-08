@@ -3900,6 +3900,83 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Tests:** `tests/test_synthetic_journey.py` (4).
 - **Trace:** operations G-07 is Met.
 
+### DEV-470: a security incident with a clinical hazard needs both owners, and the clinical veto stays separate (GHE-20 G-06, 8 December 2026)
+
+- **Why:** G-06: a security incident and a critical clinical hazard at once. Both owners must be engaged, and the clinical veto must stay independent.
+- **What:**
+  - `Incident` gains `security`, `co_acknowledged_at` and `co_acknowledged_by_ref` (migration `trust/0043`). An incident marked security that also has a safety impact is joint.
+  - Assigning a joint incident needs one security owner (R11) and one clinical owner (R12); otherwise 422 `security_and_clinical_owner`.
+  - The second owner acknowledges separately ("I have it too", event `co_acknowledged`). Resolving before both have it gives 422 `both_owners`.
+  - Whoever recorded the clinical hand-off cannot close the incident (403 `clinical_veto`).
+  - Platform Incidents screen: a "this is security" checkbox, a joint badge and the co-acknowledge button.
+- **Tests:** `tests/test_joint_incident.py` (4).
+- **Trace:** operations G-06 is Met.
+
+### DEV-471: a clinical-priority purpose without an approved recovery objective blocks release (GHE-20 H-09, 8 December 2026)
+
+- **Why:** H-09: a clinical-priority feature with no approved RTO must be vetoed.
+- **What:**
+  - `IntendedPurpose.rto_minutes` (migration `safety/0005`); `purposes.propose(rto_minutes=)` accepts 1 to 10080.
+  - Readiness gate G4 (`RECOVERY_OBJECTIVE`) fails while a live or proposed clinical-priority purpose has no RTO or one above the limit.
+  - Platform Purposes screen shows and sets the RTO.
+- **Tests:** `tests/test_recovery_objective.py` (3); `test_readiness` now counts ten signed gates.
+- **Trace:** operations H-09 is Met.
+
+### DEV-472: accepting a known vulnerability is a signed, time-limited decision (GHE-15 B-04, 8 December 2026)
+
+- **Why:** B-04: an unresolved critical vulnerability vetoes release; an exception is never silently assumed.
+- **What:**
+  - `backend/security/vulnerability_exceptions.json` holds the exceptions (empty today).
+  - `foundation/vuln_exceptions.py` checks each one: id and package, a reason of at least 20 characters, two different signers, and an expiry at most 90 days after the decision.
+  - The CI security job runs `python -m foundation.vuln_exceptions --check` and passes only valid, in-date ids to pip-audit as ignores.
+- **Tests:** `tests/test_vuln_exceptions.py` (4).
+- **Trace:** operations B-04 is Met.
+
+### DEV-473: a scanner keeps real-looking people out of seed data (GHE-15 A-09, 8 December 2026)
+
+- **Why:** A-09: production data copied into a test environment must be caught.
+- **What:**
+  - `foundation/synthetic_data.py` and `scripts/check_synthetic_data.py` flag email addresses outside reserved domains, NHS numbers outside the 999 range and UK phone numbers outside Ofcom's drama ranges, naming the file and line.
+  - Not yet a CI step: the demo seeds still sign in with gmail addresses. Once they move to example.org, CI can run the check.
+- **Tests:** `tests/test_synthetic_data.py`.
+- **Trace:** operations A-09 is Partly.
+
+### DEV-474: every app shows when changes are paused (GHE-15 C-07, 8 December 2026)
+
+- **Why:** DEV-467 made the backend read-only during a failover, but the apps showed a refused save as a generic error.
+- **What:**
+  - New `frontend/shared/src/readOnly.tsx`: `noteReadOnly(res)` reads `X-Zoiko-Read-Only`, `readOnlyMessage(status, body)` recognises the 503 `read_only` refusal (also when the database itself refused), `useReadOnly()` for buttons, and `<ReadOnlyBanner />`.
+  - The request wrapper in all five apps (clinician, operations, partners, patient, platform) uses them; each app shell shows the banner, which goes away on the next normal answer.
+  - Wording: `common.readOnlyBanner`, `common.readOnlyRefused`.
+- **Checks:** `tsc --noEmit` passes in all five apps.
+- **Trace:** operations C-07 stays Met; this is the screen side.
+
+### DEV-475: patient sign-up picks the clinic from a list (8 December 2026)
+
+- **Why:** sign-up asked the patient to type the clinic's exact name; a typo was refused as "this clinic doesn't take sign-ups".
+- **What:**
+  - On the Register tab the patient app reads `GET public/clinics` (`listSignUpClinics()`) and shows a list to choose from; the chosen name is sent unchanged as `organization`.
+  - An empty list shows "ask your clinic to send you an invitation" and the create button stays off.
+  - If the list cannot be read, the form falls back to typing the name, as before. Sign-in is unchanged.
+  - Wording: `pat.in.chooseClinic`, `pat.in.noSelfSignUp`.
+- **Checks:** `tsc --noEmit` passes in the patient app.
+
+### DEV-476: Zoiko support works website requests in the platform console (8 December 2026)
+
+- **Why:** website demo and partnership requests (DEV-451) had routes but no screen, so nobody could see them.
+- **What:**
+  - New platform page "Website requests" (`pages/WebsiteRequests.tsx`), next to Incidents in the menu.
+  - It lists requests by status (new, contacted, closed or all), newest first: organization, topic, kind, name, email, phone, city, message and when it arrived.
+  - Each request can be marked contacted, closed or reopened, with an optional note of up to 300 characters; the last note and when it was handled are shown.
+  - `listInquiries()` and `stepInquiry()` in the platform `api.ts`; wording under `plat.inquiries.*`.
+- **Checks:** `tsc --noEmit` passes in the platform app.
+
+### DEV-477: no "contact the patient another way" task when the patient made the change themselves (8 December 2026)
+
+- **Why:** CI failed in `test_work_queue.py`: a patient who cancelled their own booking, and whom nothing digital reaches, got a contact-another-way task on the clinic's queue (DEV-449). They already know; the clinic has nothing to tell them.
+- **What:** in `modules/comms/subscribers.py`, a booking change whose event says `side: "patient"` no longer opens the fallback. Changes made by the clinic or the system still do. Referral updates are unchanged.
+- **Tests:** `tests/test_work_queue.py` and `tests/test_contact_fallback.py` (28 passed).
+
 ### Note: trace documents refreshed against the code (8 December 2026)
 
 - The API, identity, packs, safety and workflow traces were checked row by row against the tests. Rows that changed say "(updated 2026-12-08)". Totals now: API 16 met, 42 partly, 5 not built; identity 12 / 24 / 4; packs 7 / 25 / 4; safety 13 / 39 / 2; workflow 33 / 24 / 3.

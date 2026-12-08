@@ -1,3 +1,4 @@
+import { noteReadOnly, readOnlyMessage } from "@shared/readOnly";
 import { pagePath } from "@shared/paging";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi } from "@shared/twoStepApi";
@@ -283,6 +284,20 @@ export async function signIn(organization: string, login: string, password: stri
   return body;
 }
 
+/** The clinics where a patient may create their own account (DEV-475). null when the list cannot be
+ *  read, so the form falls back to typing the name; an empty list means nobody signs up here alone. */
+export interface SignUpClinic { name: string; country: string }
+export async function listSignUpClinics(): Promise<SignUpClinic[] | null> {
+  try {
+    const res = await fetch("/api/v1/public/clinics");
+    if (!res.ok || !(res.headers.get("Content-Type") ?? "").includes("json")) return null;
+    const body = (await res.json()) as { clinics?: SignUpClinic[] };
+    return Array.isArray(body.clinics) ? body.clinics : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Create a patient account (only works where the organization has turned self-registration on). */
 export async function registerAccount(organization: string, login: string, password: string): Promise<LoginReply> {
   const res = await fetch("/api/v1/auth/register", {
@@ -324,12 +339,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<{ body:
     ...init,
     headers: { "Content-Type": "application/json", ...authHeader(), ...(init.headers ?? {}) },
   });
+  noteReadOnly(res);
   if (!(res.headers.get("Content-Type") ?? "").includes("json")) {
     throw new ApiError("The server sent something that is not JSON (is the backend reachable?)", "BAD_RESPONSE", res.status);
   }
   const body = (await res.json()) as T & { title?: string; code?: string; fields?: string[] };
   if (!res.ok) {
-    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code ?? "ERROR", res.status, body.fields ?? []);
+    throw new ApiError(readOnlyMessage(res.status, body) ?? (isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`), body.code ?? "ERROR", res.status, body.fields ?? []);
   }
   return { body, replayed: res.headers.get("Idempotent-Replayed") === "true" };
 }

@@ -252,7 +252,8 @@ def on_booking_event(event: PublishedEvent) -> None:
         booking_ref=booking["public_id"], source_event_id=event.event_id)
     _email_the_patient(booking["person_ref"], kind)
     _email_the_guardians(booking["person_ref"], kind)
-    _another_way(booking["person_ref"], slot["organization_ref"], kind, event)
+    if event.payload.get("side") != "patient":   # they did it themselves: nothing to tell them
+        _another_way(booking["person_ref"], slot["organization_ref"], kind, event)
 
 
 REFERRAL_CONSUMER = "comms.referral_notifier"

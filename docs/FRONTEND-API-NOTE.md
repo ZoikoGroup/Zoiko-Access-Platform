@@ -12,9 +12,9 @@ backend (`BACKEND_URL`, or `127.0.0.1:8000`).
 |---|---|---|
 | `POST auth/register` | Patient app sign-up | Wired (`frontend/patient/src/api.ts`) |
 | `GET public/capabilities` | Public website | Wired (`frontend/website/src/claims.ts`) |
-| `GET public/clinics` | Patient sign-up clinic picker | **Not wired yet** |
+| `GET public/clinics` | Patient sign-up clinic picker | Wired (`listSignUpClinics()` in `frontend/patient/src/api.ts`, DEV-475) |
 | `POST public/inquiries` | Website "talk to us" form | **Not wired yet** |
-| `GET platform/inquiries`, `POST platform/inquiries/{id}/{step}` | Platform console | **No screen yet** |
+| `GET platform/inquiries`, `POST platform/inquiries/{id}/{step}` | Platform console | Wired ("Website requests", `frontend/platform/src/pages/WebsiteRequests.tsx`, DEV-476) |
 
 ## Errors (all routes)
 
@@ -39,7 +39,7 @@ During a failover or an incident, the database may accept reads only. Then:
 - **Every write gets 503 `SERVICE_UNAVAILABLE` with `fields: ["read_only"]` and `Retry-After: 60`.** Nothing was done. Keep what the person entered and let them try again later. Never show it as saved.
 - **A read that must be recorded may get the same 503.**
 
-Each app's `api.ts` is the place to check the header and the field.
+**Wired (DEV-474):** `frontend/shared/src/readOnly.tsx`. Each app's `api.ts` calls `noteReadOnly(res)` on every answer and turns the refusal into `readOnlyMessage(...)`; each app shows `<ReadOnlyBanner />` at the top of the page. A save button can use `useReadOnly()` to disable itself.
 
 ## Public routes (no sign-in)
 
@@ -154,6 +154,6 @@ Reading the list is audited. Requests are deleted 365 days after they were sent.
 
 1. The patient sign-up page's clinic picker, using `GET public/clinics`.
 2. The website form, using `POST public/inquiries`, plus a thank-you page that shows the reference.
-3. A platform console screen "Website requests", using the two `platform/inquiries` routes. Add the menu entry next to Incidents.
+3. ~~A platform console screen "Website requests"~~: done (DEV-476), next to Incidents in the menu.
 4. The read-only banner and the `read_only` refusal, in each app (see above).
 5. Translations: add every new string to `frontend/shared/src/locales/en.ts` and read it through `t(...)`.

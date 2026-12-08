@@ -55,10 +55,10 @@ Turn notes on only where the legal and clinical-safety reviews are done.
 - **Safety and identity:** legal hold (DEV-437), safety-plan gate on safety-critical journeys (DEV-438), regulator reporting deadlines and acknowledged notices (DEV-452), a token refused when revocation cannot be checked (DEV-454), another authority's patient never matched (DEV-455).
 - **Staff and patients:** invitations as their own page (DEV-439), signed-in devices (DEV-440), result detail with its source (DEV-441), insurer approvals (DEV-442), choosing whose account (DEV-443), roles and permissions (DEV-444), audit search (DEV-445), real addresses for every screen and `/login` (DEV-446, DEV-447), workflow closure record (DEV-453).
 - **Partners and the public site:** website demo requests and clinic list (DEV-451), only approved capabilities claimed (DEV-456), partner key expiry (DEV-457).
-- **Operations:** `/readyz` fails without keys (DEV-433 first pair), incident alerts for the text breaker and dead letters (DEV-434 first pair), audit completeness blocks sign-off (DEV-460), page storms summed up (DEV-461), cost tags checked in CI (DEV-462), a partner's own incident when it misses its target (DEV-463), a wrong 200 counted as a failure (DEV-464).
+- **Operations:** `/readyz` fails without keys (DEV-433 first pair), incident alerts for the text breaker and dead letters (DEV-434 first pair), audit completeness blocks sign-off (DEV-460), page storms summed up (DEV-461), cost tags checked in CI (DEV-462), a partner's own incident when it misses its target (DEV-463), a wrong 200 counted as a failure (DEV-464), decommission and restore checks (DEV-465, DEV-466), read-only mode (DEV-467), an agreed SLI definition (DEV-468), a synthetic journey (DEV-469), joint security and clinical incidents (DEV-470), recovery objectives as a release gate (DEV-471), signed vulnerability exceptions (DEV-472), a synthetic-data scanner (DEV-473; not in CI until the gmail demo logins move to example.org).
 
 Trace totals on 8 December (met / partly / not built): API 18/42/4, Comms 24/38/2, Identity 14/24/2,
-Operations 23/28/29, Packs 8/25/3, Safety 15/39/0, Workflow 34/24/2. What remains "not built" needs
+Operations 26/29/25, Packs 8/25/3, Safety 15/39/0, Workflow 34/24/2. What remains "not built" needs
 people, contracts or infrastructure the code cannot supply (see each trace's last column).
 
 ## Open questions for the project lead

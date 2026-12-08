@@ -1,3 +1,4 @@
+import { ReadOnlyBanner } from "@shared/readOnly";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
 import { changePassword, clearDisplayName, getDisplayName, getNameCheck, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, loadSession, setSession, signOutEverywhere, twoStepApi, type Session, securityCall } from "./api";
@@ -108,7 +109,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
       <Topbar displayName={shownName} tenantName={session.tenantName} login={session.login}
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut} />
       <Sidebar items={items} page={item.id} onPage={setPage} cell={me.data?.cell ?? ""} api={health.api} database={health.database} />
-      <main className="content" id="main" tabIndex={0}>{body}</main>
+      <main className="content" id="main" tabIndex={0}><ReadOnlyBanner />{body}</main>
     </div>
   );
 }
