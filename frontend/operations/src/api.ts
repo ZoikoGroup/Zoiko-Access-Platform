@@ -513,6 +513,8 @@ export const addPartner = async (label: string, allowed_types: string[]) =>
   (await post<{ client: PartnerClient }>("staff/integrations/partners", { label, allowed_types })).client;
 export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret") =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`)).client;
+export const setPartnerAuthority = async (id: string, authority: string) =>
+  (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/patient-authority`, { authority })).client;
 export const listInboundEvents = async () =>
   (await v1<{ events: InboundEvent[] }>("staff/integrations/inbound")).events;
 export const listInboundEventsPage = (cursor?: string | null) =>

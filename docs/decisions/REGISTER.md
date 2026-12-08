@@ -4150,3 +4150,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** no real translated wording and no right-to-left screen translation. The sign-in page stays English. Arrow icons are not mirrored.
 - **Checked:** `tests/test_emergency_wording.py` (15), browser test `38-emergency-wording-and-rtl.spec.ts` (7).
 
+### DEV-592: what a partner's system sends is held when it cannot safely be used (FIX, 8 December 2026)
+
+- **Why:** GHE-08 AT23 and AT44, GHE-06 AT-10 and AT-11, GHE-13 T-27. Found on the way, and the more serious point: a result sent by HL7 or FHIR was rated **normal** when no rating was given, when the code was a valid one we did not handle (such as HU), or when a value was critical but the report carried no overall code.
+- **What:** one rating rule reads the report and every value, worst first. An unknown rating holds the message unless something says critical. No rating is a new state, "not rated by the lab". A normal range in another unit than its value, or upside down, is held. One report number used for another patient is held. A clinic may record who issues a system's patient numbers (HL7 PID-3); another issuer is held. Migrations: `exchange 0017`, `integration 0010`.
+- **Choices made:** nothing is converted or guessed. A critical flag is never held back by something else that is unreadable. A wrong patient is reported before an unreadable rating. The issuer check is off until a clinic records one.
+- **Not covered:** results already filed keep the rating they were given. Anyone with real lab connections should check past results rated normal.
+- **Checked:** `tests/test_incoming_checks.py`, and the exchange, FHIR and HL7 tests.
+

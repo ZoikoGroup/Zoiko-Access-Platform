@@ -24,12 +24,12 @@ import pytest
 
 from foundation import fhir
 from foundation.errors import ErrorCode, ZoikoError
+from foundation.fhir import rating_of
 from modules.exchange.models import State
 from modules.integration.delivery import signature_header
 from modules.integration.fhir import (
     MAX_FHIR_BYTES,
     _clean_result_ref,
-    _map_flag,
     quarantine_step,
     receive_fhir,
 )
@@ -63,6 +63,7 @@ class DummyClient:
         self.tenant_id = uuid.UUID("00000000-0000-0000-0000-000000000001")
         self.state = ClientState.ACTIVE
         self.rate_per_minute = 60
+        self.patient_id_authority = ""
         self.last_used_at = None
 
     def save(self, **kwargs):
@@ -76,19 +77,14 @@ def test_clean_result_ref():
     assert len(_clean_result_ref("a" * 100)) <= 40
 
 
-def test_map_flag():
-    # Critical codes
-    assert _map_flag([{"coding": [{"system": "sys", "code": "CRIT"}]}]) == "critical"
-    assert _map_flag([{"coding": [{"system": "sys", "code": "AA"}]}]) == "critical"
-    # Abnormal codes
-    assert _map_flag([{"coding": [{"system": "sys", "code": "A"}]}]) == "abnormal"
-    assert _map_flag([{"coding": [{"system": "sys", "code": "high"}]}]) == "abnormal"
-    # Normal codes
-    assert _map_flag([{"coding": [{"system": "sys", "code": "N"}]}]) == "normal"
-    assert _map_flag([{"coding": [{"system": "sys", "code": "neg"}]}]) == "normal"
-    # Unknown/default
-    assert _map_flag(None) == "normal"
-    assert _map_flag([]) == "normal"
+def test_the_rating_of_a_report():
+    def rated(code, system="sys"):
+        return rating_of({"conclusionCode": [{"coding": [{"system": system, "code": code}]}]})
+
+    assert rated("CRIT") == rated("AA") == "critical"
+    assert rated("A") == rated("high") == "abnormal"
+    assert rated("N") == rated("neg") == "normal"
+    assert rating_of({}) == rating_of({"conclusionCode": []}) == "unrated"
 
 
 def test_receive_fhir_signature_and_headers():
@@ -250,6 +246,7 @@ def test_diagnostic_report_for_missing_order_quarantined(
     stamp = int(time.time())
     sig = signature_header(client.secret, client.key_id, stamp, delivery_id, raw)
 
+    mock_exchange.report_number_of_another_patient.return_value = False
     mock_exchange.delivery_lookup.return_value = None  # no such request
     status, res, _ = receive_fhir(raw_body=raw, signature=sig, delivery_id=delivery_id)
 
@@ -311,6 +308,7 @@ def test_valid_diagnostic_report_advances_exchange_to_result_available(
     stamp = int(time.time())
     sig = signature_header(client.secret, client.key_id, stamp, delivery_id, raw)
 
+    mock_exchange.report_number_of_another_patient.return_value = False
     mock_exchange.delivery_lookup.return_value = {
         "from_tenant_ref": "cust12345",
         "to_tenant_ref": "partner_tenant_99",
@@ -491,6 +489,7 @@ def _intake(mock_exchange, mock_dec, mock_trust, mock_pclient, mock_quar, report
     mock_trust.open_case_people.return_value = set()
     mock_quar.filter.return_value.count.return_value = 0
     mock_quar.filter.return_value.first.return_value = None
+    mock_exchange.report_number_of_another_patient.return_value = False
     mock_exchange.delivery_lookup.return_value = {
         "from_tenant_ref": "cust12345",
         "to_tenant_ref": "partner_tenant_99",
@@ -600,6 +599,7 @@ def test_a_report_for_a_patient_in_a_duplicate_check_is_quarantined(
     mock_trust.open_case_people.return_value = {"per_001"}
     mock_quar.filter.return_value.count.return_value = 0
     mock_quar.filter.return_value.first.return_value = None
+    mock_exchange.report_number_of_another_patient.return_value = False
     mock_exchange.delivery_lookup.return_value = {
         "from_tenant_ref": "cust12345",
         "to_tenant_ref": "partner_tenant_99",

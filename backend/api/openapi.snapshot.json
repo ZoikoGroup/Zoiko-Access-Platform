@@ -18143,7 +18143,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "suspend | resume | revoke | rotate-secret | issue-secret (after Zoiko's three checks)."
+    "summary": "suspend | resume | revoke | rotate-secret | issue-secret (after Zoiko's three checks) |     patient-authority {authority}: who issues the patient numbers it sends."
    }
   },
   "/staff/integrations/webhooks": {

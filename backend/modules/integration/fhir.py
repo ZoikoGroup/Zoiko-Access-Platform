@@ -174,24 +174,6 @@ def _clean_result_ref(val: Any) -> str:
     return cleaned[:40]
 
 
-def _map_flag(codes: Any) -> str:
-    if not isinstance(codes, list):
-        return "normal"
-    for item in codes:
-        if not isinstance(item, dict):
-            continue
-        codings = item.get("coding") or []
-        for c in codings:
-            code = str(c.get("code") or "").strip().lower()
-            if code in ("crit", "critical", "aa", "hh", "ll"):
-                return "critical"
-            if code in ("a", "abnormal", "h", "l", "pos", "positive", "high", "low"):
-                return "abnormal"
-            if code in ("n", "normal", "neg", "negative"):
-                return "normal"
-    return "normal"
-
-
 def _quarantine(
     *,
     client: PartnerClient,
@@ -305,6 +287,15 @@ def _born(text: str) -> str:
     return birth_date(text)
 
 
+def _authorities(text: str) -> set[str]:
+    """Who issued the patient numbers an HL7 v2 message states (GHE-06 AT-11); none for FHIR."""
+    if not text.startswith("MSH"):
+        return set()
+    from .hl7 import patient_id_authorities
+
+    return patient_id_authorities(text)
+
+
 def _accept_fhir(
     client: PartnerClient,
     raw_body: bytes,
@@ -397,6 +388,7 @@ def _accept_fhir(
         return _handle_diagnostic_report(
             client, fhir_validator.report_of(data), delivery_id, digest, raw_body, clock,
             values=fhir_validator.values_of(data), born=_born(text),
+            rating=fhir_validator.rating_of(data), authorities=_authorities(text),
         )
 
     if resource_type == "ServiceRequest":
@@ -449,6 +441,8 @@ def _handle_diagnostic_report(
     values: list[dict[str, Any]] | None = None,
     born: str = "",
     received_at: dt.datetime | None = None,
+    rating: str | None = "unrated",
+    authorities: set[str] | None = None,
 ) -> Answer:
     based_on = data.get("basedOn") or []
     ref_str = based_on[0]["reference"] if based_on else ""
@@ -503,7 +497,8 @@ def _handle_diagnostic_report(
     # Not final yet (DEV-370): shown labelled and alerted on if critical, never "reviewed".
     preliminary = status in ("registered", "partial", "preliminary")
     summary = str(data.get("conclusion") or "")
-    flag = _map_flag(data.get("conclusionCode"))
+    flag = rating or ""
+    agreed = client.patient_id_authority.strip().lower()
     result_ref = _clean_result_ref(data.get("id") or delivery_id)
 
     ctx = require_context()
@@ -519,9 +514,21 @@ def _handle_diagnostic_report(
         crossed = req is not None and _names_another_order(data, request_public_id)
         other_birth = bool(born and req is not None
                            and exchange.birth_date_differs(request_public_id, born))
+        reused = bool(data.get("id") and req is not None
+                      and exchange.report_number_of_another_patient(request_public_id, result_ref))
     if req is None or req["from_tenant_ref"] != clinic_tenant_public:
         problem = ("basedOn[0]", "not_found",
                    "referenced ServiceRequest not found for this clinic", "request_not_found")
+    elif agreed and authorities and agreed not in authorities:
+        # GHE-06 AT-11: patient numbers from an issuer this connection was not agreed to use.
+        problem = ("PID-3", "business-rule",
+                   "the patient number comes from an authority this connection does not use",
+                   "wrong_authority")
+    elif reused:
+        # GHE-13 T-27: one report number for two patients could link their records.
+        problem = ("id", "business-rule",
+                   "this report number is already filed for another patient: the sender must give "
+                   "each report its own number", "report_number_reused")
     elif crossed:
         # DEV-582: it answers one order but names the patient reference of another: never filed.
         problem = ("subject", "business-rule",
@@ -532,6 +539,10 @@ def _handle_diagnostic_report(
         problem = ("PID-7", "business-rule",
                    "the date of birth does not match the patient this order is about",
                    "wrong_patient")
+    elif rating is None:
+        problem = ("interpretation", "business-rule",
+                   "the rating in this result is not one this system understands: a person must "
+                   "read it", "unknown_rating")
     elif req.get("person_ref") and trust.open_case_people([req["person_ref"]]):
         # DEV-385: hold arriving results in quarantine while a duplicate-record case is open.
         problem = (
@@ -838,7 +849,8 @@ def _retry_row(row: FhirQuarantine, actor_ref: str, clock: Clock | None) -> dict
         answer = _handle_diagnostic_report(
             row.client, fhir_validator.report_of(data), row.delivery_id, row.body_digest,
             text.encode("utf-8"), clock, values=fhir_validator.values_of(data), born=_born(text),
-            received_at=row.created_at)
+            received_at=row.created_at, rating=fhir_validator.rating_of(data),
+            authorities=_authorities(text))
     if answer[1].get("quarantined"):
         return quarantine_dict(row)  # held again for another reason; the row says why
     row.state = FhirQuarantineState.RELEASED

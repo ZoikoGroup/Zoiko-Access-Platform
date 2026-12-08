@@ -7878,9 +7878,11 @@ def staff_partners(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
 def staff_partner_step(
     request: HttpRequest, auth: trust.Authenticated, client_id: str, step: str
 ) -> HttpResponse:
-    """suspend | resume | revoke | rotate-secret | issue-secret (after Zoiko's three checks)."""
+    """suspend | resume | revoke | rotate-secret | issue-secret (after Zoiko's three checks) |
+    patient-authority {authority}: who issues the patient numbers it sends."""
     org = _manager(auth)
-    if step not in ("suspend", "resume", "revoke", "rotate-secret", "issue-secret"):
+    if step not in ("suspend", "resume", "revoke", "rotate-secret", "issue-secret",
+                    "patient-authority"):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     decision = _authorize(auth, "write:integration", organization_public_id=org)
     me = auth.actor_public_id
@@ -7892,6 +7894,11 @@ def staff_partner_step(
         elif step == "issue-secret":
             done = integration.issue_client_secret(
                 client_ref=client_id, actor_public_id=me, decision=decision, organization_ref=org
+            )
+        elif step == "patient-authority":
+            done = integration.set_patient_id_authority(
+                client_ref=client_id, authority=json_body(request).get("authority"),
+                actor_public_id=me, decision=decision, organization_ref=org
             )
         else:
             done = integration.set_client_state(

@@ -79,6 +79,7 @@ def client_dict(c: PartnerClient) -> dict[str, Any]:
         "allowed_types": list(c.allowed_types), "state": c.state,
         "rate_per_minute": c.rate_per_minute, "created_at": c.created_at.isoformat(),
         "scopes": scopes_of(c), "environment": c.environment,
+        "patient_id_authority": c.patient_id_authority,
         "checks": {name: name in (c.validation or {}) for name in CHECKS},
         "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None,
     }
@@ -190,6 +191,27 @@ def set_client_state(
             record(actor_ref=actor_public_id, action=f"integration.partner_{step}",
                    object_type="partner_client", object_ref=row.public_id,
                    outcome=AuditOutcome.ALLOWED)
+        return client_dict(row)
+
+
+def set_patient_id_authority(
+    *, client_ref: str, authority: Any, actor_public_id: str, decision: policy.Decision,
+    organization_ref: str | None,
+) -> dict[str, Any]:
+    """Record who issues the patient numbers this system sends, or "" for no check."""
+    _managed(decision, actor_public_id, organization_ref)
+    if not isinstance(authority, str) or not re.fullmatch(r"[A-Za-z0-9 ._:\-]{0,60}", authority):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["authority"])
+    with transaction.atomic():
+        row = _own(client_ref)
+        if row.state == ClientState.REVOKED:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        row.patient_id_authority = authority.strip()
+        row.entity_version += 1
+        row.save(update_fields=["patient_id_authority", "entity_version", "updated_at"])
+        record(actor_ref=actor_public_id, action="integration.partner_authority_set",
+               object_type="partner_client", object_ref=row.public_id,
+               outcome=AuditOutcome.ALLOWED)
         return client_dict(row)
 
 

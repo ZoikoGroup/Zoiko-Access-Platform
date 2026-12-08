@@ -110,6 +110,9 @@ class PartnerClient(CellScopedModel):
     environment = models.CharField(max_length=8, default="live")
     created_by_ref = models.CharField(max_length=22)
     last_used_at = models.DateTimeField(null=True, blank=True)
+    # Who issues the patient numbers this system sends (HL7 PID-3), when the clinic has agreed one.
+    # A message naming another issuer is held (GHE-06 AT-11). The numbers are never kept.
+    patient_id_authority = models.CharField(max_length=60, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         constraints = [models.UniqueConstraint(fields=["key_id"], name="partner_client_key_unique")]

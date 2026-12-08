@@ -212,8 +212,8 @@
   "req_id": "T-27",
   "group": "Healthcare interoperability",
   "title": "FHIR and source identifier collisions cannot cross-link two patients.",
-  "status": "not_built",
-  "evidence": "No FHIR or source identifiers."
+  "status": "met",
+  "evidence": "A result is matched only to the order it answers; a system reusing one report number for another patient is held, as is one naming another order's patient reference (test_incoming_checks.py, test_fhir_wrong_patient.py)."
  },
  {
   "source": "GHE-13",

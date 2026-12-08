@@ -180,8 +180,8 @@
   "req_id": "AT23",
   "group": "Acceptance",
   "title": "Unsupported critical-result parsing disables content-based priority.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "A rating a partner system sends that is not understood holds the message for a person, unless something in it says critical; a result with no rating is shown as not rated, never as normal (test_incoming_checks.py, DEV-592)."
  },
  {
   "source": "GHE-08",
@@ -348,8 +348,8 @@
   "req_id": "AT44",
   "group": "Acceptance",
   "title": "Invalid terminology/unit conversion blocks downstream clinical use.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "Nothing is converted: a result whose normal range is in a different unit from its value, or starts above its end, is held and not shown; an invalid SNOMED CT code is held (test_incoming_checks.py, test_fhir_validator.py)."
  },
  {
   "source": "GHE-08",

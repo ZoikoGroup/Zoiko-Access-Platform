@@ -465,6 +465,7 @@ export interface PartnerClient {
   allowed_types: string[];
   state: "pending" | "active" | "suspended" | "revoked";
   rate_per_minute: number;
+  patient_id_authority: string;
   created_at: string;
   checks: { identity: boolean; legal: boolean; security: boolean; sandbox_test?: boolean };    // what Zoiko has recorded so far
   last_used_at: string | null;
