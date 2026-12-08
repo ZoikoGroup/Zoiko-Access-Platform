@@ -452,8 +452,8 @@
   "req_id": "WF-T57",
   "group": "Operations",
   "title": "Patient locale lacks approved emergency text.",
-  "status": "not_built",
-  "evidence": "No locale-specific emergency text."
+  "status": "met",
+  "evidence": "A signed country pack may carry emergency wording per language; a signed-in patient sees it on Help and Messages when their browser asks for that language first, and otherwise the app's own English. Nothing is translated by the system, another language is never substituted, disagreeing packs give no answer, and a pack whose default language is not English cannot be signed without wording in it (test_emergency_wording.py, DEV-591). The sign-in page stays in English: the country is not known there. No real translated wording has been entered."
  },
  {
   "source": "GHE-12",

@@ -276,8 +276,8 @@
   "req_id": "TC35",
   "group": "Acceptance",
   "title": "User selects right-to-left locale",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "partly",
+  "evidence": "All five apps set the writing direction from the language and mirror their layout, checked at wide and 320px widths with a preview switch (browser test 38-emergency-wording-and-rtl.spec.ts, DEV-591); approved emergency wording in a right-to-left language displays right to left. No right-to-left language is offered yet, so a user cannot select one, and messages have no right-to-left translation."
  },
  {
   "source": "GHE-16",

@@ -84,7 +84,7 @@ function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone:
         {item.issues && item.issues.length > 0 && (
           <div style={{ marginTop: "4px" }}>
             <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>{t("ops.integ.validationIssues")}</span>
-            <ul style={{ margin: "4px 0", paddingLeft: 20, fontSize: "0.85rem" }}>
+            <ul style={{ margin: "4px 0", paddingInlineStart: 20, fontSize: "0.85rem" }}>
               {item.issues.map((iss, idx) => (
                 <li key={idx}>
                   <code>{iss.path || "root"}</code>: {iss.text} {iss.code ? `(${iss.code})` : ""}

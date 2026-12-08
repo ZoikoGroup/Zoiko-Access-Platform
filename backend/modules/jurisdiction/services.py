@@ -332,6 +332,29 @@ def emergency_number(country: str, clock: Clock | None = None) -> tuple[str, str
     return next(iter(numbers)), sorted(source for _, source in stated)[0]
 
 
+def emergency_text(country: str, languages: list[str],
+                   clock: Clock | None = None) -> tuple[str, str] | None:
+    """(language, wording) for the first of these languages that a SIGNED, unexpired pack for the
+    country carries emergency wording in (GHE-12 WF-T57, DEV-591). English first with no English
+    wording stored means None: the app already speaks English, and a later language is not what the
+    person asked for. Packs that disagree give no answer for that language. Platform tenant
+    bound."""
+    if not country:
+        return None
+    today = utc_now(clock).date()
+    live = [p.manifest["settings"].get("emergency_text") or {}
+            for p in CountryPack.objects.filter(
+                country=country, status=PackStatus.SIGNED, **_scope())
+            if _in_force(p, today)]
+    for language in languages:
+        stated = {texts[language] for texts in live if language in texts}
+        if len(stated) == 1:
+            return language, stated.pop()
+        if language == "en":
+            return None
+    return None
+
+
 def pack_covers(
     country: str, capabilities: list[str], clock: Clock | None = None
 ) -> str | None:

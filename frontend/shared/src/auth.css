@@ -70,8 +70,8 @@
 .auth-card .field { margin-top: 6px; padding: 11px 14px; font-size: 15px; }
 .auth-card .field:focus, .auth-card .pw-toggle:focus-visible { outline: 2px solid var(--auth-main); outline-offset: 1px; }
 .pw { position: relative; }
-.pw .field { padding-right: 70px; }
-.pw-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-35%); background: transparent;
+.pw .field { padding-inline-end: 70px; }
+.pw-toggle { position: absolute; inset-inline-end: 8px; top: 50%; transform: translateY(-35%); background: transparent;
   border: 0; color: var(--auth-ink); font-weight: 600; padding: 6px 8px; border-radius: 8px; }
 .btn.wide { width: 100%; margin-top: 16px; padding: 13px 16px; font-size: 17px; font-weight: 600; }
 .auth-card .btn.wide {
@@ -84,7 +84,7 @@
 
 .sso { display: grid; gap: 8px; margin-top: 12px; }
 .sso-btn {
-  width: 100%; display: flex; align-items: center; gap: 14px; padding: 9px 16px; text-align: left;
+  width: 100%; display: flex; align-items: center; gap: 14px; padding: 9px 16px; text-align: start;
   border: 1px solid var(--line); border-radius: 8px; background: var(--card); font-weight: 600; color: var(--ink);
 }
 .sso-btn:disabled { opacity: 0.6; cursor: not-allowed; }
@@ -103,7 +103,7 @@
   display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 22px; padding-top: 14px;
   border-top: 1px solid var(--line); color: var(--muted); font-size: 13px;
 }
-.auth-foot .copy { margin-left: auto; }
+.auth-foot .copy { margin-inline-start: auto; }
 
 /* On a dark page the dark purple is too faint for text: use the light accent for links and tabs. */
 @media (prefers-color-scheme: dark) {

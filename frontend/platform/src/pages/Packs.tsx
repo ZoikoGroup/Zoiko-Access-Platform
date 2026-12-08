@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, createPack, getPackPreflight, getPacksData, packStep, type PackManifest, type PackPreflight, type PackRow, type PacksData } from "../api";
 import { Card, Pill } from "../ui";
 
-import { t, translated } from "@shared/i18n";
+import { t, translated, directionOf } from "@shared/i18n";
 type PillKind = "ok" | "warn" | "bad" | "info";
 const STATUS: Record<PackRow["status"], { text: string; kind: PillKind }> = translated({
   draft: { text: "bills.draft", kind: "info" }, validated: { text: "plat.packs.checked", kind: "info" },
@@ -35,6 +35,31 @@ const BLANK: PackManifest = {
   validity: { expires_on: null },
 };
 
+/** Emergency wording per language (DEV-591). A language left out gets the app's English. */
+function Wordings({ texts, onChange }: { texts: Record<string, string>; onChange: (texts: Record<string, string>) => void }) {
+  const [code, setCode] = useState("");
+  const wanted = code.trim().toLowerCase();
+  return (
+    <fieldset><legend>{t("plat.packs.emergencyWording")}</legend>
+      <small>{t("plat.packs.emergencyWordingNote")}</small>
+      {Object.entries(texts).map(([language, wording]) => (
+        <div key={language}>
+          <label>{t("plat.packs.wordingIn", { language })}
+            <textarea rows={3} maxLength={600} lang={language} dir={directionOf(language)} value={wording}
+              onChange={(e) => onChange({ ...texts, [language]: e.target.value })} />
+          </label>
+          <button type="button" className="btn ghost" onClick={() => onChange(Object.fromEntries(Object.entries(texts).filter(([k]) => k !== language)))}>
+            {t("plat.packs.removeWording", { language })}
+          </button>
+        </div>
+      ))}
+      <label>{t("plat.packs.languageCode")}<input value={code} maxLength={3} placeholder="ar" onChange={(e) => setCode(e.target.value)} /></label>
+      <button type="button" className="btn ghost" disabled={!/^[a-z]{2,3}$/.test(wanted) || wanted in texts}
+        onClick={() => { onChange({ ...texts, [wanted]: "" }); setCode(""); }}>{t("plat.packs.addWording")}</button>
+    </fieldset>
+  );
+}
+
 function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackManifest) => void }) {
   const set = (s: Partial<PackManifest["settings"]>) => onChange({ ...m, settings: { ...m.settings, ...s } });
   return (
@@ -44,6 +69,7 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
       <label>{t("plat.packs.emergencyNumber")}<input value={m.settings.emergency_number} onChange={(e) => set({ emergency_number: e.target.value })} placeholder="112" /></label>
       <label>{t("plat.packs.defaultLanguage")}<input value={m.settings.default_language} onChange={(e) => set({ default_language: e.target.value })} placeholder={t("plat.packs.enGb")} /></label>
       <label>{t("plat.packs.timeZone")}<input value={m.settings.time_zone} onChange={(e) => set({ time_zone: e.target.value })} placeholder={t("plat.packs.europeLondon")} /></label>
+      <Wordings texts={m.settings.emergency_text ?? {}} onChange={(emergency_text) => set({ emergency_text })} />
       <fieldset><legend>{t("plat.packs.whatThePackSwitches")}</legend>
         {CAPABILITIES.map(([code, text]) => (
           <label key={code} className="check">
@@ -91,6 +117,7 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
         <b>{p.country} · {p.pack_ref} (revision {p.revision}) <Pill kind={STATUS[p.status].kind}>{STATUS[p.status].text}</Pill>{p.expired && <> <Pill kind="bad">{t("plat.packs.reviewDatePassed")}</Pill></>}{p.signature && !p.signature.valid && <> <Pill kind="bad">{t("plat.packs.signatureDoesNotMatch")}</Pill></>}</b>
         <small>Written by {p.author}. Fingerprint {p.content_hash.slice(0, 12)}.{p.signature?.valid && t("plat.packs.signedWithKeyKey", { key_id: p.signature.key_id })}</small>
         <small>Data requests: {p.manifest.settings.data_request_days ? `${p.manifest.settings.data_request_days} days` : t("plat.packs.noDeadlineSet")}. Emergency number: {p.manifest.settings.emergency_number || t("ops.services.noMap")}. Review by {p.manifest.validity.expires_on ?? t("ops.services.noMap")}.</small>
+        <small>{t("plat.packs.wordingLanguages", { list: Object.keys(p.manifest.settings.emergency_text ?? {}).join(", ") || t("plat.packs.englishOnly") })}</small>
         {p.missing.length > 0 && <small>{t("plat.packs.stillMissing", { list: p.missing.join(", ") })}</small>}
         {Object.keys(p.approvals).length > 0 && <small>{t("plat.packs.approvedBy", { list: Object.entries(p.approvals).map(([r, a]) => `${r} (${a.by})`).join(", ") })}</small>}
         {p.note && <small>{t("plat.packs.lastNote", { note: p.note })}</small>}
@@ -100,7 +127,7 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
         )}
         {preview && (
           <div className="notice" role="status">
-            <b>{t("plat.packs.ifThisPackWere")}</b> {t("plat.packs.nothingIsChangedBy")}<ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+            <b>{t("plat.packs.ifThisPackWere")}</b> {t("plat.packs.nothingIsChangedBy")}<ul style={{ margin: "6px 0 0", paddingInlineStart: 18 }}>
               <li>{t("plat.packs.switchedOnFor", { country: preview.country, list: preview.would_enable.length ? preview.would_enable.map((c) => c.replace(/_/g, " ")).join(", ") : t("plat.packs.nothing") })}</li>
               <li>{t("plat.packs.newFor", { country: preview.country, list: preview.newly_enabled.length ? preview.newly_enabled.map((c) => c.replace(/_/g, " ")).join(", ") : t("plat.packs.nothingNewEverythingIt") })}</li>
               {preview.missing.length > 0 && <li>{t("plat.packs.stillNeeds", { list: preview.missing.join(", ") })}</li>}

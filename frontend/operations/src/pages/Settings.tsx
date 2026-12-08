@@ -187,7 +187,7 @@ function OpeningHours() {
               <div className="form-row">
                 <div role="group" aria-label={t("ops.settings.workingDaysAria")}>
                   {WEEKDAY_KEYS.map((key, n) => (
-                    <label key={key} style={{ marginRight: 8 }}>
+                    <label key={key} style={{ marginInlineEnd: 8 }}>
                       <input type="checkbox" checked={d.includes(n)}
                         onChange={() => setDays(d.includes(n) ? d.filter((x) => x !== n) : [...d, n].sort())} /> {t(key)}
                     </label>

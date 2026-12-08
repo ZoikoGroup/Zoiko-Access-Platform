@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { language, t } from "@shared/i18n";
 import { OlderButton, usePagedList } from "@shared/paging";
 import { ApiError, downloadMessageAttachment, getThread, getThreadsPage, replyToThread, startThread, type MessageThread, type ThreadView } from "../api";
+import { ApprovedWording, useEmergency } from "./Emergency";
 import { AttachPicker, AttachmentLinks, toPayloads } from "@shared/Attachments";
 import { Card, Pill } from "../ui";
 
@@ -109,6 +110,7 @@ const threadKey = (th: MessageThread) => th.id;
 
 export function Messages({ onChanged }: { onChanged: () => Promise<void> }) {
   const { rows: threads, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(getThreadsPage, getThreadRows, threadKey);
+  const emergency = useEmergency();
   const [open, setOpen] = useState("");
   const [error, setError] = useState("");
 
@@ -126,6 +128,7 @@ export function Messages({ onChanged }: { onChanged: () => Promise<void> }) {
       <div className="hero"><div>
         <h1>{t("messages.title")}</h1>
         <p>{t("messages.lead")} <b>{t("messages.notEmergency")}</b></p>
+        <ApprovedWording emergency={emergency} />
       </div></div>
       {error && <div className="error" role="alert">{error}</div>}
       {/* Said aloud by a screen reader whenever the number changes (GHE-16 TC34, DEV-155). */}

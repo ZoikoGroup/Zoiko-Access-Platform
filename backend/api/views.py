@@ -7397,7 +7397,10 @@ def _data_request_deadline(auth: trust.Authenticated) -> tuple[int, str] | None:
 def my_emergency(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """The local emergency number for this patient's country, only when a signed, current country
     pack states one (DEV-185). Otherwise `number` is null and the app says nothing more than its
-    general wording: a number is never invented or guessed. Patients only."""
+    general wording: a number is never invented or guessed. `?language=` takes the person's
+    languages, best first; `text` is the pack's approved emergency wording in one of them
+    (`{"language", "wording"}`) or null: nothing is ever translated here (DEV-591). Patients
+    only."""
     if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) != "patient":
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     country = trust.tenant_country(auth.context.tenant_id)
@@ -7405,11 +7408,17 @@ def my_emergency(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
         (t for t in trust.list_tenants() if t["type"] == "platform" and t["status"] == "active"),
         None,
     )
-    found = None
+    wanted = [tag.strip().lower().split("-")[0]
+              for tag in request.GET.get("language", "")[:200].split(",") if tag.strip()]
+    found, wording = None, None
     if country and platform is not None:
         with tenant_transaction(trust.context_for(platform["public_id"])):
             found = jurisdiction.emergency_number(country)
-    return JsonResponse({"number": found[0] if found else None})
+            wording = jurisdiction.emergency_text(country, wanted)
+    return JsonResponse({
+        "number": found[0] if found else None,
+        "text": {"language": wording[0], "wording": wording[1]} if wording else None,
+    })
 
 
 @endpoint("GET", "POST")

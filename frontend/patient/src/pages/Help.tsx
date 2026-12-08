@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
 import { t } from "@shared/i18n";
-import { getEmergencyNumber, type Booking } from "../api";
+import type { Booking } from "../api";
+import { ApprovedWording, EmergencyNumber, useEmergency } from "./Emergency";
 import { Card } from "../ui";
 import type { PageId } from "../App";
 
@@ -27,9 +27,8 @@ export function sitesOf(bookings: Booking[]): Site[] {
 }
 
 export function Help({ bookings, goTo }: { bookings: Booking[]; goTo: (page: PageId) => void }) {
-  // Shown only when an approved country pack for the clinic's country states one. Otherwise nothing is added.
-  const [emergency, setEmergency] = useState<string | null>(null);
-  useEffect(() => { getEmergencyNumber().then(setEmergency).catch(() => setEmergency(null)); }, []);
+  // Added only when an approved country pack for the clinic's country states them.
+  const emergency = useEmergency();
   const sites = sitesOf(bookings);
   return (
     <>
@@ -39,8 +38,9 @@ export function Help({ bookings, goTo }: { bookings: Booking[]; goTo: (page: Pag
       </div></div>
       <div className="grid">
         <Card title={t("help.emergencyTitle")}>
+          <ApprovedWording emergency={emergency} />
           <p><b>{t("help.notEmergency")}</b> {t("help.callNow")}</p>
-          {emergency && <p>{t("help.yourNumber")} <a href={`tel:${emergency.replace(/[^+0-9]/g, "")}`}><b>{emergency}</b></a>.</p>}
+          <EmergencyNumber number={emergency.number} />
         </Card>
         <Card title={t("help.clinicsTitle")} sub={t("help.clinicsSub")}>
           {sites.length === 0 ? (

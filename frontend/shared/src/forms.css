@@ -65,6 +65,6 @@ label > input[type="checkbox"], label > input[type="radio"] {
   background: var(--bg, #fff); color: inherit; font: inherit; font-size: 20px; letter-spacing: 3px; }
 .second-step-problem { color: var(--bad, #b00); font-size: 13px; }
 .second-step-actions { display: flex; gap: 8px; }
-.recovery { columns: 2; margin: 8px 0; padding-left: 18px; }
+.recovery { columns: 2; margin: 8px 0; padding-inline-start: 18px; }
 .secret-key { font-size: 15px; letter-spacing: 1px; word-break: break-all; }
 

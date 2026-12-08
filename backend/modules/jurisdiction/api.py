@@ -10,6 +10,7 @@ from .services import (
     data_request_days,
     edit_pack,
     emergency_number,
+    emergency_text,
     enabled_capabilities,
     get_pack,
     list_packs,
@@ -25,5 +26,6 @@ from .services import (
 
 __all__ = ["CAPABILITIES", "approve", "create_pack", "customer_capabilities", "data_request_days",
            "edit_pack",
-           "emergency_number", "enabled_capabilities", "get_pack", "list_packs", "pack_covers",
+           "emergency_number", "emergency_text",
+           "enabled_capabilities", "get_pack", "list_packs", "pack_covers",
            "preflight", "reject", "retire", "revalidate", "submit", "suspend", "validate"]

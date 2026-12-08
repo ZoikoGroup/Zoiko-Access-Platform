@@ -19,6 +19,19 @@ const STORAGE_KEY = "zoiko.language";
 
 let current: Language = "en";
 
+const RIGHT_TO_LEFT = ["ar", "arc", "ckb", "dv", "fa", "he", "ks", "ps", "sd", "ug", "ur", "yi"];
+
+/** Which way a language is written (GHE-16 TC35, DEV-591). "ar-EG" is judged as "ar". */
+export function directionOf(tag: string): "rtl" | "ltr" {
+  return RIGHT_TO_LEFT.includes(tag.toLowerCase().split("-")[0]) ? "rtl" : "ltr";
+}
+
+/** No right-to-left language is offered yet, so the mirrored layout can be previewed in one browser:
+ *  localStorage "zoiko.direction" = "rtl". The words stay as they are. */
+function previewDirection(): "rtl" | "" {
+  try { return localStorage.getItem("zoiko.direction") === "rtl" ? "rtl" : ""; } catch { return ""; }
+}
+
 function isAvailable(code: string): code is Language {
   return AVAILABLE.some((l) => l.code === code);
 }
@@ -39,7 +52,10 @@ export function language(): Language {
 export function setLanguage(code: string): Language {
   current = isAvailable(code) ? code : "en";
   try { localStorage.setItem(STORAGE_KEY, current); } catch { /* storage may be blocked */ }
-  if (typeof document !== "undefined") document.documentElement.lang = current;
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = current;
+    document.documentElement.dir = previewDirection() || directionOf(current);
+  }
   return current;
 }
 

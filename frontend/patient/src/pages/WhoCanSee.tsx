@@ -109,7 +109,7 @@ export function WhoCanSee() {
                   <fieldset style={{ border: 0, padding: 0 }}>
                     <legend>{t("who.mayUse")}</legend>
                     {d.scopes.map((s) => (
-                      <label key={s} style={{ marginRight: 12 }}>
+                      <label key={s} style={{ marginInlineEnd: 12 }}>
                         <input type="checkbox" checked={keep.includes(s)} onChange={() => toggle(s)} /> {scope(s)}
                       </label>
                     ))}

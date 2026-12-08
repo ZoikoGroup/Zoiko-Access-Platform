@@ -851,8 +851,11 @@ export async function delegateAction(
 export const setQuietHours = async (quiet: QuietHours | null) =>
   (await request<EmailNotices>("my/email-notices", { method: "POST", body: JSON.stringify({ quiet }) })).body;
 
-/** The local emergency number, only when a signed country pack states one for the clinic's country. */
-export const getEmergencyNumber = async () => (await request<{ number: string | null }>("my/emergency")).body.number;
+/** The local emergency number and approved wording in one of these languages (best first), only
+ *  when a signed country pack for the clinic's country states them. */
+export interface Emergency { number: string | null; text: { language: string; wording: string } | null }
+export const getEmergency = async (languages: readonly string[]) =>
+  (await request<Emergency>(`my/emergency?language=${encodeURIComponent(languages.slice(0, 8).join(","))}`)).body;
 
 /** Also send a short text ("there is an update, sign in to see it"), never with care details. */
 /** Push notifications on this patient's own devices (A11): a fixed "update" line, never details. */

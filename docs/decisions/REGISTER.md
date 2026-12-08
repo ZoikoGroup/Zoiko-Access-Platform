@@ -4142,3 +4142,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** the evidence is a written reference that a person checks; the system cannot verify it. Pages go out only where the paging service is configured.
 - **Checked:** `tests/test_incident_cover.py` (15), `test_incidents.py`, browser test `37-on-call-and-hand-off.spec.ts`.
 
+### DEV-591: emergency wording in the patient's language, and right-to-left layout (FIX, 8 December 2026)
+
+- **Why:** GHE-12 WF-T57 and GHE-16 TC35. A country pack could state an emergency number but no wording, and no screen could be laid out right to left.
+- **What:** a pack may carry emergency wording per language (10 to 600 characters). A patient sees it on Help and Messages beside the app's English, only from a signed, current pack and only for a language their browser asks for ahead of English. A pack whose default language is not English cannot be signed without wording in it; any wording needs the clinical evidence provided. All five apps set their direction from the language and use start/end styles instead of left/right. No migration.
+- **Choices made:** nothing is translated by us or by the system; without approved wording the English stays. A pack without wording keeps the same content as before, so earlier signatures still match. A preview switch (browser storage `zoiko.direction` = `rtl`) mirrors the layout until a right-to-left language exists.
+- **Not covered:** no real translated wording and no right-to-left screen translation. The sign-in page stays English. Arrow icons are not mirrored.
+- **Checked:** `tests/test_emergency_wording.py` (15), browser test `38-emergency-wording-and-rtl.spec.ts` (7).
+
