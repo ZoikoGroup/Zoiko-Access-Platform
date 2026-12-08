@@ -163,6 +163,7 @@ UNGATED: dict[str, str] = {
         "staff/family-requests/<str:grant_id>/suspend", "staff/alert-phone",
         "staff/alert-phone/confirm", "staff/work", "staff/work/<str:item_id>/claim",
         "staff/work/<str:item_id>/history", "staff/work/<str:item_id>/release",
+        "staff/work/<str:item_id>/partner-told",      # DEV-589: tidying up after a cancellation
         "staff/workflows", "staff/workflows/<str:instance_id>",
         "staff/workflows/<str:instance_id>/<str:step>", "staff/workflows/definitions",
         "staff/workflows/escalations", "staff/workflows/definitions/<str:definition_id>/<str:step>",
@@ -173,6 +174,7 @@ UNGATED: dict[str, str] = {
         "staff/members/<str:member_id>/resend-invite",
         "staff/members/<str:member_id>/reset-two-step",
         "staff/members/<str:member_id>/status",
+        "staff/departed-work",                        # DEV-588: what a leaver still holds
         "staff/settings", "staff/business-hours", "staff/compliance", "staff/reports",
         "staff/two-step-rule", "staff/support-access",
         "staff/support-access/<str:access_id>/<str:step>", "staff/insurance-status")},
@@ -218,6 +220,7 @@ UNGATED: dict[str, str] = {
         "clinician/prescriptions/<str:prescription_id>/<str:step>", "my/prescriptions",
         "clinician/patients/<str:person_id>/care-plans", "care-plans/<str:plan_id>/<str:step>",
         "care-tasks/<str:task_id>/<str:status>", "my/care-plans", "clinician/handoffs",
+        "care-tasks/<str:task_id>/owner",             # DEV-588
         "clinician/handoffs/<str:handoff_id>/<str:step>", "my/care-handoffs")},
     **{r: _UNDECIDED for r in ("exchange/held", "exchange/held/<str:held_id>/<str:step>")},
     **{r: _IN_VIEW for r in (

@@ -465,10 +465,22 @@ def work_snapshot(d):
 def test_the_work_table_covers_every_state_and_step():
     assert set(WORK_STATUS.values()) == set(Status.values)
     assert set(WORK_STATUS) == set(WORK_ALLOWED)
-    assert routes("staff/work/<str:item_id>/") - {"history"} == {"claim", "release"}
+    # "partner-told" belongs to one kind of item only: checked below and in test_cancel_partner.py
+    assert routes("staff/work/<str:item_id>/") - {"history"} == {
+        "claim", "release", "partner-told"}
     assert {a.removeprefix("close_") for a in WORK_ACTIONS if a.startswith("close_")} == (
         set(Status.values) - {"open"})
     check_table(WORK_ALLOWED, WORK_ACTIONS)
+
+
+@pytest.mark.parametrize("state", sorted(WORK_STATUS))
+def test_only_a_booking_system_item_can_be_marked_as_told(desk, state):
+    work_in(desk, state)
+    before = work_snapshot(desk)
+    with pytest.raises(ZoikoError) as refused, tenant_transaction(desk.clinic.ctx):
+        work.partner_told(desk.item, desk.clinic.org, desk.me)
+    assert refused.value.code == ErrorCode.CONFLICT_VERSION
+    assert work_snapshot(desk) == before
 
 
 @pytest.mark.parametrize(("state", "action"), WORK_PAIRS, ids=ids(WORK_PAIRS))
