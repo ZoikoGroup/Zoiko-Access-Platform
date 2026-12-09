@@ -263,6 +263,7 @@ FIELDS: dict[str, str] = {
     "incident_ref": "object_ref",                                   # DEV-428: a platform incident
     "batch_ref": "object_ref",                                      # DEV-434: a notice batch
     "notice_ref": "object_ref", "fact_ref": "external_ref",         # DEV-450: partner notices
+    "message_ref": "object_ref",                                    # DEV-499: a partner message
 }
 # Every name for a login: who did, approved, checked, owns or watches something.
 FIELDS.update(dict.fromkeys((
