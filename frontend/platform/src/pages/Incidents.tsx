@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, acknowledgeIncident, addIncident, assessIncident, assignIncident, getIncidentTimeline, getIncidents, getOnCallStaff, recordHandoff, resolveIncident, type IncidentRow, type OnCallPerson, type TimelineEntry } from "../api";
+import type { MessageKey } from "@shared/locales/en";
+import { ApiError, acknowledgeIncident, addIncident, assessIncident, assignIncident, getIncidentLog, getIncidentTimeline, getOnCallStaff, recordFollowup, recordHandoff, resolveIncident, type IncidentRow, type IncidentsAtOnce, type OnCallPerson, type TimelineEntry } from "../api";
 import { Card, Pill } from "../ui";
 import { IncidentReportingPanel, ReportingLimitsCard } from "./IncidentReporting";
 
@@ -32,6 +33,7 @@ function friendly(e: unknown): string {
 /** The platform's hand-written incident log, on GHE-20's SEV-0 to SEV-3 scale (DEV-118). */
 export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; canAssess?: boolean }) {
   const [rows, setRows] = useState<IncidentRow[] | null>(null);
+  const [together, setTogether] = useState<IncidentsAtOnce | null>(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,9 +44,10 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
   const [shown, setShown] = useState<{ id: string; entries: TimelineEntry[] } | null>(null);
   const [assessing, setAssessing] = useState<{ id: string; severity: string; note: string } | null>(null);
   const [handing, setHanding] = useState<{ id: string; note: string } | null>(null);
+  const [following, setFollowing] = useState<{ id: string; note: string } | null>(null);
 
   const load = useCallback(async () => {
-    try { setRows(await getIncidents()); setError(""); }
+    try { const log = await getIncidentLog(); setRows(log.incidents); setTogether(log.at_once); setError(""); }
     catch (e) { setError(friendly(e)); setRows([]); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -107,12 +110,23 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
         <ReportingLimitsCard canSet={canAssess} />
         <Card title={t(rows?.length === 1 ? "plat.incidents.countOne" : "plat.incidents.countMany", { count: rows?.length ?? 0, open })} sub={t("plat.incidents.openOnesFirstThen")}>
           {!canWrite && error && <div className="error" role="alert">{error}</div>}
+          {together?.simultaneous && (
+            <div className="notice" role="status">
+              {t("plat.incidents.atOnce", { count: together.open })}{" "}
+              {rows?.find((r) => r.id === together.first) && t("plat.incidents.workFirst", {
+                title: rows.find((r) => r.id === together.first)!.title,
+                reason: t(`plat.incidents.reason_${together.first_reason}` as MessageKey),
+              })}
+            </div>
+          )}
           {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("plat.incidents.nothingRecordedYet")}</div> : rows.map((r) => (
             <div key={r.id} className="appt">
               <div className="info">
                 <b>
                   {r.title} <Pill kind={SEVERITY[r.severity].kind}>{SEVERITY[r.severity].text}</Pill>{" "}
                   <Pill kind={r.status === "open" ? "warn" : "ok"}>{r.status === "open" ? t("messages.open") : t("messages.closed")}</Pill>
+                  {r.priority === 1 && <>{" "}<Pill kind="bad">{t("plat.incidents.reason_patient_safety")}</Pill></>}
+                  {r.priority === 2 && <>{" "}<Pill kind="warn">{t("plat.incidents.reason_data_isolation")}</Pill></>}
                 </b>
                 <span className="sub">Happened {r.happened_on} - recorded by {r.recorded_by}</span>
                 {r.details && <span className="sub" style={{ whiteSpace: "pre-wrap" }}>{r.details}</span>}
@@ -164,9 +178,25 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                 ) : (
                   <span><button className="btn" onClick={() => setHanding({ id: r.id, note: "" })}>{t("plat.incidents.recordTheHandOff")}</button></span>
                 ))}
+                {r.followup_due_on && (r.followup_at ? (
+                  <span className="sub">{t("plat.incidents.followupRecordedBy", { by: r.followup_by, note: r.followup_note })}</span>
+                ) : (
+                  <span className="sub">{r.followup_overdue && <><Pill kind="bad">{t("plat.incidents.followupLate")}</Pill>{" "}</>}{t("plat.incidents.followupDue", { date: r.followup_due_on })}</span>
+                ))}
+                {canAssess && r.followup_due_on && !r.followup_at && (following?.id === r.id ? (
+                  <span>
+                    <input aria-label={t("plat.incidents.followupForTitle", { title: r.title })} placeholder={t("plat.incidents.whatWasChecked")} maxLength={600}
+                      value={following.note} onChange={(e) => setFollowing({ id: r.id, note: e.target.value })} />
+                    <button className="btn" disabled={busy || following.note.trim().length < 10}
+                      onClick={() => void run(() => recordFollowup(r.id, following.note), t("plat.incidents.followupRecorded"), () => setFollowing(null))}>{t("plat.incidents.recordFollowup")}</button>
+                    <button className="btn ghost" onClick={() => setFollowing(null)}>{t("appts.cancel")}</button>
+                  </span>
+                ) : (
+                  <span><button className="btn" onClick={() => setFollowing({ id: r.id, note: "" })}>{t("plat.incidents.recordFollowup")}</button></span>
+                ))}
                 <IncidentReportingPanel row={r} canWrite={canWrite} canAssess={canAssess} onChanged={load} />
                 {r.status === "open" && r.severity === "unknown" && (
-                  <span className="sub">{t("plat.incidents.itCanBeClosed")}</span>
+                  <span className="sub">{r.assessment_overdue && <><Pill kind="bad">{t("plat.incidents.assessmentLate")}</Pill>{" "}</>}{t("plat.incidents.itCanBeClosed")}</span>
                 )}
                 {canAssess && r.status === "open" && r.severity === "unknown" && (assessing?.id === r.id ? (
                   <span className="form-row">

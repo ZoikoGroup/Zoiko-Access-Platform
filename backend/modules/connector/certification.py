@@ -183,6 +183,23 @@ def is_live(key: str) -> bool:
             **_scope()).exists()
 
 
+def is_suspended(key: str) -> bool:
+    """Was the version this partner speaks today suspended? Its queued operations are then held
+    (GHE-08 AT34, DEV-482). Read in the platform's space, like is_live."""
+    if adapters.is_simulated(key) or adapters.get(key) is None:
+        return False
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if platform is None:
+        return False
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return ConnectorCertification.objects.filter(
+            connector_key=key, profile_version=profile_of(key), stage=CertStage.SUSPENDED,
+            **_scope()).exists()
+
+
 # ------------------------------------------------------------------ applications (DEV-373)
 _KEY = re.compile(r"^[a-z][a-z0-9_.-]{2,63}$")
 _VERSION = re.compile(r"^[A-Za-z0-9._-]{1,32}$")

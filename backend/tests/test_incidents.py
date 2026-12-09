@@ -121,14 +121,16 @@ def test_two_incidents_may_share_a_title(platform):
     assert len(incidents(platform)) == 2
 
 
-def test_open_ones_come_first_then_the_newest_date_then_the_newest_entry(platform):
+def test_open_ones_come_first_waiting_longest_first_then_closed_ones(platform):
+    # G-04 (DEV-479): open ones of the same priority and severity, the one recorded first leads;
+    # the full order (safety, then data isolation, then severity) is in test_incident_priority.
     old = made(platform, title="old open", happened_on=(today() - dt.timedelta(days=9)).isoformat())
     closed = made(platform, title="closed", happened_on=today().isoformat())
     made(platform, title="new open", happened_on=today().isoformat())
     made(platform, title="same day later", happened_on=today().isoformat())
     resolve(platform, closed)
     assert [r["title"] for r in incidents(platform)] == [
-        "same day later", "new open", "old open", "closed"]
+        "old open", "new open", "same day later", "closed"]
     assert old
 
 

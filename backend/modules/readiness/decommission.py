@@ -12,7 +12,10 @@ must pass. `check()` counts, for each customer, what is still owed:
   exports_owed          of those, a patient's copy of their data still owed (access, portability)
   lawful_holds          erasures waiting on a lawful hold
   undelivered           messages to partner systems not yet delivered
-and, on Zoiko's own record, incidents whose regulator report is still due (DEV-452).
+and, on Zoiko's own record, incidents whose regulator report is still due (DEV-452), incidents
+still open, and post-market follow-ups still to be recorded (GHE-08 AT39, DEV-485): a cell is not
+torn down with an incident nobody has closed or looked back on. The incidents themselves are never
+deleted: the app's database role holds no DELETE on them, and their history is append-only.
 
 Any count above zero is HOLD. Every check is audited on Zoiko's record with the counts, so the
 evidence of why it was held stays. Counts only: no patient, no names.
@@ -44,11 +47,6 @@ def _customer(tenant: dict[str, Any]) -> dict[str, Any]:
             "state": HOLD if blockers else CLEAR, "blockers": blockers}
 
 
-def _reports_due() -> int:
-    return sum(1 for i in trust.list_incidents()
-               if i["report_due_at"] and not i["reported_at"])
-
-
 def check(*, customer_ref: str = "", actor_ref: str = "system",
           clock: Clock | None = None) -> dict[str, Any]:
     """HOLD or CLEAR for one customer (`customer_ref`) or the whole cell, with what holds it."""
@@ -57,19 +55,19 @@ def check(*, customer_ref: str = "", actor_ref: str = "system",
         tenants = [t for t in tenants if t["public_id"] == customer_ref]
     customers = [_customer(t) for t in tenants]
     platform = _platform()
-    reports_due = 0
+    owed = {"regulator_reports_due": 0, "incidents_open": 0, "followups_waiting": 0}
     if platform is not None and not customer_ref:
         with tenant_transaction(trust.context_for(platform["public_id"])):
-            reports_due = _reports_due()
+            owed = trust.still_owed()
     held = [c for c in customers if c["state"] == HOLD]
-    # Without Zoiko's own record the regulator reports cannot be checked: a cell check holds.
+    # Without Zoiko's own record the incidents cannot be checked: a cell check holds.
     unknown = platform is None and not customer_ref
-    state = HOLD if held or reports_due or unknown else CLEAR
+    state = HOLD if held or any(owed.values()) or unknown else CLEAR
     result = {
         "scope": "customer" if customer_ref else "cell",
         "state": state,
         "customers": customers,
-        "regulator_reports_due": reports_due,
+        **owed,
         "checked_at": utc_now(clock).isoformat(),
     }
     if platform is not None:
@@ -82,6 +80,5 @@ def check(*, customer_ref: str = "", actor_ref: str = "system",
                    object_type="cell" if not customer_ref else "tenant",
                    object_ref=customer_ref or "cell",
                    outcome=AuditOutcome.DENIED if state == HOLD else AuditOutcome.ALLOWED,
-                   details={"state": state, "customers_held": len(held),
-                            "regulator_reports_due": reports_due, **totals})
+                   details={"state": state, "customers_held": len(held), **owed, **totals})
     return result

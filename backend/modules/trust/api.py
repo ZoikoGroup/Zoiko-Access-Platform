@@ -76,14 +76,18 @@ from .identity_proof import withdraw as withdraw_identity_check
 from .incidents import (
     add_incident,
     assess_incident,
+    followup_summary,
     get_incident,
     incident_dict,
+    incidents_at_once,
     list_incidents,
     open_platform_incident,
+    record_followup,
     record_handoff,
     record_system_incident,
     resolve_incident,
     serious_incident_summary,
+    still_owed,
 )
 from .models import ActorType, CareBasis, Status, TenantType
 from .name_checks import BASES as NAME_CHECK_BASES
@@ -240,8 +244,10 @@ __all__ = [
     "is_clinician_at",
     "link_person_to_actor", "list_releases", "list_tenants", "login", "add_release",
     "add_incident", "assess_incident", "get_incident", "list_incidents", "open_platform_incident",
+    "incidents_at_once",                                                     # G-04, DEV-479
+    "record_followup", "followup_summary",
     "record_handoff",
-    "record_system_incident", "resolve_incident", "serious_incident_summary",
+    "record_system_incident", "resolve_incident", "serious_incident_summary", "still_owed",
     "cancel_change", "decide_change", "list_changes", "request_change",
     "onboard_customer", "organization_names", "set_customer_country", "set_customer_sign_up",
     "sso_finish", "sso_providers", "sso_start",

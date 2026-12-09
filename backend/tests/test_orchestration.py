@@ -51,7 +51,14 @@ def post(p, path, body, who="boss"):
     return p.post(path, body, subject=who)
 
 
+CLINICAL_FALLBACKS = [            # WF-T02: who is chased when a clinical step is not done
+    {"state": "output_available", "kind": "clinical_review_overdue", "after_minutes": 10080},
+    {"state": "clinical_reviewed", "kind": "handoff_overdue", "after_minutes": 10080}]
+
+
 def define(p, key="visit-flow", path=None, timers=None, publish=True, journey="visit"):
+    if timers is None and path == CLINICAL_PATH:
+        timers = CLINICAL_FALLBACKS
     r = post(p, "staff/workflows/definitions", {
         "key": key, "journey": journey, "path": path or PATH, "timer_policies": timers or []})
     assert r.status_code == 201, r.content

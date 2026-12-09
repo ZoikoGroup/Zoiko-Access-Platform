@@ -39,7 +39,7 @@ from modules.safety import api as safety
 from modules.traceability import api as traceability
 from modules.trust import api as trust
 
-from . import appointments
+from . import appointments, safety_tests
 from .models import Decision, Evidence, GateDecision, Release
 
 WRITE = "write:platform"
@@ -51,7 +51,10 @@ G3 = ("signed_build", "security_signoff", "privacy_signoff", "requirements_cover
       "cto_signoff", "clinical_lead_signoff")
 NAMED_SIGNERS = {"cto_signoff": ("cto", "R11"),
                  "clinical_lead_signoff": ("clinical_safety_lead", "R12")}
-G4 = ("legal_authority", "clinical_partner", "clinical_safety_signoff", "operating_entity")
+G4 = ("legal_authority", "clinical_partner", "clinical_safety_signoff", "operating_entity",
+      # GHE-08 AT49 (DEV-488): the documented training of the clinic staff and clinicians who
+      # will use it in that country, signed by a safety officer against the training record.
+      "staff_trained")
 COUNTRY_PACK = "country_pack"            # checked by the system, signed by nobody
 HAZARD_REGISTER = "hazard_register"      # likewise: every hazard accepted or retired (GHE-08 AT42)
 CLINICAL_MATRIX = "clinical_safety_matrix"  # likewise: no clinical-safety requirement not built
@@ -63,9 +66,10 @@ ZOIKO_TWO_STEP = "zoiko_two_step"        # Zoiko's own staff must use two-step (
 KEY_RECOVERY = "key_recovery"            # two people hold a sealed copy of the key (DEV-396)
 AUDIT_COMPLETE = "audit_complete"        # every privileged disclosure names who and which request
 SLI_DEFINITION = "sli_definition"        # the service levels are measured as agreed (DEV-468)
+RETIRED_FEATURE = "retired_feature"      # no capability that was taken away (AT35, DEV-491)
 RECOVERY_OBJECTIVE = "recovery_objective"  # every clinical capability has an approved RTO (DEV-471)
 OVERRIDE_MAX_DAYS = 7
-CLINICAL = frozenset({"clinical_partner", "clinical_safety_signoff"})
+CLINICAL = frozenset({"clinical_partner", "clinical_safety_signoff", "staff_trained"})
 ALL_REQUIREMENTS = (*G3, *G4)
 MAX_VALID_DAYS = 366
 _REF = re.compile(r"^[a-z][a-z0-9-]{2,62}$")
@@ -175,6 +179,18 @@ def _purpose_state(rel: Release) -> dict[str, Any]:
             "signer": "", "role": "", "reference": why, "expires_on": None, "note": ""}
 
 
+def _retired_state(rel: Release) -> dict[str, Any]:
+    """GHE-08 AT35 (DEV-491): a capability whose approved purpose was retired (taken away as
+    unsafe) vetoes every release that carries it, production or country, new or old. So rolling
+    back to an earlier approved release cannot bring it back quietly: it needs a new statement,
+    reviewed and approved by another safety officer."""
+    gone = safety.retired_for(list(rel.capabilities))
+    why = "no retired capability" if not gone else "retired: " + ", ".join(gone)
+    return {"gate": "G3", "requirement": RETIRED_FEATURE,
+            "status": "vetoed" if gone else "signed",
+            "signer": "", "role": "", "reference": why, "expires_on": None, "note": ""}
+
+
 def _recovery_state(rel: Release) -> dict[str, Any]:
     """GHE-15 H-09 (DEV-471): a clinical-support or regulated capability in the release needs an
     approved recovery-time objective in its approved statement. Without one: a veto."""
@@ -191,9 +207,14 @@ def _incident_state() -> dict[str, Any]:
     goes forward (DEV-183, GHE-20 E-03/B-04 in spirit: a serious unresolved problem is a veto, not
     a waiver). Zero incidents is clean."""
     sums = trust.serious_incident_summary()
-    ok = sums["serious"] == 0
-    why = ("no serious incident open" if ok else
-           f"{sums['serious']} serious incident(s) open ({sums['unassessed']} not yet assessed)")
+    late = trust.followup_summary()["overdue"]      # AT54 (DEV-484): a late post-market follow-up
+    ok = sums["serious"] == 0 and late == 0
+    if ok:
+        why = "no serious incident open"
+    elif sums["serious"]:
+        why = f"{sums['serious']} serious incident(s) open ({sums['unassessed']} not yet assessed)"
+    else:
+        why = f"{late} post-market follow-up(s) overdue"
     return {"gate": "G3", "requirement": OPEN_INCIDENTS, "status": "signed" if ok else "missing",
             "signer": "", "role": "", "reference": why, "expires_on": None, "note": ""}
 
@@ -324,6 +345,7 @@ def evaluate_now(rel: Release, clock: Clock | None = None) -> dict[str, Any]:
     """The decision and what blocks it, worked out now without recording anything."""
     states = requirement_states(rel, clock)
     states.append(_hazard_state())
+    states.append(safety_tests.state(rel))          # GHE-08 AT50 (DEV-490)
     states.append(_incident_state())
     states.append(_budget_state(rel, clock))
     states.append(_zoiko_two_step_state())
@@ -331,6 +353,7 @@ def evaluate_now(rel: Release, clock: Clock | None = None) -> dict[str, Any]:
     states.append(_audit_state())
     states.append(_sli_definition_state())
     states.append(_purpose_state(rel))
+    states.append(_retired_state(rel))
     states.append(_recovery_state(rel))
     states.append(_matrix_state())
     states.append(_pack_state(rel, clock))
@@ -524,4 +547,5 @@ def get_release(ref: str, clock: Clock | None = None) -> dict[str, Any]:
         {"decision": g.decision, "blockers": g.blockers, "trigger": g.trigger,
          "actor": g.actor_ref, "at": g.created_at.isoformat()}
         for g in GateDecision.objects.filter(release=found, **_scope()).order_by("created_at")]
+    out["safety_record"] = safety_tests.safety_record(found)        # GHE-08 AT41 (DEV-494)
     return out

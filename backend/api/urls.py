@@ -317,6 +317,7 @@ urlpatterns = [
     path("platform/incidents/<str:incident_id>/resolve", views.platform_incident_resolve),
     path("platform/incidents/<str:incident_id>/assess", views.platform_incident_assess),
     path("platform/incidents/<str:incident_id>/handoff", views.platform_incident_handoff),
+    path("platform/incidents/<str:incident_id>/followup", views.platform_incident_followup),
     path("platform/incidents/<str:incident_id>/assign", views.platform_incident_assign),
     path("platform/incidents/<str:incident_id>/acknowledge", views.platform_incident_acknowledge),
     path("platform/incidents/<str:incident_id>/timeline", views.platform_incident_timeline),

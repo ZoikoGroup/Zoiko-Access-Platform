@@ -156,6 +156,20 @@ def plan_ready(d: WorkflowDefinition) -> bool:
     return not safety_critical(d) or plan_status(d) == "approved"
 
 
+# WF-T02 (DEV-498): a clinical step needs a designated fallback. While the work waits for a
+# clinical review or handoff, a timer of the matching kind must be set on the step before it, so
+# that if nobody acts the escalation goes to a person (and, unanswered, to the fallback owner).
+FALLBACK_KIND = {"clinical_reviewed": "clinical_review_overdue",
+                 "handoff_acknowledged": "handoff_overdue"}
+
+
+def missing_fallbacks(path: list[str], policies: list[dict[str, Any]]) -> list[str]:
+    """The clinical steps on this path that no overdue timer covers."""
+    have = {(t["state"], t["kind"]) for t in policies}
+    return [step for step in path if step in FALLBACK_KIND
+            and (path[path.index(step) - 1], FALLBACK_KIND[step]) not in have]
+
+
 def require_plan(d: WorkflowDefinition) -> None:
     if not plan_ready(d):
         raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["safety_plan"])
@@ -314,6 +328,8 @@ def publish_definition(
         if set(row.path) & CLINICAL and not getattr(settings, "WORKFLOW_CLINICAL_ENABLED", False):
             raise ZoikoError(ErrorCode.POLICY_DENIED)         # clinical pathways stay off
         require_plan(row)                                    # TC32: an approved safety plan
+        if missing_fallbacks(list(row.path), list(row.timer_policies)):
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["timer_policies"])   # WF-T02
         row.status = DefinitionStatus.PUBLISHED
         row.published_by_ref = actor_public_id
         row.entity_version += 1

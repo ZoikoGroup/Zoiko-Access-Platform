@@ -30,6 +30,48 @@ def _reporting() -> Any:
     return safety_reporting
 
 
+# G-04 (DEV-479): when several incidents are open at once, patient safety comes first, then data
+# isolation (a security incident: keeping each customer's data apart), then the rest by severity.
+# An unassessed incident ranks just after SEV-0: until a safety officer looks, it could be anything.
+PRIORITY_REASONS = {1: "patient_safety", 2: "data_isolation", 3: "severity"}
+_SEVERITY_RANK = {"sev0": 0, "unknown": 1, "sev1": 2, "sev2": 3, "sev3": 4}
+
+# AT54 (DEV-484): days a safety officer has, after an incident that touched patient safety is
+# closed, to record the post-market follow-up: what was checked once the fix had been in use.
+FOLLOW_UP_DAYS = 30
+FOLLOW_UP_NOTE_MIN = 10
+
+
+def followup_overdue(row: Incident, today: dt.date) -> bool:
+    return (row.followup_due_on is not None and row.followup_at is None
+            and row.followup_due_on < today)
+
+
+def priority(row: Incident) -> int:
+    """1 patient safety, 2 data isolation, 3 everything else."""
+    if row.safety_impact:
+        return 1
+    if row.security:
+        return 2
+    return 3
+
+
+def _order(row: Incident) -> tuple[int, int, int, float]:
+    """Open first, in priority order, then by severity, the one waiting longest first. Resolved
+    after, the newest first."""
+    if row.status == IncidentStatus.OPEN:
+        return (0, priority(row), _SEVERITY_RANK.get(row.severity, 9), row.created_at.timestamp())
+    return (1, -row.happened_on.toordinal(), 0, -row.created_at.timestamp())
+
+
+def incidents_at_once(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """For the incident commander: how many are open together, and which to work first."""
+    open_rows = [r for r in rows if r["status"] == IncidentStatus.OPEN]
+    return {"open": len(open_rows), "simultaneous": len(open_rows) >= 2,
+            "first": open_rows[0]["public_id"] if open_rows else None,
+            "first_reason": open_rows[0]["priority_reason"] if open_rows else ""}
+
+
 def is_joint(row: Incident) -> bool:
     """A security incident that also touches patient safety (G-06, DEV-470)."""
     return bool(row.security and row.safety_impact)
@@ -61,6 +103,17 @@ def incident_dict(row: Incident) -> dict[str, Any]:
         "co_acknowledged_at": row.co_acknowledged_at.isoformat()
         if row.co_acknowledged_at else None,
         "co_acknowledged_by_ref": row.co_acknowledged_by_ref,
+        # G-04 (DEV-479): its place in the order while it is open.
+        "priority": priority(row) if row.status == IncidentStatus.OPEN else None,
+        "priority_reason": PRIORITY_REASONS[priority(row)]
+        if row.status == IncidentStatus.OPEN else "",
+        # AT54 (DEV-484): the post-market follow-up a closed safety incident needs.
+        "followup_due_on": row.followup_due_on.isoformat() if row.followup_due_on else None,
+        "followup_note": row.followup_note, "followup_by_ref": row.followup_by_ref,
+        "followup_at": row.followup_at.isoformat() if row.followup_at else None,
+        "followup_overdue": followup_overdue(row, utc_now().date()),
+        "assessment_overdue": row.assessment_overdue_at is not None
+        and row.severity == IncidentSeverity.UNKNOWN,
         "created_at": row.created_at.isoformat(),
     }
 
@@ -193,10 +246,12 @@ def resolve_incident(
     row.restoration_notice = notice
     row.status, row.resolution = IncidentStatus.RESOLVED, note
     row.resolved_on, row.resolved_by_ref = utc_now(clock).date(), actor_public_id
+    if row.safety_impact:                             # AT54 (DEV-484): post-market follow-up due
+        row.followup_due_on = row.resolved_on + dt.timedelta(days=FOLLOW_UP_DAYS)
     row.entity_version += 1
     row.save(update_fields=[
         "status", "resolution", "resolved_on", "resolved_by_ref", "restoration_notice",
-        "entity_version", "updated_at"])
+        "followup_due_on", "entity_version", "updated_at"])
     log_event(row, "resolved", actor_public_id)
     record(actor_ref=actor_public_id, action="incident.resolve", object_type="incident",
            object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
@@ -228,6 +283,56 @@ def record_handoff(
     return incident_dict(row)
 
 
+def record_followup(
+    *, incident_ref: str, note: object, actor_public_id: str, clock: Clock | None = None,
+) -> dict[str, Any]:
+    """A safety officer records the post-market follow-up of a closed incident that touched
+    patient safety (AT54, DEV-484): what was checked once the fix had been in use. Once, and only
+    when one is due; the caller has already checked the person is a safety officer."""
+    clean = _clean(note, "note", 600, required=True, multiline=True)
+    if len(clean) < FOLLOW_UP_NOTE_MIN:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
+    ctx = require_context()
+    row = Incident.objects.select_for_update().filter(
+        public_id=incident_ref, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
+    if row is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    if row.followup_due_on is None or row.followup_at is not None:
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+    row.followup_note, row.followup_by_ref = clean, actor_public_id
+    row.followup_at = utc_now(clock)
+    row.entity_version += 1
+    row.save(update_fields=[
+        "followup_note", "followup_by_ref", "followup_at", "entity_version", "updated_at"])
+    log_event(row, "followup", actor_public_id)
+    record(actor_ref=actor_public_id, action="incident.followup", object_type="incident",
+           object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
+    return incident_dict(row)
+
+
+def followup_summary(clock: Clock | None = None) -> dict[str, int]:
+    """Post-market follow-ups still to record, and how many are late (AT54). Counts only."""
+    ctx = require_context()
+    waiting = Incident.objects.filter(
+        cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, followup_due_on__isnull=False,
+        followup_at__isnull=True)
+    return {"waiting": waiting.count(),
+            "overdue": waiting.filter(followup_due_on__lt=utc_now(clock).date()).count()}
+
+
+def still_owed() -> dict[str, int]:
+    """What Zoiko's own incident record still owes before a cell may go (AT39, DEV-485): regulator
+    reports due, incidents open, post-market follow-ups to record. Counted in the database, not
+    from a capped list."""
+    ctx = require_context()
+    rows = Incident.objects.filter(cell_id=ctx.cell_id, tenant_id=ctx.tenant_id)
+    return {"regulator_reports_due": rows.filter(report_due_at__isnull=False,
+                                                 reported_at__isnull=True).count(),
+            "incidents_open": rows.filter(status=IncidentStatus.OPEN).count(),
+            "followups_waiting": rows.filter(followup_due_on__isnull=False,
+                                             followup_at__isnull=True).count()}
+
+
 def assess_incident(
     *, incident_ref: str, severity: object, note: object, actor_public_id: str,
 ) -> dict[str, Any]:
@@ -236,6 +341,10 @@ def assess_incident(
     checked the person is a safety officer. Nothing else about the entry changes."""
     if severity not in IncidentSeverity.values or severity == IncidentSeverity.UNKNOWN:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["severity"])
+    from .qualifications import registration_in_force
+
+    if not registration_in_force(actor_public_id):    # AT38 (DEV-495): a verified clinician
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["registration"])
     clean = _clean(note, "note", 300, required=True)
     if len(clean) < 3:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
@@ -274,12 +383,12 @@ def serious_incident_summary() -> dict[str, int]:
 
 
 def list_incidents(limit: int = 100) -> list[dict[str, Any]]:
-    """Open incidents first, then the newest date, then the newest entry. The caller has
-    authorized `read:platform`."""
+    """Open incidents first, in the order to work them (G-04: patient safety, then data isolation,
+    then severity; the one waiting longest first), then resolved ones, the newest first. The
+    caller has authorized `read:platform`."""
     ctx = require_context()
     rows = list(Incident.objects.filter(cell_id=ctx.cell_id, tenant_id=ctx.tenant_id))
-    rows.sort(key=lambda r: (r.status != IncidentStatus.OPEN, -r.happened_on.toordinal(),
-                             -r.created_at.timestamp()))
+    rows.sort(key=_order)
     return [incident_dict(r) for r in rows[: max(1, min(limit, MAX_LIST))]]
 
 

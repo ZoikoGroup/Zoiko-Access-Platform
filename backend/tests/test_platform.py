@@ -1,3 +1,4 @@
+import datetime as dt
 import json
 from typing import Any
 
@@ -49,6 +50,13 @@ class Platform(World):
             actor = trust.register_actor(actor_type=kind, issuer="idp", subject=subject)
             trust.assign_role(actor_public_id=actor.public_id, organization_public_id=self.org,
                               role_code=role, by="system")
+            if role == "R12":       # a clinical safety officer is a registered clinician (AT38)
+                from modules.trust.models import Qualification
+                Qualification.objects.create(
+                    actor=actor, kind="registration", title="GMC", issuer="GMC",
+                    status="verified", added_by_ref="system",
+                    expires_on=dt.date.today() + dt.timedelta(days=365),
+                    cell_id=self.ctx.cell_id, tenant_id=self.ctx.tenant_id)
         return actor.public_id
 
     def header(self, tenant_public_id, subject) -> dict[str, Any]:

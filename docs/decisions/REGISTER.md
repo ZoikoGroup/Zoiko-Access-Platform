@@ -3977,6 +3977,266 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **What:** in `modules/comms/subscribers.py`, a booking change whose event says `side: "patient"` no longer opens the fallback. Changes made by the clinic or the system still do. Referral updates are unchanged.
 - **Tests:** `tests/test_work_queue.py` and `tests/test_contact_fallback.py` (28 passed).
 
+### DEV-478: a restore drill fails on a missing key or lost queued work (GHE-15 D-02, D-09, 9 December 2026)
+
+- **Why:**
+  - D-02: a restored copy whose data needs a key we do not hold must fail the exercise, not be called recoverable.
+  - D-09: a restore that brings the tables back but loses the work still to do must fail too.
+  - The drill checked only that display names decrypt, which passes trivially when there are none.
+- **What:**
+  - New `modules/readiness/restore_check.py`:
+    - `key_ids_in_use()` reads the key id of every `zf1:` value in every text column of every customer table, without decrypting anything.
+    - `missing_keys()` names the ids this environment does not hold (`crypto.known_key_ids()`, ids only, never keys).
+    - `queue_state()` counts unpublished and quarantined events, emails, texts and push messages not yet sent, and open work (`workflow.open_count()`).
+    - `queue_differences()` says what changed.
+  - `scripts/recovery_drill.py` takes the live queue counts before and after the backup (if they differ, the system was busy and the drill says so), then requires the restored copy to hold every key it needs and to have the same queues, per customer.
+- **First run:** passed. 112,736 encrypted values on 1 key; 38 unsent or open items across 25 customers came back exactly (`docs/evidence/recovery-drill-2026-12-09.md`).
+- **Tests:** `tests/test_restore_check.py` (3).
+- **Trace:** operations D-02 and D-09 are Met, at development scale.
+
+### DEV-479: when several incidents are open at once, patient safety is worked first (GHE-20 G-04, 9 December 2026)
+
+- **Why:** G-04: when several outages hit the same cell, the incident commander must put patient safety and data isolation first. The list showed open incidents newest first, whatever they touched.
+- **What:**
+  - `trust/incidents.py`: `priority()` gives each open incident 1 (patient-safety impact), 2 (security: keeping customers' data apart) or 3 (everything else).
+  - The list orders open incidents by priority, then severity (SEV-0, then unassessed, then SEV-1 to SEV-3), then the one waiting longest. Resolved ones follow, newest first.
+  - Each incident carries `priority` and `priority_reason` (null and empty once resolved).
+  - `GET platform/incidents` adds `at_once`: how many are open, whether more than one, and which to work first and why.
+  - The platform Incidents screen shows "N incidents are open at once. Work X first (patient safety)" and a patient-safety or keeping-data-apart badge on open incidents.
+  - The order is advice only: nothing is paused, merged or closed because of it.
+- **Changed:** `test_incidents.py` expected open incidents newest first; it now expects the longest waiting first.
+- **Tests:** `tests/test_incident_priority.py` (3); the incident, joint, on-call, reporting, platform-work and OpenAPI tests pass.
+- **Trace:** operations G-04 is Met.
+
+### DEV-480: a monthly text budget never holds back an essential text (GHE-20 H-02, 9 December 2026)
+
+- **Why:** H-02: when a budget cap is hit during urgent work, cost automation must not hard-stop safety-critical processing. Texts are the platform's own paid resource, so the first cost control is built with that rule from the start.
+- **What:**
+  - New setting `ZOIKO_TEXT_MONTHLY_CAP`: texts each customer may send in a calendar month. 0, the default, means no budget.
+  - `foundation/texts.py` counts the budget down text by text, oldest first, as the worker sends. Every text uses it up, but only routine ones (`booking_reminder`, `clinic_notice`) are held back once it is gone: cancelled, marked `over_budget`, the body wiped and the number masked.
+  - Held texts are taken out of the queue, so a batch of reminders can never stand in front of an urgent text.
+  - Urgent results, sign-in codes and every other kind are still sent over the budget.
+  - `comms.send_texts_and_alert` opens one platform incident, "Monthly text budget reached", with counts only, saying essential texts are still going out.
+- **Bug found by the tests:** checking the budget once per batch let a batch overshoot it; it is now counted down per text.
+- **Tests:** `tests/test_text_budget.py` (4); the text-breaker tests still pass.
+- **Trace:** operations H-02 is Met. Any later cloud spend cap needs the same exemption.
+
+### DEV-481: a country pack that no longer matches its signature is named and announced (GHE-20 F-02, 9 December 2026)
+
+- **Why:**
+  - F-02: country pack version drift between gateways must deny the feature and lead back to the approved version.
+  - Here every server reads packs from one database, and a signed pack already counts only while its signature checks out against the exact row (DEV-210), so the denial existed.
+  - But it was silent: a whole country's features could disappear and nobody was told.
+- **What:**
+  - New `modules/jurisdiction/drift.py`. `drifted()` lists signed, unexpired packs whose signature no longer checks out, each with a reason:
+    - `changed_after_signing`: the content was edited after the approvals.
+    - `signed_with_another_key`: this server's `ZOIKO_PACK_SIGNING_KEY` differs from the key that signed it, which is the real "drift between gateways" case.
+  - Worker job `jurisdiction.pack_drift` runs every 15 minutes and opens one platform incident, "Country pack no longer matches its signature", naming the packs and what to do.
+  - Nothing is re-signed or restored automatically.
+- **Not done:** automatic rollback to the approved version. The database keeps no copy of each signed version, so the way back is to put the content back or have the pack signed again by two people.
+- **Tests:** `tests/test_pack_drift.py` (3); all pack tests pass (46 together).
+- **Trace:** operations F-02 is Partly.
+
+### DEV-482: a suspended partner gets nothing that was already queued for it (GHE-08 AT34, 9 December 2026)
+
+- **Why:** AT34: an immediate suspension must block sensitive actions already queued. Suspending a partner connector's certification stopped new requests (they check `is_live` first), but the worker still sent operations queued before the suspension, such as bookings.
+- **What:**
+  - `connector/certification.is_suspended(key)`: is the version the partner speaks today suspended?
+  - The worker's `_passable` leaves those operations out, as it already did for an open circuit. They stay `pending`: held, kept and never sent while the suspension stands.
+  - Only a suspension holds them. A first try that held everything not live also held operations of never-certified test adapters; in the product nothing can be queued for a partner that is not live, so the narrower rule is exact.
+- **Tests:**
+  - `tests/test_suspended_partner_queue.py`: a live partner gets the first booking; the second is queued, the partner is suspended, and the second never reaches it.
+  - The test was run once with the hold switched off and failed (the partner got the queued booking).
+  - The connector, booking-flow and partner tests pass (84).
+- **Trace:** safety AT34 is Met.
+
+### DEV-483: unchecked hazard controls take a release's sign-off away (GHE-08 AT09, 9 December 2026)
+
+- **Why:** AT09: insufficient clinical-risk controls must prevent release sign-off. The trace said no sign-off depended on the controls, but the code already joined them: a hazard is accepted only with a verified control and none waiting (DEV-382), a new control reopens an accepted hazard, and any hazard not accepted or retired holds the release at "no go" (AT42). No test showed the whole chain.
+- **What:** one test in `test_readiness.py` walks it end to end: a ready release, a new unchecked control on an accepted hazard, the release back at "no go", and acceptance refused with `controls` until the control is checked. No code change.
+- **Trace:** AT09 Partly to Met. Safety 17 met, 37 partly, 0 not built.
+
+### DEV-484: a post-market follow-up after every closed safety incident (GHE-08 AT54, 9 December 2026)
+
+- **Why:** AT54: an incident must trigger the required post-market follow-up. A safety incident could not close without the safety officer's hand-off, but once closed nobody had to look back at whether the fix held.
+- **What:**
+  - Four columns on `Incident` (migration `trust/0044_incident_followup`): `followup_due_on`, `followup_note`, `followup_by_ref`, `followup_at`.
+  - Closing an incident with `safety_impact` sets the follow-up due `FOLLOW_UP_DAYS` (30) days later. Ordinary incidents get none.
+  - `POST platform/incidents/<id>/followup`: a safety officer (R12) records what was checked, at least 10 characters, once. It is audited as `incident.followup` and appears on the incident's timeline.
+  - A late follow-up holds every release at "no go" through the open-incidents requirement, until it is recorded. A late one is still accepted.
+  - The platform Incidents screen shows the due date, a "Follow-up late" pill and the record button.
+- **Not done:** requalification. Nothing in the product is called a requalification yet, so AT54 stays Partly.
+
+### DEV-485: incidents outlive suspensions and hold a decommission (GHE-08 AT39, 9 December 2026)
+
+- **Why:** AT39: an incident must be preserved after a feature is suspended or decommissioned. Incidents were never deleted, but nothing proved it, and the cell decommission check (DEV-465) held only for regulator reports still due. A cell could pass with an incident still open or a post-market follow-up (DEV-484) still owed.
+- **What:**
+  - `trust.still_owed()` counts, in the database rather than from the capped incident list, regulator reports due, incidents open and follow-ups waiting.
+  - The cell decommission check holds on any of them, returns all three counts, and records them in its audit evidence. The `decommission_check` command prints each one.
+  - The old report count came from a list capped at 100 rows; the database count also fixes that.
+- **Proof:** `test_incident_preserved.py`:
+  - an incident about a partner is unchanged, with its timeline, after the partner is suspended, and can still be closed;
+  - the database refuses to delete an incident or its history;
+  - an open incident, then a follow-up still owed, each hold the cell until done, and the closed incident stays listed.
+- **Trace:** AT39 Partly to Met. Safety 18 met, 36 partly, 0 not built.
+
+### DEV-486: escalations nobody could take raise a safety incident (GHE-08 AT21, 9 December 2026)
+
+- **Why:** AT21: an unavailable primary provider route must raise an unresolved escalation incident. A journey step that runs out of time opens an escalation for a named person, and only a person recording that someone was reached closes it (WF-08). When nobody can be reached, it just waited on the clinic's workbench; Zoiko's incident register never heard of it.
+- **What:**
+  - `orchestration/unresolved.py`: the worker job `orchestration.unresolved_escalations`, every 5 minutes, counts open escalations older than `UNRESOLVED_AFTER` (1 hour) in every customer.
+  - While any exist it opens one platform incident, "Escalations waiting for a person", marked as touching patient safety and of unknown severity. So a safety officer must assess it and record the hand-off before it closes.
+  - Its text holds counts only: no patient, subject or clinic.
+  - A failed try (not reached) keeps the escalation waiting, so it still counts.
+  - An escalation now records the time its timer fired, from the same clock, as its start.
+- **Trace:** AT21 Partly to Met. Safety 19 met, 35 partly, 0 not built.
+
+### DEV-487: no signing or attesting on a revoked registration (GHE-08 AT11, 9 December 2026)
+
+- **Why:** AT11: a revoked clinical professional must not review or attest. Where a clinic enforces credentials, reviewing a result, deciding a referral and accepting a handoff already needed the person's checked registration in force (DEV-378). Three attestations did not: signing a consultation note (`attest:note`), attesting a record in the clinic's own system (`attest:diagnostic`), and moving a workflow to "clinical reviewed" (its `review_attestation` evidence).
+- **What:**
+  - Each now calls `trust.credentials_allow` inside its service, so every way in is covered.
+  - Refusal is `POLICY_DENIED` with field `credentials`, the same as the existing checks.
+  - A note that cannot be signed stays a draft.
+  - Clinics that do not enforce credentials work as before.
+- **Trace:**
+  - AT11 Partly to Met. Safety 20 met, 34 partly, 0 not built.
+  - AT27's wording corrected: it named a `ZOIKO_REGISTRATION_CHECK` setting that does not exist; the switch is the clinic's own.
+
+### DEV-488: no country go-live without a signed training record (GHE-08 AT49, 9 December 2026)
+
+- **Why:** AT49: no release if documented training and clinical sign-off are incomplete. Clinical sign-off was already required: the Clinical safety lead for production, and the clinical partner and clinical safety sign-off for a country. The deploy step's `release_gate` already refuses anything not approved. The trace's "nothing blocks a release" was out of date. Training, though, was asked for nowhere.
+- **What:**
+  - A fifth country (G4) requirement, `staff_trained`: the documented training of the clinic staff and clinicians who will use the release in that country.
+  - It is signed like the other clinical requirements: by a safety officer (R12), against the training record's reference, with an expiry. A support officer cannot sign it.
+  - The platform Readiness screen lists it.
+  - Releases already in the register now show it as missing until it is signed.
+- **Trace:** AT49 Partly to Met. Safety 21 met, 33 partly, 0 not built.
+
+### DEV-489: a region does not start with a modified country pack (GHE-08 AT36, 9 December 2026)
+
+- **Why:** AT36: an unsigned or modified manifest must be rejected on regional startup. A pack's signature was checked on every read (DEV-210), and a drifted pack was announced within 15 minutes (DEV-481), but a region could start and take traffic with one.
+- **What:**
+  - `python manage.py pack_check`, a deploy step after `migrate` and before traffic (DEPLOYMENT.md). It exits non-zero while any signed, unexpired pack was changed after signing or was signed with a key other than this server's `ZOIKO_PACK_SIGNING_KEY`, and prints each pack and the reason, never the key.
+  - It is not part of `/readyz`: `foundation` may not import modules, and one bad pack (whose features are already off) should not take the whole server out.
+- **Trace:** AT36 Partly to Met. Safety 22 met, 32 partly, 0 not built.
+
+### DEV-490: no release until its build passed every safety-critical test (GHE-08 AT50, 9 December 2026)
+
+- **Why:** AT50: the go-live dossier must fail when one safety-critical integration test fails. Each verified hazard control names the test that proves it, and the dossier required those tests to exist (DEV-382), but their result was never read.
+- **What:**
+  - **Recording results.** New append-only table `readiness_safetytestrun` (migration `readiness/0003`, with the same no-change trigger as the other readiness evidence). `python manage.py record_safety_tests --release --build --report` reads the JUnit XML that `pytest --junitxml` writes and keeps, for the release's own build, the result of every test named by a verified control: passed, failed, skipped or not run. A parametrized test passes only when every case does. A report with a DTD or entities is refused.
+  - **The new requirement.** System requirement `safety_tests` (G3) is signed only when the latest run for the release's build has all of them passed. Otherwise it reads "no test run recorded for build ..." or "N of M safety tests did not pass", and `release_gate` refuses the deploy. With no verified control yet there is nothing to run: the hazard register requirement holds a release until hazards have controls.
+  - **Deploy step.** DEPLOYMENT.md step 3 records the report before `release_gate`.
+- **Trace:** AT50 Partly to Met. Safety 23 met, 31 partly, 0 not built.
+
+### DEV-491: no rollback to a release carrying a retired feature (GHE-08 AT35, 9 December 2026)
+
+- **Why:** AT35: a rollback must not silently reinstate a retired unsafe feature. Retiring a capability's intended purpose only failed the country (G4) requirement. An earlier production release still carrying the capability passed G3, so `release_gate` without `--country` would redeploy it.
+- **What:**
+  - `safety.retired_for(capabilities)`: capabilities whose approved statement was retired with no newer one approved. A proposal withdrawn before approval does not count.
+  - New system requirement `retired_feature` (G3) is **vetoed** while any capability of the release is among them, so every release carrying it, old or new, production or country, is "no go" and `release_gate` refuses it.
+  - A retired statement can never be approved again. The feature comes back only through a new statement reviewed and approved by another safety officer, and then the veto clears by itself.
+- **Trace:** AT35 Partly to Met. Safety 24 met, 30 partly, 0 not built.
+
+### DEV-492: feature activation requests and approvals in the audit trail (GHE-08 AT53, 9 December 2026)
+
+- **Why:** AT53: a feature activation request and its approval must be recorded in the cell-local audit trail. Features are switched on for a country's customers only by a signed country pack, and every pack step was audited, but only as "this pack moved", not which features or country.
+- **What:**
+  - Every pack audit event now carries `country`, `revision`, `asks_count` and one `asks_<feature>` key per feature the pack asks to switch on. This covers the request (`submitted`), each approval (`approved_legal`, `approved_clinical`) and every status change.
+  - Each status change also records the difference it made to the country's enabled features: `switched_on_count` and `switched_off_count`, with one `on_<feature>` or `off_<feature>` key each. Signing records what it turned on, a suspension or retirement what it turned off, and a request or rejection nothing.
+  - Audit details must be flat (`foundation/payloads.py`: no lists or nested objects), hence one key per feature. A first version that stored lists was refused there and broke pack creation; the test suite caught it.
+  - The events are in the platform tenant's own chained audit trail in this cell.
+- **Trace:** AT53 Partly to Met. Safety 25 met, 29 partly, 0 not built.
+
+### DEV-493: a withdrawn report no longer counts as reviewed (GHE-08 AT14, 9 December 2026)
+
+- **Why:** AT14: a preliminary or revoked report must not satisfy the "reviewed final" milestone. Preliminary reports could never be reviewed, but a report the lab withdrew AFTER a doctor reviewed it kept the state `reviewed`. The patient's screens still showed "Reviewed by your doctor", and the doctor's value trend still plotted it as reviewed.
+- **What:**
+  - `exchange.reviewed_final(row)`, the one rule: state reviewed, not withdrawn, not preliminary, no re-review due after a correction, and the reviewed version is the current one. It is given to the clinic, partner and patient as `reviewed_final`.
+  - The patient sees a withdrawn report as `withdrawn` ("Report withdrawn", with who withdrew it), never as reviewed.
+  - The doctor's value trend leaves withdrawn reports out and marks a point reviewed only when it is reviewed final.
+  - The stored state and history do not change: the withdrawal is still shown to the clinic with its reason.
+- **Trace:** AT14 Partly to Met. Safety 26 met, 28 partly, 0 not built.
+
+### DEV-494: one clinical safety record per release; the deploy refused on unaccepted risk (GHE-08 AT41, AT42, 9 December 2026)
+
+- **Why:**
+  - AT41: the clinical safety record must trace to the build digest, controls and test runs. The pieces existed (hazards, controls with the build they were verified on, and since DEV-490 test runs per build), but nothing put them together.
+  - AT42: unaccepted residual risk must veto a live release. The trace still said the register "stops no real release", which stopped being true when `release_gate` became the deploy step (DEV-397), but no test proved that the deploy itself is refused on that ground.
+- **What:**
+  - A release's detail (`GET platform/readiness/<id>`) now carries `safety_record`: build and tuple fingerprint, the test run recorded for that build with its report's sha256, and a chain row per verified control. Each row holds the hazard, its status and residual risk, the control, the test, the build it was verified on and the test's result in this build's run.
+  - A test shows `release_gate` approving a release, refusing it while one hazard is verified but not accepted, and approving it again once accepted.
+- **Trace:** AT41 and AT42 Partly to Met. Safety 28 met, 26 partly, 0 not built.
+
+### DEV-495: unknown-severity incidents evaluated by a registered clinician, in time (GHE-08 AT38, 9 December 2026)
+
+- **Why:** AT38: an incident of unknown severity must stay open pending a clinician's evaluation. It stayed open until a safety officer gave it a level, but any safety officer could, with no check that they are a clinician, and nothing happened if nobody did.
+- **What:**
+  - **A registered clinician evaluates it.** Assessing a severity now needs the safety officer's checked professional registration in force (`registration_in_force`); otherwise `403` with field `registration`. A clinical safety officer is a registered clinician. The test platform's safety officers are given one.
+  - **A time limit.** `ASSESS_WITHIN` is 4 hours. The incident worker job also runs `assessment_overdue`: an open incident still unknown after that is flagged once (`assessment_overdue_at`, migration `trust/0045`). That means a timeline entry, an email to every safety officer with a verified address, and a page. It stays open and unknown, and a late evaluation is still accepted.
+  - The platform Incidents screen shows "Not evaluated in time".
+- **Trace:** AT38 Partly to Met. Safety 29 met, 25 partly, 0 not built.
+
+### DEV-496: an expired pack proven to stop clinical work (GHE-08 AT04, 9 December 2026)
+
+- **Why:** AT04: an expired market pack must block clinically consequential use. The trace said "no clinical use is gated". In fact, since DEV-365 and DEV-383, starting a lab order needs `diagnostics`, sending to a partner `record_exchange`, and emergency access `emergency_access`, all checked against the signed, current packs in enforce mode. But no test showed an EXPIRED pack doing it, and the gate table still gave the old "not built" reason for the result routes.
+- **What:**
+  - `test_expired_pack_clinical.py`: with a signed pack for the clinic's country that switches `diagnostics` on and expires in three days, a lab order is accepted. Moved four days on, the same order is refused `403 JURISDICTION_INACTIVE`, while reading existing requests still works.
+  - The gate table's reason for the result routes now says how they are really gated.
+  - No change in behaviour.
+- **Trace:** AT04 Partly to Met. Safety 30 met, 24 partly, 0 not built.
+
+### DEV-497: a tampered workflow raises a safety incident; definitions in use cannot be deleted; an expired registration stops a review (GHE-12 WF-T33, WF-T05, WF-T12, 9 December 2026)
+
+- **Why:**
+  - WF-T33: a workflow whose stored history no longer agrees with itself was frozen, but only found when someone next tried to move it. That refusal rolls back, so nothing was raised.
+  - WF-T05: the database refusal to delete a definition still in use was never tested.
+  - WF-T12: the trace pointed at a setting that does not exist. The real check (DEV-487) was not shown for a registration expiring between request and review.
+- **What:**
+  - `modules/orchestration/integrity.py`: an hourly worker job (`orchestration.integrity`) replays every live workflow in every active customer, up to 2000 each. While any fail it opens one platform incident, "Workflow history failed its integrity check", marked as touching patient safety. The incident gives counts by kind of problem only, never a subject, patient or clinic. Nothing is repaired automatically.
+  - `test_workflow_integrity.py`:
+    - a tampered workflow raises one incident, and a second check does not raise another;
+    - deleting a definition in use is refused by the model (`ProtectedError`) and by the database's foreign key;
+    - a registration that expires after the request stops the clinical review with `credentials`.
+- **Trace:** WF-T05, WF-T12, WF-T33 Partly to Met. Workflow 37 met, 21 partly, 2 not built.
+
+### DEV-498: a clinical journey is not published without its fallbacks (GHE-12 WF-T02, 9 December 2026)
+
+- **Why:** WF-T02: a workflow template must not activate without designated clinical fallbacks for a safety-relevant step. A clinical path already needed the clinical switch and an approved safety plan (TC32). But nothing made sure that a review or handoff nobody picks up is ever chased.
+- **What:**
+  - Publishing a definition whose path has "clinical reviewed" or "handoff acknowledged" now needs, on the step just before each, a timer of the matching kind (`clinical_review_overdue`, `handoff_overdue`). When it runs out it escalates to a person, and unanswered escalations go to the fallback owner (WF-08) and, after an hour, raise a safety incident (DEV-486). Without them: `403 POLICY_DENIED`, `fields: ["timer_policies"]`.
+  - The minutes are the clinic's own choice; there is no default (GHE-12 section 06).
+  - The Workflow screen explains the refusal (`ops.wf.needsFallbacks`).
+  - Drafts can still be saved without them; only publishing is refused. Definitions already published are unchanged.
+  - `test_workflow_integrity.py`: missing either timer, or the wrong kind, is refused; with both it publishes and the review timer starts when the result is available. An ordinary journey needs none.
+- **Trace:** WF-T02 Partly to Met. Workflow 38 met, 20 partly, 2 not built.
+
+### DEV-499: a partner's message moves a workflow (GHE-12 WF-T29, WF-T44, WF-T45, WF-T47, 9 December 2026)
+
+- **Why:** partner messages were checked and stored (DEV-131), but nothing connected them to the workflow engine. So "a callback from an unapproved key", "the same callback delivered again", "an outcome the partner cannot confirm" and "a message that keeps failing" had nothing to act on.
+- **What:**
+  - A checked partner message whose type starts `partner.workflow.` publishes `integration.partner_workflow.v1` (references only) in the same transaction as it is stored. Only a key the clinic allowed that prefix gets this far; any other key's message is held at the door, as before.
+  - `modules/orchestration/partners.py`, subscriber `orchestration.partner_updates`:
+    - `partner.workflow.progress.v1` `{"workflow", "state"}` moves the workflow forward to accepted, in progress or output available. It goes one state at a time, under every rule an automatic step already followed (path, clinical switch, safety plan, country pack, frozen history). The message is the evidence and the partner's key is the actor. A partner never reviews, hands off, closes or cancels.
+    - `partner.workflow.outcome_unknown.v1` `{"workflow"}` sets the health to "reconciling", which blocks closing until a person clears it with evidence (WF-T54).
+    - A message the engine cannot use is held (`integration.hold_workflow_message`) with its reason (`workflow_unreadable`, `workflow_state_refused`, `workflow_not_found`, `workflow_finished`, ...), audited, and never retried.
+  - The engine's automatic step is now one function, `move_on_record`, which both the standard journeys (DEV-407) and partner updates use. Standard journeys behave as before.
+  - `test_event_catalog.py` lists the two incoming message kinds as not published events.
+  - `test_partner_workflow.py`.
+  - **Open decision:** a live partner key for `partner.workflow.` is still refused (`403`, `partner_kind`). Only laboratory, pharmacy and booking keys go live (`PARTNER_LIVE_KINDS`, DEV-401). Sandbox keys can test workflow updates now. Turning it on in production means adding `partner.workflow.` to that setting, which is a business decision, not made here.
+- **Trace:** WF-T29, WF-T44, WF-T45, WF-T47 Partly to Met. Workflow 42 met, 16 partly, 2 not built.
+
+### DEV-500: a safety obligation never stays with someone who has left (GHE-12 WF-T26, 9 December 2026)
+
+- **Why:** WF-T26: a required safety obligation must not remain unowned. When a workflow's deadline ran out, the escalation went to its accountable person even if they had been suspended or had left. Nobody active then held it until the workflow was reassigned by hand (WF-T42 only flags it).
+- **What:**
+  - When a timer fires and the person it would go to is no longer active, the escalation goes to the administrator who published the journey. It is audited as `orchestration.escalation_rerouted` (reason `owner_inactive`).
+  - If that administrator is gone too, it stays where it was, and the hourly check on escalations nobody has taken raises a safety incident (DEV-486).
+  - The workflow's own owner does not change; reassigning it is still an administrator's decision (WF-T42).
+  - `test_workflow_integrity.py`.
+- **Trace:** WF-T26 Partly to Met. Workflow 43 met, 15 partly, 2 not built.
+
 ### Note: trace documents refreshed against the code (8 December 2026)
 
 - The API, identity, packs, safety and workflow traces were checked row by row against the tests. Rows that changed say "(updated 2026-12-08)". Totals now: API 16 met, 42 partly, 5 not built; identity 12 / 24 / 4; packs 7 / 25 / 4; safety 13 / 39 / 2; workflow 33 / 24 / 3.

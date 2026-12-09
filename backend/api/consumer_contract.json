@@ -347,6 +347,7 @@
   "POST /platform/incidents/{x}/assess",
   "POST /platform/incidents/{x}/assign",
   "POST /platform/incidents/{x}/country",
+  "POST /platform/incidents/{x}/followup",
   "POST /platform/incidents/{x}/handoff",
   "POST /platform/incidents/{x}/notices",
   "POST /platform/incidents/{x}/reported",

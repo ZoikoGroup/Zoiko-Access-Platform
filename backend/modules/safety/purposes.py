@@ -158,6 +158,17 @@ def missing_recovery_for(capabilities: list[str]) -> list[str]:
     ).values_list("capability", flat=True))
 
 
+def retired_for(capabilities: list[str]) -> list[str]:
+    """Which of these capabilities were taken away (GHE-08 AT35, DEV-491): an approved statement
+    was retired and no newer one is approved. Sorted. Needs a bound tenant."""
+    rows = IntendedPurpose.objects.filter(capability__in=capabilities, **_scope())
+    withdrawn = set(rows.filter(status=PurposeStatus.RETIRED).exclude(approved_by_ref="")
+                    .values_list("capability", flat=True))
+    approved = set(rows.filter(status=PurposeStatus.APPROVED)
+                   .values_list("capability", flat=True))
+    return sorted(withdrawn - approved)
+
+
 def missing_for(capabilities: list[str]) -> list[str]:
     """Which of these capabilities have no approved statement (sorted). Needs a bound tenant."""
     approved = set(IntendedPurpose.objects.filter(

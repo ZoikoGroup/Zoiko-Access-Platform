@@ -82,6 +82,12 @@ def list_items(
     return [item_dict(i, clock) for i in rows.order_by("due_at")[: max(1, min(limit, 500))]]
 
 
+def open_count() -> int:
+    """How much open work every clinic of the bound customer has. The restore drill checks that a
+    restored copy kept all of it (GHE-15 D-09, DEV-478)."""
+    return WorkItem.objects.filter(status=Status.OPEN, **_scope()).count()
+
+
 MAX_CLOSED_DAYS = 30
 
 

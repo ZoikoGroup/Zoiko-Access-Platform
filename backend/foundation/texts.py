@@ -27,7 +27,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.models import MailState, ProviderCircuit, QueuedText
@@ -62,6 +62,62 @@ BREAK_AFTER = 5                                        # failures in a row (DEV-
 BREAK_FOR = dt.timedelta(minutes=5)
 CIRCUIT = "texts"
 CLAIM_FOR = dt.timedelta(minutes=5)
+
+# H-02 (DEV-480): a monthly budget of texts for each customer (ZOIKO_TEXT_MONTHLY_CAP; 0 = none).
+# Cost automation may hold back ROUTINE texts only: over the budget a reminder or clinic news is
+# not sent (cancelled, marked over_budget), while every other text, urgent results and sign-in
+# codes included, is still sent. Routine ones are taken out of the queue rather than left waiting
+# at its front, where they would stand in the way of the texts behind them.
+BUDGET_KINDS = frozenset({"booking_reminder", "clinic_notice"})
+OVER_BUDGET = "over_budget"
+
+
+def monthly_cap() -> int:
+    try:
+        return max(0, int(getattr(settings, "TEXT_MONTHLY_CAP", 0) or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _month_start(now: dt.datetime) -> dt.datetime:
+    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def _sent_this_month(tenant_ids: set[Any], now: dt.datetime) -> dict[Any, int]:
+    sent = (QueuedText.objects.filter(tenant_id__in=tenant_ids, state=MailState.SENT,
+                                      sent_at__gte=_month_start(now))
+            .values("tenant_id").annotate(n=Count("pk")).order_by())
+    return {row["tenant_id"]: int(row["n"]) for row in sent}
+
+
+def _drop_routine_over_budget(rows: list[QueuedText], now: dt.datetime) -> list[QueuedText]:
+    """The rows to send. The budget is counted down text by text, oldest first: every text uses
+    it up, but only a routine one is ever held back (cancelled) once it is gone."""
+    cap = monthly_cap()
+    if not cap or not any(r.kind in BUDGET_KINDS for r in rows):
+        return rows
+    left = {t: cap - n for t, n in _sent_this_month({r.tenant_id for r in rows}, now).items()}
+    keep = []
+    for row in rows:
+        remaining = left.get(row.tenant_id, cap)
+        if row.kind in BUDGET_KINDS and remaining <= 0:
+            row.state, row.last_error, row.locked_until = MailState.CANCELLED, OVER_BUDGET, None
+            row.body, row.to_number = "", mask_number(row.to_number)
+            row.save(update_fields=["state", "last_error", "locked_until", "body", "to_number",
+                                    "updated_at"])
+            continue
+        left[row.tenant_id] = remaining - 1
+        keep.append(row)
+    return keep
+
+
+def budget_state(clock: Clock | None = None) -> dict[str, int]:
+    """This month: the budget, and the routine texts it held back and for how many customers."""
+    start = _month_start(utc_now(clock))
+    held = QueuedText.objects.filter(state=MailState.CANCELLED, last_error=OVER_BUDGET,
+                                     updated_at__gte=start)
+    return {"cap": monthly_cap(), "routine_not_sent": held.count(),
+            "customers": held.values("tenant_id").distinct().count()}
 
 # (to number, body) -> the provider's own id for the message, if it gives one; raises on failure
 Provider = Callable[[str, str], str | None]
@@ -300,6 +356,7 @@ def send_due_texts(*, limit: int = 20, clock: Clock | None = None,
         rows = list(QueuedText.objects.select_for_update(skip_locked=True).filter(
             Q(state=MailState.QUEUED, next_attempt_at__lte=now)
             | Q(state=MailState.SENDING, locked_until__lt=now)).order_by("created_at")[:limit])
+        rows = _drop_routine_over_budget(rows, now)          # H-02: never an essential text
         for row in rows:
             row.state, row.attempts = MailState.SENDING, row.attempts + 1
             row.locked_until = now + CLAIM_FOR

@@ -37,6 +37,7 @@ export function words(r: MyRequest): { text: string; kind: PillKind; hint: strin
     case "result_available": return { text: t("req.resultReady"), kind: "warn", hint: t("req.resultReadyHint") };
     case "reviewed": return { text: t("req.reviewed"), kind: "ok", hint: t("req.reviewedHint") };
     case "cancelled": return { text: t("req.cancelled"), kind: "info", hint: t("req.cancelledHint") };
+    case "withdrawn": return { text: t("req.withdrawn"), kind: "bad", hint: t("req.withdrawnHint", { partner: r.partner }) };
   }
 }
 

@@ -185,6 +185,14 @@
     }
    }
   },
+  "integration_partner_workflow_v1": {
+   "address": "integration.partner_workflow.v1",
+   "messages": {
+    "integration_partner_workflow_v1": {
+     "$ref": "#/components/messages/integration_partner_workflow_v1"
+    }
+   }
+  },
   "message_sent_v1": {
    "address": "message.sent.v1",
    "messages": {
@@ -1012,6 +1020,28 @@
     },
     "x-schema-hash": "c18e364eaf228df7"
    },
+   "integration_partner_workflow_v1": {
+    "contentType": "application/json",
+    "name": "integration.partner_workflow.v1",
+    "payload": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "type": "string"
+      },
+      "message_ref": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "message_ref",
+      "kind"
+     ],
+     "type": "object",
+     "x-aggregate": "inbound_event"
+    },
+    "x-schema-hash": "94b0f87aaa4a5ee8"
+   },
    "message_sent_v1": {
     "contentType": "application/json",
     "name": "message.sent.v1",
@@ -1693,6 +1723,13 @@
     "$ref": "#/channels/integration_partner_notice_v1"
    },
    "summary": "Zoiko publishes integration.partner_notice.v1"
+  },
+  "publish_integration_partner_workflow_v1": {
+   "action": "send",
+   "channel": {
+    "$ref": "#/channels/integration_partner_workflow_v1"
+   },
+   "summary": "Zoiko publishes integration.partner_workflow.v1"
   },
   "publish_message_sent_v1": {
    "action": "send",

@@ -193,6 +193,45 @@ def test_the_deploy_gate_passes_only_an_approved_release_for_its_own_build(world
         gate(release=rel["release_ref"], build=rel["build"], country="GB")
 
 
+def test_without_the_training_record_the_country_deploy_is_refused(world):
+    """GHE-08 AT49 (DEV-488): no country go-live while staff training is not documented, even
+    with every other requirement, the clinical sign-offs and a signed pack in place."""
+    from tests.test_packs import full, signed
+    rel = release(world)
+    sign_g3(world, rel)
+    for requirement, who in (("legal_authority", "s7"), ("operating_entity", "s8"),
+                             ("clinical_partner", "c1"), ("clinical_safety_signoff", "c2")):
+        assert attest(world, rel, requirement, who).status_code == 200
+    signed(world, ref="gb-care-navigation", manifest=full())
+    now = show(world, rel)
+    assert now["decision"] == "g3_ready" and now["blockers"] == ["g4.staff_trained:missing"]
+    with pytest.raises(CommandError, match="staff_trained"):
+        gate(release=rel["release_ref"], build=rel["build"], country="GB")
+    assert attest(world, rel, "staff_trained", "s1").status_code == 403    # safety, not support
+    assert attest(world, rel, "staff_trained", "c3", reference="training-record-gb-1"
+                  ).status_code == 200
+    assert "approved" in gate(release=rel["release_ref"], build=rel["build"], country="GB")
+
+
+def test_an_unaccepted_residual_risk_stops_the_deploy(world):
+    """GHE-08 AT42 (DEV-494): a hazard whose remaining risk is not accepted holds the release at
+    "no go", and the deploy step itself refuses it until the risk is accepted."""
+    from foundation.cell_context import tenant_transaction
+    from modules.safety.models import Hazard
+    rel = release(world)
+    sign_g3(world, rel)
+    assert "approved" in gate(release=rel["release_ref"], build=rel["build"])
+    with tenant_transaction(world.ctx):
+        first = Hazard.objects.order_by("ref_no").first()
+        assert first is not None
+        Hazard.objects.filter(pk=first.pk).update(status="VERIFIED")    # reviewed, not accepted
+    with pytest.raises(CommandError, match="hazard_register"):
+        gate(release=rel["release_ref"], build=rel["build"])
+    with tenant_transaction(world.ctx):
+        Hazard.objects.filter(pk=first.pk).update(status="ACCEPTED")
+    assert "approved" in gate(release=rel["release_ref"], build=rel["build"])
+
+
 def test_a_veto_stops_the_deploy_gate(world):
     rel = release(world)
     sign_g3(world, rel)

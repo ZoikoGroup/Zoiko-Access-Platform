@@ -252,6 +252,7 @@ def clinic_dict(r: ExchangeRequest) -> dict[str, Any]:
         "result_at": r.result_at.isoformat() if r.result_at else None,
         "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
         "reviewed_version": r.reviewed_version,
+        "reviewed_final": reviewed_final(r),                     # AT14 (DEV-493)
         # The patient's dispute (DEV-385): "", open, confirmed or not_theirs, and why.
         "dispute": r.dispute_state or None,
         "dispute_reason": r.dispute_reason or None,
@@ -280,6 +281,7 @@ def partner_dict(r: ExchangeRequest) -> dict[str, Any]:
         "result_preliminary": r.result_preliminary,
         "fulfilment": r.fulfilment or None,
         "withdrawn": r.withdrawn_at is not None,
+        "reviewed_final": reviewed_final(r),                     # AT14 (DEV-493)
         "last_held": _last_held(r),
         "on_hold": r.on_hold_at is not None,
         "consent": consent_of(r),
@@ -299,7 +301,9 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
         "partner": r.to_name,
         "label": r.label,
         "urgency": r.urgency,
-        "state": r.state,
+        # AT14 (DEV-493): a withdrawn report is never shown to the patient as reviewed.
+        "state": "withdrawn" if isinstance(r.withdrawn_at, dt.datetime) else r.state,
+        "reviewed_final": reviewed_final(r),
         "consent": consent_of(r),
         "consent_expires_at": r.consent_expires_at.isoformat() if r.consent_expires_at else None,
         "created_at": r.created_at.isoformat(),
@@ -316,6 +320,20 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
 
 
 PATIENT_VALUES_DELAY_HOURS = 24  # after the doctor's review, as for notes (DEV-332)
+
+
+def reviewed_final(r: ExchangeRequest) -> bool:
+    """GHE-08 AT14 (DEV-493): the "reviewed final" milestone. Only a FINAL report (not
+    preliminary), not withdrawn, whose CURRENT version a doctor reviewed, with no re-review asked
+    for after a correction. A withdrawn report keeps its state but no longer counts."""
+    return (
+        r.state == State.REVIEWED
+        and not isinstance(r.withdrawn_at, dt.datetime)
+        and not bool(getattr(r, "result_preliminary", False))
+        and not bool(getattr(r, "needs_rereview", False))
+        and r.reviewed_version is not None
+        and r.reviewed_version == r.result_version
+    )
 
 
 def _patient_may_see_values(r: ExchangeRequest, now: dt.datetime) -> bool:
@@ -1450,8 +1468,9 @@ def value_trend(
     wanted = key.strip().lower()
     rows = ExchangeRequest.objects.filter(
         from_tenant_ref=tenant_ref, person_ref=person_ref,
-        state__in=(State.RESULT_AVAILABLE, State.REVIEWED), **_scope(),
-    ).exclude(result_values_enc="").order_by("result_at")
+        state__in=(State.RESULT_AVAILABLE, State.REVIEWED), withdrawn_at__isnull=True,
+        **_scope(),
+    ).exclude(result_values_enc="").order_by("result_at")      # a withdrawn report: no point
     points: list[dict[str, Any]] = []
     for r in rows:
         for v in _open_values(r, r.result_values_enc):
@@ -1462,7 +1481,7 @@ def value_trend(
                     "at": r.result_at.isoformat() if r.result_at else None,
                     "value": v.get("value"), "unit": v.get("unit") or "",
                     "low": v.get("low"), "high": v.get("high"), "flag": v.get("flag") or "",
-                    "reviewed": r.state == State.REVIEWED, "version": r.result_version,
+                    "reviewed": reviewed_final(r), "version": r.result_version,
                 })
     first = rows.first()
     if first is not None:

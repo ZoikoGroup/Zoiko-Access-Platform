@@ -105,8 +105,10 @@ _SAFETY = "clinic safety, records and administration that every market needs"
 _ADMIN = "the clinic's own team, settings and audit"
 _MONEY = "billing, claims, coverage and programmes (governed by their own contracts)"
 _PARTNER = "partners' own portal and inbound feeds (governed by partner agreements and permits)"
-_UNDECIDED = ("lab results and record exchange: the pack names (diagnostics, record_exchange) are "
-              "still marked not built, so gating them would switch them off for good; for the lead")
+_UNDECIDED = ("lab results and record exchange: starting something new is checked in the view, by "
+              "what is asked for (support.require_feature: a lab order needs diagnostics, sending "
+              "to a partner record_exchange, DEV-365); reading and settling what already exists "
+              "is never switched off (GHE-08 AT04, DEV-496)")
 _CLINICAL = "consultation notes and the care team (clinical records, not a market feature)"
 _IN_VIEW = ("emergency access: the view checks the `emergency_access` capability itself "
             "(support.require_feature), under the same mode")

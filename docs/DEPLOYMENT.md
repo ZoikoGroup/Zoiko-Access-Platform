@@ -48,6 +48,14 @@ before starting anything:
    ```
 
    Use two different long random passwords. Optional `-v owner_role=... -v app_role=...` changes the names.
+3. **Record the build's safety test results** (DEV-490), from the JUnit report the test job wrote with `pytest --junitxml=pytest-report.xml`:
+
+   ```
+   python manage.py record_safety_tests --release <release name> --build "$ZOIKO_BUILD" --report pytest-report.xml
+   ```
+
+   It keeps the result of every test named by a verified hazard control and prints any that did not pass. The release check below refuses the release until each one passed in a run for this exact build.
+
 3. **Check the release is approved** (DEV-397). The deploy job runs this first and stops on a non-zero exit:
 
    ```
@@ -63,6 +71,14 @@ before starting anything:
    POSTGRES_HOST=<host> DJANGO_SETTINGS_MODULE=<your production settings> \
    python manage.py migrate
    ```
+
+   **Check the country packs before taking traffic** (DEV-489). A non-zero exit stops the start:
+
+   ```
+   python manage.py pack_check
+   ```
+
+   It refuses while any signed country pack was changed after signing or was signed with a key other than this server's `ZOIKO_PACK_SIGNING_KEY`, and names each one. Put the approved content back or have the pack signed again; with a different key, set the right one.
 4. **Give the app login its rights**, still as the owner:
 
    ```
