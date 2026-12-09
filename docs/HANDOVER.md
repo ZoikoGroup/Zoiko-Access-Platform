@@ -1,6 +1,6 @@
 # Zoiko Access: handover
 
-Updated 2026-12-03. Read with `docs/decisions/REGISTER.md` (every decision and change, DEV-001 onwards).
+Updated 2026-12-08. Read with `docs/decisions/REGISTER.md` (every decision and change, DEV-001 onwards).
 The progress report, backlog and go-live checklist were removed on 30 November 2026; the register is the
 record of what was built since.
 
@@ -49,6 +49,25 @@ Turn notes on only where the legal and clinical-safety reviews are done.
 - **Frontends & local dev:** shared translation catalogue (`@shared/i18n`) wired into Patient, Clinician, Platform (`DEV-402`), and Staff (`frontend/operations`) consoles with `"Show older"` cursor paging across long lists, plus `--noreload` by default on Docker Compose `backend` for Windows performance. Since 3 Dec every screen of all five apps and every shared component reads its words from the catalogue (`DEV-427`).
 - **Channels:** push notifications on the person's own devices: patients (`DEV-423`), doctors and clinic staff (`DEV-425`), and a young patient's parent or guardian (`DEV-426`).
 
+## Built 3 to 8 December (details in REGISTER.md, DEV-428 to DEV-464)
+
+- **Messages and contact:** wrong-person contact details (DEV-428), refused and timed-out texts (DEV-429, DEV-432), clock changes and time zones on screen (DEV-430), one notice to many patients and its recall (DEV-433, DEV-434 second pair), marketing only with consent (DEV-435), right-to-left readiness (DEV-448), other ways to reach a patient and access needs (DEV-449), partner notices over FHIR and messages arriving out of order (DEV-450), a critical alert whose only email fails (DEV-458), partner subprocessor changes held until approved (DEV-459).
+- **Safety and identity:** legal hold (DEV-437), safety-plan gate on safety-critical journeys (DEV-438), regulator reporting deadlines and acknowledged notices (DEV-452), a token refused when revocation cannot be checked (DEV-454), another authority's patient never matched (DEV-455).
+- **Staff and patients:** invitations as their own page (DEV-439), signed-in devices (DEV-440), result detail with its source (DEV-441), insurer approvals (DEV-442), choosing whose account (DEV-443), roles and permissions (DEV-444), audit search (DEV-445), real addresses for every screen and `/login` (DEV-446, DEV-447), workflow closure record (DEV-453).
+- **Partners and the public site:** website demo requests and clinic list (DEV-451), only approved capabilities claimed (DEV-456), partner key expiry (DEV-457).
+- **Operations:** `/readyz` fails without keys (DEV-433 first pair), incident alerts for the text breaker and dead letters (DEV-434 first pair), audit completeness blocks sign-off (DEV-460), page storms summed up (DEV-461), cost tags checked in CI (DEV-462), a partner's own incident when it misses its target (DEV-463), a wrong 200 counted as a failure (DEV-464), decommission and restore checks (DEV-465, DEV-466), read-only mode (DEV-467), an agreed SLI definition (DEV-468), a synthetic journey (DEV-469), joint security and clinical incidents (DEV-470), recovery objectives as a release gate (DEV-471), signed vulnerability exceptions (DEV-472), a synthetic-data scanner (DEV-473; not in CI until the gmail demo logins move to example.org).
+
+Trace totals on 8 December (met / partly / not built): API 18/42/4, Comms 24/38/2, Identity 14/24/2,
+Operations 26/29/25, Packs 8/25/3, Safety 15/39/0, Workflow 34/24/2. What remains "not built" needs
+people, contracts or infrastructure the code cannot supply (see each trace's last column).
+
+## Open questions for the project lead
+
+- **The public website (`frontend/website`):** keep it in this repository, or move or delete it?
+- **"Drop mock data":** which seed scripts and demo data should go before go-live?
+- **`ghe16.json` seed:** keep it as test data or remove it?
+- **Register numbers DEV-433 and DEV-434 are used twice** (4 and 5 December, by the two sessions). Renumber the second pair, or leave both and cite them by date?
+
 ## What is not built
 
 - **Clinical:** a full clinical record held by Zoiko. My Health Records shows notes, results and their values, and pointers to records clinics hold; storing the clinical record itself waits on `DEV-041`.
@@ -75,3 +94,8 @@ one-off container with your own database name: `docker compose run --rm --no-dep
 - `ruff` currently reports a few long lines in files from the other session (`api/views.py` identity comment, `modules/trust/oncall.py`, `config/settings/base.py` Twilio URL).
 - After changing any route, refresh the OpenAPI snapshot (`ZOIKO_WRITE_OPENAPI=1`) and run `python scripts/consumer_contract.py`.
 - New `*_ref` fields must be catalogued in `backend/foundation/identifiers.py`.
+- A new table or route also needs the capability gate (`api/capability_gate.py`) and, for a table, `foundation/dbgrants.py`; the app's database role can never delete ordinary rows, so use a flag or a state.
+- Run one pytest at a time in the shared container: runs share the test database.
+- New jobs: register them in the module's `apps.py` with a lazy import to avoid circular imports.
+- Settings added this week: `PARTNER_SECRET_DAYS` (365), `PARTNER_DELIVERY_TARGET` (0.99), `ZOIKO_READ_ONLY`, `ZOIKO_BACKUP_RETENTION_DAYS` (30), `ZOIKO_SYNTHETIC_BASE_URL`, `ZOIKO_SYNTHETIC_ORG`, `ZOIKO_SYNTHETIC_LOGIN`, `ZOIKO_SYNTHETIC_PASSWORD`.
+- After restoring any backup, run `python manage.py reapply_retention`. Before tearing down a customer or the cell, `python manage.py decommission_check` must pass.

@@ -27,6 +27,7 @@ REFERRAL_CONSUMER = "workflow.referral_queue"
 MESSAGE_CONSUMER = "workflow.message_queue"
 RIGHTS_CONSUMER = "workflow.rights_queue"
 PARTNER_CONSUMER = "workflow.partner_queue"
+CONTACT_CONSUMER = "workflow.contact_queue"
 
 
 def _due(organization_ref: str) -> dt.datetime:
@@ -154,6 +155,18 @@ def on_partner_event(event: PublishedEvent) -> None:
         _gone(exc)
 
 
+def on_contact_event(event: PublishedEvent) -> None:
+    """GHE-16 TC39 (DEV-449): a patient must be contacted another way; done when someone records
+    what they did."""
+    ref = str(event.payload.get("fallback_ref", ""))
+    if event.event_type == "comms.contact_needed.v1":
+        org = str(event.payload.get("organization_ref", ""))
+        open_item(organization_ref=org, kind=Kind.CONTACT_PATIENT, subject_ref=ref,
+                  due_at=_due(org))
+    elif event.event_type == "comms.contact_done.v1":
+        close_item(kind=Kind.CONTACT_PATIENT, subject_ref=ref, actor_ref=_closer(event))
+
+
 def register_subscribers() -> None:
     """Idempotent: safe to call at start-up and again from tests."""
     for consumer, prefix, handler in (
@@ -162,6 +175,7 @@ def register_subscribers() -> None:
         (MESSAGE_CONSUMER, "message.", on_message_event),
         (RIGHTS_CONSUMER, "rights.", on_rights_event),
         (PARTNER_CONSUMER, "connector.operation.", on_partner_event),
+        (CONTACT_CONSUMER, "comms.contact_", on_contact_event),
     ):
         if not any(s.consumer == consumer for s in subscriptions()):
             subscribe(consumer, prefix, handler)

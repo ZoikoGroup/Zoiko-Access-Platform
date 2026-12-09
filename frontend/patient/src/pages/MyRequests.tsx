@@ -28,7 +28,7 @@ const KIND: Record<MyRequest["kind"], MessageKey> = {
 };
 
 // Plain words for where each request stands. A ready result is never described as read by a doctor.
-function words(r: MyRequest): { text: string; kind: PillKind; hint: string } {
+export function words(r: MyRequest): { text: string; kind: PillKind; hint: string } {
   switch (r.state) {
     case "requested": return { text: t("req.sent"), kind: "info", hint: t("req.sentHint", { partner: r.partner }) };
     case "accepted": return { text: t("req.accepted"), kind: "info", hint: t("req.acceptedHint", { partner: r.partner }) };
@@ -43,7 +43,7 @@ function words(r: MyRequest): { text: string; kind: PillKind; hint: string } {
 const OPEN = ["requested", "accepted", "in_progress"];
 
 // Why a result is held from you (DEV-385), in plain words.
-const HELD: Record<string, MessageKey> = {
+export const HELD: Record<string, MessageKey> = {
   identity_check: "req.heldIdentity",
   dispute: "req.heldDispute",
   not_theirs: "req.heldNotTheirs",
@@ -55,7 +55,7 @@ const REASONS: { code: DisputeReason; text: MessageKey }[] = [
 ];
 
 /** "Something wrong with this result?": a reason from a list (no free text), sent to the clinic. */
-function Dispute({ id, onDone }: { id: string; onDone: () => void }) {
+export function Dispute({ id, onDone }: { id: string; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<DisputeReason>("not_me");
   const [busy, setBusy] = useState(false);

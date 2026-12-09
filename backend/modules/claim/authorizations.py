@@ -148,6 +148,50 @@ def clinic_answer(*, auth_ref: str, tenant_ref: str, actor_ref: str) -> dict[str
         return clinic_dict(a)
 
 
+def patient_dict(a: Authorization, today: dt.date | None = None) -> dict[str, Any]:
+    """What the patient sees about an approval asked for them (URL architecture
+    /portal/patient/authorizations; DEV-442): what for, which payer, where it stands, the payer's
+    approval reference and end date, and why it was declined or what is still needed. Never the
+    full member number (its last four only) or the clinic's patient reference."""
+    return {"id": a.public_id, "auth_no": a.auth_no, "label": a.label, "category": a.category,
+            "payer": a.to_name, "clinic": a.from_name, "member": "…" + a.member_tail,
+            "state": _state(a, today or utc_now().date()), "payer_ref": a.payer_ref,
+            "valid_until": a.valid_until.isoformat() if a.valid_until else None,
+            "reason": a.reason, "info_needed": a.info_needed,
+            "created_at": a.created_at.isoformat(),
+            "decided_at": a.decided_at.isoformat() if a.decided_at else None,
+            "person": a.person_ref}
+
+
+def for_patients(*, tenant_ref: str, person_refs: list[str]) -> list[dict[str, Any]]:
+    """The approvals the clinic asked for these patients (the caller checked each one), newest
+    first. Platform tenant bound."""
+    if not person_refs:
+        return []
+    today = utc_now().date()
+    rows = Authorization.objects.filter(from_tenant_ref=tenant_ref, person_ref__in=person_refs,
+                                        **_scope()).order_by("-created_at")[:200]
+    return [patient_dict(a, today) for a in rows]
+
+
+def for_patient_detail(*, auth_ref: str, tenant_ref: str, person_refs: list[str]
+                       ) -> dict[str, Any]:
+    """One approval for its patient, with the claims that used it (what was claimed, when and
+    where each stands). Not found for anyone else."""
+    a = Authorization.objects.filter(public_id=auth_ref, from_tenant_ref=tenant_ref,
+                                     person_ref__in=person_refs, **_scope()).first()
+    if a is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    from .models import Claim
+
+    used = Claim.objects.filter(authorization_ref=a.public_id, from_tenant_ref=tenant_ref,
+                                person_ref=a.person_ref, **_scope()).order_by("-service_date")
+    return {**patient_dict(a), "claims": [
+        {"id": c.public_id, "label": c.label, "service_date": c.service_date.isoformat(),
+         "state": c.state, "amount_minor": c.amount_minor, "currency": c.currency}
+        for c in used]}
+
+
 def for_clinic(tenant_ref: str) -> list[dict[str, Any]]:
     today = utc_now().date()
     rows = Authorization.objects.filter(from_tenant_ref=tenant_ref, **_scope())

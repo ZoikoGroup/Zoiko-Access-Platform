@@ -5,6 +5,7 @@ import { SecurityCards } from "@shared/Security";
 import { ChangePassword } from "../ChangePassword";
 import { EmailCard } from "../EmailCard";
 import { NameCard } from "../NameCard";
+import { IncidentNoticesCard } from "../IncidentNoticesCard";
 import type { ClinicSettings } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, Table } from "../ui";
@@ -375,6 +376,7 @@ export function Settings({ staff }: { staff: Staff | null }) {
             <p>{t("ops.settings.lead", { org: staff.organizationName })}</p>
           </div></div>
           <div className="grid">
+            <IncidentNoticesCard />
             <Target hours={s.response_target_hours} standard={s.response_target_default ?? s.response_target_hours}
               canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             <Target key={`offer-${s.waitlist_offer_hours}`} hours={s.waitlist_offer_hours}

@@ -57,6 +57,11 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "claim.consent_needed.v1": ("claim", ("claim_ref", "person_ref"), ()),
     "exchange.consent_needed.v1": ("exchange_request", ("request_ref", "person_ref", "kind"), ()),
     "exchange.reviewed.v1": ("exchange_request", ("request_ref", "person_ref", "kind"), ()),
+    # GHE-16 TC39 (DEV-449): a patient must be contacted another way, and someone did.
+    "comms.contact_needed.v1": ("contact_fallback", ("fallback_ref", "organization_ref"), ()),
+    "comms.contact_done.v1": ("contact_fallback", ("fallback_ref", "actor_ref"), ()),
+    "integration.partner_notice.v1": ("partner_notice",
+                                      ("notice_ref", "person_ref", "notice", "kind"), ()),
     "workflow.changed.v1": ("workflow", ("instance_ref", "kind", "state", "overlay"), ()),
     "access.denied.v1": ("access_decision", ("operation", "purpose", "reason"), ()),
     # Possible duplicate patients (DEV-180) and merging them (DEV-365). Published since DEV-180 but

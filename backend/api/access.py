@@ -88,6 +88,11 @@ def my_consent(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
         done = consent.set_consent(
             person_ref=person, purpose=purpose, grant=grant, actor_ref=auth.actor_public_id,
             days=body.get("days"))
+    if purpose == "clinic_news" and not grant:        # TC51: waiting marketing stops at once
+        from modules.comms import api as comms
+
+        with tenant_transaction():
+            comms.stop_marketing(person, by=auth.actor_public_id)
     if purpose == "cross_matching" and not grant:     # DEV-363: the fingerprints go at once
         from modules.crossmatch import api as crossmatch
 

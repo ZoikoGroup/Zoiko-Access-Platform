@@ -19,17 +19,30 @@ const STORAGE_KEY = "zoiko.language";
 
 let current: Language = "en";
 
-const RIGHT_TO_LEFT = ["ar", "arc", "ckb", "dv", "fa", "he", "ks", "ps", "sd", "ug", "ur", "yi"];
+// Languages written right to left (GHE-16 TC35, DEV-448). None is switched on yet (DEV-402); when
+// one is, the page turns right to left and every value put into a sentence is isolated.
+export const RTL_LANGUAGES: ReadonlySet<string> = new Set(["ar", "he", "fa", "ur", "ps", "yi", "dv", "ckb", "sd", "ug"]);
 
-/** Which way a language is written (GHE-16 TC35, DEV-591). "ar-EG" is judged as "ar". */
-export function directionOf(tag: string): "rtl" | "ltr" {
-  return RIGHT_TO_LEFT.includes(tag.toLowerCase().split("-")[0]) ? "rtl" : "ltr";
+/** "rtl" for a right-to-left language (the base of "ur-PK" is "ur"), else "ltr". */
+export function directionOf(code: string): "rtl" | "ltr" {
+  return RTL_LANGUAGES.has(code.toLowerCase().split("-")[0]) ? "rtl" : "ltr";
 }
 
-/** No right-to-left language is offered yet, so the mirrored layout can be previewed in one browser:
- *  localStorage "zoiko.direction" = "rtl". The words stay as they are. */
-function previewDirection(): "rtl" | "" {
-  try { return localStorage.getItem("zoiko.direction") === "rtl" ? "rtl" : ""; } catch { return ""; }
+const DIR_KEY = "zoiko.dir";
+
+/** The direction screens are drawn in: the language's, or (development only, to check layouts
+ *  before any right-to-left language exists) `localStorage["zoiko.dir"] = "rtl"`. */
+export function direction(): "rtl" | "ltr" {
+  if (import.meta.env?.DEV) {
+    try { if (localStorage.getItem(DIR_KEY) === "rtl" || localStorage.getItem("zoiko.direction") === "rtl") return "rtl"; } catch { /* blocked */ }
+  }
+  return directionOf(current);
+}
+
+/** A value (a name, a number, a code) kept in its own order inside a sentence of the other
+ *  direction: Unicode first-strong isolate ... pop directional isolate. */
+export function isolate(value: string): string {
+  return `⁨${value}⁩`;
 }
 
 function isAvailable(code: string): code is Language {
@@ -54,7 +67,7 @@ export function setLanguage(code: string): Language {
   try { localStorage.setItem(STORAGE_KEY, current); } catch { /* storage may be blocked */ }
   if (typeof document !== "undefined") {
     document.documentElement.lang = current;
-    document.documentElement.dir = previewDirection() || directionOf(current);
+    document.documentElement.dir = direction();
   }
   return current;
 }
@@ -70,8 +83,9 @@ export function startLanguage(): Language {
 export function t(key: MessageKey, vars?: Record<string, string | number>): string {
   const text = CATALOGUES[current][key] ?? en[key];
   if (!vars) return text;
+  const wrap = direction() === "rtl" ? isolate : (v: string) => v;   // names stay readable (TC35)
   return text.replace(/\{(\w+)\}/g, (whole, name: string) =>
-    name in vars ? String(vars[name]) : whole);
+    name in vars ? wrap(String(vars[name])) : whole);
 }
 
 export function formatDate(iso: string, options?: Intl.DateTimeFormatOptions): string {

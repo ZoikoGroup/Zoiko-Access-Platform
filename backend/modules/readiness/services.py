@@ -32,7 +32,7 @@ from foundation import error_budget
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
-from modules.evidence.api import AuditOutcome, record
+from modules.evidence.api import AuditOutcome, privileged_gaps, record
 from modules.jurisdiction import api as jurisdiction
 from modules.policy import api as policy
 from modules.safety import api as safety
@@ -61,6 +61,9 @@ ERROR_BUDGET = "error_budget"            # likewise: the 30-day error budget is 
 BUDGET_OVERRIDE = "budget_override"      # a safety officer's time-limited override of that hold
 ZOIKO_TWO_STEP = "zoiko_two_step"        # Zoiko's own staff must use two-step (DEV-390)
 KEY_RECOVERY = "key_recovery"            # two people hold a sealed copy of the key (DEV-396)
+AUDIT_COMPLETE = "audit_complete"        # every privileged disclosure names who and which request
+SLI_DEFINITION = "sli_definition"        # the service levels are measured as agreed (DEV-468)
+RECOVERY_OBJECTIVE = "recovery_objective"  # every clinical capability has an approved RTO (DEV-471)
 OVERRIDE_MAX_DAYS = 7
 CLINICAL = frozenset({"clinical_partner", "clinical_safety_signoff"})
 ALL_REQUIREMENTS = (*G3, *G4)
@@ -172,6 +175,17 @@ def _purpose_state(rel: Release) -> dict[str, Any]:
             "signer": "", "role": "", "reference": why, "expires_on": None, "note": ""}
 
 
+def _recovery_state(rel: Release) -> dict[str, Any]:
+    """GHE-15 H-09 (DEV-471): a clinical-support or regulated capability in the release needs an
+    approved recovery-time objective in its approved statement. Without one: a veto."""
+    missing = safety.missing_recovery_for(list(rel.capabilities))
+    why = ("every clinical capability has an approved recovery-time objective" if not missing
+           else "no approved recovery-time objective for " + ", ".join(missing))
+    return {"gate": "G4", "requirement": RECOVERY_OBJECTIVE,
+            "status": "signed" if not missing else "missing",
+            "signer": "", "role": "", "reference": why, "expires_on": None, "note": ""}
+
+
 def _incident_state() -> dict[str, Any]:
     """No open SEV-0 or SEV-1 incident, and none of unknown severity, may stand while a release
     goes forward (DEV-183, GHE-20 E-03/B-04 in spirit: a serious unresolved problem is a veto, not
@@ -236,6 +250,43 @@ def _key_recovery_state() -> dict[str, Any]:
             "expires_on": None, "note": ""}
 
 
+def _audit_state() -> dict[str, Any]:
+    """GHE-18 E-06 (DEV-460): across every customer and the platform, no privileged disclosure in
+    the last 30 days may be on record without who did it and which request it was. Counts only."""
+    from foundation.cell_context import tenant_transaction
+
+    events = lines = 0
+    for tenant in trust.list_tenants():
+        with tenant_transaction(trust.context_for(tenant["public_id"])):
+            gaps = privileged_gaps()
+        events += gaps["events"]
+        lines += gaps["disclosures"]
+    ok = events == 0 and lines == 0
+    why = ("every privileged disclosure names who and which request" if ok else
+           f"{events} privileged audit entr{'y' if events == 1 else 'ies'} and {lines} disclosure "
+           f"line(s) lack who did it or which request it was")
+    return {"gate": "G3", "requirement": AUDIT_COMPLETE, "status": "signed" if ok else "missing",
+            "signer": "", "role": "", "reference": why, "expires_on": None, "note": ""}
+
+
+def _sli_definition_state() -> dict[str, Any]:
+    """GHE-20 E-07 (DEV-468): the service levels are measured exactly as agreed
+    (`sli_definition.json`). A change nobody agreed holds every release and is named here."""
+    from . import sli_definition
+
+    changed = sli_definition.differences()
+    agreed = sli_definition.pinned()
+    if changed:
+        why = (f"measured differently from what was agreed in {agreed['agreed_in']}: "
+               f"{', '.join(changed)} (agreed {agreed['fingerprint']}, now "
+               f"{sli_definition.fingerprint(sli_definition.current())})")
+    else:
+        why = f"as agreed in {agreed['agreed_in']} ({agreed['fingerprint']})"
+    return {"gate": "G3", "requirement": SLI_DEFINITION,
+            "status": "missing" if changed else "signed", "signer": "", "role": "",
+            "reference": why, "expires_on": None, "note": ""}
+
+
 def override_budget(
     *, release_ref: str, reason: str, days: Any, actor_public_id: str,
     decision: policy.Decision, organization_ref: str | None, clock: Clock | None = None,
@@ -277,7 +328,10 @@ def evaluate_now(rel: Release, clock: Clock | None = None) -> dict[str, Any]:
     states.append(_budget_state(rel, clock))
     states.append(_zoiko_two_step_state())
     states.append(_key_recovery_state())
+    states.append(_audit_state())
+    states.append(_sli_definition_state())
     states.append(_purpose_state(rel))
+    states.append(_recovery_state(rel))
     states.append(_matrix_state())
     states.append(_pack_state(rel, clock))
     blockers = [f"{s['gate'].lower()}.{s['requirement']}:{s['status']}"

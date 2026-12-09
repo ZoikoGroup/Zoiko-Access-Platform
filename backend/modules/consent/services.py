@@ -68,6 +68,15 @@ PURPOSES: dict[str, dict[str, Any]] = {
         "no": "No reminders",
         "default": True,
     },
+    # Read by modules/comms (GHE-16 TC51, DEV-435): news and offers from the clinic, the only
+    # marketing a clinic can send. Optional and OFF until the patient says yes; saying no stops at
+    # once anything of it still waiting to be sent. Care messages never depend on it.
+    "clinic_news": {
+        "resource": "comms",
+        "label": "Send me news and offers from my clinic",
+        "yes": "Send news",
+        "no": "No news",
+    },
 }
 AUDIENCES = ("clinic_staff",)
 DEFAULT_AUDIENCE = "clinic_staff"

@@ -29,6 +29,28 @@ EMAILS: dict[str, dict[str, tuple[str, str]]] = {}
 # language -> text key -> wording
 TEXTS: dict[str, dict[str, str]] = {}
 
+# Languages written right to left (GHE-16 TC35, DEV-448). In a message in one of them each value
+# (a name, a link, a code, a time) is isolated so it keeps its own order inside the sentence, and
+# every line starts with a right-to-left mark so a mail or text app lays it out from the right
+# even when a line begins with a number or a link. A message that falls back to English is left
+# as it is.
+RTL: frozenset[str] = frozenset({"ar", "he", "fa", "ur", "ps", "yi", "dv", "ckb", "sd", "ug"})
+FIRST_STRONG_ISOLATE, POP_ISOLATE, RTL_MARK = "\u2068", "\u2069", "\u200f"
+
+
+def is_rtl(language: str) -> bool:
+    return language.lower() in RTL
+
+
+def isolate(value: str) -> str:
+    return f"{FIRST_STRONG_ISOLATE}{value}{POP_ISOLATE}"
+
+
+def mark_rtl(text: str) -> str:
+    """Every line starts right to left (an empty line stays empty)."""
+    return "\n".join(RTL_MARK + line if line else line for line in text.split("\n"))
+
+
 _GAP = re.compile(r"\{([a-z_]+)\}")
 _CODE = re.compile(r"^[a-z]{2,3}$")
 

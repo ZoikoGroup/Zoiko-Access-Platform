@@ -290,6 +290,12 @@ def list_endpoints() -> list[dict[str, Any]]:
     return [endpoint_dict(r, with_permit=True) for r in rows]
 
 
+def undelivered_count() -> int:
+    """Deliveries not yet made: waiting, retrying or given up (a number only, DEV-465)."""
+    return WebhookDelivery.objects.filter(**_scope()).exclude(
+        state=DeliveryState.DELIVERED).count()
+
+
 def gave_up_count() -> int:
     """How many deliveries have given up and wait for a person (a number only)."""
     return WebhookDelivery.objects.filter(state=DeliveryState.DEAD_LETTER, **_scope()).count()

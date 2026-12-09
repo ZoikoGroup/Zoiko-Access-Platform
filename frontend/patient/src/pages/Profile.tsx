@@ -5,6 +5,7 @@ import { TwoStepCard } from "@shared/TwoStep";
 import { SecurityCards } from "@shared/Security";
 import { changePassword, getEmailStatus, resendVerification, saveProfile, setEmail, twoStepApi, type ProfileRow, securityCall } from "../api";
 import { ChangePassword } from "../ChangePassword";
+import { ContactNeedsCard } from "../ContactNeedsCard";
 import { EmailCard } from "../EmailCard";
 import { MessageLanguage } from "./MessageLanguage";
 import { Card } from "../ui";
@@ -84,6 +85,7 @@ export function Profile({ profiles, onSaved }: { profiles: ProfileRow[]; onSaved
           <Card key={row.person} title={row.own ? t("profile.myDetails") : (row.name || t("profile.familyMember", { n: i }))}>
             <One row={row} onSaved={onSaved} />
             <Identity row={row} />
+            <ContactNeedsCard person={row.person} editable={row.editable} />
           </Card>
         ))}
         <EmailCard load={getEmailStatus} onSave={setEmail} onResend={resendVerification} />

@@ -70,6 +70,75 @@ def get_audit_extra() -> dict[str, str]:
     return _audit_extra.get() or {}
 
 
+# A short label for the device a request came from ("Chrome on Windows"), for the list of a
+# person's sign-ins (DEV-440). Only the browser family and the system are kept, never the full
+# User-Agent string, which can single a person out.
+_device: ContextVar[str] = ContextVar("device", default="")
+_BROWSERS = (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"),
+             ("Safari/", "Safari"))
+_SYSTEMS = (("Windows", "Windows"), ("Android", "Android"), ("iPhone", "iPhone"),
+            ("iPad", "iPad"), ("Mac OS X", "Mac"), ("CrOS", "ChromeOS"), ("Linux", "Linux"))
+
+
+def device_label(user_agent: str | None) -> str:
+    ua = user_agent or ""
+    browser = next((name for mark, name in _BROWSERS if mark in ua), "")
+    system = next((name for mark, name in _SYSTEMS if mark in ua), "")
+    if browser and system:
+        return f"{browser} on {system}"
+    return browser or system or ("App or script" if ua else "")
+
+
+def set_device(user_agent: str | None) -> Token[str]:
+    return _device.set(device_label(user_agent))
+
+
+def reset_device(token: Token[str]) -> None:
+    _device.reset(token)
+
+
+def get_device() -> str:
+    return _device.get()
+
+
+# The sign-in session the current request belongs to (its public id, from the signed token), so a
+# token issued again during the request (a new password, two-step switched on) stays the same
+# session. Set by the endpoint wrapper, always reset after the request.
+_sign_in_session: ContextVar[str] = ContextVar("sign_in_session", default="")
+
+
+def set_sign_in_session(value: str) -> Token[str]:
+    return _sign_in_session.set(value)
+
+
+def reset_sign_in_session(token: Token[str]) -> None:
+    _sign_in_session.reset(token)
+
+
+def get_sign_in_session() -> str:
+    return _sign_in_session.get()
+
+
+# Whose account a family member is acting in right now (URL architecture /portal/caregiver,
+# "caregiver context selection"; DEV-443): the public id of one person, from the
+# X-Zoiko-Acting-For header. It only ever NARROWS what a login may reach (trust.reachable_persons
+# keeps it only if the login may already act for that person); it never grants anything.
+_acting_for: ContextVar[str] = ContextVar("acting_for", default="")
+_SAFE_PERSON = re.compile(r"^[A-Za-z0-9_-]{8,22}$")
+
+
+def set_acting_for(incoming: str | None) -> Token[str]:
+    return _acting_for.set(incoming if incoming and _SAFE_PERSON.match(incoming) else "")
+
+
+def reset_acting_for(token: Token[str]) -> None:
+    _acting_for.reset(token)
+
+
+def get_acting_for() -> str:
+    return _acting_for.get()
+
+
 META_KEY = "ZOIKO_REQUEST_ID"
 
 

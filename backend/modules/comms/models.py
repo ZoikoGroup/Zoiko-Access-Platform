@@ -64,6 +64,7 @@ class Notification(CellScopedModel):
     title = models.CharField(max_length=120)
     body = models.CharField(max_length=300)
     booking_ref = models.CharField(max_length=22, blank=True, default="")
+    batch_ref = models.CharField(max_length=22, blank=True, default="")   # TC24: NoticeBatch
     source_event_id = models.UUIDField()                  # the event that caused it
     read_at = models.DateTimeField(null=True, blank=True)
 
@@ -106,6 +107,11 @@ class UrgentFailure(CellScopedModel):
     resolved_by_ref = models.CharField(max_length=22, blank=True, default="")
     resolved_at = models.DateTimeField(null=True, blank=True)
     note = models.CharField(max_length=200, blank=True, default="")
+    # GHE-16 TC62 (DEV-458): when the only route was an email, the alert waits here, unseen, on
+    # that email. If it fails or bounces (every urgent route down), it opens on the Dashboard;
+    # once the mail server takes it, it is closed by the system.
+    email_ref = models.CharField(max_length=22, blank=True, default="")
+    waiting_on_email = models.BooleanField(default=False)
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="urgentfail_scope_idx")]
@@ -157,3 +163,67 @@ class ContactProblem(CellScopedModel):
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id", "actor_ref"],
                                 name="contactprob_actor_idx")]
+
+
+class NoticeBatch(CellScopedModel):
+    """One notice sent by a clinic to many patients at once (GHE-16 TC16), and its recall if it
+    was sent by mistake (TC24, DEV-434). Counts only: who was held back is in the audit. A recall
+    removes the in-app notices and stops what has not left yet; what already left is counted, not
+    hidden, because a sent email, text or push cannot be taken back."""
+
+    organization_ref = models.CharField(max_length=22)
+    notice = models.CharField(max_length=32)
+    created_by_ref = models.CharField(max_length=22)
+    sent = models.PositiveIntegerField(default=0)
+    withheld = models.PositiveIntegerField(default=0)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+    withdrawn_by_ref = models.CharField(max_length=22, blank=True, default="")
+    removed_in_app = models.PositiveIntegerField(default=0)   # in-app notices taken away
+    seen_before = models.PositiveIntegerField(default=0)      # of those, already opened
+    stopped = models.PositiveIntegerField(default=0)          # emails, texts, pushes not sent
+    already_out = models.PositiveIntegerField(default=0)      # sent before the recall
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id", "organization_ref", "created_at"],
+                                name="noticebatch_org_idx")]
+
+
+class ContactNeeds(CellScopedModel):
+    """How a patient needs to be contacted (GHE-16 TC39, DEV-449): the way that works for them (the
+    app and email, a phone call, a letter, in person, or through a carer) and any access needs, from
+    a fixed list (large print, sign language...). Set by the patient, someone who acts for them, or
+    their clinic. One row a patient; a change replaces it and is audited."""
+
+    person_ref = models.CharField(max_length=22)
+    preferred_way = models.CharField(max_length=16, default="digital")
+    needs = models.JSONField(default=list)                 # fixed codes, see contact_needs.NEEDS
+    note = models.CharField(max_length=200, blank=True, default="")
+    recorded_by_ref = models.CharField(max_length=22)
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [models.UniqueConstraint(fields=["tenant_id", "person_ref"],
+                                               name="comms_one_needs_each")]
+
+
+class ContactFallback(CellScopedModel):
+    """An important update that the app, email, text or push could not carry to a patient, or that
+    they asked to hear another way (GHE-16 TC39, DEV-449). The clinic's work queue gets a "contact
+    this patient another way" item until someone records what they did. Only references and fixed
+    codes: what the update was about is read from the patient's own notice."""
+
+    person_ref = models.CharField(max_length=22)
+    organization_ref = models.CharField(max_length=22)     # the clinic that contacts them
+    notice_kind = models.CharField(max_length=32)          # booking_cancelled...
+    reason = models.CharField(max_length=16)               # no_channel, asked
+    source_event_id = models.UUIDField()
+    status = models.CharField(max_length=8, default="open")    # open, done
+    outcome = models.CharField(max_length=16, blank=True, default="")
+    note = models.CharField(max_length=200, blank=True, default="")
+    recorded_by_ref = models.CharField(max_length=22, blank=True, default="")
+    done_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id", "person_ref"],
+                                name="contactfb_person_idx")]
+        constraints = [models.UniqueConstraint(fields=["tenant_id", "source_event_id"],
+                                               name="comms_one_fallback_per_event")]

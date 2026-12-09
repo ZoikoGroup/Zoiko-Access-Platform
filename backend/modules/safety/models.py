@@ -108,6 +108,10 @@ class IntendedPurpose(CellScopedModel):
     reclassifies = models.BooleanField(default=False)
     first_reviewer_ref = models.CharField(max_length=22, blank=True, default="")
     note = models.CharField(max_length=300, blank=True, default="")      # why it was withdrawn
+    # GHE-15 H-09 (DEV-471): how long the capability may be down before it must be back (its
+    # recovery-time objective), approved with the statement. A clinical-support or regulated
+    # capability cannot go into a release without one.
+    rto_minutes = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         constraints = [

@@ -27,7 +27,7 @@ from .history import log_event
 from .models import Handoff, HandoffState, ItemEventType, Status, WorkItem
 
 EVERY_SECONDS = 300.0
-RECIPIENT_LEFT = "recipient_left"      # a code, put into words by the screen
+RECIPIENT_LEFT = handoffs.RECIPIENT_LEFT      # a code, put into words by the screen
 
 
 def works_at(actor_ref: str, organization_ref: str) -> bool:
@@ -73,7 +73,7 @@ def _handoffs(now: dt.datetime) -> int:
                 h.due_at = now + dt.timedelta(hours=handoffs.ANSWER_HOURS)
             else:
                 h.holder_ref = h.from_ref
-                h.state, h.decided_at = HandoffState.TIMED_OUT, now
+                h.state, h.decided_at = HandoffState.DECLINED, now    # as if declined (TC11)
             moved += 1
         if changed:
             h.entity_version += 1

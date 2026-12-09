@@ -103,7 +103,9 @@ def _own(handoff_ref: str) -> Handoff:
 
 
 def _to_fallback_or_back(h: Handoff, now: dt.datetime) -> None:
-    if h.fallback_ref and not h.tried_fallback:
+    # A fallback who has since left the team (suspended, TC11) is skipped: it goes back instead.
+    if (h.fallback_ref and not h.tried_fallback
+            and h.fallback_ref not in trust.inactive_actors()):
         h.holder_ref, h.tried_fallback = h.fallback_ref, True
         h.state, h.due_at = HandoffState.OFFERED, now + dt.timedelta(hours=ANSWER_HOURS)
     else:
@@ -213,3 +215,29 @@ def stuck_count(organization_ref: str) -> int:
     """Handoffs that came back to their sender unanswered (for the Dashboard)."""
     return Handoff.objects.filter(organization_ref=organization_ref,
                                   state=HandoffState.TIMED_OUT, **_scope()).count()
+
+
+RECIPIENT_LEFT = "recipient_left"      # a code, put into words by the screen (DEV-588)
+
+
+def reroute_from(member_ref: str, organization_ref: str, *, by: str,
+                 clock: Clock | None = None) -> int:
+    """A team member left (GHE-16 TC11): a handoff waiting for THEIR answer goes to its fallback
+    (if that is someone else), otherwise back to the sender, exactly as if they had declined;
+    the sender sees who holds it now. Returns how many moved."""
+    now = utc_now(clock)
+    moved = 0
+    with transaction.atomic():
+        for h in Handoff.objects.select_for_update().filter(
+                organization_ref=organization_ref, holder_ref=member_ref,
+                state=HandoffState.OFFERED, **_scope()):
+            h.decline_reason = RECIPIENT_LEFT
+            h.state = HandoffState.DECLINED
+            _to_fallback_or_back(h, now)
+            if h.state == HandoffState.DECLINED:
+                h.decided_at = now
+            h.entity_version += 1
+            h.save()
+            _audit(by, "rerouted", h)
+            moved += 1
+    return moved

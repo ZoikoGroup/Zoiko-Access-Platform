@@ -58,6 +58,14 @@ class WorkflowDefinition(CellScopedModel):
     content_hash = models.CharField(max_length=64)
     created_by_ref = models.CharField(max_length=22)
     published_by_ref = models.CharField(max_length=22, blank=True, default="")
+    # GHE-16 TC32 (DEV-438): a safety-critical journey (one with a clinical review or handoff
+    # step) needs a written safety plan approved by a second administrator before it is
+    # published, started or moved on. Not part of the frozen content: a plan can be rewritten or
+    # withdrawn on a published journey, and that stops new work on it at once.
+    safety_plan = models.TextField(blank=True, default="")
+    safety_plan_by_ref = models.CharField(max_length=22, blank=True, default="")
+    safety_plan_approved_by_ref = models.CharField(max_length=22, blank=True, default="")
+    safety_plan_approved_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         constraints = [

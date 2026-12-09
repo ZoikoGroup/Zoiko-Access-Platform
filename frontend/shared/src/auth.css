@@ -18,7 +18,7 @@
 .wordmark { display: inline-flex; flex-direction: column; line-height: 1; }
 .wordmark b { font-size: 52px; font-weight: 900; letter-spacing: -1px; color: inherit; }
 .wordmark i { font-style: normal; font-size: 17px; font-weight: 800; letter-spacing: 0.62em; margin-top: 4px;
-  margin-right: -0.62em; color: var(--auth-accent); }
+  margin-inline-end: -0.62em; color: var(--auth-accent); }
 .wordmark.small b { font-size: 30px; }
 .wordmark.small i { font-size: 11px; }
 .auth-brand .wordmark b { color: #fff; }

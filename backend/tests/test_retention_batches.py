@@ -18,7 +18,8 @@ from tests.test_retention import FAR, _approved, _org, report, row
 from tests.test_retention import p as p  # noqa: F401  (the fixture)
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
-YEARS = {"bookings": 8, "message_threads": 8, "audit_log": 10, "unused_accounts": 2}
+YEARS = {"bookings": 8, "message_threads": 8, "audit_log": 10, "unused_accounts": 2,
+         "notifications": 2}
 
 
 @pytest.fixture(autouse=True)

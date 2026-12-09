@@ -1,3 +1,4 @@
+import { noteReadOnly, readOnlyMessage } from "@shared/readOnly";
 import type { Step } from "@shared/StepHistory";
 // The only file that talks to the backend. Pages call these functions, never fetch().
 import { pagePath } from "@shared/paging";
@@ -88,6 +89,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
     ...init,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${current.token}` },
   });
+  noteReadOnly(res);
   if (!(res.headers.get("Content-Type") ?? "").includes("json")) {
     throw new ApiError("The server sent something that is not JSON (is the backend reachable?)");
   }
@@ -101,7 +103,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
       return v1<T>(path, init, true);
     }
     if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
-    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code);
+    throw new ApiError(readOnlyMessage(res.status, body) ?? (isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`), body.code);
   }
   return body;
 }

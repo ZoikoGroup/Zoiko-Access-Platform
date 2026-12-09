@@ -42,7 +42,9 @@ from modules.policy import api as policy
 from modules.trust import api as trust
 
 from .delivery import sign
+from .key_expiry import new_term, refuse_if_expired
 from .models import ClientState, InboundEvent, InboundState, PartnerClient
+from .subprocessors import is_held, refuse_if_held
 
 WRITE = "write:integration"
 WRITE_PLATFORM = "write:platform"
@@ -82,6 +84,9 @@ def client_dict(c: PartnerClient) -> dict[str, Any]:
         "patient_id_authority": c.patient_id_authority,
         "checks": {name: name in (c.validation or {}) for name in CHECKS},
         "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None,
+        "secret_expires_at": c.secret_expires_at.isoformat() if c.secret_expires_at else None,
+        "subprocessors": list(c.subprocessors or []),
+        "proposed_subprocessors": c.proposed_subprocessors, "held": is_held(c),
     }
 
 
@@ -229,7 +234,8 @@ def rotate_client_secret(
         row.secret_enc = encrypt(secret, tenant_id=row.tenant_id,
                                  context=_secret_context(row.public_id))
         row.entity_version += 1
-        row.save(update_fields=["secret_enc", "entity_version", "updated_at"])
+        term = new_term(row, utc_now())                          # T-53: a fresh term
+        row.save(update_fields=["secret_enc", "entity_version", "updated_at", *term])
         record(actor_ref=actor_public_id, action="integration.partner_secret_rotated",
                object_type="partner_client", object_ref=row.public_id,
                outcome=AuditOutcome.ALLOWED)
@@ -305,7 +311,8 @@ def issue_client_secret(
                                  context=_secret_context(row.public_id))
         row.state = ClientState.ACTIVE
         row.entity_version += 1
-        row.save(update_fields=["secret_enc", "state", "entity_version", "updated_at"])
+        term = new_term(row, utc_now())                          # T-53
+        row.save(update_fields=["secret_enc", "state", "entity_version", "updated_at", *term])
         record(actor_ref=actor_public_id, action="integration.partner_secret_issued",
                object_type="partner_client", object_ref=row.public_id,
                outcome=AuditOutcome.ALLOWED)
@@ -365,6 +372,8 @@ def receive(*, raw_body: bytes, signature: str, delivery_id: str, clock: Clock |
             raise ZoikoError(ErrorCode.UNAUTHENTICATED) from None
         if not hmac.compare_digest(sign(secret, stamp, delivery_id, raw_body), given):
             raise ZoikoError(ErrorCode.UNAUTHENTICATED)
+        refuse_if_expired(client, now)                           # T-53 (DEV-457)
+        refuse_if_held(client)                                   # TC56 (DEV-459)
         if getattr(client, "environment", "live") != "live":  # sandbox keys cannot hit live queues
             raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["environment"])
         if "events:send" not in scopes_of(client):             # a read-only key (DEV-393)

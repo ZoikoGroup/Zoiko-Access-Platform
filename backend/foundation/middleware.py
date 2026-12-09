@@ -16,14 +16,18 @@ from collections.abc import Callable
 
 from django.http import Http404, HttpRequest, HttpResponse
 
-from . import metrics
+from . import metrics, read_only, sli
 from .errors import ErrorCode, ZoikoError
 from .problem import problem_response
 from .request_context import (
     META_KEY,
     accept_or_new,
+    reset_acting_for,
+    reset_device,
     reset_request_id,
     reset_stated_purpose,
+    set_acting_for,
+    set_device,
     set_request_id,
     set_stated_purpose,
 )
@@ -40,9 +44,13 @@ class RequestIdMiddleware:
         request.META[META_KEY] = request_id
         token = set_request_id(request_id)
         purpose_token = set_stated_purpose(request.headers.get("X-Zoiko-Purpose"))
+        device_token = set_device(request.headers.get("User-Agent"))
+        acting_token = set_acting_for(request.headers.get("X-Zoiko-Acting-For"))
         try:
             response = self.get_response(request)
         finally:
+            reset_acting_for(acting_token)
+            reset_device(device_token)
             reset_stated_purpose(purpose_token)
             reset_request_id(token)
         response["X-Request-ID"] = request_id
@@ -57,15 +65,22 @@ class MetricsMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
         started = time.monotonic()
-        response = self.get_response(request)
+        token = sli.begin()
+        try:
+            response = self.get_response(request)
+        finally:
+            invalid = sli.end(token)
         match = getattr(request, "resolver_match", None)
         route = match.route if match and match.route else "unmatched"
         seconds = time.monotonic() - started
         metrics.record(route, response.status_code, seconds)
+        if invalid:                # a wrong answer, whatever its status (E-02, DEV-464)
+            logger.warning("sli_invalid_result route=%s reason=%s status=%s",
+                           route, invalid, response.status_code)
         try:                       # the 30-day error budget, in the database (DEV-388)
             from .error_budget import count
 
-            count(route, response.status_code, seconds)
+            count(route, response.status_code, seconds, invalid=bool(invalid))
         except Exception as exc:   # noqa: BLE001 - counting must never break the answer
             logger.warning("slo_count_failed type=%s", type(exc).__name__)
         return response
@@ -80,6 +95,30 @@ def _safe_location(exc: BaseException) -> str:
     return f"{os.path.basename(last.filename)}:{last.lineno} in {last.name}"
 
 
+def read_only_refusal() -> HttpResponse:
+    """503 `read_only` (C-07, DEV-467): try again later; nothing was done."""
+    response = problem_response(ErrorCode.SERVICE_UNAVAILABLE, ["read_only"])
+    response["Retry-After"] = "60"
+    response[read_only.HEADER] = "1"
+    return response
+
+
+class ReadOnlyMiddleware:
+    """While the database can only be read: refuse writes up front, mark reads (C-07)."""
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        if not request.path.startswith("/api/") or not read_only.is_read_only():
+            return self.get_response(request)
+        if request.method in read_only.WRITES:
+            return read_only_refusal()
+        response = self.get_response(request)
+        response[read_only.HEADER] = "1"
+        return response
+
+
 class ErrorHandlingMiddleware:
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
@@ -88,6 +127,9 @@ class ErrorHandlingMiddleware:
         return self.get_response(request)
 
     def process_exception(self, request: HttpRequest, exception: Exception) -> HttpResponse:
+        if read_only.is_read_only_error(exception):          # C-07: never a 500 for this
+            logger.warning("read_only_write_refused at=%s", _safe_location(exception))
+            return read_only_refusal()
         if isinstance(exception, ZoikoError):
             response = problem_response(exception.code, exception.fields)
             wait = getattr(exception, "retry_after", None)       # a rate limit (DEV-387)
@@ -106,7 +148,8 @@ class ErrorHandlingMiddleware:
 
 # Requests that try a password, a code or an email address: far fewer per network address.
 _AUTH_PATHS = ("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/forgot-password",
-               "/api/v1/auth/reset-password", "/api/v1/auth/verify-email")
+               "/api/v1/auth/reset-password", "/api/v1/auth/verify-email",
+               "/api/v1/public/inquiries")                       # DEV-451: the open website form
 
 
 def client_address(request: HttpRequest) -> str:

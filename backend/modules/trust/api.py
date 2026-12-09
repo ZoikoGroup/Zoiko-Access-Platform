@@ -10,6 +10,8 @@ from .auth import (
     LoginResult,
     PasswordChange,
     change_password,
+    end_session,
+    list_sessions,
     login,
     register_patient,
     revoke_sessions,
@@ -143,6 +145,16 @@ from .qualifications import (
 from .qualifications import list_for as qualifications_for
 from .qualifications import shown_to_patients as patient_qualifications
 from .releases import add_release, list_releases
+from .safety_reporting import (
+    acknowledge_notice,
+    list_received_notices,
+    list_reporting_limits,
+    list_sent_notices,
+    mark_reported,
+    send_notice,
+    set_incident_country,
+    set_reporting_limit,
+)
 from .services import (
     MAX_RESPONSE_TARGET_HOURS,
     active_roles,
@@ -185,9 +197,12 @@ from .sso import start as sso_start
 from .staff_admin import (
     INVITABLE_ROLES,
     ROLES_BY_CUSTOMER_TYPE,
+    add_member_role,
+    end_member_role,
     invite_colleague,
     invite_staff,
     resend_invitation,
+    roles_allowed_here,
     set_member_status,
 )
 from .support_access import MINUTES as SUPPORT_MINUTES
@@ -214,8 +229,11 @@ from .two_step import switch_off as switch_off_two_step
 
 __all__ = [
     "actors_with_role",
+    "acknowledge_notice", "list_received_notices", "list_reporting_limits", "list_sent_notices",
+    "mark_reported", "send_notice", "set_incident_country", "set_reporting_limit",
     "acknowledge_incident", "assign_incident", "incident_timeline", "on_call_staff",
     "add_on_call_shift", "check_handoff", "end_on_call_shift", "flag_safety", "on_call_rota",
+    "add_member_role", "end_member_role", "roles_allowed_here",
     "ActorType", "Authenticated", "CareBasis", "INVITABLE_ROLES", "LoginResult", "Status",
     "TenantType", "active_roles", "actor_labels", "approve_proxy_grant", "assign_role",
     "inactive_actors", "incident_dict",
@@ -271,7 +289,7 @@ __all__ = [
     "registration_in_force", "role_counts_outside", "site_setup", "ROLES_BY_CUSTOMER_TYPE",
     "set_display_name", "change_password", "set_email", "reset_password",
     "revoke_proxy_grant",
-    "revoke_sessions", "send_verification",
+    "revoke_sessions", "send_verification", "list_sessions", "end_session",
     # Short-term support access (DEV-381)
     "SUPPORT_MINUTES", "SUPPORT_SCOPES", "can_decide_support_access", "decide_support_access",
     "end_support_access", "support_access_list", "request_support_access", "use_support_access",

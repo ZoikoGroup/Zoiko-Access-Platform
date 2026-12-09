@@ -86,7 +86,7 @@ def test_the_invitation_opens_the_right_app_and_the_person_can_then_sign_in(
     add(platform, kind, f"Acme {kind}", email)
     mailer.send_due()
     body = str(mail.outbox[-1].body)
-    assert f"{link}?action=reset&token=" in body
+    assert f"{link}?action=invite&token=" in body
     token = re.findall(r"token=([\w.\-]+)", body)[0]
     from django.test import Client
     done = Client().post(API + "auth/reset-password", json.dumps(

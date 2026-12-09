@@ -15,12 +15,14 @@ is at /api/public/v1/openapi.json.
 """
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Callable
 from functools import wraps
 from typing import Any
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.views.decorators.csrf import csrf_exempt
 
 from foundation import ratelimit
 from foundation.cell_context import bind_context, tenant_transaction
@@ -64,6 +66,10 @@ OPENAPI: dict[str, Any] = {
     "paths": {
         "/ping": {"get": {"summary": "Who am I: the key, its customer, environment and scopes"}},
         "/services": {"get": {"summary": "Published services (scope catalog:read)"}},
+        "/subprocessors": {
+            "get": {"summary": "The approved subprocessors and any change waiting"},
+            "put": {"summary": "State the current subprocessors; a change waits for the clinic "
+                               "and holds the key meanwhile"}},
     },
     "x-rate-limit": {
         "scope": "per key and clock minute (the key's own rate, 60 a minute by default)",
@@ -83,16 +89,19 @@ def _headers(response: HttpResponse, quota: ratelimit.Quota) -> HttpResponse:
     return response
 
 
-def key_endpoint(scope: str | None = None) -> Callable[[View], View]:
-    """GET only; the key checked, counted against its own limit, its scope checked, and its
-    customer bound for the view."""
+def key_endpoint(
+    scope: str | None = None, *, methods: tuple[str, ...] = ("GET",), while_held: bool = False,
+) -> Callable[[View], View]:
+    """GET only unless said; the key checked, counted against its own limit, its scope checked,
+    and its customer bound for the view. A key held over a subprocessor change (TC56, DEV-459)
+    reaches only the views marked `while_held`."""
 
     def wrap(view: View) -> View:
         @wraps(view)
         def run(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-            if request.method != "GET":
+            if request.method not in methods:
                 response = JsonResponse({"code": "METHOD_NOT_ALLOWED"}, status=405)
-                response["Allow"] = "GET"
+                response["Allow"] = ", ".join(methods)
                 return response
             caller = integration.authenticate_api_key(request.headers.get("Authorization"))
             quota = ratelimit.count_against("api_key", caller.client_ref, caller.rate_per_minute)
@@ -102,6 +111,8 @@ def key_endpoint(scope: str | None = None) -> Callable[[View], View]:
                 return _headers(limited, quota)
             if scope is not None:
                 integration.require_api_scope(caller, scope)
+            if caller.held and not while_held:
+                raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["subprocessor_change"])
             with bind_context(caller.context):
                 return _headers(view(request, caller, *args, **kwargs), quota)
 
@@ -117,7 +128,26 @@ def _audit(caller: integration.ApiCaller, action: str) -> None:
                         reason_code=caller.environment)
 
 
-@key_endpoint()
+@csrf_exempt
+@key_endpoint(methods=("GET", "PUT"), while_held=True)
+def subprocessors(request: HttpRequest, caller: integration.ApiCaller) -> HttpResponse:
+    """GHE-16 TC56 (DEV-459): GET the approved list and any change waiting; PUT
+    {"subprocessors": [{name, country, purpose}]} to state the partner's current list. A list that
+    differs from the approved one waits for the clinic and holds the key meanwhile."""
+    with tenant_transaction():
+        if request.method == "PUT":
+            try:
+                body = json.loads(request.body or b"{}")
+            except ValueError:
+                raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["body"]) from None
+            items = body.get("subprocessors") if isinstance(body, dict) else None
+            out = integration.subprocessors.declare(caller.client_ref, items)
+        else:
+            out = integration.subprocessors.status_of(caller.client_ref)
+    return JsonResponse(out)
+
+
+@key_endpoint(while_held=True)
 def ping(request: HttpRequest, caller: integration.ApiCaller) -> HttpResponse:
     return JsonResponse({"key": caller.client_ref, "label": caller.label,
                          "customer": {"id": caller.customer_ref, "name": caller.customer_name},

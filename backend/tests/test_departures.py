@@ -100,7 +100,7 @@ def test_with_no_fallback_it_goes_back_to_the_sender_and_says_why(c):
     suspend(c, c.doc2)
     row = sent_handoff(c)
     assert (row["state"], row["holder"], row["decline_reason"]) == (
-        "timed_out", c.doc, "recipient_left")
+        "declined", c.doc, "recipient_left")
 
 
 def test_a_suspended_referral_owner_is_taken_out_of_the_inbox(c):

@@ -57,26 +57,35 @@ def recording() -> bool:
     return bool(getattr(settings, "ZOIKO_SLO_RECORDING", True))
 
 
-def count(route: str, status: int, seconds: float, clock: Clock | None = None) -> None:
-    """Add one request to this minute (the same exclusions as foundation/metrics.py)."""
+def count(route: str, status: int, seconds: float, clock: Clock | None = None,
+          invalid: bool = False) -> None:
+    """Add one request to this minute (the same exclusions as foundation/metrics.py). `invalid`:
+    the view found its own answer wrong (foundation/sli.py, E-02): a failure whatever the status,
+    counted once (a 5xx marked invalid is still one failure)."""
     if not recording() or any(route.strip("/").endswith(n) for n in metrics.EXCLUDED):
         return
     minute = utc_now(clock).replace(second=0, microsecond=0)
     error = 1 if status >= 500 else 0
+    wrong = 1 if invalid and not error else 0
     fast = 1 if seconds <= metrics.LATENCY_THRESHOLD else 0
     with connection.cursor() as cursor:
         cursor.execute(
-            "INSERT INTO foundation_slominute (minute, total, server_errors, fast) "
-            "VALUES (%s, 1, %s, %s) ON CONFLICT (minute) DO UPDATE SET "
+            "INSERT INTO foundation_slominute "
+            "(minute, total, server_errors, invalid_results, fast) "
+            "VALUES (%s, 1, %s, %s, %s) ON CONFLICT (minute) DO UPDATE SET "
             "total = foundation_slominute.total + 1, "
             "server_errors = foundation_slominute.server_errors + EXCLUDED.server_errors, "
-            "fast = foundation_slominute.fast + EXCLUDED.fast", [minute, error, fast])
+            "invalid_results = foundation_slominute.invalid_results + EXCLUDED.invalid_results, "
+            "fast = foundation_slominute.fast + EXCLUDED.fast", [minute, error, wrong, fast])
 
 
 def _sums(since: dt.datetime) -> tuple[int, int, int]:
+    """(requests, failures, fast): failures are server errors plus wrong answers (E-02)."""
     got = SloMinute.objects.filter(minute__gte=since).aggregate(
-        total=Sum("total"), errors=Sum("server_errors"), fast=Sum("fast"))
-    return int(got["total"] or 0), int(got["errors"] or 0), int(got["fast"] or 0)
+        total=Sum("total"), errors=Sum("server_errors"), wrong=Sum("invalid_results"),
+        fast=Sum("fast"))
+    failures = int(got["errors"] or 0) + int(got["wrong"] or 0)
+    return int(got["total"] or 0), failures, int(got["fast"] or 0)
 
 
 def _budget(failures: int, total: int, target: float) -> dict[str, Any]:

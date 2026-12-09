@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
+import { showSignInAddress } from "@shared/paths";
 import { readDevLogin } from "@shared/devLogin";
 import { t, translated } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { SecondStepForm } from "@shared/TwoStep";
 import { AuthShell, PasswordField, RememberRow, SsoButtons } from "../AuthShell";
-import { finishSecondStep, forgotPassword, registerAccount, setSession, signIn, type LoginReply, type Session } from "../api";
+import { finishSecondStep, forgotPassword, listSignUpClinics, registerAccount, setSession, signIn, type LoginReply, type Session, type SignUpClinic } from "../api";
 
 // Where each kind of person belongs. Only the staff console exists besides this app.
 const OTHER_APPS: Record<string, { nameKey: MessageKey; url: string }> = {
@@ -41,7 +42,9 @@ const TABS = translated([
 ]);
 
 export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
-  const [mode, setMode] = useState<"signin" | "register" | "forgot">("signin");
+  // /auth/forgot-password opens the reset request; the other tabs live at /login (DEV-447).
+  const [mode, setMode] = useState<"signin" | "register" | "forgot">(
+    () => (window.location.pathname === "/auth/forgot-password" ? "forgot" : "signin"));
   const [organization, setOrganization] = useState("");
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
@@ -54,6 +57,19 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   const [assist, setAssist] = useState(false);
 
   const registering = mode === "register";
+  // Clinics that take sign-ups here (DEV-475): undefined = not asked yet, null = could not be read.
+  const [clinics, setClinics] = useState<SignUpClinic[] | null | undefined>(undefined);
+  useEffect(() => {
+    if (!registering || clinics !== undefined) return;
+    let live = true;
+    void listSignUpClinics().then((list) => { if (live) setClinics(list); });
+    return () => { live = false; };
+  }, [registering, clinics]);
+  const pickClinic = registering && !!clinics && clinics.length > 0;
+  const nobodySignsUp = registering && !!clinics && clinics.length === 0;
+  useEffect(() => {                       // a typed name not on the list would be refused anyway
+    if (pickClinic && !clinics.some((c) => c.name === organization)) setOrganization("");
+  }, [pickClinic, clinics, organization]);
 
   useEffect(() => {                       // development only: see shared/src/devLogin.ts
     const dev = readDevLogin();
@@ -62,6 +78,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
 
   function switchTo(next: "signin" | "register" | "forgot") {
     setMode(next); setError(""); setElsewhere(null); setPassword(""); setConfirm("");
+    showSignInAddress(next === "forgot" ? "/auth/forgot-password" : "/login");
   }
 
   if (mode === "forgot") {
@@ -155,8 +172,16 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
 
         <form onSubmit={(e) => void submit(e)}>
           <label htmlFor="org">{t("common.organization")}</label>
-          <input id="org" className="field" value={organization} onChange={(e) => setOrganization(e.target.value)}
-            autoComplete="organization" placeholder={t("auth.organizationHint")} required />
+          {pickClinic ? (
+            <select id="org" className="field" value={organization} onChange={(e) => setOrganization(e.target.value)} required>
+              <option value="">{t("pat.in.chooseClinic")}</option>
+              {clinics.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+            </select>
+          ) : (
+            <input id="org" className="field" value={organization} onChange={(e) => setOrganization(e.target.value)}
+              autoComplete="organization" placeholder={t("auth.organizationHint")} required />
+          )}
+          {nobodySignsUp && <div className="notice" role="status">{t("pat.in.noSelfSignUp")}</div>}
           <label htmlFor="login">{t("common.email")}</label>
           <input id="login" className="field" type={registering ? "email" : "text"} value={login}
             onChange={(e) => setLogin(e.target.value)} autoComplete={registering ? "email" : "username"} required />
@@ -177,7 +202,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
             </div>
           )}
           <button className="btn wide" type="submit"
-            disabled={busy || !organization || !login || !password || (registering && !confirm)}>
+            disabled={busy || nobodySignsUp || !organization || !login || !password || (registering && !confirm)}>
             {busy ? t("pat.in.wait") : registering ? t("pat.in.create") : t("clin.in.logIn")}
           </button>
         </form>

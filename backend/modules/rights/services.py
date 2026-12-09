@@ -24,6 +24,7 @@ from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
 from modules.trust import api as trust
 
+from . import legal_holds
 from .models import OPEN_STATES, CaseState, RequestType, RightsCase
 
 WRITE_RIGHTS = "write:rights"
@@ -215,9 +216,10 @@ def close(
         clean = _clean_note(note, MAX_DECISION_NOTE, "note", low=3 if outcome == "declined" else 0)
         if outcome == "completed" and row.identity_checked_at is None:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["identity"])
-        if (outcome == "completed" and row.lawful_hold
-                and row.request_type == RequestType.ERASURE):
-            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["hold"])   # WF-T35, DEV-192
+        if (outcome == "completed" and row.request_type == RequestType.ERASURE
+                and (row.lawful_hold or legal_holds.standing(row.person_ref) is not None)):
+            # WF-T35, DEV-192; or the clinic's own legal hold on the patient (TC54, DEV-437)
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["hold"])
         row.state = CaseState.COMPLETED if outcome == "completed" else CaseState.DECLINED
         row.decided_by_ref = actor_public_id
         row.decision_note = clean
@@ -314,3 +316,17 @@ def open_count(organization_ref: str) -> int:
     """How many requests wait for this clinic (a number only; nothing is read)."""
     return RightsCase.objects.filter(
         organization_ref=organization_ref, state__in=OPEN_STATES, **_scope()).count()
+
+
+def obligations() -> dict[str, int]:
+    """What the bound customer still owes before it may be decommissioned (GHE-15 A-10, D-10,
+    DEV-465): standing legal holds, open requests (and of those, the exports a patient is owed),
+    and erasures waiting on a lawful hold. Numbers only."""
+    open_cases = RightsCase.objects.filter(state__in=OPEN_STATES, **_scope())
+    return {
+        "legal_holds": len(legal_holds.persons_held()),
+        "open_rights_requests": open_cases.count(),
+        "exports_owed": open_cases.filter(
+            request_type__in=[RequestType.ACCESS, RequestType.PORTABILITY]).count(),
+        "lawful_holds": open_cases.filter(lawful_hold=True).count(),
+    }

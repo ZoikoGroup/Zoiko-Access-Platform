@@ -1,3 +1,4 @@
+import { ReadOnlyBanner } from "@shared/readOnly";
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
 import { changePassword, clearDisplayName, getDisplayName, getNameCheck, getPartnerRequests, getThreads, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, getPurpose, loadSession, setPurpose, setSession, signOutEverywhere, twoStepApi, type Purpose, type Session, securityCall } from "./api";
@@ -22,16 +23,31 @@ import { Sidebar, Topbar } from "./Shell";
 import type { Health } from "./types";
 import { useLoad } from "./useLoad";
 import { t } from "@shared/i18n";
+import { usePathPage, useSignInAddress, type PathTable } from "@shared/paths";
 
-function startPage(): PageId {
-  const wanted = new URLSearchParams(window.location.search).get("page");
-  return NAV.find((n) => n.id === wanted)?.id ?? "schedule";
-}
+// Each page's address (URL path architecture v1.0, section 15; DEV-446): a doctor works at
+// /portal/clinician. The schedule is the workspace's front page; the account is under /account.
+const PATHS: PathTable<PageId> = {
+  base: "/portal/clinician",
+  home: "schedule",
+  pages: {
+    schedule: "", patients: "patients", notes: "notes", referrals: "referrals",
+    results: "diagnostics", messages: "messages", handoffs: "transitions",
+    medicines: "prescriptions", careplans: "care-plans", emergency: "emergency-access",
+    credentials: "qualifications", account: "/account",
+  },
+  extra: {
+    "/": "schedule", "/portal/clinician/appointments": "schedule", "/account/profile": "account",
+    "/account/security": "account", "/account/notifications": "account",
+  },
+};
+const isPage = (p: string): p is PageId => NAV.some((n) => n.id === p);
 
 export default function App() {
   const [session, setSessionState] = useState<Session | null>(loadSession());
   useEffect(() => { if (session) dropDevLogin(); }, [session]);   // development only
-  const [link, setLink] = useState(readLinkAction());
+  const [link, setLink] = useState(readLinkAction);
+  useSignInAddress(!!session, !!link);    // /login and back (DEV-447)
   if (link) {
     return <LinkPage link={link} onDone={() => { clearLink(); setLink(null); }} />;
   }
@@ -43,7 +59,8 @@ export default function App() {
 }
 
 function Console({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
-  const [page, setPage] = useState<PageId>(startPage());
+  const { page, go } = usePathPage(PATHS, isPage);
+  const setPage = useCallback((id: PageId) => go(id), [go]);
   const [shownName, setShownName] = useState("");      // the name this person chose, if any
   useEffect(() => {
     getDisplayName().then(setShownName).catch(() => setShownName(""));
@@ -95,7 +112,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut}
         onGo={(p, query) => { setPatientQuery(query ?? ""); setPage(p); }} off={off} />
       <Sidebar page={page} onPage={(p) => { setPatientQuery(""); setPage(p); }} cell={me.data?.cell ?? ""} api={health.api} database={health.database} badges={badges} off={off} />
-      <main className="content" id="main" tabIndex={0}>
+      <main className="content" id="main" tabIndex={0}><ReadOnlyBanner />
         <div className="notice" role="group" aria-label={t("clin.whyWorking")} style={{ marginBottom: 12 }}>
           <label>{t("clin.whyOpening")}{" "}
             <select value={why} onChange={(e) => { setPurpose(e.target.value as Purpose); setWhy(e.target.value as Purpose); }}>

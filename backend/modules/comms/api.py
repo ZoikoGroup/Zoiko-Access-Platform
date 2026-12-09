@@ -6,6 +6,15 @@ Everything else (models, services, domain rules) is private. Enforced by import-
 
 from . import alert_phone, push
 from .breaker_alerts import check_text_breaker_alert, send_texts_and_alert
+from .clinic_notices import NOTICES as CLINIC_NOTICES
+from .clinic_notices import check as check_clinic_notice
+from .clinic_notices import list_batches as list_notice_batches
+from .clinic_notices import recall_batch as recall_notice_batch
+from .clinic_notices import send_clinic_notice, stop_marketing
+from .contact_needs import NEEDS as CONTACT_NEEDS
+from .contact_needs import OUTCOMES as CONTACT_OUTCOMES
+from .contact_needs import WAYS as CONTACT_WAYS
+from .contact_needs import get_fallback, needs_of, record_contact, set_needs
 from .contact_problems import check_report, list_contact_problems, report_contact_problem
 from .exchange_alerts import (
     alert_critical_result,
@@ -36,6 +45,11 @@ __all__ = [
     "alert_phone",
     "alert_critical_result",
     "check_report", "list_contact_problems", "report_contact_problem",   # TC15, TC46
+    "CONTACT_NEEDS", "CONTACT_OUTCOMES", "CONTACT_WAYS", "get_fallback", "needs_of",
+    "record_contact", "set_needs",                                       # TC39, DEV-449
+    "CLINIC_NOTICES", "check_clinic_notice", "send_clinic_notice",      # TC16
+    "list_notice_batches", "recall_notice_batch",                         # TC24
+    "stop_marketing",                                                     # TC51
     "check_text_breaker_alert", "send_texts_and_alert",                  # DEV-434, TC42
     "open_urgent_failures",
     "resolve_urgent_failure",

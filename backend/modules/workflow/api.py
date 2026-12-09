@@ -12,6 +12,7 @@ from .services import (
     list_items,
     partner_told,
     release,
+    release_all_held_by,
 )
 from .subscribers import register_subscribers
 
@@ -19,4 +20,5 @@ __all__ = [
     "departures", "handoffs",
     "MAX_CLOSED_DAYS", "claim", "item_history", "list_closed", "list_items",
     "partner_told", "register_subscribers", "release",
+    "release_all_held_by",                                    # TC11, DEV-436
 ]

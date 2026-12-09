@@ -42,7 +42,7 @@ def purpose_dict(p: IntendedPurpose) -> dict[str, Any]:
         "status": p.status, "author_ref": p.author_ref, "approved_by_ref": p.approved_by_ref,
         "reclassifies": p.reclassifies, "reviews": 1 if p.first_reviewer_ref else 0,
         "reviews_needed": 2 if p.reclassifies else 1,
-        "note": p.note, "created_at": p.created_at.isoformat(),
+        "note": p.note, "rto_minutes": p.rto_minutes, "created_at": p.created_at.isoformat(),
     }
 
 
@@ -53,7 +53,7 @@ def list_purposes() -> list[dict[str, Any]]:
 
 def propose(
     *, capability: str, statement: object, classification: object, intended_users: object,
-    legal_manufacturer: object, actor_ref: str,
+    legal_manufacturer: object, actor_ref: str, rto_minutes: object = None,
 ) -> dict[str, Any]:
     """A new version of the statement for one capability, as a proposal. The caller has checked
     that `capability` is a real one."""
@@ -64,6 +64,9 @@ def propose(
     maker = " ".join(legal_manufacturer.split()) if isinstance(legal_manufacturer, str) else ""
     if len(maker) > 120 or any(ord(ch) < 32 for ch in maker):
         raise _bad("legal_manufacturer")
+    if rto_minutes is not None and (isinstance(rto_minutes, bool) or not isinstance(
+            rto_minutes, int) or not 1 <= rto_minutes <= MAX_RTO_MINUTES):
+        raise _bad("rto_minutes")
     with transaction.atomic():
         newest = IntendedPurpose.objects.filter(capability=capability, **_scope()).order_by(
             "-version").first()
@@ -72,7 +75,7 @@ def propose(
         row = IntendedPurpose.objects.create(
             capability=capability, version=(newest.version + 1) if newest else 1,
             statement=clean, classification=classification, intended_users=users,
-            legal_manufacturer=maker, author_ref=actor_ref,
+            legal_manufacturer=maker, author_ref=actor_ref, rto_minutes=rto_minutes,
             reclassifies=approved is not None and approved.classification != classification,
             **_scope())
         record(actor_ref=actor_ref, action="safety.purpose_proposed", object_type="purpose",
@@ -139,6 +142,20 @@ def retire(ref: str, *, actor_ref: str, reason: object) -> dict[str, Any]:
                object_ref=row.public_id, outcome=AuditOutcome.ALLOWED,
                details={"capability": row.capability})
         return purpose_dict(row)
+
+
+MAX_RTO_MINUTES = 7 * 24 * 60          # a week: longer is not a recovery objective
+CLINICAL_PRIORITY = (Classification.CLINICAL_SUPPORT, Classification.REGULATED)
+
+
+def missing_recovery_for(capabilities: list[str]) -> list[str]:
+    """GHE-15 H-09 (DEV-471): which of these capabilities are clinical support or regulated in
+    their approved statement but state no recovery-time objective (sorted). Needs a bound tenant.
+    A capability with no approved statement at all is `missing_for`'s concern."""
+    return sorted(IntendedPurpose.objects.filter(
+        capability__in=capabilities, status=PurposeStatus.APPROVED,
+        classification__in=CLINICAL_PRIORITY, rto_minutes__isnull=True, **_scope()
+    ).values_list("capability", flat=True))
 
 
 def missing_for(capabilities: list[str]) -> list[str]:

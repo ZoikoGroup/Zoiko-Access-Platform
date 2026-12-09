@@ -1,3 +1,4 @@
+import { noteReadOnly, readOnlyMessage } from "@shared/readOnly";
 import type { NewQualification, Privilege, Qualification } from "@shared/Qualifications";
 import type { PushApi, PushState } from "@shared/PushCard";
 import type { AttachmentPayload, AttachmentRef } from "@shared/Attachments";
@@ -110,6 +111,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
       ...((init.headers as Record<string, string> | undefined) ?? {}),
     },
   });
+  noteReadOnly(res);
   if (!(res.headers.get("Content-Type") ?? "").includes("json")) {
     throw new ApiError("The server sent something that is not JSON (is the backend reachable?)");
   }
@@ -123,7 +125,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
       return v1<T>(path, init, true);
     }
     if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
-    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code, sent.fields ?? []);
+    throw new ApiError(readOnlyMessage(res.status, body) ?? (isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`), body.code, sent.fields ?? []);
   }
   return body;
 }

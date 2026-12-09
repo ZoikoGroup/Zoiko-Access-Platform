@@ -14,6 +14,7 @@ from django.db.models import Q
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.outbox import emit
+from foundation.request_context import get_acting_for
 from foundation.timeutil import Clock, utc_now
 
 from .models import (
@@ -509,6 +510,13 @@ def relationships_verified(
     refs = {p.pk: p.public_id for p in people}
     if condition == "SITE":
         return people_at_site(list(refs.values()), site)
+    # A patient or family member acting in ONE person's account (DEV-443) reaches only that
+    # person, for reading and for changes alike: the choice narrows, it never widens.
+    acting_for = get_acting_for()
+    if condition in ("OWN", "PROXY") and acting_for:
+        people = [p for p in people if p.public_id == acting_for]
+        if not people:
+            return set()
     if condition == "OWN":
         return {p.public_id for p in people if p.linked_actor_id == actor.pk}
     if condition == "REL":
@@ -592,8 +600,14 @@ def person_exists(person_public_id: str) -> bool:
         tenant_id=ctx.tenant_id).exists()
 
 
-def reachable_persons(actor_public_id: str, *, at: dt.datetime | None = None) -> list[str]:
-    """Patients this login may act as: their own record plus active proxy grants."""
+def reachable_persons(actor_public_id: str, *, at: dt.datetime | None = None,
+                      everyone: bool = False) -> list[str]:
+    """Patients this login may act as: their own record plus active proxy grants.
+
+    When the request names whose account the person is acting in (X-Zoiko-Acting-For, DEV-443),
+    only that one, and only if it is already reachable: a family member looking at their child's
+    account sees and changes only the child's things. `everyone` ignores it (the list to choose
+    from)."""
     when = utc_now() if at is None else _aware(at, "at")
     ctx = require_context()
     scope = {"cell_id": ctx.cell_id, "tenant_id": ctx.tenant_id}
@@ -610,4 +624,7 @@ def reachable_persons(actor_public_id: str, *, at: dt.datetime | None = None) ->
         when, "valid_from", "valid_until",
     ).select_related("person")
     found.update(g.person.public_id for g in grants)
+    only = "" if everyone else get_acting_for()
+    if only:
+        return [only] if only in found else []
     return sorted(found)

@@ -392,6 +392,29 @@ class AuthToken(CellScopedModel):
         ]
 
 
+class SignInSession(CellScopedModel):
+    """One sign-in on one device (URL architecture: /account/security, "security and sessions";
+    DEV-440). Its id is carried in the signed token, so a person can see where they are signed in
+    and end one session without signing out everywhere. Nothing secret is kept: the device is a
+    short label from the browser ("Chrome on Windows"), never the full browser string or address.
+    `epoch` is the credential's session epoch when it started: signing out everywhere (or a new
+    password) moves the epoch on, which ends every older session at once."""
+
+    actor = models.ForeignKey(Actor, on_delete=models.PROTECT, related_name="+")
+    epoch = models.PositiveIntegerField()
+    device = models.CharField(max_length=60, blank=True, default="")
+    expires_at = models.DateTimeField()
+    last_seen_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)
+    ended_by_ref = models.CharField(max_length=22, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="signin_scope_idx"),
+            models.Index(fields=["actor", "ended_at"], name="signin_actor_idx"),
+        ]
+
+
 class ReleaseNote(CellScopedModel):
     """One line of the platform's release log: what version went live, when, and what changed.
     Written by Zoiko staff by hand. Add-only: a wrong entry is answered by a new one, never edited.
@@ -468,9 +491,65 @@ class Incident(CellScopedModel):
     handoff_checked_at = models.DateTimeField(null=True, blank=True)
     # G-10: what customers and partners were told when service came back (SEV-0 and SEV-1).
     restoration_notice = models.CharField(max_length=1000, blank=True, default="")
+    # AT37 (DEV-452): the country whose regulator must hear of it, and by when. The time limit
+    # comes from ReportingLimit; with none set for that country and severity there is no deadline.
+    country = models.CharField(max_length=2, blank=True, default="")
+    report_due_at = models.DateTimeField(null=True, blank=True)
+    reported_at = models.DateTimeField(null=True, blank=True)
+    reported_by_ref = models.CharField(max_length=22, blank=True, default="")
+    report_number = models.CharField(max_length=120, blank=True, default="")
+    report_overdue_at = models.DateTimeField(null=True, blank=True)
+    # G-09 (DEV-463): set when the incident is about one partner (the webhook address that missed
+    # its delivery target), so partner incidents are reported apart from the platform's own.
+    partner_ref = models.CharField(max_length=22, blank=True, default="")
+    # G-06 (DEV-470): a security incident. When it also touches patient safety it is JOINT: the
+    # owner and deputy are one security person (R11) and one safety officer (R12), BOTH must say
+    # "I have it" (the second is co_acknowledged), and whoever recorded the clinical hand-off may
+    # not be the one who closes it: the clinical veto stays independent.
+    security = models.BooleanField(default=False)
+    co_acknowledged_at = models.DateTimeField(null=True, blank=True)
+    co_acknowledged_by_ref = models.CharField(max_length=22, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="incident_scope_idx")]
+
+
+class ReportingLimit(CellScopedModel):
+    """AT37 (DEV-452): how many hours there are to report an incident of one severity to one
+    country's regulator, counted from when Zoiko learned of it. Set by a safety officer in the
+    platform tenant. None are preset: the law is the regulators', not ours to guess."""
+
+    country = models.CharField(max_length=2)
+    severity = models.CharField(max_length=8, choices=IncidentSeverity.choices)
+    hours = models.PositiveIntegerField()
+    set_by_ref = models.CharField(max_length=22)
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [models.UniqueConstraint(
+            fields=["cell_id", "tenant_id", "country", "severity"], name="reporting_limit_once")]
+
+
+class IncidentNotice(CellScopedModel):
+    """AT40 (DEV-452): a notice to a clinic affected by an incident, which its administrator must
+    acknowledge. Kept twice with the same notice_ref: in the platform tenant (side "sent") and in
+    the clinic's own tenant (side "received"), so each sees it under its own row-level security.
+    Never patient details: the title, severity and a message written by Zoiko staff."""
+
+    notice_ref = models.CharField(max_length=22)
+    side = models.CharField(max_length=8)                  # sent | received
+    incident_ref = models.CharField(max_length=22)
+    clinic_tenant_ref = models.CharField(max_length=22)
+    title = models.CharField(max_length=120)
+    severity = models.CharField(max_length=8)
+    message = models.CharField(max_length=1000)
+    recorded_by_ref = models.CharField(max_length=22)
+    acknowledged_at = models.DateTimeField(null=True, blank=True)
+    acknowledged_by_ref = models.CharField(max_length=22, blank=True, default="")
+    acknowledgment_note = models.CharField(max_length=300, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [models.UniqueConstraint(
+            fields=["cell_id", "tenant_id", "notice_ref"], name="incident_notice_once")]
 
 
 class IncidentEvent(CellScopedModel):

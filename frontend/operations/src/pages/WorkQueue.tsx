@@ -7,8 +7,10 @@ import type { WorkItem } from "../types";
 import type { PageId } from "../nav";
 import { Card, Pill, Table } from "../ui";
 import { NoStaff } from "./Appointments";
+import { ContactTaskPanel } from "../ContactTaskPanel";
 
-const WHERE: Record<WorkItem["kind"], { page: PageId; textKey: MessageKey }> = {
+// A "contact this patient another way" task (TC39) is done here, in its own panel, so it has no page.
+const WHERE: Partial<Record<WorkItem["kind"], { page: PageId; textKey: MessageKey }>> = {
   confirm_booking: { page: "appointments", textKey: "ops.dash.openAppointments" },
   decide_referral: { page: "referrals", textKey: "ops.work.openReferrals" },
   answer_message: { page: "messages", textKey: "ops.work.openMessages" },
@@ -53,6 +55,7 @@ export function WorkQueue({ staff, onGo }: { staff: Staff | null; onGo: (page: P
   const [busy, setBusy] = useState("");
   const [historyFor, setHistoryFor] = useState("");            // the item whose steps are shown
   const loadHistory = useCallback(() => getWorkHistory(historyFor), [historyFor]);
+  const [contactFor, setContactFor] = useState("");            // the contact task being recorded
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -122,13 +125,20 @@ export function WorkQueue({ staff, onGo }: { staff: Staff | null; onGo: (page: P
                   {i.assigned_to === "" && <button className="btn" style={NOWRAP} disabled={busy === i.id} onClick={() => void act(i.id, claimWork)}>{t("ops.work.takeIt")}</button>}
                   {i.assigned_to === data.me && <button className="btn ghost" style={NOWRAP} disabled={busy === i.id} onClick={() => void act(i.id, releaseWork)}>{t("ops.work.giveBack")}</button>}{" "}
                   {i.kind === "tell_cancelled" && <><button className="btn" style={NOWRAP} disabled={busy === i.id} onClick={() => void act(i.id, partnerTold)}>{t("ops.work.haveTold")}</button>{" "}</>}
-                  <button className="btn ghost" style={NOWRAP} onClick={() => onGo(WHERE[i.kind].page)}>{t(WHERE[i.kind].textKey)}</button>{" "}
+                  {i.kind === "contact_patient"
+                    ? <button className="btn" style={NOWRAP} onClick={() => setContactFor(contactFor === i.subject ? "" : i.subject)}>{t("ops.work.recordContact")}</button>
+                    : WHERE[i.kind] && <button className="btn ghost" style={NOWRAP} onClick={() => onGo(WHERE[i.kind]!.page)}>{t(WHERE[i.kind]!.textKey)}</button>}{" "}
                   <button className="btn ghost" style={NOWRAP} onClick={() => setHistoryFor(historyFor === i.id ? "" : i.id)}>{historyFor === i.id ? t("ops.appts.hideHistory") : t("ops.appts.history")}</button>
                 </span>,
               ])} />
           )}
         </Card>
       </div>
+      {contactFor && (
+        <div className="grid">
+          <ContactTaskPanel key={contactFor} id={contactFor} onClose={() => setContactFor("")} onDone={() => void load()} />
+        </div>
+      )}
       {historyFor && (
         <div className="grid">
           <Card title={t("ops.work.historyTitle")} sub={t("ops.work.historySub")}

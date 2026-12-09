@@ -27,6 +27,8 @@ const WORDS: Record<string, string> = translated({
   zoiko_two_step: "plat.readiness.zoikoStaffMustUse",
   cto_signoff: "plat.readiness.signedByTheCto", clinical_lead_signoff: "plat.readiness.signedByTheClinical",
   key_recovery: "plat.readiness.twoPeopleHoldA",
+  audit_complete: "plat.readiness.auditComplete",
+  sli_definition: "plat.readiness.sliDefinition",
 });
 const TITLES: Record<string, string> = translated({
   key_recovery: "plat.readiness.holdsASealedCopy", cto: "plat.readiness.ctoSignsReleases",

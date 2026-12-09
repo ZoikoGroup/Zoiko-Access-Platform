@@ -72,7 +72,7 @@ MAX_STRING = 2000
 _ID = re.compile(r"^[A-Za-z0-9\-.]{1,64}$")
 _REFERENCE = re.compile(
     r"^(Patient|Practitioner|PractitionerRole|Organization|ServiceRequest|"
-    r"DiagnosticReport|Observation)/[A-Za-z0-9\-.]{1,64}$"
+    r"DiagnosticReport|Observation|CommunicationRequest)/[A-Za-z0-9\-.]{1,64}$"
 )
 _INSTANT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
 _CODE = re.compile(r"^[^\s]+(\s[^\s]+)*$")
@@ -98,6 +98,19 @@ SERVICE_REQUEST_INTENT = {
     "option",
 }
 PRIORITY = {"routine", "urgent", "asap", "stat"}
+# A partner asking Zoiko to tell a patient something about an order (GHE-16 TC57, DEV-450). No free
+# text is taken: the partner picks one of Zoiko's fixed notices, and Zoiko words it.
+PARTNER_NOTICE_SYSTEM = "https://zoiko.invalid/fhir/CodeSystem/partner-notice"
+PARTNER_NOTICES = ("sample_needed", "appointment_needed", "please_contact")
+COMMUNICATION_REQUEST_STATUS = {
+    "draft", "active", "on-hold", "revoked", "completed", "entered-in-error", "unknown",
+}
+# What a partner says happened when it contacted the patient itself (GHE-16 TC58).
+COMMUNICATION_STATUS = {
+    "preparation", "in-progress", "not-done", "on-hold", "stopped", "completed",
+    "entered-in-error", "unknown",
+}
+PARTICIPATION_MODE_SYSTEM = "http://terminology.hl7.org/CodeSystem/v3-ParticipationMode"
 REPORT_STATUS = {
     "registered",
     "partial",
@@ -157,11 +170,40 @@ _ALLOWED = {
         "referenceRange",
         "interpretation",
     },
+    # GHE-16 TC57 (DEV-450): "please tell this patient X" about one order. basedOn is checked
+    # by the intake, not here, so a message that lost its order is held with that reason (TC59).
+    "CommunicationRequest": {
+        "resourceType",
+        "id",
+        "identifier",
+        "status",
+        "priority",
+        "category",
+        "subject",
+        "basedOn",
+        "authoredOn",
+    },
+    # GHE-16 TC58: what happened when the partner contacted the patient. No content of what was
+    # said: only whether, when and how.
+    "Communication": {
+        "resourceType",
+        "id",
+        "identifier",
+        "status",
+        "statusReason",
+        "category",
+        "subject",
+        "basedOn",
+        "medium",
+        "sent",
+    },
 }
 _REQUIRED = {
     "ServiceRequest": ("status", "intent", "subject"),
     "DiagnosticReport": ("status", "code", "subject", "basedOn"),
     "Observation": ("status", "code", "subject"),
+    "CommunicationRequest": ("id", "status", "category", "subject"),
+    "Communication": ("id", "status", "subject"),
 }
 OBSERVATION_STATUS = {
     "registered", "preliminary", "final", "amended", "corrected", "cancelled",
@@ -175,7 +217,8 @@ _FORBIDDEN = {"contained", "text", "extension", "modifierExtension", "meta"}
 @dataclass(frozen=True)
 class Issue:
     path: str
-    code: str  # required | value | unknown_element | forbidden | format | size
+    code: str  # required | value | unknown_element | forbidden | format | size |
+    #            assigning_authority (DEV-455)
     text: str
 
 
@@ -370,7 +413,8 @@ def validate(resource: Any, profile: str | None = None) -> list[Issue]:
         return _bundle(resource, profile)
     if kind not in _ALLOWED:
         return [Issue("resourceType", "value",
-                      "only ServiceRequest, DiagnosticReport, Observation or a Bundle")]
+                      "only ServiceRequest, DiagnosticReport, Observation, "
+                      "CommunicationRequest, Communication or a Bundle")]
     for name in resource:
         if name in _FORBIDDEN:
             _issue(out, name, "forbidden", "not accepted: it could hold personal data")
@@ -384,7 +428,16 @@ def validate(resource: Any, profile: str | None = None) -> list[Issue]:
     if "identifier" in resource:
         _check_identifier(out, "identifier", resource["identifier"])
     if "subject" in resource:
-        _check_reference(out, "subject", resource["subject"])
+        subject = resource["subject"]
+        if isinstance(subject, dict) and "identifier" in subject:
+            # GHE-05 AT-11 (DEV-455): a patient is named only by the per-order reference Zoiko
+            # issued. An identifier from any assigning authority (a national number, another
+            # system's medical record number) is never matched to a person: the message is held.
+            _issue(out, "subject.identifier", "assigning_authority",
+                   "patients are named only by the reference Zoiko issued for the order; an "
+                   "identifier from another assigning authority is never matched")
+        else:
+            _check_reference(out, "subject", subject)
     if "code" in resource:
         _check_coding(out, "code", resource["code"])
     if "category" in resource:
@@ -398,6 +451,10 @@ def validate(resource: Any, profile: str | None = None) -> list[Issue]:
         _service_request(out, resource)
     elif kind == "Observation":
         _observation(out, resource)
+    elif kind == "CommunicationRequest":
+        _communication_request(out, resource)
+    elif kind == "Communication":
+        _communication(out, resource)
     else:
         _diagnostic_report(out, resource)
     if profile == UK_CORE:
@@ -427,6 +484,66 @@ def _service_request(out: list[Issue], r: dict[str, Any]) -> None:
         _check_reference(out, f"performer[{i}]", p)
     if "performer" in r and not isinstance(r["performer"], list):
         _issue(out, "performer", "format", "a list of references")
+
+
+def _based_on(out: list[Issue], r: dict[str, Any]) -> None:
+    if "basedOn" not in r:
+        return
+    refs = r["basedOn"]
+    if not isinstance(refs, list) or not 1 <= len(refs) <= 3:
+        _issue(out, "basedOn", "format", "a list of 1 to 3 references")
+        return
+    for i, ref in enumerate(refs):
+        _check_reference(out, f"basedOn[{i}]", ref)
+
+
+def partner_notice_of(resource: dict[str, Any]) -> str:
+    """The fixed notice a CommunicationRequest asks for, or "" if it names none of ours."""
+    for cat in resource.get("category") or []:
+        for c in _codings(cat):
+            if c.get("system") == PARTNER_NOTICE_SYSTEM and c.get("code") in PARTNER_NOTICES:
+                return str(c["code"])
+    return ""
+
+
+def _communication_request(out: list[Issue], r: dict[str, Any]) -> None:
+    if "status" in r:
+        _one_of(out, "status", r["status"], COMMUNICATION_REQUEST_STATUS)
+    if "priority" in r:
+        _one_of(out, "priority", r["priority"], PRIORITY)
+    if "authoredOn" in r and (
+        not isinstance(r["authoredOn"], str) or not _INSTANT.match(r["authoredOn"])
+    ):
+        _issue(out, "authoredOn", "format", "a date and time with a time zone")
+    _based_on(out, r)
+    if isinstance(r.get("category"), list) and not partner_notice_of(r):
+        _issue(out, "category", "value",
+               f"one of Zoiko's notices ({PARTNER_NOTICE_SYSTEM}: {', '.join(PARTNER_NOTICES)})")
+
+
+def medium_of(resource: dict[str, Any]) -> str:
+    """How the partner contacted the patient (a v3-ParticipationMode code), or ""."""
+    for concept in resource.get("medium") or []:
+        for c in _codings(concept):
+            if c.get("system") == PARTICIPATION_MODE_SYSTEM:
+                return str(c.get("code", ""))[:32]
+    return ""
+
+
+def _communication(out: list[Issue], r: dict[str, Any]) -> None:
+    if "status" in r:
+        _one_of(out, "status", r["status"], COMMUNICATION_STATUS)
+    if "sent" in r and (not isinstance(r["sent"], str) or not _INSTANT.match(r["sent"])):
+        _issue(out, "sent", "format", "a date and time with a time zone")
+    _based_on(out, r)
+    if "statusReason" in r:
+        _check_coding(out, "statusReason", r["statusReason"])
+    media = r.get("medium")
+    if "medium" in r and (not isinstance(media, list) or not 1 <= len(media) <= 3):
+        _issue(out, "medium", "format", "a list of 1 to 3 codes")
+    elif isinstance(media, list):
+        for i, m in enumerate(media):
+            _check_coding(out, f"medium[{i}]", m)
 
 
 MAX_PDF_BYTES = 5 * 1024 * 1024

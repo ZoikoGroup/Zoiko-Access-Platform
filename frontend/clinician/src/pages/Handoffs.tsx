@@ -107,7 +107,7 @@ export function Handoffs() {
           {data && data.sent.length === 0 ? <div className="empty">{t("clin.hand.nothingSent")}</div> : data?.sent.map((h) => (
             <div key={h.id} className="appt">
               <div className="info">
-                <b>{t("clin.hand.toLine", { patient: h.patient_name || t("clin.hand.aPatient"), to: h.to_name ?? "" })} <Pill kind={STATE[h.state].kind}>{t(h.state === "timed_out" && h.decline_reason === LEFT ? "clin.hand.cameBack" : STATE[h.state].text)}</Pill></b>
+                <b>{t("clin.hand.toLine", { patient: h.patient_name || t("clin.hand.aPatient"), to: h.to_name ?? "" })} <Pill kind={STATE[h.state].kind}>{t((h.state === "timed_out" || h.state === "declined") && h.decline_reason === LEFT ? "clin.hand.cameBack" : STATE[h.state].text)}</Pill></b>
                 <small>{t("clin.hand.nowWith", { who: h.holder_name || t("clin.hand.you") })}{h.decline_reason === LEFT ? ` ${t("clin.hand.recipientLeft")}` : h.decline_reason ? ` ${t("clin.hand.reasonGiven", { reason: h.decline_reason })}` : ""}</small>
               </div>
               {h.state === "offered" && <button className="btn ghost" disabled={busy} onClick={() => void run(() => handoffStep(h.id, "cancel"))}>{t("clin.hand.withdraw")}</button>}
