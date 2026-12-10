@@ -36,7 +36,7 @@ test("support sees the rota, who has been paged, and checks a hand-off", async (
 
   const found = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
   expect(found.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
-  await page.getByText("Open ones first, then newest").scrollIntoViewIfNeeded();
+  await page.getByText("Open ones first, in the order to work them", { exact: false }).scrollIntoViewIfNeeded();
   await page.getByRole("button", { name: "It is in place" }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: "test-results/on-call-wide.png" });
   await page.getByText("On-call rota").scrollIntoViewIfNeeded();
