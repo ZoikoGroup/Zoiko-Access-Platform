@@ -91,10 +91,18 @@ def test_3_never_mark_a_critical_result_reviewed_from_a_message_or_an_opened_scr
     treating doctor), and test_exchange.py proves that a delivered message, a critical rating and
     an opened summary never count as review. Any NEW route about results or critical findings fails
     here until it is added on purpose.
+
+    The critical-cover routes (DEV-593) are who is on duty and under which standing protocol. None
+    of them takes a result or marks one reviewed.
     """
     routes = [str(u.pattern) for u in api_urls.urlpatterns]
     assert [r for r in routes if "result" in r or "critical" in r] == [
-        "exchange/requests/<str:request_id>/result"
+        "exchange/requests/<str:request_id>/result",
+        "staff/critical-cover",
+        "staff/critical-cover/shifts",
+        "staff/critical-cover/shifts/<str:shift_id>/end",
+        "staff/critical-cover/protocols",
+        "staff/critical-cover/protocols/<str:protocol_id>/end",
     ]
 
 

@@ -263,6 +263,8 @@ export const advanceAiPermit = (id: string, to: string, reason = "", days?: numb
   post(`staff/ai/permits/${encodeURIComponent(id)}/advance`, { to, reason, ...(days ? { days } : {}) });
 export const claimWork = (id: string) => post(`staff/work/${encodeURIComponent(id)}/claim`);
 export const releaseWork = (id: string) => post(`staff/work/${encodeURIComponent(id)}/release`);
+/** "I have cancelled it in the booking system." */
+export const partnerTold = (id: string) => post(`staff/work/${encodeURIComponent(id)}/partner-told`);
 /** Every step of one work item, oldest first (who took it, gave it back, closed it). */
 export const getWorkHistory = (id: string) =>
   v1<BookingHistoryData>(`staff/work/${encodeURIComponent(id)}/history`);
@@ -534,6 +536,21 @@ export const addPartner = async (label: string, allowed_types: string[]) =>
   (await post<{ client: PartnerClient }>("staff/integrations/partners", { label, allowed_types })).client;
 export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors") =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`)).client;
+export const setPartnerAuthority = async (id: string, authority: string) =>
+  (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/patient-authority`, { authority })).client;
+export interface CriticalCover {
+  covered_now: boolean;
+  shifts: { id: string; doctor: string; starts_at: string; ends_at: string }[];
+  protocols: { id: string; partner_name: string; agreement: string; review_on: string; in_force: boolean }[];
+  doctors: { id: string; name: string }[];
+  partners: { id: string; name: string }[];
+}
+export const getCriticalCover = () => v1<CriticalCover>("staff/critical-cover");
+export const addDutyShift = (body: { doctor: string; ends_at: string }) => post<{ shift: string }>("staff/critical-cover/shifts", body);
+export const endDutyShift = (id: string) => post<{ ended: boolean }>(`staff/critical-cover/shifts/${encodeURIComponent(id)}/end`);
+export const addCriticalProtocol = (body: { partner: string; agreement: string; review_on: string }) =>
+  post<{ protocol: unknown }>("staff/critical-cover/protocols", body);
+export const endCriticalProtocol = (id: string) => post<{ ended: boolean }>(`staff/critical-cover/protocols/${encodeURIComponent(id)}/end`);
 export const listInboundEvents = async () =>
   (await v1<{ events: InboundEvent[] }>("staff/integrations/inbound")).events;
 export const listInboundEventsPage = (cursor?: string | null) =>
@@ -590,11 +607,16 @@ export const getPatients = async () => (await v1<{ patients: PatientRow[] }>("st
 
 // ---- team management (administrators only; the server enforces it) ----
 export const inviteStaff = (email: string, role: string) => post("staff/members", { email, role });
-/** Switching someone off also hands their open work back to the clinic's queue and moves care
- *  offered to them on (GHE-16 TC11): `released` and `rerouted` say how much. */
+/** What was moved out of a person's name when they were switched off (DEV-588). */
+export interface MovedWork { work_items?: number; handoffs?: number; referral_inboxes?: number; care_tasks?: number }
+/** Switching someone off also hands their open work back and moves care offered to them on
+ *  (GHE-16 TC11): `moved` counts everything, `member.released` and `.rerouted` the first two. */
 export const setMemberStatus = (id: string, status: "active" | "suspended") =>
-  post<{ member: { id: string; status: string; released?: number; rerouted?: number } }>(
+  post<{ moved: MovedWork; member: { id: string; status: string; released?: number; rerouted?: number } }>(
     `staff/members/${encodeURIComponent(id)}/status`, { status });
+export interface DepartedRow { who: string; when?: string; zone?: string }
+export type DepartedWork = Record<"appointments" | "results" | "care_tasks" | "handoffs", DepartedRow[]>;
+export const getDepartedWork = () => v1<DepartedWork>("staff/departed-work");
 /** Give a team member one more role here, or end one with a reason (DEV-444). */
 export const addMemberRole = (id: string, role: string) =>
   post(`staff/members/${encodeURIComponent(id)}/roles`, { role });
@@ -845,7 +867,7 @@ export interface BookingSystem {
 }
 export interface PartnerOperation {
   public_id: string; connector_key: string; operation_type: string; subject_ref: string;
-  state: "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead";
+  state: "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead" | "withdrawn";
   attempts: number; polls: number; partner_ref: string; last_code: string; last_error: string;
   created_at: string; sent_at: string | null; finished_at: string | null; source_confirmed: boolean;
 }

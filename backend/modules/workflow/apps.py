@@ -32,3 +32,8 @@ class WorkflowConfig(AppConfig):
         from .handoffs import sweep_all_tenants
 
         periodic.register("workflow.handoffs", 300.0, sweep_all_tenants)
+
+        # Nothing stays in the name of somebody who can no longer do it (DEV-588).
+        from .departures import EVERY_SECONDS, release_all_tenants
+
+        periodic.register("workflow.departures", EVERY_SECONDS, release_all_tenants)

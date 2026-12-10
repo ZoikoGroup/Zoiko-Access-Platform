@@ -223,6 +223,9 @@ export interface IncidentRow {
   safety_impact: boolean;
   handoff_note: string;
   handoff_by: string;
+  // DEV-590: what shows the hand-off is in place, who checked it, and the last escalation
+  handoff_by_ref: string; handoff_evidence: string; handoff_checked_by: string; handoff_checked_at: string | null;
+  all_paged_at: string | null;
   // DEV-202: on call for it, and whether anyone has said "I have it"
   owner: string; deputy: string; owner_ref: string; deputy_ref: string;
   acknowledged_at: string | null; escalated_at: string | null;
@@ -278,10 +281,23 @@ export const assessIncident = (id: string, severity: string, note: string) =>
   v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/assess`, {
     method: "POST", body: JSON.stringify({ severity, note }),
   });
-export const recordHandoff = (id: string, note: string) =>
+export const recordHandoff = (id: string, note: string, evidence: string) =>
   v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/handoff`, {
-    method: "POST", body: JSON.stringify({ note }),
+    method: "POST", body: JSON.stringify({ note, evidence }),
   });
+export const checkHandoff = (id: string, in_place: boolean, note: string) =>
+  v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/handoff-check`, {
+    method: "POST", body: JSON.stringify({ in_place, note }),
+  });
+export const flagSafety = (id: string) =>
+  v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/safety`, { method: "POST", body: "{}" });
+export interface OnCallShift { id: string; owner: string; deputy: string; starts_at: string; ends_at: string }
+export interface OnCallRota { covered_now: boolean; me: string; shifts: OnCallShift[] }
+export const getRota = () => v1<OnCallRota>("platform/on-call");
+export const addShift = (body: { owner: string; deputy: string; starts_at: string; ends_at: string }) =>
+  v1<{ shift: OnCallShift }>("platform/on-call", { method: "POST", body: JSON.stringify(body) });
+export const endShift = (id: string) =>
+  v1<{ shift: OnCallShift }>(`platform/on-call/${encodeURIComponent(id)}/end`, { method: "POST", body: "{}" });
 export const recordFollowup = (id: string, note: string) =>
   v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/followup`, {
     method: "POST", body: JSON.stringify({ note }),
@@ -393,7 +409,7 @@ export const releaseStep = (id: string, step: "sign" | "veto" | "evaluate", body
   v1<{ release: ReleaseReadiness }>(`platform/readiness/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 
 export interface PackManifest {
-  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string };
+  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string> };
   capabilities: Record<string, boolean>;
   evidence: Record<string, string>;
   validity: { expires_on: string | null };

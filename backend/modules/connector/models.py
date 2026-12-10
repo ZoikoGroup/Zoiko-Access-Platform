@@ -28,6 +28,7 @@ class OperationState(models.TextChoices):
     REJECTED = "rejected", "Refused by the partner"
     UNKNOWN = "unknown", "Outcome unknown"
     DEAD = "dead", "Needs a person"
+    WITHDRAWN = "withdrawn", "Withdrawn before it was sent"      # DEV-589
 
 
 # States from which nothing more happens by itself.
@@ -54,6 +55,8 @@ class ExternalOperation(CellScopedModel):
     next_attempt_at = models.DateTimeField(default=utc_now)
     sent_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    # Set when what was asked is no longer wanted (DEV-589): it is never sent (again).
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
     partner_ref = models.CharField(max_length=128, blank=True, default="")
     last_error = models.CharField(max_length=64, blank=True, default="")   # exception CLASS only
     last_code = models.CharField(max_length=64, blank=True, default="")    # partner reason code
@@ -85,6 +88,7 @@ class OperationEventType(models.TextChoices):
     DEAD = "dead", "Gave up"
     REDRIVEN = "redriven", "Put back in the queue by a person"
     RESOLVED = "resolved", "Settled by a person"
+    WITHDRAWN = "withdrawn", "No longer wanted"
 
 
 class OperationEvent(CellScopedModel):

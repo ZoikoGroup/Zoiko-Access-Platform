@@ -3,7 +3,7 @@
 This is the ONLY module other domain modules may import from `modules.workflow`.
 Everything else (models, services, domain rules) is private. Enforced by import-linter.
 """
-from . import handoffs
+from . import critical_cover, departures, handoffs
 from .history import item_history
 from .services import (
     MAX_CLOSED_DAYS,
@@ -11,15 +11,16 @@ from .services import (
     list_closed,
     list_items,
     open_count,
+    partner_told,
     release,
     release_all_held_by,
 )
 from .subscribers import register_subscribers
 
 __all__ = [
-    "handoffs",
+    "critical_cover", "departures", "handoffs",
     "MAX_CLOSED_DAYS", "claim", "item_history", "list_closed", "list_items",
-    "register_subscribers", "release",
+    "partner_told", "register_subscribers", "release",
     "release_all_held_by",                                    # TC11, DEV-436
     "open_count",                                             # D-09, DEV-478
 ]

@@ -272,6 +272,40 @@ def request_operation(
         return operation_dict(existing)  # the same request: same operation
 
 
+# --------------------------------------------------------------------------- no longer wanted
+
+
+def _stop(op: ExternalOperation, now: dt.datetime) -> None:
+    op.state, op.finished_at = OperationState.WITHDRAWN, now
+    op.save(update_fields=["state", "finished_at", "updated_at"])
+    _log(op, OperationEventType.WITHDRAWN, now=now)
+
+
+def withdraw(*, subject_ref: str, operation_type: str, clock: Clock | None = None
+             ) -> list[dict[str, str]]:
+    """What was asked about this subject is no longer wanted (GHE-12 WF-T27). What has not gone
+    never goes. Returns the operations the partner may already have, for a person to follow up;
+    each is returned once, however often this is called."""
+    now = utc_now(clock)
+    may_hold: list[dict[str, str]] = []
+    with transaction.atomic():
+        for op in ExternalOperation.objects.select_for_update().filter(
+                subject_ref=subject_ref, operation_type=operation_type,
+                withdrawn_at__isnull=True, **_scope()
+        ).exclude(state=OperationState.REJECTED):
+            arrived = op.state in (OperationState.SENT, OperationState.ACCEPTED,
+                                   OperationState.UNKNOWN, OperationState.CONFIRMED
+                                   ) or _may_have_arrived(op)
+            op.withdrawn_at = now
+            op.save(update_fields=["withdrawn_at", "updated_at"])
+            if op.state == OperationState.PENDING:
+                _stop(op, now)
+            if arrived:
+                may_hold.append({"public_id": op.public_id,
+                                 "organization_ref": op.organization_ref})
+    return may_hold
+
+
 # --------------------------------------------------------------------------- sending
 
 
@@ -324,10 +358,16 @@ def _claim_due(now: dt.datetime, limit: int) -> list[ExternalOperation]:
     workers may run at once: a locked row is skipped, never taken twice. A connector whose
     circuit is open keeps its operations waiting here (DEV-221)."""
     with tenant_transaction():
+        # Whatever brought one back to the queue (a failed try, "no record", a person), one that
+        # is no longer wanted never goes (DEV-589).
+        for op in ExternalOperation.objects.select_for_update(skip_locked=True).filter(
+                state=OperationState.PENDING, withdrawn_at__isnull=False, **_scope()):
+            _stop(op, now)
         due = _passable(
             list(
                 ExternalOperation.objects.select_for_update(skip_locked=True)
-                .filter(state=OperationState.PENDING, next_attempt_at__lte=now, **_scope())
+                .filter(state=OperationState.PENDING, next_attempt_at__lte=now,
+                        withdrawn_at__isnull=True, **_scope())
                 .order_by("next_attempt_at")[: limit * 5]
             ),
             now,

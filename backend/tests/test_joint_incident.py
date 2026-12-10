@@ -6,6 +6,7 @@ import pytest
 
 from foundation.cell_context import tenant_transaction
 from foundation.errors import ZoikoError
+from foundation.timeutil import utc_now
 from modules.trust import api as trust
 from modules.trust.models import Incident
 from tests.test_incident_oncall import assign, dev_login, kinds  # noqa: F401
@@ -18,6 +19,12 @@ pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("
 def ack(world, ref, who):
     with tenant_transaction(world.ctx):
         return trust.acknowledge_incident(incident_ref=ref, actor_ref=who)
+
+
+def checked(world, ref):
+    """A second person has confirmed the hand-off is in place (DEV-590): needed before it closes."""
+    with tenant_transaction(world.ctx):
+        Incident.objects.filter(public_id=ref).update(handoff_checked_at=utc_now())
 
 
 def joint(world, **fields):
@@ -47,6 +54,7 @@ def test_both_must_say_they_have_it_before_it_can_close(world):
         ack(world, ref, world.tess)                                # the same person twice: no
     ack(world, ref, world.iyer)                                    # the safety officer too
     assert "co_acknowledged" in kinds(world, ref)
+    checked(world, ref)
     assert resolve(world, ref, **notice).status_code == 200
 
 
@@ -63,6 +71,7 @@ def test_whoever_recorded_the_clinical_hand_off_cannot_close_it(world):
     vetoed = resolve(world, ref, subject="tess", **notice)
     assert vetoed.status_code == 403
     assert json.loads(vetoed.content)["fields"] == ["clinical_veto"]
+    checked(world, ref)
     assert resolve(world, ref, subject="sam", **notice).status_code == 200
 
 

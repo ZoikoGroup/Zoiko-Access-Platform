@@ -212,8 +212,8 @@
   "req_id": "WF-T27",
   "group": "Lifecycle",
   "title": "A pending partner action exists when cancellation occurs.",
-  "status": "not_built",
-  "evidence": "No partner actions to reconcile on cancellation."
+  "status": "met",
+  "evidence": "Cancelling or moving an appointment withdraws what has not been sent to the clinic's booking system and never sends it later; where the system may already hold it, the clinic gets work to cancel it there (test_cancel_partner.py, DEV-589)."
  },
  {
   "source": "GHE-12",
@@ -268,8 +268,8 @@
   "req_id": "WF-T34",
   "group": "Evidence",
   "title": "Closure export requested by employer without clinical disclosure rights.",
-  "status": "not_built",
-  "evidence": "No closure export."
+  "status": "partly",
+  "evidence": "An employer never receives a person's health information (test_prohibitions.py, test_programme.py). There is no closure export to request."
  },
  {
   "source": "GHE-12",
@@ -364,8 +364,8 @@
   "req_id": "WF-T46",
   "group": "Retries",
   "title": "Remote cancellation not acknowledged.",
-  "status": "not_built",
-  "evidence": "No external cancellation."
+  "status": "partly",
+  "evidence": "A cancellation the booking system may not know about stays on the clinic's work queue until a person confirms it (test_cancel_partner.py, DEV-589). No cancel message is sent to the system."
  },
  {
   "source": "GHE-12",
@@ -396,8 +396,8 @@
   "req_id": "WF-T50",
   "group": "Regional",
   "title": "Cross-border receiver is unapproved while source is valid.",
-  "status": "not_built",
-  "evidence": "No cross-border handling."
+  "status": "partly",
+  "evidence": "Only approved outgoing addresses are used, and none outside the allowed countries (test_egress.py, test_residency.py). A receiving organization's own approval is not modelled."
  },
  {
   "source": "GHE-12",
@@ -452,8 +452,8 @@
   "req_id": "WF-T57",
   "group": "Operations",
   "title": "Patient locale lacks approved emergency text.",
-  "status": "not_built",
-  "evidence": "No locale-specific emergency text."
+  "status": "met",
+  "evidence": "A signed country pack may carry emergency wording per language; a signed-in patient sees it on Help and Messages when their browser asks for that language first, and otherwise the app's own English. Nothing is translated by the system, another language is never substituted, disagreeing packs give no answer, and a pack whose default language is not English cannot be signed without wording in it (test_emergency_wording.py, DEV-591). The sign-in page stays in English: the country is not known there. No real translated wording has been entered."
  },
  {
   "source": "GHE-12",

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from collections.abc import Callable
 from typing import Any
 
 from django.db import transaction
@@ -209,3 +210,47 @@ def overdue_count(organization_ref: str, clock: Clock | None = None) -> int:
     return CareTask.objects.filter(
         plan__organization_ref=organization_ref, plan__status=PlanStatus.ACTIVE,
         status=TaskStatus.OPEN, due_on__lt=utc_now(clock).date(), **_scope()).count()
+
+
+def release_tasks(works_at: Callable[[str, str], bool]) -> int:
+    """Open tasks owned by a staff member who no longer works at the plan's clinic lose the name, so
+    somebody else is given them (DEV-588)."""
+    moved = 0
+    with transaction.atomic():
+        for t in CareTask.objects.select_for_update().select_related("plan").filter(
+                owner_kind="staff", status=TaskStatus.OPEN, plan__status=PlanStatus.ACTIVE,
+                **_scope()).exclude(owner_ref=""):
+            if works_at(t.owner_ref, t.plan.organization_ref):
+                continue
+            t.owner_ref = ""
+            t.entity_version += 1
+            t.save(update_fields=["owner_ref", "entity_version", "updated_at"])
+            _audit("system", "task_unowned", t.plan.public_id)
+            moved += 1
+    return moved
+
+
+def unowned_tasks(organization_ref: str) -> list[dict[str, str]]:
+    """Open staff tasks with nobody named. No titles: they are clinical."""
+    rows = CareTask.objects.filter(
+        owner_kind="staff", owner_ref="", status=TaskStatus.OPEN, plan__status=PlanStatus.ACTIVE,
+        plan__organization_ref=organization_ref, **_scope()).order_by("due_on", "created_at")
+    return [{"who": "", "when": t.due_on.isoformat() if t.due_on else ""} for t in rows[:200]]
+
+
+def assign_task(*, task_ref: str, owner_ref: Any, allowed: list[str], by: str) -> dict[str, Any]:
+    """Give an open staff task to a named colleague."""
+    if owner_ref not in allowed:
+        raise _bad("owner")
+    with transaction.atomic():
+        t = CareTask.objects.select_for_update().select_related("plan").filter(
+            public_id=task_ref, **_scope()).first()
+        if t is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        if t.owner_kind != "staff" or t.status != TaskStatus.OPEN:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        t.owner_ref = owner_ref
+        t.entity_version += 1
+        t.save(update_fields=["owner_ref", "entity_version", "updated_at"])
+        _audit(by, "task_assigned", t.plan.public_id)
+        return task_dict(t, utc_now().date())

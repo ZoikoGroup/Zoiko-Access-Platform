@@ -68,8 +68,8 @@
   "req_id": "T-09",
   "group": "Authentication and authorization",
   "title": "Interactive OAuth flow enforces PKCE and exact registered redirect URI.",
-  "status": "not_built",
-  "evidence": "No OAuth: partners use signed messages, not an interactive flow."
+  "status": "partly",
+  "evidence": "Single sign-on uses PKCE and a one-time state when Zoiko signs people in through an outside provider (test_sso.py). Zoiko offers no interactive OAuth flow of its own."
  },
  {
   "source": "GHE-13",
@@ -116,16 +116,16 @@
   "req_id": "T-15",
   "group": "Authentication and authorization",
   "title": "Embedded SDK source and sample apps contain no long-lived production secret.",
-  "status": "not_built",
-  "evidence": "There is no SDK or sample app."
+  "status": "partly",
+  "evidence": "Every commit is scanned for secrets in the build (CI, gitleaks). There is no embedded SDK or sample app to check."
  },
  {
   "source": "GHE-13",
   "req_id": "T-16",
   "group": "Authentication and authorization",
   "title": "Cross-border API request is denied without explicit GHE-04/05 transfer authority.",
-  "status": "not_built",
-  "evidence": "No cross-border handling."
+  "status": "partly",
+  "evidence": "No outgoing destination outside the allowed countries (test_residency.py). There is no cross-border transfer authority to record, because no transfer is allowed."
  },
  {
   "source": "GHE-13",
@@ -212,8 +212,8 @@
   "req_id": "T-27",
   "group": "Healthcare interoperability",
   "title": "FHIR and source identifier collisions cannot cross-link two patients.",
-  "status": "not_built",
-  "evidence": "No FHIR or source identifiers."
+  "status": "met",
+  "evidence": "A result is matched only to the order it answers; a system reusing one report number for another patient is held, as is one naming another order's patient reference (test_incoming_checks.py, test_fhir_wrong_patient.py)."
  },
  {
   "source": "GHE-13",
@@ -244,8 +244,8 @@
   "req_id": "T-31",
   "group": "Healthcare interoperability",
   "title": "Drug/pharmacy and payer transactions cannot be enabled absent approved local license/profile/contract.",
-  "status": "not_built",
-  "evidence": "No drug, pharmacy or payer transactions exist to gate."
+  "status": "partly",
+  "evidence": "A laboratory or pharmacy cannot go live before identity, contract and security checks are recorded (test_partner_checklist.py). Payers and local licences are not covered."
  },
  {
   "source": "GHE-13",
@@ -356,8 +356,8 @@
   "req_id": "T-45",
   "group": "Sandbox and certification",
   "title": "Missing or failed clinical hazard test blocks activation for affected feature.",
-  "status": "not_built",
-  "evidence": "No hazard tests gate activation."
+  "status": "partly",
+  "evidence": "A hazard cannot be accepted without a verified control naming a test that exists, and a test that disappears shows as a gap (test_hazard_controls.py). A failing test does not itself switch a feature off."
  },
  {
   "source": "GHE-13",

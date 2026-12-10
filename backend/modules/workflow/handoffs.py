@@ -217,6 +217,9 @@ def stuck_count(organization_ref: str) -> int:
                                   state=HandoffState.TIMED_OUT, **_scope()).count()
 
 
+RECIPIENT_LEFT = "recipient_left"      # a code, put into words by the screen (DEV-588)
+
+
 def reroute_from(member_ref: str, organization_ref: str, *, by: str,
                  clock: Clock | None = None) -> int:
     """A team member left (GHE-16 TC11): a handoff waiting for THEIR answer goes to its fallback
@@ -228,7 +231,7 @@ def reroute_from(member_ref: str, organization_ref: str, *, by: str,
         for h in Handoff.objects.select_for_update().filter(
                 organization_ref=organization_ref, holder_ref=member_ref,
                 state=HandoffState.OFFERED, **_scope()):
-            h.decline_reason = "The person it was offered to left the team."
+            h.decline_reason = RECIPIENT_LEFT
             h.state = HandoffState.DECLINED
             _to_fallback_or_back(h, now)
             if h.state == HandoffState.DECLINED:

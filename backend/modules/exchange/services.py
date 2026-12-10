@@ -790,6 +790,14 @@ def clinic_counts(tenant_ref: str, actor_ref: str = "") -> dict[str, int]:
     }
 
 
+def unreviewed(tenant_ref: str) -> list[tuple[str, str]]:
+    """(request, who ordered it) for each of this clinic's results nobody has reviewed. Call with
+    the platform tenant bound (DEV-588)."""
+    rows = ExchangeRequest.objects.filter(
+        from_tenant_ref=tenant_ref, state=State.RESULT_AVAILABLE, **_scope())
+    return list(rows.order_by("created_at").values_list("public_id", "created_by_ref")[:200])
+
+
 def role_for(kind: str) -> str:
     return KIND_ROLE[Kind(kind)]
 
@@ -1395,7 +1403,8 @@ def critical_target(*, request_ref: str, tenant_ref: str) -> dict[str, str] | No
     ).first()
     if row is None:
         return None
-    return {"clinic": row.from_tenant_ref, "orderer": row.created_by_ref}
+    return {"clinic": row.from_tenant_ref, "orderer": row.created_by_ref,
+            "partner": row.to_tenant_ref}
 
 
 ORDER_OPERATION = "exchange.order"
@@ -1430,6 +1439,21 @@ def order_to_send(*, request_ref: str, tenant_ref: str) -> dict[str, Any] | None
         },
         "key": f"order-{row.public_id}-{int(row.consent_at.timestamp())}",
     }
+
+
+def report_number_of_another_patient(request_ref: str, result_ref: str) -> bool:
+    """Has this partner already used this report number for somebody else's order (GHE-13 T-27)?
+    The same patient may have several orders under one number. Call with the platform tenant
+    bound."""
+    row = ExchangeRequest.objects.filter(public_id=request_ref, **_scope()).first()
+    if row is None:
+        return False
+    earlier = ExchangeResultVersion.objects.filter(result_ref=result_ref, **_scope())
+    used = ExchangeRequest.objects.filter(
+        Q(result_ref=result_ref) | Q(pk__in=earlier.values("request_id")),
+        to_tenant_ref=row.to_tenant_ref, **_scope())
+    return used.exclude(pk=row.pk).exclude(
+        from_tenant_ref=row.from_tenant_ref, person_ref=row.person_ref).exists()
 
 
 def delivery_lookup(request_ref: str) -> dict[str, str] | None:

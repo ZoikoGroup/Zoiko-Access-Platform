@@ -58,6 +58,7 @@ class ResultFlag(models.TextChoices):
     NORMAL = "normal", "Normal"
     ABNORMAL = "abnormal", "Abnormal"
     CRITICAL = "critical", "Critical"
+    UNRATED = "unrated", "Not rated by the lab"     # said nothing: never shown as normal
 
 
 MAX_SUMMARY = 2000

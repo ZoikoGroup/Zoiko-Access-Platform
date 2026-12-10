@@ -82,7 +82,7 @@ export interface PartnerRequest {
   partner: string; token: string; patient: string; patient_name?: string | null; label: string;
   urgency: "routine" | "urgent";
   state: "requested" | "accepted" | "declined" | "in_progress" | "result_available" | "reviewed" | "cancelled";
-  decision_note: string; result_ref: string; result_flag?: "" | "normal" | "abnormal" | "critical"; has_summary?: boolean;
+  decision_note: string; result_ref: string; result_flag?: "" | "normal" | "abnormal" | "critical" | "unrated"; has_summary?: boolean;
   result_version?: number; result_correction?: string | null; has_values?: boolean;
   /** The lab says this result is not final yet: it cannot be marked reviewed (DEV-370). */
   result_preliminary?: boolean;

@@ -26,6 +26,7 @@ from .inbound import (
     record_check,
     rotate_client_secret,
     set_client_state,
+    set_patient_id_authority,
     workflow_message,
 )
 from .jobs_retry import retry_all_tenants
@@ -84,6 +85,7 @@ __all__ = [
     "rotate_client_secret",
     "rotate_secret",
     "set_client_state",
+    "set_patient_id_authority",
     "set_state",
     "verify_endpoint",
 ]

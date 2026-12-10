@@ -9,25 +9,49 @@ from django.conf import settings
 from django.db import transaction
 
 from foundation.cell_context import require_context, tenant_transaction
+from foundation.errors import ErrorCode, ZoikoError
 from foundation.mail import queue_email
 from foundation.models import QueuedEmail
 from foundation.timeutil import Clock, utc_now
 from modules.exchange import api as exchange
 from modules.trust import api as trust
+from modules.workflow.api import critical_cover
 
 from .alert_phone import text_critical, text_hold
 from .push import push_to_login
 
 CRITICAL_KIND = "critical_result"
+DUTY_KIND = "critical_result_duty"
 ESCALATION_KIND = "hold_escalation"
 ESCALATION_EVERY_SECONDS = 3600.0
 ADMIN_ROLE = "R13"
+
+
+def alert_duty_doctors(partner_ref: str, orderer_ref: str) -> int:
+    """The doctors on duty for this partner's critical results, as well as whoever ordered it
+    (GHE-08 AT20, DEV-593). Runs with the clinic's tenant bound. Returns the emails queued."""
+    queued = 0
+    for duty in critical_cover.duty_for_partner(partner_ref):
+        if duty == orderer_ref:
+            continue                                  # told already
+        push_to_login(duty, kind=CRITICAL_KIND, template="urgent", urgency="high")
+        address = trust.verified_login_email_of_actor(duty)
+        if address:
+            queue_email(kind=DUTY_KIND, to_address=address, values={
+                "doctor_app_url": str(settings.CLINICIAN_APP_URL),
+                "staff_app_url": str(settings.STAFF_APP_URL)})
+            queued += 1
+    return queued
 
 
 def alert_critical_result(orderer_ref: str, request_ref: str = "") -> int:
     """Tell the person who placed an order that its result came back critical. Runs with the
     CLINIC's tenant bound, inside a transaction. Returns 1 if an email was queued. When no channel
     can reach them, the clinic's staff are told to reach the doctor another way (DEV-381)."""
+    if _has_left(orderer_ref):
+        # Nothing goes to somebody who no longer works here (DEV-588): the clinic is told instead.
+        _urgent_route_unavailable(orderer_ref, request_ref)
+        return 0
     texted = text_critical(orderer_ref)  # DEV-334: a text too, if they asked and proved the number
     # A push to the doctor's own devices too (A11, A11b), marked high priority. It does NOT count
     # as reaching them: nothing confirms a push was seen, so the fallback below is unchanged.
@@ -43,6 +67,14 @@ def alert_critical_result(orderer_ref: str, request_ref: str = "") -> int:
     if not texted:          # TC62 (DEV-458): the email is the only route; watch it
         _urgent_route_unavailable(orderer_ref, request_ref, email_ref=mail.public_id)
     return 1
+
+
+def _has_left(actor_ref: str) -> bool:
+    """A login we know that holds no role any more (suspended, or every role ended)."""
+    try:
+        return not trust.active_roles(actor_ref)
+    except ZoikoError:
+        return False
 
 
 def _urgent_route_unavailable(orderer_ref: str, request_ref: str, email_ref: str = "") -> None:
@@ -109,8 +141,6 @@ def open_urgent_failures() -> list[dict[str, str]]:
 
 def resolve_urgent_failure(failure_ref: str, *, by: str, note: str) -> None:
     """A person reached the doctor (by phone, pager or in person) and says how."""
-    from foundation.errors import ErrorCode, ZoikoError
-
     from .models import UrgentFailure
 
     words = " ".join((note or "").split())

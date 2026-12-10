@@ -277,7 +277,7 @@ FIELDS.update(dict.fromkeys((
     "checked_by_ref", "clinical_owner_ref", "closed_by_ref", "consent_by_ref", "signed_by_ref",
     "created_by_ref", "decided_by_ref",
     "ended_by_ref", "fallback_ref", "first_reviewer_ref", "followup_by_ref", "handoff_by_ref",
-    "hold_by_ref",
+    "handoff_checked_by_ref", "hold_by_ref",
     "identity_checked_by_ref", "joined_by_ref", "on_hold_owner_ref", "owner_ref",
     "proposed_by_ref", "provider_ref", "published_by_ref", "recorded_by_ref", "referrer_ref",
     "requested_by_ref", "resolved_by_ref", "responded_by_ref",

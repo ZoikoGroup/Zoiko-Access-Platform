@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { formatWhen, t } from "@shared/i18n";
 import { OlderButton, usePagedList } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
-import { addPartner, listInboundEventsPage, listPartners, partnerStep } from "../api";
+import { addPartner, listInboundEventsPage, listPartners, partnerStep, setPartnerAuthority } from "../api";
 import type { InboundEvent, PartnerClient } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
 
@@ -14,6 +14,31 @@ const CLIENT_STATE: Record<PartnerClient["state"], { textKey: MessageKey; kind: 
 const REASON: Record<string, MessageKey> = {
   schema: "ops.partners.reasonSchema", unsupported_event: "ops.partners.reasonUnsupported",
 };
+
+/** Who issues the patient numbers this system sends; a message naming another issuer is held. */
+function Authority({ c, onDone }: { c: PartnerClient; onDone: () => Promise<void> }) {
+  const [value, setValue] = useState(c.patient_id_authority);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  async function save(ev: React.FormEvent) {
+    ev.preventDefault();
+    setBusy(true); setNote(null);
+    try {
+      await setPartnerAuthority(c.public_id, value);
+      setNote({ ok: true, text: t("ops.partners.authoritySaved") });
+      await onDone();
+    } catch (e) { setNote({ ok: false, text: e instanceof Error ? e.message : t("common.didNotWork") }); }
+    finally { setBusy(false); }
+  }
+  return (
+    <form className="profile-form" onSubmit={(ev) => void save(ev)}>
+      <label>{t("ops.partners.authority")}<input value={value} maxLength={60} onChange={(ev) => { setValue(ev.target.value); setNote(null); }} /></label>
+      <small>{t("ops.partners.authorityHelp")}</small>
+      <div><button className="btn ghost" type="submit" disabled={busy || value === c.patient_id_authority}>{t("ops.partners.authoritySave")}</button></div>
+      {note && <small role={note.ok ? "status" : "alert"} style={note.ok ? undefined : { color: "var(--bad)" }}>{note.text}</small>}
+    </form>
+  );
+}
 
 function PartnerRow({ c, onDone }: { c: PartnerClient; onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
@@ -67,6 +92,7 @@ function PartnerRow({ c, onDone }: { c: PartnerClient; onDone: () => Promise<voi
           <button className="btn ghost" disabled={busy} onClick={() => void run("revoke")}>{t("ops.integ.revoke")}</button>
         </div>
       )}
+      {c.state !== "revoked" && <Authority c={c} onDone={onDone} />}
     </div>
   );
 }

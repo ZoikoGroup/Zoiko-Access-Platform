@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -288,6 +289,20 @@ def open_slots_with_doctor(
         .order_by("starts_at")
     )
     return [slot_dict(s) for s in rows[: max(1, min(limit, 5000))]]
+
+
+def upcoming_with_doctor(
+    organization_ref: str, *, clock: Clock | None = None, limit: int = 200,
+) -> list[dict[str, Any]]:
+    """Future appointments at this clinic that are booked with a named doctor: doctor and time only,
+    for finding the ones whose doctor has left (DEV-588)."""
+    rows = Booking.objects.select_related("slot").filter(
+        status__in=ACTIVE_BOOKING, slot__organization_ref=organization_ref,
+        slot__starts_at__gt=utc_now(clock), **_scope(),
+    ).exclude(slot__provider_ref="").order_by("slot__starts_at")[:limit]
+    return [{"provider_ref": b.slot.provider_ref, "local_zone": b.slot.local_zone,
+             "local_start": b.slot.starts_at.astimezone(ZoneInfo(b.slot.local_zone)).isoformat()}
+            for b in rows]
 
 
 def list_open_slots(

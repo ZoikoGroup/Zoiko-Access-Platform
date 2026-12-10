@@ -310,7 +310,14 @@ def test_an_incident_is_assessed_once_and_only_while_it_is_unknown_and_open(plat
 
 # ---------------------------------------------------------- G-08: a safety item must be handed off
 def handoff(world, incident, subject="iyer", note="Covered by the clinic's own phone line"):
-    return post(world, f"platform/incidents/{incident}/handoff", {"note": note}, subject)
+    return post(world, f"platform/incidents/{incident}/handoff",
+                {"note": note, "evidence": "Support ticket 1182"}, subject)
+
+
+def checked(world, incident, subject="sam"):
+    """A second person confirms the hand-off is in place (DEV-590)."""
+    return post(world, f"platform/incidents/{incident}/handoff-check",
+                {"in_place": True, "note": "Rang the clinic"}, subject)
 
 
 def test_an_incident_touching_safety_cannot_be_closed_until_a_hand_off_is_recorded(platform):
@@ -322,6 +329,8 @@ def test_an_incident_touching_safety_cannot_be_closed_until_a_hand_off_is_record
     assert handoff(platform, ref).status_code == 200
     [row] = incidents(platform)
     assert row["handoff_note"] and row["handoff_by"]
+    assert resolve(platform, ref).status_code == 422          # nobody has checked it yet
+    assert checked(platform, ref).status_code == 200
     assert resolve(platform, ref).status_code == 200
 
 

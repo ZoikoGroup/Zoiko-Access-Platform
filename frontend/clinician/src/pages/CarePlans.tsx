@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { addCareTask, changeGoals, createCarePlan, getCarePlans, getPatients, setCareTask, type CarePlan, type CarePlansData } from "../api";
+import { addCareTask, assignCareTask, changeGoals, createCarePlan, getCarePlans, getPatients, setCareTask, type CarePlan, type CarePlansData } from "../api";
 import type { PatientRow } from "../types";
 import { Card, Pill } from "../ui";
 import { t } from "@shared/i18n";
+
+const unowned = (k: CarePlan["tasks"][number]) => k.status === "open" && k.owner_kind === "staff" && !k.owner;
 
 /** Care plans: goals you set for a patient and tasks someone owns (DEV-386). Only a doctor with a care
  *  link changes the goals; every change is a new version and the earlier one is kept. */
@@ -84,10 +86,17 @@ export function CarePlans() {
                 <div key={k.id} className="appt">
                   <div className="info">
                     <b>{k.title} <Pill kind={k.status === "done" ? "ok" : k.overdue ? "bad" : k.status === "cancelled" ? "info" : "warn"}>{k.status === "open" ? (k.overdue ? t("clin.plan.overdue") : t("clin.plan.toDo")) : k.status === "done" ? t("clin.plan.done") : t("clin.plan.notNeededPill")}</Pill></b>
-                    <small>{t("clin.plan.owner", { who: k.owner_kind === "patient" ? t("clin.plan.thePatient") : k.owner_name || t("clin.plan.clinicStaff") })}{k.due_on ? ` · ${t("clin.plan.due", { date: k.due_on })}` : ""}</small>
+                    <small>{unowned(k) ? <Pill kind="bad">{t("clin.plan.needsOwner")}</Pill> : t("clin.plan.owner", { who: k.owner_kind === "patient" ? t("clin.plan.thePatient") : k.owner_name || t("clin.plan.clinicStaff") })}{k.due_on ? ` · ${t("clin.plan.due", { date: k.due_on })}` : ""}</small>
                   </div>
                   {k.status === "open" && (
                     <div className="row">
+                      {unowned(k) && (
+                        <select aria-label={t("clin.plan.giveTo")} value="" disabled={busy}
+                          onChange={(e) => { const owner = e.target.value; if (owner) void run(() => assignCareTask(k.id, owner)); }}>
+                          <option value="">{t("clin.plan.giveTo")}</option>
+                          {(data?.staff ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                        </select>
+                      )}
                       <button className="btn ghost" disabled={busy} onClick={() => void run(() => setCareTask(k.id, "done"))}>{t("clin.plan.doneButton")}</button>
                       <button className="btn ghost" disabled={busy} onClick={() => void run(() => setCareTask(k.id, "cancelled"))}>{t("clin.plan.notNeeded")}</button>
                     </div>

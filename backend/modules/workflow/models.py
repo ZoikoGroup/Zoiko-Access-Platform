@@ -18,6 +18,7 @@ class Kind(models.TextChoices):
     ANSWER_MESSAGE = "answer_message", "Answer a patient message"
     ANSWER_DATA_REQUEST = "answer_data_request", "Answer a data request"
     SETTLE_PARTNER_OPERATION = "settle_partner_op", "Settle a partner operation"   # DEV-226
+    TELL_CANCELLED = "tell_cancelled", "Cancel it in the booking system"           # DEV-589
     CONTACT_PATIENT = "contact_patient", "Contact a patient another way"     # TC39, DEV-449
 
 
@@ -115,3 +116,32 @@ class Handoff(CellScopedModel):
             models.Index(fields=["cell_id", "tenant_id"], name="handoff_scope_idx"),
             models.Index(fields=["holder_ref", "state"], name="handoff_holder_idx"),
         ]
+
+
+class DutyShift(CellScopedModel):
+    """A doctor on duty for critical results, from when to when (GHE-08 AT22; DEV-593)."""
+
+    organization_ref = models.CharField(max_length=22)
+    actor_ref = models.CharField(max_length=22)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    set_by_ref = models.CharField(max_length=22)
+    ended_at = models.DateTimeField(null=True, blank=True)       # ended early
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="duty_shift_scope_idx")]
+
+
+class CriticalProtocol(CellScopedModel):
+    """How critical results are to be handled, as agreed with one partner (GHE-08 AT20)."""
+
+    organization_ref = models.CharField(max_length=22)
+    partner_ref = models.CharField(max_length=22)
+    partner_name = models.CharField(max_length=120)
+    agreement = models.CharField(max_length=300)        # what was agreed, and where it is written
+    review_on = models.DateField()                      # after this day it no longer counts
+    set_by_ref = models.CharField(max_length=22)
+    ended_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="crit_protocol_scope_idx")]

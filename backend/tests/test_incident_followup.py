@@ -11,7 +11,7 @@ from modules.readiness.services import _incident_state
 from modules.trust import api as trust
 from modules.trust.incidents import FOLLOW_UP_DAYS
 from modules.trust.models import Incident
-from tests.test_incidents import handoff, incidents, made, post, resolve, today
+from tests.test_incidents import checked, handoff, incidents, made, post, resolve, today
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
 
@@ -40,6 +40,7 @@ def followup(world, incident, subject="iyer", note=NOTE):
 def closed_safety_incident(world) -> str:
     ref = made(world, safety_impact=True)
     assert handoff(world, ref).status_code == 200
+    assert checked(world, ref).status_code == 200      # a second person checks it (DEV-590)
     assert resolve(world, ref).status_code == 200
     return ref
 

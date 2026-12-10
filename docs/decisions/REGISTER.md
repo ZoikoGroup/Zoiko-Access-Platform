@@ -4963,3 +4963,49 @@ These entries were written on the maruthi branch while main used the same number
 - **Accepted risk:** an email or push alert interrupted after the provider had taken it is sent again, so the same words can arrive twice. Texts are not resent in that case, so one may be lost instead (DEV-432).
 - **Also tested:** identity cases GHE-06 AT-25 and AT-38. Matrix: AT-25, TC22 and TC24 met; AT-38 and AT-40 partly.
 - **Checked:** `tests/test_message_failures.py` (8), with `tests/test_text_timeouts.py`, `tests/test_identity_failures.py` (2).
+
+### DEV-588: nothing stays in the name of somebody who has left (FIX, 7 December 2026)
+
+- **Why:** GHE-16 TC11. When a person was switched off, work they had taken stayed theirs and nobody else could take it; a handoff offered to them waited 24 hours; they stayed the referral owner; their care tasks kept their name; a critical result they had ordered could still be emailed, texted or pushed to them.
+- **What:** switching somebody off releases their work at once, and a worker job (every 5 minutes) does the same when a role ends any other way. Handoffs go to the fallback once, else back to the sender with the reason. Care tasks lose the name and a doctor gives them to a colleague. A critical result for them goes on the clinic's "could not reach" list instead. Team page: what moved, and what still needs a person (appointments booked with them, unreviewed partner results they ordered, care tasks with no owner, handoffs back with them); no patient is named. No migration.
+- **Choices made:** nothing is taken back if the person is switched on again. Appointments and results are listed, not moved or cancelled: that is a clinical decision.
+- **Checked:** `tests/test_departures.py` (11), browser test `35-work-left-behind.spec.ts`.
+
+### DEV-589: a cancelled appointment and the clinic's booking system (FIX, 8 December 2026)
+
+- **Why:** GHE-12 WF-T27. A question to the booking system not yet sent was still sent after the appointment was cancelled, and the system could confirm it. Where the system already had it, nobody was told to cancel it there.
+- **What:** cancelling or moving an appointment marks its questions withdrawn: what has not gone never goes, by any retry route. Where the system may have it (being sent, received, answer lost, or confirmed), the work queue gets "Cancel it in the booking system" with the service, time and the system's own reference, never the patient. A person closes it; a later refusal by the system closes it too. Migrations connector 0005, workflow 0006.
+- **Choice made:** the system is not sent a cancel message: no connector here has one. A person cancels it there.
+- **Checked:** `tests/test_cancel_partner.py` (11), browser test `36-cancel-in-booking-system.spec.ts`.
+
+### DEV-590: an on-call rota, escalation that does not stop at the deputy, and a checked hand-off (FIX, 8 December 2026)
+
+- **Why:** GHE-18 G-01 and G-08. An incident the system opened itself had no owner and was never escalated. If the deputy did not answer either, nothing more happened. A safety incident closed on one person's free-text note, and could not be marked as touching safety after it was logged.
+- **What:** support keeps a rota of shifts (owner and deputy, up to 31 days, no overlap). A serious incident with nobody named goes to the shift running then. Nobody named, or neither answers within 15 minutes each: everyone who can be on call is emailed and paged, once. A hand-off now needs what shows it is in place, and a second person confirms it or sends it back before the incident can close. Support or safety staff can mark an open incident as touching safety. The timeline shows names, not internal ids. Migration trust 0040.
+- **Choices made:** 15 minutes is still the developer's number. The check may be done by support or safety staff, so one safety officer is not a dead end. The safety mark can be added, never removed. An open incident with an older hand-off note also needs the check.
+- **Not covered:** the evidence is a written reference that a person checks; the system cannot verify it. Pages go out only where the paging service is configured.
+- **Checked:** `tests/test_incident_cover.py` (15), `test_incidents.py`, browser test `37-on-call-and-hand-off.spec.ts`.
+
+### DEV-591: emergency wording in the patient's language, and right-to-left layout (FIX, 8 December 2026)
+
+- **Why:** GHE-12 WF-T57 and GHE-16 TC35. A country pack could state an emergency number but no wording, and no screen could be laid out right to left.
+- **What:** a pack may carry emergency wording per language (10 to 600 characters). A patient sees it on Help and Messages beside the app's English, only from a signed, current pack and only for a language their browser asks for ahead of English. A pack whose default language is not English cannot be signed without wording in it; any wording needs the clinical evidence provided. All five apps set their direction from the language and use start/end styles instead of left/right. No migration.
+- **Choices made:** nothing is translated by us or by the system; without approved wording the English stays. A pack without wording keeps the same content as before, so earlier signatures still match. A preview switch (browser storage `zoiko.direction` = `rtl`) mirrors the layout until a right-to-left language exists.
+- **Not covered:** no real translated wording and no right-to-left screen translation. The sign-in page stays English. Arrow icons are not mirrored.
+- **Checked:** `tests/test_emergency_wording.py` (15), browser test `38-emergency-wording-and-rtl.spec.ts` (7).
+
+### DEV-592: what a partner's system sends is held when it cannot safely be used (FIX, 8 December 2026)
+
+- **Why:** GHE-08 AT23 and AT44, GHE-06 AT-10 and AT-11, GHE-13 T-27. Found on the way, and the more serious point: a result sent by HL7 or FHIR was rated **normal** when no rating was given, when the code was a valid one we did not handle (such as HU), or when a value was critical but the report carried no overall code.
+- **What:** one rating rule reads the report and every value, worst first. An unknown rating holds the message unless something says critical. No rating is a new state, "not rated by the lab". A normal range in another unit than its value, or upside down, is held. One report number used for another patient is held. A clinic may record who issues a system's patient numbers (HL7 PID-3); another issuer is held. Migrations: `exchange 0017`, `integration 0010`.
+- **Choices made:** nothing is converted or guessed. A critical flag is never held back by something else that is unreadable. A wrong patient is reported before an unreadable rating. The issuer check is off until a clinic records one.
+- **Not covered:** results already filed keep the rating they were given. Anyone with real lab connections should check past results rated normal.
+- **Checked:** `tests/test_incoming_checks.py`, and the exchange, FHIR and HL7 tests.
+
+### DEV-593: cover for critical results (FIX, 9 December 2026)
+
+- **Why:** GHE-08 AT20 and AT22.
+- **What:** a clinic keeps a duty rota and, per partner, an agreed procedure for critical results, recordable only with somebody on duty; with one in force the duty doctor is alerted too. Migration `workflow 0009`.
+- **Choices made:** the alert to whoever ordered a test is never blocked or replaced.
+- **Merged with `main` (10 December 2026):** this entry also built the follow-up after an incident (AT54). `main` had built the same as DEV-484, so that version is kept and this one is removed, with its migration `trust 0045_incident_followup`. A database that applied it must be migrated back to `trust 0044_merge_handoff_and_incident_reporting` before this code runs.
+- **Checked:** `tests/test_clinical_duty.py`.

@@ -483,6 +483,12 @@ class Incident(CellScopedModel):
     acknowledged_at = models.DateTimeField(null=True, blank=True)
     acknowledged_by_ref = models.CharField(max_length=22, blank=True, default="")
     escalated_at = models.DateTimeField(null=True, blank=True)
+    # DEV-590: nobody named, or neither the owner nor the deputy answered: raised to everyone.
+    all_paged_at = models.DateTimeField(null=True, blank=True)
+    # G-08 (DEV-590): what shows the hand-off is in place, and the second person who checked it.
+    handoff_evidence = models.CharField(max_length=300, blank=True, default="")
+    handoff_checked_by_ref = models.CharField(max_length=22, blank=True, default="")
+    handoff_checked_at = models.DateTimeField(null=True, blank=True)
     # G-10: what customers and partners were told when service came back (SEV-0 and SEV-1).
     restoration_notice = models.CharField(max_length=1000, blank=True, default="")
     # AT37 (DEV-452): the country whose regulator must hear of it, and by when. The time limit
@@ -567,6 +573,21 @@ class IncidentEvent(CellScopedModel):
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="incident_event_scope_idx")]
+
+
+class OnCallShift(CellScopedModel):
+    """Who is on call from when to when (GHE-18 G-01; DEV-590). A serious incident nobody was named
+    for goes to the owner and deputy of the shift running at that moment."""
+
+    owner_ref = models.CharField(max_length=22)
+    deputy_ref = models.CharField(max_length=22)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    set_by_ref = models.CharField(max_length=22)
+    ended_at = models.DateTimeField(null=True, blank=True)       # ended early
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="on_call_shift_scope_idx")]
 
 
 class SuspensionKind(models.TextChoices):
