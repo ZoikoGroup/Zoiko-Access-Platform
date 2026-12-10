@@ -96,6 +96,10 @@ def release_problems(conf: Any = settings) -> list[str]:
     # DEV-387: one caller cannot flood the API.
     if str(getattr(conf, "ZOIKO_RATE_LIMITING", "enforce")).strip().lower() != "enforce":
         problems.append("rate limits are not enforced (ZOIKO_RATE_LIMITING must be enforce)")
+    # DEV-595 (API T-10): a partner's signature must name this region's door as its audience.
+    if str(getattr(conf, "ZOIKO_PARTNER_AUDIENCE", "required")).strip().lower() != "required":
+        problems.append("partner messages may omit their audience (ZOIKO_PARTNER_AUDIENCE must "
+                        "be required)")
     # DEV-388: without the counts there is no error budget, and no release hold on it.
     if not getattr(conf, "ZOIKO_SLO_RECORDING", True):
         problems.append("request counting for the error budget is off (ZOIKO_SLO_RECORDING)")

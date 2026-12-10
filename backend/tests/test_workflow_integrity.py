@@ -149,3 +149,51 @@ def test_an_obligation_whose_owner_is_here_stays_with_them(p):
     tick, escalations = chased(p, p.ops2_id)
     tick(p, 10)
     assert [e["owner"] for e in escalations(p)] == [p.ops2_id]
+
+
+# ------------------------------------------------------------------ WF-T21 (DEV-501)
+def with_result(p, version=2):
+    from tests.test_orchestration import go
+    define(p, key="lab-flow", path=CLINICAL_PATH)
+    inst = walk(p, started(p, key="lab-flow"), CLINICAL_PATH, upto="in_progress")
+    return go(p, inst, "output_available",
+              evidence=[{"kind": "output_reference", "ref": "result-0042", "version": version}])
+
+
+def review(p, inst, *output):
+    return move(p, inst, "clinical_reviewed", evidence=[
+        {"kind": "review_attestation", "ref": "signed-review-0001"}, *output])
+
+
+def refused_for_the_output(r):
+    return r.status_code == 422 and json.loads(r.content)["fields"] == ["reviewed_output"]
+
+
+@pytest.mark.parametrize("named", [
+    (),                                                                     # names no result
+    ({"kind": "output_reference", "ref": "result-0099", "version": 2},),    # another result
+    ({"kind": "output_reference", "ref": "result-0042", "version": 1},),    # an older version
+    ({"kind": "output_reference", "ref": "result-0042"},),                  # no version said
+])
+def test_a_review_of_anything_but_the_result_received_is_refused(p, named):
+    inst = with_result(p)
+    assert refused_for_the_output(review(p, inst, *named))
+    assert fetch(p, inst)["instance"]["state"] == "output_available"
+
+
+def test_a_review_of_the_result_received_at_its_version_is_recorded(p):
+    inst = with_result(p)
+    assert inst["output"] == {"ref": "result-0042", "version": 2}      # what the screen shows
+    r = review(p, inst, {"kind": "output_reference", "ref": "result-0042", "version": 2})
+    assert r.status_code == 200, r.content
+    [step] = [s for s in fetch(p, inst)["steps"] if s["to_state"] == "clinical_reviewed"]
+    assert {"kind": "output_reference", "ref": "result-0042", "version": 2} in step["evidence"]
+
+
+@pytest.mark.parametrize("version", [0, -1, True, "2", 10**7])
+def test_a_version_must_be_a_whole_positive_number(p, version):
+    define(p)
+    inst = walk(p, started(p), PATH, upto="in_progress")
+    r = move(p, inst, "output_available",
+             evidence=[{"kind": "output_reference", "ref": "result-0042", "version": version}])
+    assert r.status_code == 422

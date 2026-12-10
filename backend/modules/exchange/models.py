@@ -91,6 +91,9 @@ class ExchangeRequest(CellScopedModel):
     result_at = models.DateTimeField(null=True, blank=True)
     # When the filed result reached Zoiko: for a released message, when it first arrived (DEV-585).
     result_received_at = models.DateTimeField(null=True, blank=True)
+    # GHE-13 T-37 (DEV-588): when the SOURCE issued the version on file (FHIR `issued`), so an
+    # older version arriving late never replaces a newer one. None when the source did not say.
+    result_issued_at = models.DateTimeField(null=True, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
     # Set when the other customer was suspended while this was still open (DEV-169): the request
     # waits for a person on the surviving side to cancel it or for the suspension to be lifted.
@@ -183,6 +186,7 @@ class ExchangeResultVersion(CellScopedModel):
     reviewed_by_ref = models.CharField(max_length=22, blank=True, default="")
     reviewed_at = models.DateTimeField(null=True, blank=True)
     replaced_by_ref = models.CharField(max_length=22)  # who sent the correction
+    issued_at = models.DateTimeField(null=True, blank=True)    # when its source issued it
 
     class Meta(CellScopedModel.Meta):
         constraints = [

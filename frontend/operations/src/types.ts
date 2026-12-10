@@ -368,6 +368,8 @@ export interface WorkflowInstance {
   open_escalations: number;
   timers: { kind: string; due_at: string; watches: string }[];
   path: string[];
+  /** The result this workflow received, which a clinical review must name (WF-T21, DEV-501). */
+  output?: { ref: string; version?: number } | null;
 }
 
 /** A timer runs out after fixed minutes, or after one of the clinic's own settings (DEV-394). */
@@ -473,6 +475,8 @@ export interface PartnerClient {
   checks: { identity: boolean; legal: boolean; security: boolean; sandbox_test?: boolean };    // what Zoiko has recorded so far
   last_used_at: string | null;
   secret_expires_at?: string | null;
+  /** After a rotation with an approved overlap, the old secret works until then (T-14). */
+  previous_secret_until?: string | null;
   // TC56 (DEV-459): approved subprocessors, and a changed list waiting (the key is held meanwhile)
   subprocessors?: Subprocessor[];
   proposed_subprocessors?: Subprocessor[] | null;
@@ -502,6 +506,8 @@ export interface WebhookEndpoint {
   created_at: string;
   verified_at: string | null;
   failure_streak: number;
+  /** Who receives it (DEV-592): an employer or payer is only sent events about no one in particular. */
+  receiver_kind?: "clinic_system" | "employer" | "payer";
   /** Zoiko's approval of the address (DEV-384): nothing is sent until it is "approved". */
   address_permit?: "none" | "proposed" | "approved" | "refused" | "revoked";
   secret?: string;                  // only in the answer to "add" and "new secret"

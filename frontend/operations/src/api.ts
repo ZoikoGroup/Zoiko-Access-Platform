@@ -532,16 +532,26 @@ export const listPartners = async () =>
   (await v1<{ clients: PartnerClient[] }>("staff/integrations/partners")).clients;
 export const addPartner = async (label: string, allowed_types: string[]) =>
   (await post<{ client: PartnerClient }>("staff/integrations/partners", { label, allowed_types })).client;
-export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors") =>
-  (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`)).client;
+export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors", body: Record<string, unknown> = {}) =>
+  (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`, body)).client;
 export const listInboundEvents = async () =>
   (await v1<{ events: InboundEvent[] }>("staff/integrations/inbound")).events;
 export const listInboundEventsPage = (cursor?: string | null) =>
   v1<{ events: InboundEvent[]; next_cursor?: string | null }>(pagePath("staff/integrations/inbound", cursor));
+/** End every outside connection (DEV-594): all partner keys and webhook addresses revoked, the evidence kept. */
+export type OffboardReason = "contract_ended" | "security_concern" | "customer_leaving" | "other";
+export interface OffboardResult {
+  reason: OffboardReason; at: string;
+  revoked: { partner_keys: number; webhook_addresses: number; deliveries_closed: number };
+  kept: { partner_keys: number; webhook_addresses: number; deliveries: number; messages_received: number };
+}
+export const offboardIntegrations = async (reason: OffboardReason, confirm: string) =>
+  (await post<{ offboarding: OffboardResult }>("staff/integrations/offboard", { reason, confirm })).offboarding;
 export const listWebhooks = async () =>
   (await v1<{ endpoints: WebhookEndpoint[] }>("staff/integrations/webhooks")).endpoints;
-export const addWebhook = async (label: string, url: string, topics: string[]) =>
-  (await post<{ endpoint: WebhookEndpoint }>("staff/integrations/webhooks", { label, url, topics })).endpoint;
+export const addWebhook = async (label: string, url: string, topics: string[],
+  receiver_kind: NonNullable<WebhookEndpoint["receiver_kind"]> = "clinic_system") =>
+  (await post<{ endpoint: WebhookEndpoint }>("staff/integrations/webhooks", { label, url, topics, receiver_kind })).endpoint;
 export const webhookStep = async (id: string, step: "verify" | "pause" | "resume" | "revoke" | "rotate-secret") =>
   (await post<{ endpoint: WebhookEndpoint }>(`staff/integrations/webhooks/${encodeURIComponent(id)}/${step}`)).endpoint;
 // One page of deliveries, newest first (DEV-337); the cursor from the last page gives older ones.

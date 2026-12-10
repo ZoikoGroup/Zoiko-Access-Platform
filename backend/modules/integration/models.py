@@ -40,6 +40,9 @@ class WebhookEndpoint(CellScopedModel):
     created_by_ref = models.CharField(max_length=22)
     verified_at = models.DateTimeField(null=True, blank=True)
     failure_streak = models.PositiveSmallIntegerField(default=0)   # dead letters in a row
+    # Who receives what is sent here (API trace T-61, DEV-592): the customer's own system, an
+    # employer or a payer. An employer or payer is sent only events that never concern a person.
+    receiver_kind = models.CharField(max_length=16, default="clinic_system")
 
     class Meta(CellScopedModel.Meta):
         indexes = [
@@ -121,6 +124,10 @@ class PartnerClient(CellScopedModel):
     subprocessors = models.JSONField(default=list, blank=True)
     proposed_subprocessors = models.JSONField(null=True, blank=True)
     subprocessors_proposed_at = models.DateTimeField(null=True, blank=True)
+    # GHE-13 T-14 (DEV-503): after a rotation the old secret may keep working until this time, an
+    # overlap the administrator chose when rotating (none by default). Sealed like the secret.
+    previous_secret_enc = models.TextField(blank=True, default="")
+    previous_secret_until = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         constraints = [models.UniqueConstraint(fields=["key_id"], name="partner_client_key_unique")]

@@ -1,0 +1,3688 @@
+{
+ "frozen_at": "2026-12-10",
+ "release": "2026.12.10-baseline",
+ "surface": {
+  "error_codes": [
+   "CLINICAL_ACCEPTANCE_ABSENT",
+   "CONFLICT_VERSION",
+   "DUPLICATE_COMMAND",
+   "HOLD_ACTIVE",
+   "INTERNAL_ERROR",
+   "JURISDICTION_INACTIVE",
+   "NOT_FOUND",
+   "PARTNER_UNCONFIRMED",
+   "POLICY_DENIED",
+   "RATE_LIMITED",
+   "SERVICE_UNAVAILABLE",
+   "STEP_UP_REQUIRED",
+   "SUBJECT_LINK_UNVERIFIED",
+   "UNAUTHENTICATED",
+   "UNSAFE_REPLAY",
+   "VALIDATION_FAILED"
+  ],
+  "operations": {
+   "DELETE /auth/display-name": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "DELETE /claims/sent/{claim_id}/attachments/{attachment_id}": {
+    "login": true,
+    "required": [
+     "path:attachment_id",
+     "path:claim_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "DELETE /clinician/notes/{note_id}/attachments/{attachment_id}": {
+    "login": true,
+    "required": [
+     "path:attachment_id",
+     "path:note_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /access": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /access-log": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /asyncapi.json": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /auth/identities": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /auth/providers": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /auth/sessions": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /auth/two-step": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /billing/invoices": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /billing/invoices/{invoice_id}/payments": {
+    "login": true,
+    "required": [
+     "path:invoice_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /bookings": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /bookings/{booking_id}/calendar": {
+    "login": true,
+    "required": [
+     "path:booking_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /bookings/{booking_id}/history": {
+    "login": true,
+    "required": [
+     "path:booking_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /bookings/{booking_id}/intent": {
+    "login": true,
+    "required": [
+     "path:booking_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /bookings/{booking_id}/provider-stage": {
+    "login": true,
+    "required": [
+     "path:booking_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /bookings/{booking_id}/stages": {
+    "login": true,
+    "required": [
+     "path:booking_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /care-team": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /claims/authorizations": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /claims/authorizations/mine": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /claims/authorizations/mine/{auth_id}": {
+    "login": true,
+    "required": [
+     "path:auth_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /claims/incoming": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /claims/incoming/{claim_id}/attachments/{attachment_id}": {
+    "login": true,
+    "required": [
+     "path:attachment_id",
+     "path:claim_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /claims/incoming/{claim_id}/check": {
+    "login": true,
+    "required": [
+     "path:claim_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /claims/mine": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /claims/payer-authorizations": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /claims/payers": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /claims/sent": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /claims/sent/{claim_id}/attachments/{attachment_id}": {
+    "login": true,
+    "required": [
+     "path:attachment_id",
+     "path:claim_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /claims/{claim_id}/history": {
+    "login": true,
+    "required": [
+     "path:claim_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/handoffs": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/messages": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/notes": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/notes/{note_id}": {
+    "login": true,
+    "required": [
+     "path:note_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/notes/{note_id}/attachments/{attachment_id}": {
+    "login": true,
+    "required": [
+     "path:attachment_id",
+     "path:note_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/patients": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/patients/{person_id}/care-plans": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/patients/{person_id}/prescriptions": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/patients/{person_id}/references": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/qualifications": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/referral-inbox": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/referrals": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /clinician/schedule": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /coverage": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /coverage/sharing": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /coverage/{coverage_id}/checks": {
+    "login": true,
+    "required": [
+     "path:coverage_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /directory/doctors": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /disclosures": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/held": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/incoming": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/mine": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/mine/{request_id}": {
+    "login": true,
+    "required": [
+     "path:request_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/mine/{request_id}/trend": {
+    "login": true,
+    "required": [
+     "path:request_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/mine/{request_id}/values": {
+    "login": true,
+    "required": [
+     "path:request_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/partners": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/requests": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/requests/{request_id}/attachments": {
+    "login": true,
+    "required": [
+     "path:request_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/requests/{request_id}/attachments/{attachment_id}": {
+    "login": true,
+    "required": [
+     "path:attachment_id",
+     "path:request_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/requests/{request_id}/history": {
+    "login": true,
+    "required": [
+     "path:request_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/requests/{request_id}/result": {
+    "login": true,
+    "required": [
+     "path:request_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /exchange/requests/{request_id}/trend": {
+    "login": true,
+    "required": [
+     "path:request_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /family": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /locations": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /me": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /messages/attachments/{attachment_id}": {
+    "login": true,
+    "required": [
+     "path:attachment_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /messages/threads": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /messages/threads/{thread_id}": {
+    "login": true,
+    "required": [
+     "path:thread_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/care-handoffs": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/care-plans": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/email-notices": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/emergency": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/emergency-access": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/export": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/health": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/language": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/notes": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/notes/{note_id}": {
+    "login": true,
+    "required": [
+     "path:note_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/notes/{note_id}/attachments/{attachment_id}": {
+    "login": true,
+    "required": [
+     "path:attachment_id",
+     "path:note_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/prescriptions": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/push": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /my/references": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /notifications": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /openapi.json": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /people/{person_id}/contact-needs": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /people/{person_id}/contact-problems": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /people/{person_id}/coverage": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /people/{person_id}/death": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /people/{person_id}/identity": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /people/{person_id}/legal-hold": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /people/{person_id}/profile": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/ai-permits": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/codemaps": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/completeness": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/connectors": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/decommission-check": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/delivery-attempts": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/egress": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/error-budget": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/forecast": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/hazard-trace": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/hazards": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/hazards/{hazard_id}/controls": {
+    "login": true,
+    "required": [
+     "path:hazard_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/hazards/{hazard_id}/history": {
+    "login": true,
+    "required": [
+     "path:hazard_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/incidents": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/incidents/on-call-staff": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/incidents/{incident_id}/notices": {
+    "login": true,
+    "required": [
+     "path:incident_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/incidents/{incident_id}/timeline": {
+    "login": true,
+    "required": [
+     "path:incident_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/inquiries": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/named-roles": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/overview": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/packs": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/packs/{pack_id}/preflight": {
+    "login": true,
+    "required": [
+     "path:pack_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/partner-checks": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/purposes": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/readiness": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/readiness/{release_id}": {
+    "login": true,
+    "required": [
+     "path:release_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/releases": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/reporting-limits": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/responsibilities": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/slo": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/support-access": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/support-access/{customer_id}/{access_id}/{scope}": {
+    "login": true,
+    "required": [
+     "path:access_id",
+     "path:customer_id",
+     "path:scope"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/suspensions": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/templates": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /platform/traceability": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /portal/certification": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /portal/dashboard": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /portal/members": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /portal/order-system": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /portal/overview": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /portal/plans": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /portal/program": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /portal/sandbox": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /portal/sandbox/orders": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /portal/team": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /profile": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /programme/activity": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /programme/codes": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /programme/mine": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /public/capabilities": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /public/clinics": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /referrals": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /referrals/incoming": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /referrals/{referral_id}/stages": {
+    "login": true,
+    "required": [
+     "path:referral_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /rights": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /services": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /services/{service_id}/slots": {
+    "login": true,
+    "required": [
+     "path:service_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/ai/permits": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/alert-phone": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/audit": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/audit/{seq}": {
+    "login": true,
+    "required": [
+     "path:seq"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/billing": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/billing/fees": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/billing/invoices": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/billing/invoices/{invoice_id}": {
+    "login": true,
+    "required": [
+     "path:invoice_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/billing/ledger": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/billing/ledger/journal": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/billing/money": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/billing/money/statement": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/billing/payments": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/booking-system": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/business-hours": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/clinic-notices": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/compliance": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/connector": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/connector/circuits": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/connector/{operation_id}/history": {
+    "login": true,
+    "required": [
+     "path:operation_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/contact-tasks/{task_id}": {
+    "login": true,
+    "required": [
+     "path:task_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/cross-matching": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/dashboard": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/directory": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/disclosures": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/emergency-access": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/exceptions": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/family-requests": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/fhir/partner-notices": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/fhir/quarantine": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/forecast": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/incident-notices": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/insurance-status": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/integrations/deliveries": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/integrations/inbound": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/integrations/partners": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/integrations/webhooks": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/matches": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/patients": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/providers": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/providers/{provider_id}/qualifications": {
+    "login": true,
+    "required": [
+     "path:provider_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/referral-inbox": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/reports": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/retention": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/rights": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/settings": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/support-access": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/two-step-rule": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/waitlist": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/waitlist-rules": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/work": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/work/{item_id}/history": {
+    "login": true,
+    "required": [
+     "path:item_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/workflows": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/workflows/definitions": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/workflows/escalations": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/workflows/{instance_id}": {
+    "login": true,
+    "required": [
+     "path:instance_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /staff/workflows/{instance_id}/closure-export": {
+    "login": true,
+    "required": [
+     "path:instance_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /version": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "GET /waitlist": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /access/consent": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /access/delegates/{grant_id}/{action}": {
+    "login": true,
+    "required": [
+     "path:action",
+     "path:grant_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/change-password": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/display-name": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/email": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/forgot-password": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/identities/{identity_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:identity_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/login": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/login/second-step": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/logout": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/register": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/resend-verification": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/reset-password": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/sessions/{session_id}/end": {
+    "login": true,
+    "required": [
+     "path:session_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/sso/finish": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/sso/start": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/two-step/confirm": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/two-step/off": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/two-step/recheck": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/two-step/recovery-codes": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/two-step/set-up": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /auth/verify-email": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /billing/invoices/{invoice_id}/payments": {
+    "login": true,
+    "required": [
+     "path:invoice_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /billing/payments/{payment_id}/refresh": {
+    "login": true,
+    "required": [
+     "path:payment_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /bookings": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /bookings/{booking_id}/ask-provider": {
+    "login": true,
+    "required": [
+     "path:booking_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /bookings/{booking_id}/attendance": {
+    "login": true,
+    "required": [
+     "path:booking_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /bookings/{booking_id}/cancel": {
+    "login": true,
+    "required": [
+     "path:booking_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /bookings/{booking_id}/confirm": {
+    "login": true,
+    "required": [
+     "path:booking_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /bookings/{booking_id}/keep": {
+    "login": true,
+    "required": [
+     "path:booking_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /bookings/{booking_id}/reschedule": {
+    "login": true,
+    "required": [
+     "path:booking_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /care-plans/{plan_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:plan_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /care-tasks/{task_id}/{status}": {
+    "login": true,
+    "required": [
+     "path:status",
+     "path:task_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /claims/authorizations": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /claims/authorizations/{auth_id}/answer": {
+    "login": true,
+    "required": [
+     "path:auth_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /claims/incoming/{claim_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:claim_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /claims/mine/{claim_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:claim_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /claims/payer-authorizations/{auth_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:auth_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /claims/sent": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /claims/sent/{claim_id}/attachments": {
+    "login": true,
+    "required": [
+     "path:claim_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /claims/sent/{claim_id}/withdraw": {
+    "login": true,
+    "required": [
+     "path:claim_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/emergency-access": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/emergency-access/search": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/handoffs": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/handoffs/{handoff_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:handoff_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/notes": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/notes/{note_id}/attachments": {
+    "login": true,
+    "required": [
+     "path:note_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/notes/{note_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:note_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/patients/{person_id}/care-plans": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/patients/{person_id}/prescriptions": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/patients/{person_id}/references": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/prescriptions/{prescription_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:prescription_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/qualifications": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/references/{reference_id}/withdraw": {
+    "login": true,
+    "required": [
+     "path:reference_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /clinician/referrals": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /coverage": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /coverage/sharing": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /coverage/{coverage_id}/check": {
+    "login": true,
+    "required": [
+     "path:coverage_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /coverage/{coverage_id}/end": {
+    "login": true,
+    "required": [
+     "path:coverage_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /exchange/held/{held_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:held_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /exchange/incoming/{request_id}/attachment": {
+    "login": true,
+    "required": [
+     "path:request_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /exchange/incoming/{request_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:request_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /exchange/mine/{request_id}/dispute": {
+    "login": true,
+    "required": [
+     "path:request_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /exchange/mine/{request_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:request_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /exchange/requests": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /exchange/requests/{request_id}/dispute": {
+    "login": true,
+    "required": [
+     "path:request_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /exchange/requests/{request_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:request_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /family": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /family/{grant_id}/withdraw": {
+    "login": true,
+    "required": [
+     "path:grant_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /fhir": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /hl7": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /locations": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /locations/{location_id}/contact": {
+    "login": true,
+    "required": [
+     "path:location_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /messages/threads": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /messages/threads/{thread_id}/close": {
+    "login": true,
+    "required": [
+     "path:thread_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /messages/threads/{thread_id}/draft-reply": {
+    "login": true,
+    "required": [
+     "path:thread_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /messages/threads/{thread_id}/reply": {
+    "login": true,
+    "required": [
+     "path:thread_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /my/contact-problem": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /my/email-notices": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /my/language": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /my/phone-check": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /my/phone-check/confirm": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /my/push": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /notifications/{notification_id}/read": {
+    "login": true,
+    "required": [
+     "path:notification_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /partner-events": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /people/{person_id}/contact-needs": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /people/{person_id}/contact-problems": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /people/{person_id}/death": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /people/{person_id}/death/withdraw": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /people/{person_id}/identity/check": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /people/{person_id}/identity/withdraw": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /people/{person_id}/legal-hold": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /people/{person_id}/legal-hold/lift": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /people/{person_id}/profile": {
+    "login": true,
+    "required": [
+     "path:person_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/ai-permits/{customer_id}/{permit_id}/sign": {
+    "login": true,
+    "required": [
+     "path:customer_id",
+     "path:permit_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/certification-applications/{application_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:application_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/codemaps/{mapping_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:mapping_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/connectors/{connector_key}/{step}": {
+    "login": true,
+    "required": [
+     "path:connector_key",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/customers": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/customers/{customer_id}/country": {
+    "login": true,
+    "required": [
+     "path:customer_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/customers/{customer_id}/sign-up": {
+    "login": true,
+    "required": [
+     "path:customer_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/customers/{customer_id}/suspension": {
+    "login": true,
+    "required": [
+     "path:customer_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/egress": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/egress/{permit_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:permit_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/hazard-controls/{control_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:control_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/hazards/{hazard_id}/accept": {
+    "login": true,
+    "required": [
+     "path:hazard_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/hazards/{hazard_id}/assess": {
+    "login": true,
+    "required": [
+     "path:hazard_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/hazards/{hazard_id}/controls": {
+    "login": true,
+    "required": [
+     "path:hazard_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/hazards/{hazard_id}/retire": {
+    "login": true,
+    "required": [
+     "path:hazard_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/hazards/{hazard_id}/review": {
+    "login": true,
+    "required": [
+     "path:hazard_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/incidents": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/incidents/{incident_id}/acknowledge": {
+    "login": true,
+    "required": [
+     "path:incident_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/incidents/{incident_id}/assess": {
+    "login": true,
+    "required": [
+     "path:incident_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/incidents/{incident_id}/assign": {
+    "login": true,
+    "required": [
+     "path:incident_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/incidents/{incident_id}/country": {
+    "login": true,
+    "required": [
+     "path:incident_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/incidents/{incident_id}/followup": {
+    "login": true,
+    "required": [
+     "path:incident_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/incidents/{incident_id}/handoff": {
+    "login": true,
+    "required": [
+     "path:incident_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/incidents/{incident_id}/notices": {
+    "login": true,
+    "required": [
+     "path:incident_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/incidents/{incident_id}/reported": {
+    "login": true,
+    "required": [
+     "path:incident_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/incidents/{incident_id}/resolve": {
+    "login": true,
+    "required": [
+     "path:incident_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/inquiries/{inquiry_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:inquiry_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/named-roles": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/named-roles/{named_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:named_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/packs": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/packs/{pack_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:pack_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/partner-checks/{customer_id}/{client_id}/{check}": {
+    "login": true,
+    "required": [
+     "path:check",
+     "path:client_id",
+     "path:customer_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/purposes": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/purposes/{purpose_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:purpose_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/readiness": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/readiness/{release_id}/budget-override": {
+    "login": true,
+    "required": [
+     "path:release_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/readiness/{release_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:release_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/releases": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/reporting-limits": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/support-access": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/support-access/{customer_id}/{access_id}/end": {
+    "login": true,
+    "required": [
+     "path:access_id",
+     "path:customer_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/suspensions/{suspension_id}/approve": {
+    "login": true,
+    "required": [
+     "path:suspension_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/suspensions/{suspension_id}/cancel": {
+    "login": true,
+    "required": [
+     "path:suspension_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/suspensions/{suspension_id}/reject": {
+    "login": true,
+    "required": [
+     "path:suspension_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/templates/{channel}/{key}/approve": {
+    "login": true,
+    "required": [
+     "path:channel",
+     "path:key"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/traceability/import": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /platform/traceability/{requirement_id}/update": {
+    "login": true,
+    "required": [
+     "path:requirement_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/certification": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/entitlement": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/members": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/members/{member_id}/end": {
+    "login": true,
+    "required": [
+     "path:member_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/order-system": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/plans": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/plans/{plan_id}": {
+    "login": true,
+    "required": [
+     "path:plan_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/program/{step}": {
+    "login": true,
+    "required": [
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/sandbox/check": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/sandbox/orders": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/sandbox/orders/{order_id}/cancel": {
+    "login": true,
+    "required": [
+     "path:order_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/sandbox/orders/{order_id}/review": {
+    "login": true,
+    "required": [
+     "path:order_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/team": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /portal/team/{member_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:member_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /programme/codes": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /programme/codes/{member_ref}/revoke": {
+    "login": true,
+    "required": [
+     "path:member_ref"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /programme/mine/{link_id}/leave": {
+    "login": true,
+    "required": [
+     "path:link_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /programme/redeem": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /public/inquiries": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /referrals/{referral_id}/acknowledge": {
+    "login": true,
+    "required": [
+     "path:referral_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /referrals/{referral_id}/decide": {
+    "login": true,
+    "required": [
+     "path:referral_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /rights": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /rights/{case_id}/withdraw": {
+    "login": true,
+    "required": [
+     "path:case_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /services": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /services/{service_id}/listing": {
+    "login": true,
+    "required": [
+     "path:service_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /services/{service_id}/slots": {
+    "login": true,
+    "required": [
+     "path:service_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /services/{service_id}/slots/withdraw": {
+    "login": true,
+    "required": [
+     "path:service_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /services/{service_id}/status": {
+    "login": true,
+    "required": [
+     "path:service_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /slots/{slot_id}/withdraw": {
+    "login": true,
+    "required": [
+     "path:slot_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/ai/permits": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/ai/permits/{permit_id}/advance": {
+    "login": true,
+    "required": [
+     "path:permit_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/ai/permits/{permit_id}/sign": {
+    "login": true,
+    "required": [
+     "path:permit_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/alert-phone": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/alert-phone/confirm": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/billing/fees": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/billing/invoices": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/billing/invoices/{invoice_id}/{action}": {
+    "login": true,
+    "required": [
+     "path:action",
+     "path:invoice_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/billing/ledger/apply": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/billing/ledger/history": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/billing/ledger/refund": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/booking-system": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/business-hours": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/clinic-notices": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/clinic-notices/{batch_id}/recall": {
+    "login": true,
+    "required": [
+     "path:batch_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/connector/circuits/{connector_key}/reset": {
+    "login": true,
+    "required": [
+     "path:connector_key"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/connector/{operation_id}/redrive": {
+    "login": true,
+    "required": [
+     "path:operation_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/connector/{operation_id}/resolve": {
+    "login": true,
+    "required": [
+     "path:operation_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/contact-tasks/{task_id}": {
+    "login": true,
+    "required": [
+     "path:task_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/cross-matching": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/cross-matching/{case_id}/{answer}": {
+    "login": true,
+    "required": [
+     "path:answer",
+     "path:case_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/emergency-access/{access_id}/review": {
+    "login": true,
+    "required": [
+     "path:access_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/family-requests/{grant_id}/approve": {
+    "login": true,
+    "required": [
+     "path:grant_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/family-requests/{grant_id}/proof-needed": {
+    "login": true,
+    "required": [
+     "path:grant_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/family-requests/{grant_id}/proof-received": {
+    "login": true,
+    "required": [
+     "path:grant_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/family-requests/{grant_id}/reject": {
+    "login": true,
+    "required": [
+     "path:grant_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/family-requests/{grant_id}/resume": {
+    "login": true,
+    "required": [
+     "path:grant_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/family-requests/{grant_id}/review": {
+    "login": true,
+    "required": [
+     "path:grant_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/family-requests/{grant_id}/suspend": {
+    "login": true,
+    "required": [
+     "path:grant_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/fhir/quarantine/{quarantine_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:quarantine_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/incident-notices/{notice_id}/acknowledge": {
+    "login": true,
+    "required": [
+     "path:notice_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/integrations/deliveries/{delivery_id}/redrive": {
+    "login": true,
+    "required": [
+     "path:delivery_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/integrations/offboard": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/integrations/partners": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/integrations/partners/{client_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:client_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/integrations/webhooks": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/integrations/webhooks/{endpoint_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:endpoint_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/matches/{case_id}/decide": {
+    "login": true,
+    "required": [
+     "path:case_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/matches/{case_id}/merge": {
+    "login": true,
+    "required": [
+     "path:case_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/matches/{case_id}/unmerge": {
+    "login": true,
+    "required": [
+     "path:case_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/members": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/members/{member_id}/resend-invite": {
+    "login": true,
+    "required": [
+     "path:member_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/members/{member_id}/reset-two-step": {
+    "login": true,
+    "required": [
+     "path:member_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/members/{member_id}/roles": {
+    "login": true,
+    "required": [
+     "path:member_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/members/{member_id}/roles/{role_code}/end": {
+    "login": true,
+    "required": [
+     "path:member_id",
+     "path:role_code"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/members/{member_id}/status": {
+    "login": true,
+    "required": [
+     "path:member_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/providers/{provider_id}/privileges": {
+    "login": true,
+    "required": [
+     "path:provider_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/providers/{provider_id}/privileges/{privilege_id}/withdraw": {
+    "login": true,
+    "required": [
+     "path:privilege_id",
+     "path:provider_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/providers/{provider_id}/qualifications": {
+    "login": true,
+    "required": [
+     "path:provider_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/providers/{provider_id}/qualifications/{qualification_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:provider_id",
+     "path:qualification_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/providers/{provider_id}/unverify": {
+    "login": true,
+    "required": [
+     "path:provider_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/providers/{provider_id}/verify": {
+    "login": true,
+    "required": [
+     "path:provider_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/referral-inbox": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/retention": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/retention-batches": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/retention-batches/{batch_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:batch_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/retention/{rule_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:rule_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/rights/{case_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:case_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/settings": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/support-access/{access_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:access_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/two-step-rule": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/urgent-failures/{failure_id}/resolve": {
+    "login": true,
+    "required": [
+     "path:failure_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/waitlist-rules": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/waitlist/{entry_id}/priority": {
+    "login": true,
+    "required": [
+     "path:entry_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/work/{item_id}/claim": {
+    "login": true,
+    "required": [
+     "path:item_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/work/{item_id}/release": {
+    "login": true,
+    "required": [
+     "path:item_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/workflows": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/workflows/definitions": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/workflows/definitions/{definition_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:definition_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/workflows/escalations/{escalation_id}/record": {
+    "login": true,
+    "required": [
+     "path:escalation_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /staff/workflows/{instance_id}/{step}": {
+    "login": true,
+    "required": [
+     "path:instance_id",
+     "path:step"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /version": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /waitlist": {
+    "login": true,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /waitlist/{entry_id}/leave": {
+    "login": true,
+    "required": [
+     "path:entry_id"
+    ],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /webhooks/sendgrid/events": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /webhooks/ses/events": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /webhooks/stripe/events": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   },
+   "POST /webhooks/twilio/status": {
+    "login": false,
+    "required": [],
+    "success": [
+     "200"
+    ]
+   }
+  },
+  "problem_fields": [
+   "code",
+   "detail",
+   "fields",
+   "request_id",
+   "retryable",
+   "status",
+   "title",
+   "type"
+  ],
+  "version": "1.0.0"
+ }
+}

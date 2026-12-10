@@ -19203,6 +19203,62 @@
     "summary": "staff inbound events"
    }
   },
+  "/staff/integrations/offboard": {
+   "post": {
+    "operationId": "post_staff_integrations_offboard",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "POST {reason, confirm: \"END ALL CONNECTIONS\"}: revoke every partner key and webhook address     and destroy their secrets; everything received and sent is kept as evidence (T-56, DEV-594).     A custo"
+   }
+  },
   "/staff/integrations/partners": {
    "get": {
     "operationId": "get_staff_partners",
@@ -19394,7 +19450,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the registered addresses. POST {label, url, topics}: add one (secret shown once)."
+    "summary": "GET: the registered addresses. POST {label, url, topics, receiver_kind?}: add one (secret     shown once). receiver_kind: clinic_system (default), employer or payer (DEV-592)."
    },
    "post": {
     "operationId": "post_staff_webhooks",
@@ -19448,7 +19504,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the registered addresses. POST {label, url, topics}: add one (secret shown once)."
+    "summary": "GET: the registered addresses. POST {label, url, topics, receiver_kind?}: add one (secret     shown once). receiver_kind: clinic_system (default), employer or payer (DEV-592)."
    }
   },
   "/staff/integrations/webhooks/{endpoint_id}/{step}": {

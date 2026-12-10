@@ -126,26 +126,35 @@ def _source_time(value: Any, now: dt.datetime) -> str:
     return at.astimezone(UTC).isoformat()
 
 
+MAX_SOURCE_VERSION = 1_000_000
+
+
 def check_evidence(items: Any, required: str | None, now: dt.datetime | None = None
-                   ) -> list[dict[str, str]]:
+                   ) -> list[dict[str, Any]]:
     """Typed, small, and never a transport receipt. `required` must be present. Each item may say
     when it happened at its source (`at`)."""
     if items is None:
         items = []
     if not isinstance(items, list) or len(items) > MAX_EVIDENCE:
         raise _bad("evidence")
-    clean: list[dict[str, str]] = []
+    clean: list[dict[str, Any]] = []
     for item in items:
         if (not isinstance(item, dict) or not {"kind", "ref"} <= set(item)
-                or set(item) - {"kind", "ref", "at"}):
+                or set(item) - {"kind", "ref", "at", "version"}):
             raise _bad("evidence")
         kind, ref = item["kind"], item["ref"]
         if (not isinstance(kind, str) or kind in REFUSED_KINDS or kind not in ALLOWED_KINDS
                 or not isinstance(ref, str) or not _REF.match(ref)):
             raise _bad("evidence")
-        entry = {"kind": kind, "ref": ref}
+        entry: dict[str, Any] = {"kind": kind, "ref": ref}
         if "at" in item:
             entry["at"] = _source_time(item["at"], now or utc_now())
+        if "version" in item:                    # which version of it (WF-T21, DEV-501)
+            version = item["version"]
+            if isinstance(version, bool) or not isinstance(version, int) or not (
+                    1 <= version <= MAX_SOURCE_VERSION):
+                raise _bad("evidence")
+            entry["version"] = version
         clean.append(entry)
     if required and not any(e["kind"] == required for e in clean):
         raise _bad("evidence")
@@ -161,7 +170,7 @@ def _parts(row: Transition) -> list[Any]:
 
 def _append(
     inst: WorkflowInstance, kind: str, from_state: str, *, actor: str, role: str = "",
-    purpose: str = "", evidence: list[dict[str, str]] | None = None, note: str = "",
+    purpose: str = "", evidence: list[dict[str, Any]] | None = None, note: str = "",
     idem: str = "", decision_ref: str = "", now: dt.datetime,
 ) -> Transition:
     last = Transition.objects.filter(instance=inst, **_scope()).order_by("-seq").first()
@@ -303,6 +312,9 @@ def instance_dict(inst: WorkflowInstance) -> dict[str, Any]:
         "timers": [{"kind": t.kind, "due_at": t.due_at.isoformat(), "watches": t.watches_state}
                    for t in timers],
         "path": list(inst.definition.path),
+        "output": (recorded_output(inst)
+                   if inst.state not in ("requested", "validated", "accepted", "in_progress")
+                   else None),
     }
 
 
@@ -570,8 +582,19 @@ def move_on_record(
             _start_timers(inst, now)
         record(actor_ref=actor, action=f"orchestration.{target}_automatically",
                object_type="workflow_instance", object_ref=inst.public_id,
-               outcome=AuditOutcome.ALLOWED)
+               outcome=AuditOutcome.ALLOWED, source_ref=_audit_ref(evidence_ref))
     return instance_dict(inst), ""
+
+
+_AUDIT_REF = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+
+
+def _audit_ref(ref: Any) -> str:
+    """The evidence a move rested on, for the audit row (DEV-506): kept only if it is a plain
+    reference the audit record accepts; anything else is left out rather than refused, so the move
+    itself never fails over its audit label."""
+    text = str(ref or "")
+    return text if _AUDIT_REF.match(text) else ""
 
 
 def mark_reconciling(inst: WorkflowInstance, evidence_ref: str, *, actor: str,
@@ -588,7 +611,7 @@ def mark_reconciling(inst: WorkflowInstance, evidence_ref: str, *, actor: str,
                 note="Outcome not known by the partner", now=now)
         record(actor_ref=actor, action="orchestration.overlay_reconciling",
                object_type="workflow_instance", object_ref=inst.public_id,
-               outcome=AuditOutcome.ALLOWED)
+               outcome=AuditOutcome.ALLOWED, source_ref=_audit_ref(evidence_ref))
     return instance_dict(inst)
 
 
@@ -609,6 +632,31 @@ def _seen(inst: WorkflowInstance, idem: str) -> Transition | None:
     if not idem:
         return None
     return Transition.objects.filter(instance=inst, idempotency_key=idem, **_scope()).first()
+
+
+def recorded_output(inst: WorkflowInstance) -> dict[str, Any] | None:
+    """The output this workflow received: the output reference (and its version, when the source
+    gave one) recorded when it became "output available"."""
+    row = (Transition.objects.filter(instance=inst, kind="transition",
+                                     to_state="output_available", **_scope())
+           .order_by("-seq").first())
+    for item in (row.evidence if row else []):
+        if item.get("kind") == "output_reference":
+            return {k: item[k] for k in ("ref", "version") if k in item}
+    return None
+
+
+def _review_names_the_output(inst: WorkflowInstance, clean: list[dict[str, Any]]) -> None:
+    """GHE-12 WF-T21 (DEV-501): a clinical review attests ONE result. It must name the output this
+    workflow received, the same reference and the same version, so a review of another result, or
+    of an older version, is never recorded as reviewing this one."""
+    output = recorded_output(inst)
+    if output is None:
+        return                                        # nothing recorded to compare against
+    named = [{k: e[k] for k in ("ref", "version") if k in e}
+             for e in clean if e["kind"] == "output_reference"]
+    if output not in named:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["reviewed_output"])
 
 
 def _closure_blockers(inst: WorkflowInstance) -> list[str]:
@@ -676,6 +724,8 @@ def advance(
         path = list(inst.definition.path)
         required = EDGE_EVIDENCE.get(to_state)
         clean = check_evidence(evidence, required, now)
+        if to_state == "clinical_reviewed":
+            _review_names_the_output(inst, clean)
         text = ""
         if to_state in ("cancelled", "blocked"):
             text = _clean_note(note, low=3)
@@ -708,7 +758,8 @@ def advance(
             _start_timers(inst, now)
         record(actor_ref=actor_public_id, action=f"orchestration.{to_state}",
                object_type="workflow_instance", object_ref=inst.public_id,
-               outcome=AuditOutcome.ALLOWED)
+               outcome=AuditOutcome.ALLOWED,
+               source_ref=_audit_ref(clean[0]["ref"] if clean else ""))
         return instance_dict(inst)
 
 

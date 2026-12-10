@@ -225,7 +225,7 @@ UNGATED: dict[str, str] = {
         "staff/connector/<str:operation_id>/resolve", "staff/connector/circuits",
         "staff/connector/circuits/<str:connector_key>/reset", "staff/integrations/deliveries",
         "staff/integrations/deliveries/<str:delivery_id>/redrive",
-        "staff/integrations/inbound", "staff/integrations/partners",
+        "staff/integrations/inbound", "staff/integrations/offboard", "staff/integrations/partners",
         "staff/integrations/partners/<str:client_id>/<str:step>",
         "staff/integrations/webhooks", "staff/integrations/webhooks/<str:endpoint_id>/<str:step>",
         "webhooks/sendgrid/events", "webhooks/twilio/status", "webhooks/ses/events",

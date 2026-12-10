@@ -530,3 +530,129 @@ def test_dead_letter_backlog_above_threshold_opens_one_platform_incident_without
     assert "3 webhook deliveries in dead_letter" in alerts[0]["details"]
     assert "dlq.example.org" not in alerts[0]["details"]
     assert "dlq-cross" not in alerts[0]["details"]
+
+
+# ------------------------------------------------------------------ who receives it (T-61, DEV-592)
+# An employer's or payer's address is never sent anything that concerns a person: it may only ask
+# for event families about clinicians and free times, and the fan-out checks again on every event.
+def add_for(p, kind, topics):
+    return p.post("staff/integrations/webhooks",
+                  {"label": "Outside system", "url": URL, "topics": list(topics),
+                   "receiver_kind": kind}, subject="boss")
+
+
+def test_the_customers_own_system_is_the_default_and_may_take_every_family(p):
+    r = p.post("staff/integrations/webhooks",
+               {"label": "Ours", "url": URL, "topics": ["booking.", "message."]}, subject="boss")
+    assert r.status_code == 201
+    assert json.loads(r.content)["endpoint"]["receiver_kind"] == "clinic_system"
+
+
+@pytest.mark.parametrize("kind", ["employer", "payer"])
+@pytest.mark.parametrize("topic", ["booking.", "message.", "family.", "delegation.", "waitlist.",
+                                   "booking.confirmed"])
+def test_an_employer_or_payer_cannot_ask_for_events_about_a_person(p, kind, topic):
+    r = add_for(p, kind, [topic])
+    assert r.status_code == 422 and "topics" in r.content.decode()
+    with tenant_transaction(p.clinic.ctx):
+        assert not WebhookEndpoint.objects.exists()
+
+
+@pytest.mark.parametrize("kind", ["employer", "payer"])
+def test_an_employer_or_payer_may_take_events_about_clinicians_and_free_times(p, kind):
+    r = add_for(p, kind, ["professional.", "slot."])
+    assert r.status_code == 201
+    assert json.loads(r.content)["endpoint"]["receiver_kind"] == kind
+    with tenant_transaction(p.clinic.ctx):
+        event = AuditEvent.objects.get(action="integration.endpoint_created")
+    assert event.details == {"receiver_kind": kind}
+
+
+@pytest.mark.parametrize("kind", ["insurer", "", 3, None])
+def test_an_unknown_kind_of_receiver_is_refused(p, kind):
+    r = add_for(p, kind, ["slot."])
+    assert r.status_code == 422 and "receiver_kind" in r.content.decode()
+
+
+def test_an_employer_address_is_never_sent_a_persons_event_even_if_its_topics_were_changed(
+        p, receiver):
+    ep = active(p, topics=["booking."])
+    with tenant_transaction(p.clinic.ctx):
+        WebhookEndpoint.objects.filter(public_id=ep["public_id"]).update(receiver_kind="employer")
+    happen(p, kind="booking.test.v1")
+    assert deliveries(p) == []
+    with tenant_transaction(p.clinic.ctx):
+        WebhookEndpoint.objects.filter(public_id=ep["public_id"]).update(
+            receiver_kind="clinic_system")
+    happen(p, kind="booking.test.v1", ref="abc124")
+    assert len(deliveries(p)) == 1                       # the customer's own system still gets it
+
+
+def test_the_rule_reads_one_table():
+    assert services.may_receive("employer", "slot.opened.v1")
+    assert not services.may_receive("employer", "booking.confirmed.v1")
+    assert not services.may_receive("unknown", "slot.opened.v1")
+    assert all(f in services.FAMILIES for fams in services.RECEIVER_FAMILIES.values()
+               for f in fams)
+
+
+# ------------------------------------------------------------------ a crash at any point (T-38)
+# A worker killed mid-way loses its open transaction: the database rolls it back. Each test below
+# stops the work at one point with an exception the code does not catch (as a kill would), then
+# runs the worker again: nothing is lost, and the partner can tell a repeat by its delivery id.
+class Killed(BaseException):
+    """Stands in for the process dying: not an Exception, so no handler in the code catches it."""
+
+
+def test_an_event_saved_before_a_crash_is_still_sent(p, receiver):
+    active(p)
+    with tenant_transaction(p.clinic.ctx):
+        emit(event_type="booking.test.v1", aggregate_type="booking", aggregate_ref="crash1",
+             payload={"state": "x"})
+    # The worker died before relaying: the event waits in the outbox, nothing is lost.
+    relay_once(dispatch.dispatch)
+    send(p, receiver)
+    assert [d["state"] for d in deliveries(p)] == ["delivered"]
+
+
+def test_a_relay_killed_after_queueing_neither_loses_nor_doubles_the_delivery(p, receiver):
+    active(p)
+    with tenant_transaction(p.clinic.ctx):
+        emit(event_type="booking.test.v1", aggregate_type="booking", aggregate_ref="crash2",
+             payload={"state": "x"})
+
+    def dies_after_queueing(event):
+        dispatch.dispatch(event)
+        raise Killed
+
+    with pytest.raises(Killed):
+        relay_once(dies_after_queueing)
+    assert deliveries(p) == []                       # rolled back with the relay's transaction
+    relay_once(dispatch.dispatch)                    # the next worker
+    relay_once(dispatch.dispatch)                    # and once more: nothing new
+    send(p, receiver)
+    assert len(deliveries(p)) == 1
+    pings = [c for c in receiver.calls if json.loads(c[2])["type"] == "booking.test.v1"]
+    assert len(pings) == 1
+
+
+def test_a_sender_killed_after_the_partner_answered_resends_the_same_delivery(p, receiver):
+    active(p)
+    happen(p, ref="crash3")
+    calls = []
+
+    def answers_then_dies(url, headers, body, timeout):
+        calls.append((headers["Zoiko-Delivery-Id"], body))
+        raise Killed                                 # the partner has it; our record does not
+
+    with pytest.raises(Killed):
+        send(p, answers_then_dies)
+    (row,) = deliveries(p)
+    assert row["state"] == "pending" and row["attempts"] == 0
+    send(p, receiver)                                # the next worker
+    (row,) = deliveries(p)
+    assert row["state"] == "delivered"
+    (again,) = [c for c in receiver.calls if json.loads(c[2])["type"] == "booking.test.v1"]
+    # The same delivery id and the same bytes: the partner sees a repeat, not a second event.
+    assert again[1]["Zoiko-Delivery-Id"] == calls[0][0] and again[2] == calls[0][1]
+    assert json.loads(again[2])["id"] == json.loads(calls[0][1])["id"]

@@ -678,6 +678,7 @@ def partner_step(
     checked: bool = False,
     fulfilment: Any = None,
     received_at: Any = None,
+    issued_at: dt.datetime | None = None,
 ) -> dict[str, Any]:
     if step == "withdraw":
         return _withdraw(request_ref=request_ref, tenant_ref=tenant_ref, actor_ref=actor_ref,
@@ -734,6 +735,7 @@ def partner_step(
         if step == "deliver":
             row.result_ref, row.result_at = result_ref, now
             row.result_received_at = received_at or now
+            row.result_issued_at = issued_at                     # T-37 (DEV-588)
             row.result_flag = str(flag or "")
             row.result_version = 1
             row.result_preliminary = bool(preliminary)
@@ -1271,6 +1273,7 @@ def correct_result(
     patient_birth_date: Any = None,
     checked: bool = False,
     received_at: Any = None,
+    issued_at: dt.datetime | None = None,
 ) -> dict[str, Any]:
     """The lab sends a later version of a result it already delivered (DEV-325, FHIR step 5). The
     current version is kept as it was (ExchangeResultVersion) and the new one replaces it. The
@@ -1313,6 +1316,11 @@ def correct_result(
             result_ref, flag, clean_summary, correction, clean_values, bool(preliminary)
         ):
             return {**partner_dict(row), "changed": False}  # the same correction again
+        if older_than_filed(row, issued_at):
+            # GHE-13 T-37 (DEV-588): the source issued this version BEFORE the one on file. It
+            # arrived late; it never replaces a newer version or a correction. Nothing changes.
+            _audit(actor_ref, "exchange.result_older_version", row)
+            return {**partner_dict(row), "changed": False, "older": True}
         if not checked:
             mismatch = _mismatch(row, order_ref, patient_birth_date)
             if mismatch:
@@ -1335,9 +1343,11 @@ def correct_result(
             reviewed_by_ref=row.reviewed_by_ref,
             reviewed_at=row.reviewed_at,
             replaced_by_ref=actor_ref,
+            issued_at=row.result_issued_at,
             **_scope(),
         )
         row.result_version = max(row.result_version, 1) + 1
+        row.result_issued_at = issued_at
         row.result_correction = correction
         row.result_preliminary = bool(preliminary)
         row.result_ref, row.result_at, row.result_flag = result_ref, now, flag
@@ -1364,6 +1374,13 @@ def correct_result(
         _event(row, "correct", "partner", actor_ref)
         _audit(actor_ref, "exchange.result_corrected", row)
         return {**partner_dict(row), "changed": True}
+
+
+def older_than_filed(row: ExchangeRequest, issued_at: dt.datetime | None) -> bool:
+    """Was this version issued by its source before the version on file (T-37, DEV-588)? Only
+    when both say when; a source that does not say is judged as before (by content)."""
+    return (issued_at is not None and row.result_issued_at is not None
+            and issued_at <= row.result_issued_at)
 
 
 def moved_on(request_ref: str, from_tenant_ref: str, received_at: Any) -> str:

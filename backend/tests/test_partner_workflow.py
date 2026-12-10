@@ -142,3 +142,28 @@ def test_a_message_for_an_unknown_or_finished_workflow_is_held(p):
     _, late = say(c, delivery="delivery-0002", workflow=done["public_id"], state="accepted")
     deliver()
     assert held(p, late["id"]) == ("quarantined", "workflow_finished")
+
+
+# ------------------------------------------------------------------ API T-58 (DEV-589)
+def test_a_result_a_partner_delivers_cannot_close_the_pathway_without_a_person(p, settings):
+    """A clinically consequential event from a partner (its result) needs a person's review,
+    naming that very result, before the pathway can close; the partner can never close it."""
+    from tests.test_orchestration import CLINICAL_PATH, go
+
+    settings.WORKFLOW_CLINICAL_ENABLED = True
+    define(p, key="lab-flow", path=CLINICAL_PATH)
+    inst = walk(p, started(p, key="lab-flow"), CLINICAL_PATH, upto="in_progress")
+    c = lab(p)
+    _, delivered = say(c, workflow=inst["public_id"], state="output_available")
+    deliver()
+    now = current(p, inst)
+    assert now["state"] == "output_available" and now["output"] == {"ref": delivered["id"]}
+    _, closing = say(c, delivery="delivery-0002", workflow=inst["public_id"], state="closed")
+    deliver()
+    assert held(p, closing["id"]) == ("quarantined", "workflow_state_refused")
+    assert move(p, now, "closed").status_code == 422                    # a person has not looked
+    reviewed = go(p, now, "clinical_reviewed", evidence=[
+        {"kind": "review_attestation", "ref": "signed-review-0001"},
+        {"kind": "output_reference", "ref": delivered["id"]}])
+    handed = go(p, reviewed, "handoff_acknowledged")
+    assert go(p, handed, "closed")["state"] == "closed"

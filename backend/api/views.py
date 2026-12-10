@@ -8173,7 +8173,8 @@ def _manager(auth: trust.Authenticated) -> str | None:
 
 @endpoint("GET", "POST")
 def staff_webhooks(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    """GET: the registered addresses. POST {label, url, topics}: add one (secret shown once)."""
+    """GET: the registered addresses. POST {label, url, topics, receiver_kind?}: add one (secret
+    shown once). receiver_kind: clinic_system (default), employer or payer (DEV-592)."""
     org = _manager(auth)
     if request.method == "POST":
         body = json_body(request)
@@ -8187,6 +8188,7 @@ def staff_webhooks(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
                 organization_ref=org,
                 actor_public_id=auth.actor_public_id,
                 decision=decision,
+                receiver_kind=body.get("receiver_kind", "clinic_system"),
             )
         return JsonResponse({"endpoint": made}, status=201)
     _authorize(auth, "read:integration", organization_public_id=org)
@@ -8272,6 +8274,22 @@ def staff_partners(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
 
 
 @endpoint("POST")
+def staff_integrations_offboard(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """POST {reason, confirm: "END ALL CONNECTIONS"}: revoke every partner key and webhook address
+    and destroy their secrets; everything received and sent is kept as evidence (T-56, DEV-594).
+    A customer administrator, with a recent second step."""
+    org = _manager(auth)
+    require_recent_second_step(auth)
+    body = json_body(request)
+    decision = _authorize(auth, "write:integration", organization_public_id=org)
+    with tenant_transaction():
+        done = integration.offboard(
+            reason=body.get("reason"), confirm=body.get("confirm"),
+            actor_public_id=auth.actor_public_id, decision=decision, organization_ref=org)
+    return JsonResponse({"offboarding": done})
+
+
+@endpoint("POST")
 def staff_partner_step(
     request: HttpRequest, auth: trust.Authenticated, client_id: str, step: str
 ) -> HttpResponse:
@@ -8285,7 +8303,8 @@ def staff_partner_step(
     with tenant_transaction():
         if step == "rotate-secret":
             done = integration.rotate_client_secret(
-                client_ref=client_id, actor_public_id=me, decision=decision, organization_ref=org
+                client_ref=client_id, actor_public_id=me, decision=decision, organization_ref=org,
+                overlap_hours=json_body(request).get("overlap_hours", 0),  # T-14 (DEV-503)
             )
         elif step == "issue-secret":
             done = integration.issue_client_secret(

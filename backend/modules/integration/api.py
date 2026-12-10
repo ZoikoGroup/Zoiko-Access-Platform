@@ -31,6 +31,7 @@ from .inbound import (
 from .jobs_retry import retry_all_tenants
 from .models import FhirQuarantineState
 from .notices import list_notices as list_partner_notices
+from .offboarding import offboard
 from .public_keys import ApiCaller
 from .public_keys import authenticate as authenticate_api_key
 from .public_keys import require_scope as require_api_scope
@@ -50,6 +51,7 @@ from .services import (
 )
 
 __all__ = [
+    "offboard",                                                          # DEV-594
     "hold_workflow_message",
     "workflow_message",
     "parse_payload",

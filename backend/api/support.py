@@ -131,17 +131,15 @@ def endpoint(
 
 
 def _rate_limit(request: HttpRequest, auth: trust.Authenticated) -> None:
-    """Per signed-in login (reading and changing apart) and per customer (DEV-387). Safety-
-    critical routes never count towards the customer-wide cap. foundation/ratelimit.py."""
-    from foundation.ratelimit import SAFETY_ROUTES, RateLimited, check
+    """Per signed-in login (reading and changing apart), per customer and per region (DEV-387,
+    DEV-591). Safety-critical routes have their own budget and never count towards the customer
+    or region caps. foundation/ratelimit.py."""
+    from foundation.ratelimit import RateLimited, check, kinds_for
 
     match = getattr(request, "resolver_match", None)
     route = (match.route if match is not None else "").removeprefix("api/v1/")
-    kinds = [("actor_read" if request.method in ("GET", "HEAD") else "actor_write",
-              auth.actor_public_id)]
-    if route not in SAFETY_ROUTES:
-        kinds.append(("tenant", str(auth.context.tenant_id)))
-    verdict = check(kinds)
+    verdict = check(kinds_for(route, str(request.method), auth.actor_public_id,
+                              str(auth.context.tenant_id), str(auth.context.cell_id)))
     if not verdict.allowed:
         raise RateLimited(verdict.retry_after)
 

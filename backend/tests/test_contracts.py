@@ -10,8 +10,10 @@ from django.db import migrations
 from django.db.migrations.loader import MigrationLoader
 
 from api import release
-from foundation.contracts import event_breaking_changes
+from api.openapi import build_spec
+from foundation.contracts import api_breaking_changes, api_surface, event_breaking_changes
 from foundation.event_catalog import build_asyncapi
+from foundation.management.commands import freeze_api_contract as freeze_api
 from foundation.management.commands import freeze_event_contract as freeze
 
 
@@ -164,3 +166,75 @@ def test_every_data_step_can_be_stepped_back_over():
                if isinstance(op, migrations.RunPython) and op.reverse_code is None]
     assert missing == [], "RunPython without reverse_code (use migrations.RunPython.noop): " + \
         ", ".join(missing)
+
+
+# ------------------------------------------------------------------ the HTTP API (T-04, DEV-597)
+OP = "GET /access"
+
+
+@pytest.fixture
+def surface():
+    return api_surface(build_spec())
+
+
+def test_the_current_api_does_not_break_the_frozen_release():
+    frozen = freeze_api.load_frozen()
+    assert frozen is not None, "foundation/released_api.json is missing"
+    problems = api_breaking_changes(frozen["surface"], api_surface(build_spec()))
+    assert problems == [], (
+        "These API changes would break clients of release " + frozen["release"]
+        + ". Keep the old behaviour, or raise the API's major version: " + "; ".join(problems))
+
+
+def test_an_unchanged_api_and_additions_are_safe(surface):
+    assert api_breaking_changes(surface, surface) == []
+    newer = copy.deepcopy(surface)
+    newer["operations"]["GET /something-new"] = {"login": True, "required": [], "success": ["200"]}
+    newer["operations"][OP]["success"].append("202")
+    newer["error_codes"].append("BRAND_NEW_CODE")
+    newer["problem_fields"].append("hint")
+    assert api_breaking_changes(surface, newer) == []
+
+
+@pytest.mark.parametrize("change,expected", [
+    (lambda s: s["operations"].pop(OP), f"{OP}: the operation is gone"),
+    (lambda s: s["operations"][OP].update(success=["201"]), f"{OP}: it no longer answers 200"),
+    (lambda s: s["operations"][OP]["required"].append("query:page"),
+     f"{OP}: 'query:page' is now required"),
+    (lambda s: s["problem_fields"].remove("request_id"),
+     "error shape: field 'request_id' is gone"),
+    (lambda s: s["error_codes"].remove("RATE_LIMITED"), "error shape: code RATE_LIMITED is gone"),
+])
+def test_each_kind_of_breaking_api_change_is_named(surface, change, expected):
+    newer = copy.deepcopy(surface)
+    change(newer)
+    assert expected in api_breaking_changes(surface, newer)
+
+
+def test_an_open_operation_that_starts_needing_a_login_is_breaking(surface):
+    open_op = next(name for name, op in surface["operations"].items() if not op["login"])
+    newer = copy.deepcopy(surface)
+    newer["operations"][open_op]["login"] = True
+    assert api_breaking_changes(surface, newer) == [f"{open_op}: it now needs a login"]
+
+
+def test_a_new_major_version_may_break_and_a_minor_one_may_not(surface):
+    newer = copy.deepcopy(surface)
+    newer["operations"].pop(OP)
+    newer["version"] = "1.1.0"
+    assert api_breaking_changes(surface, newer) != []
+    newer["version"] = "2.0.0"
+    assert api_breaking_changes(surface, newer) == []
+
+
+def test_freezing_refuses_an_api_that_breaks_the_last_release(monkeypatch, tmp_path, surface):
+    path = tmp_path / "released_api.json"
+    monkeypatch.setattr(freeze_api, "FROZEN", path)
+    call_command("freeze_api_contract", "r1")
+    assert json.loads(path.read_text())["release"] == "r1"
+    broken = copy.deepcopy(surface)
+    broken["operations"].pop(OP)
+    monkeypatch.setattr(freeze_api, "current_surface", lambda: broken)
+    with pytest.raises(CommandError, match="the operation is gone"):
+        call_command("freeze_api_contract", "r2")
+    assert json.loads(path.read_text())["release"] == "r1"        # unchanged

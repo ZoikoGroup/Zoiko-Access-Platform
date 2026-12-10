@@ -39,6 +39,10 @@ class AuditEvent(CellScopedModel):
     source_service = models.CharField(max_length=32, blank=True, default="")
     build_digest = models.CharField(max_length=64, blank=True, default="")
     policy_digest = models.CharField(max_length=64, blank=True, default="")  # the rules in force
+    # DEV-506 (T-49, hash_version 3): where the call came from (the API door and a keyed network
+    # fingerprint, or "system") and the evidence the decision rested on (a reference, never data).
+    origin = models.CharField(max_length=32, blank=True, default="")
+    source_ref = models.CharField(max_length=64, blank=True, default="")
     # 1 = the layout this log started with; 2 = also covers the six fields above.
     hash_version = models.PositiveSmallIntegerField(default=1)
     details = models.JSONField(default=dict)  # flat, reference-only (foundation.payloads)

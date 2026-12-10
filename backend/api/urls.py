@@ -244,6 +244,7 @@ urlpatterns = [
     path("staff/integrations/partners", views.staff_partners),
     path("staff/integrations/partners/<str:client_id>/<str:step>", views.staff_partner_step),
     path("staff/integrations/inbound", views.staff_inbound_events),
+    path("staff/integrations/offboard", views.staff_integrations_offboard),       # DEV-594
     path("partner-events", views.partner_events),
     path("fhir", views.fhir_inbound),
     path("hl7", views.hl7_inbound),

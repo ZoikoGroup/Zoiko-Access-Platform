@@ -22,12 +22,15 @@ from .problem import problem_response
 from .request_context import (
     META_KEY,
     accept_or_new,
+    origin_label,
     reset_acting_for,
     reset_device,
+    reset_origin,
     reset_request_id,
     reset_stated_purpose,
     set_acting_for,
     set_device,
+    set_origin,
     set_request_id,
     set_stated_purpose,
 )
@@ -46,9 +49,14 @@ class RequestIdMiddleware:
         purpose_token = set_stated_purpose(request.headers.get("X-Zoiko-Purpose"))
         device_token = set_device(request.headers.get("User-Agent"))
         acting_token = set_acting_for(request.headers.get("X-Zoiko-Acting-For"))
+        from django.conf import settings
+
+        origin_token = set_origin(origin_label(request.path, client_address(request),
+                                               str(settings.SECRET_KEY)))
         try:
             response = self.get_response(request)
         finally:
+            reset_origin(origin_token)
             reset_acting_for(acting_token)
             reset_device(device_token)
             reset_stated_purpose(purpose_token)

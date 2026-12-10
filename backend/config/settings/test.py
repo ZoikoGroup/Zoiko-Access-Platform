@@ -44,3 +44,4 @@ ZOIKO_RATE_LIMITING = "off"
 ZOIKO_SLO_RECORDING = False
 # Report measures are not approved in tests: show, and log (DEV-389); their tests enforce.
 ZOIKO_MEASURE_GATING = "report"
+ZOIKO_PARTNER_AUDIENCE = "optional"   # DEV-595: most tests sign the older way

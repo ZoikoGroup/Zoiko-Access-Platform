@@ -83,6 +83,7 @@ export function problem(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
   const fields = e instanceof ApiError ? e.fields : [];
   return code === "POLICY_DENIED" && fields.includes("timer_policies") ? t("ops.wf.needsFallbacks")
+    : code === "VALIDATION_FAILED" && fields.includes("reviewed_output") ? t("ops.wf.wrongOutput")
     : code === "POLICY_DENIED" ? t("ops.wf.notAllowed")
     : code === "CONFLICT_VERSION" ? t("ops.wf.notPossible")
     : code === "VALIDATION_FAILED" ? t("ops.wf.checkTyped")
@@ -139,7 +140,9 @@ export function InstanceActions({ w, people, onDone }: {
     const base = { expected_version: w.version };
     const proof = (kind: string) => [{ kind, ref }];
     try {
-      if (action === "next") await workflowStep(w.public_id, "advance", { ...base, to_state: next, evidence: proof(PROOF[next].kind), idempotency_key: key() });
+      // A clinical review names the result it is about, as the server recorded it (WF-T21).
+      const reviewed = next === "clinical_reviewed" && w.output ? [{ kind: "output_reference", ...w.output }] : [];
+      if (action === "next") await workflowStep(w.public_id, "advance", { ...base, to_state: next, evidence: [...proof(PROOF[next].kind), ...reviewed], idempotency_key: key() });
       if (action === "block") await workflowStep(w.public_id, "advance", { ...base, to_state: "blocked", evidence: proof(PROOF.blocked.kind), note, incident_owner: who, idempotency_key: key() });
       if (action === "cancel") await workflowStep(w.public_id, "advance", { ...base, to_state: "cancelled", evidence: proof(PROOF.cancelled.kind), note, idempotency_key: key() });
       if (action === "resume") await workflowStep(w.public_id, "resume", { ...base, evidence: proof("block_resolution"), note });
@@ -179,6 +182,9 @@ export function InstanceActions({ w, people, onDone }: {
             <label>{t(action === "next" ? PROOF[next].ask : action === "block" ? PROOF.blocked.ask : action === "cancel" ? PROOF.cancelled.ask : action === "resume" ? "ops.wf.askResumed" : "ops.wf.askResolved")}
               <input value={ref} maxLength={64} onChange={(e) => setRef(e.target.value.trim())} />
             </label>
+          )}
+          {action === "next" && next === "clinical_reviewed" && w.output && (
+            <small>{t(w.output.version ? "ops.wf.reviewingVersion" : "ops.wf.reviewing", { ref: w.output.ref, version: w.output.version ?? "" })}</small>
           )}
           {needsNote && <label>{t("ops.wf.note")}<input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} /></label>}
           <div className="row">

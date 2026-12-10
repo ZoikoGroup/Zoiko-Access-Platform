@@ -1195,6 +1195,60 @@ def test_a_labs_fhir_report_really_delivers_the_result_and_a_correction_versions
     assert got["version"] == 2 and got["earlier"][0]["summary"] == "Haemoglobin 128 g/L."
 
 
+# ------------------------------------------------ late, older versions (GHE-13 T-37, DEV-588)
+def _issued(raw, when):
+    data = json.loads(raw)
+    data["issued"] = when
+    return json.dumps(data).encode()
+
+
+def test_an_older_correction_arriving_late_never_replaces_the_newer_one(world):
+    from tests.test_fhir_api import send_fhir
+
+    _, clinic, lab = world
+    sender = _fhir_partner(world)
+    request_id = accepted(clinic, lab)
+    send_fhir(sender, _issued(_report(request_id), "2026-12-01T09:00:00+00:00"), "fhir-t37-0001")
+    newer = _issued(_report(request_id, status="corrected", text="Haemoglobin 131 g/L."),
+                    "2026-12-01T11:00:00+00:00")
+    older = _issued(_report(request_id, status="corrected", text="Haemoglobin 129 g/L."),
+                    "2026-12-01T10:00:00+00:00")
+    assert send_fhir(sender, newer, "fhir-t37-0002").json()["quarantined"] is False
+    late = send_fhir(sender, older, "fhir-t37-0003").json()          # arrives after the newer one
+    assert late["quarantined"] is True and late["error"] == "older_version"
+    got = body(result(clinic, request_id))["result"]
+    assert got["version"] == 2 and got["summary"] == "Haemoglobin 131 g/L."
+
+
+def test_a_later_correction_still_replaces_the_one_on_file(world):
+    from tests.test_fhir_api import send_fhir
+
+    _, clinic, lab = world
+    sender = _fhir_partner(world)
+    request_id = accepted(clinic, lab)
+    send_fhir(sender, _issued(_report(request_id), "2026-12-01T09:00:00+00:00"), "fhir-t37-0011")
+    later = _issued(_report(request_id, status="corrected", text="Haemoglobin 131 g/L."),
+                    "2026-12-01T11:00:00+00:00")
+    assert send_fhir(sender, later, "fhir-t37-0012").json()["quarantined"] is False
+    assert body(result(clinic, request_id))["result"]["version"] == 2
+
+
+def test_the_original_result_arriving_after_its_correction_changes_nothing(world):
+    from tests.test_fhir_api import send_fhir
+
+    _, clinic, lab = world
+    sender = _fhir_partner(world)
+    request_id = accepted(clinic, lab)
+    original = _report(request_id)
+    send_fhir(sender, original, "fhir-t37-0021")
+    send_fhir(sender, _report(request_id, status="corrected", text="Haemoglobin 131 g/L."),
+              "fhir-t37-0022")
+    late = send_fhir(sender, original, "fhir-t37-0023").json()          # the old final, again
+    assert late["changed"] is False                                     # a result is on file
+    got = body(result(clinic, request_id))["result"]
+    assert got["version"] == 2 and got["summary"] == "Haemoglobin 131 g/L."
+
+
 def test_a_critical_fhir_report_emails_the_person_who_ordered_it(world):
     from tests.test_fhir_api import send_fhir
 

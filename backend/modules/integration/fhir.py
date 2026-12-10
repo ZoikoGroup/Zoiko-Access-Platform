@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
-import hmac
 import json
 import logging
 import re
@@ -41,13 +40,9 @@ from modules.exchange import api as exchange
 from modules.policy import api as policy
 from modules.trust import api as trust
 
-from .delivery import sign
 from .inbound import (
-    _DELIVERY,
-    _KEY,
-    _SIGNATURE,
-    MAX_SKEW,
     _secret_context,
+    read_signature,
 )
 from .models import (
     ClientState,
@@ -246,15 +241,10 @@ def receive_fhir(
     now = utc_now(clock)
     if len(raw_body) > MAX_FHIR_BYTES:
         return _reply(413, error="body_too_large")
-    parsed = _SIGNATURE.match(signature or "")
-    key = _KEY.match(parsed.group(2)) if parsed else None
-    if not parsed or not key or not _DELIVERY.match(delivery_id or ""):
-        raise ZoikoError(ErrorCode.UNAUTHENTICATED)
-    stamp, key_id, given = int(parsed.group(1)), parsed.group(2), parsed.group(3)
-    if abs(now - dt.datetime.fromtimestamp(stamp, dt.timezone.utc)) > MAX_SKEW:
-        raise ZoikoError(ErrorCode.UNAUTHENTICATED)
+    signed = read_signature(signature, delivery_id, now)                     # T-10 (DEV-595)
+    key_id = signed.key_id
     try:
-        ctx = trust.context_for(key.group(1))
+        ctx = trust.context_for(signed.customer)
     except ZoikoError:
         raise ZoikoError(ErrorCode.UNAUTHENTICATED) from None
 
@@ -274,7 +264,7 @@ def receive_fhir(
             )
         except CryptoError:
             raise ZoikoError(ErrorCode.UNAUTHENTICATED) from None
-        if not hmac.compare_digest(sign(secret, stamp, delivery_id, raw_body), given):
+        if not signed.matches(secret, delivery_id, raw_body):
             raise ZoikoError(ErrorCode.UNAUTHENTICATED)
         if getattr(client, "environment", "live") != "live":
             raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["environment"])
@@ -529,6 +519,7 @@ def _handle_diagnostic_report(
     summary = str(data.get("conclusion") or "")
     flag = _map_flag(data.get("conclusionCode"))
     result_ref = _clean_result_ref(data.get("id") or delivery_id)
+    issued_at = _issued(data.get("issued"))                    # T-37 (DEV-588)
 
     ctx = require_context()
     clinic_tenant_public = trust.tenant_public_id(ctx.tenant_id)
@@ -569,12 +560,18 @@ def _handle_diagnostic_report(
             try:
                 done = _apply_report(req, request_public_id, client.public_id, result_ref,
                                      summary, flag, correction, clock, values or [],
-                                     preliminary=preliminary, received_at=received_at)
+                                     preliminary=preliminary, received_at=received_at,
+                                     issued_at=issued_at)
             except ZoikoError as ze:
                 reason_text = "cannot deliver result: patient agreement missing or invalid state"
                 if ze.code == ErrorCode.NOT_FOUND:
                     reason_text = "referenced request not found"
                 problem = ("status", "conflict", reason_text, "exchange_conflict")
+        if done.get("older") is True:
+            # T-37 (DEV-588): an older version, late. Nothing filed changes; a person sees it.
+            problem = ("issued", "business-rule",
+                       "issued before the version already filed: it does not replace it",
+                       "older_version")
     if problem is not None:
         path, code, text, error = problem
         q = _quarantine(
@@ -677,6 +674,7 @@ def _apply_report(
     *,
     preliminary: bool = False,
     received_at: dt.datetime | None = None,
+    issued_at: dt.datetime | None = None,
 ) -> dict[str, Any]:
     """Deliver the result, or a new version of one already delivered (DEV-325), with its measured
     values (DEV-330). Call with the platform tenant bound. A result already delivered as
@@ -697,6 +695,7 @@ def _apply_report(
             values=values,
             preliminary=preliminary,
             received_at=received_at,
+            issued_at=issued_at,
         )
     if req["state"] == "accepted":
         exchange.partner_step(
@@ -718,7 +717,19 @@ def _apply_report(
         values=values,
         preliminary=preliminary,
         received_at=received_at,
+        issued_at=issued_at,
     )
+
+
+def _issued(value: Any) -> dt.datetime | None:
+    """The report's `issued` instant (already checked to carry a time zone), or None."""
+    if not isinstance(value, str):
+        return None
+    try:
+        at = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return at if at.tzinfo is not None else None
 
 
 def _alert_critical(request_ref: str, partner_ref: str) -> None:

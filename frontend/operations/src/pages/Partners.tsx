@@ -19,10 +19,11 @@ function PartnerRow({ c, onDone }: { c: PartnerClient; onDone: () => Promise<voi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [secret, setSecret] = useState("");
+  const [overlap, setOverlap] = useState(0);
   async function run(step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors") {
     setBusy(true); setError("");
     try {
-      const done = await partnerStep(c.public_id, step);
+      const done = await partnerStep(c.public_id, step, step === "rotate-secret" ? { overlap_hours: overlap } : {});
       setSecret(step === "rotate-secret" || step === "issue-secret" ? done.secret ?? "" : "");
       await onDone();
     } catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
@@ -42,6 +43,8 @@ function PartnerRow({ c, onDone }: { c: PartnerClient; onDone: () => Promise<voi
           new Date(c.secret_expires_at) <= new Date()
             ? <small style={{ color: "var(--bad)" }}>{t("ops.partners.keyExpired", { when: formatWhen(c.secret_expires_at) })}</small>
             : <small>{t("ops.partners.keyExpires", { when: formatWhen(c.secret_expires_at) })}</small>)}
+        {c.previous_secret_until && c.state === "active" && new Date(c.previous_secret_until) > new Date() && (
+          <small>{t("ops.partners.oldSecretUntil", { when: formatWhen(c.previous_secret_until) })}</small>)}
         {c.state === "pending" && <small>{t("ops.partners.pendingChecks", { checks: Object.entries(c.checks).filter(([, done]) => done).map(([name]) => name).join(", ") || t("ops.lists.none") })}</small>}
         {c.held && c.proposed_subprocessors && (
           <div role="alert">
@@ -63,6 +66,11 @@ function PartnerRow({ c, onDone }: { c: PartnerClient; onDone: () => Promise<voi
         <div className="form-row">
           {c.state === "active" ? <button className="btn ghost" disabled={busy} onClick={() => void run("suspend")}>{t("ops.partners.suspend")}</button>
             : <button className="btn ghost" disabled={busy} onClick={() => void run("resume")}>{t("ops.family.resume")}</button>}
+          <label>{t("ops.partners.overlap")}
+            <select value={overlap} onChange={(e) => setOverlap(Number(e.target.value))}>
+              {[0, 24, 72].map((h) => <option key={h} value={h}>{h === 0 ? t("ops.partners.overlapNone") : t("ops.partners.overlapHours", { hours: h })}</option>)}
+            </select>
+          </label>
           <button className="btn ghost" disabled={busy} onClick={() => void run("rotate-secret")}>{t("ops.integ.newSecretBtn")}</button>
           <button className="btn ghost" disabled={busy} onClick={() => void run("revoke")}>{t("ops.integ.revoke")}</button>
         </div>
