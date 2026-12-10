@@ -228,8 +228,8 @@
   "req_id": "AT-29",
   "group": "Acceptance",
   "title": "Overseas support session without transfer authorization",
-  "status": "not_built",
-  "evidence": "No test found for this case. (Patient matching, emergency access and single sign-on have since been built.)"
+  "status": "partly",
+  "evidence": "Support looks at a customer's setup only after that customer's administrator approves, for a short time, with every look recorded (test_support_access.py); no location or transfer check, because Zoiko staff are not placed by country."
  },
  {
   "source": "GHE-06",
@@ -252,8 +252,8 @@
   "req_id": "AT-32",
   "group": "Acceptance",
   "title": "Unapproved regional instance receives global tenant metadata",
-  "status": "not_built",
-  "evidence": "No test found for this case. (Patient matching, emergency access and single sign-on have since been built.)"
+  "status": "partly",
+  "evidence": "There are no regional instances: Zoiko runs in one region (DEV-418). Nothing goes to an address nobody approved (test_egress.py), and no destination can be approved for data kept outside the UK (test_residency.py)."
  },
  {
   "source": "GHE-06",

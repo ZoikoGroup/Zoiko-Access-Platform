@@ -5009,3 +5009,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** the alert to whoever ordered a test is never blocked or replaced.
 - **Merged with `main` (10 December 2026):** this entry also built the follow-up after an incident (AT54). `main` had built the same as DEV-484, so that version is kept and this one is removed, with its migration `trust 0045_incident_followup`. A database that applied it must be migrated back to `trust 0044_merge_handoff_and_incident_reporting` before this code runs.
 - **Checked:** `tests/test_clinical_duty.py`.
+### DEV-595: four matrix rows moved from "not built" to "partly" (FIX, 9 December 2026)
+
+- **Why:** the five rows I had listed as needing only a test (GHE-06 AT-29, AT-30, AT-32; GHE-16 TC08, TC48) do not. Four describe things Zoiko does not have: overseas support sessions, regional instances, a backup vendor, a failover zone. Writing a test would only have proved a rule about something that does not exist.
+- **What:** AT-29, AT-32, TC08 and TC48 are now "partly", each citing what does exist and is tested: nothing goes to an address nobody approved (`test_egress.py`), no address can be approved for data kept outside the UK (`test_residency.py`), and support looks only after the customer approves (`test_support_access.py`). AT-30 stays "not built": there are no cells to refer across.
+- **Not covered:** none of the four is "met"; there is no location check on staff and no failover.
+- **Checked:** `tests/test_traceability.py`.
+

@@ -60,8 +60,8 @@
   "req_id": "TC08",
   "group": "Acceptance",
   "title": "Unapproved overseas backup vendor failover",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "partly",
+  "evidence": "Zoiko runs in one region (DEV-418), so there is none of this machinery to fail over. What exists: an outgoing address nobody approved gets nothing (test_egress.py), an address cannot be approved for data kept outside the UK (test_residency.py), and a real server cannot be set to allow every country."
  },
  {
   "source": "GHE-16",
@@ -380,8 +380,8 @@
   "req_id": "TC48",
   "group": "Acceptance",
   "title": "Failover proposed to unapproved geographic zone",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "partly",
+  "evidence": "Zoiko runs in one region (DEV-418), so there is none of this machinery to fail over. What exists: an outgoing address nobody approved gets nothing (test_egress.py), an address cannot be approved for data kept outside the UK (test_residency.py), and a real server cannot be set to allow every country."
  },
  {
   "source": "GHE-16",
