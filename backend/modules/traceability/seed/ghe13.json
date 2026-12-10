@@ -357,7 +357,7 @@
   "group": "Sandbox and certification",
   "title": "Missing or failed clinical hazard test blocks activation for affected feature.",
   "status": "partly",
-  "evidence": "A hazard cannot be accepted without a verified control naming a test that exists, and a test that disappears shows as a gap (test_hazard_controls.py). A failing test does not itself switch a feature off."
+  "evidence": "Activation needs a verified control naming a test that exists (test_hazard_controls.py), and a release is held at not ready while any of those tests failed, never ran, or has gone (test_safety_test_results.py, DEV-594). It records a decision and switches no feature off, and the run is typed in, not read from CI."
  },
  {
   "source": "GHE-13",

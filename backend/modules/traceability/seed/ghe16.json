@@ -332,8 +332,8 @@
   "req_id": "TC42",
   "group": "Acceptance",
   "title": "Vendor circuit breaker opens",
-  "status": "partly",
-  "evidence": "The text provider has a circuit breaker kept in the database: after 5 failures in a row it opens for 5 minutes, nothing is sent while it is open, texts already claimed when it opens go back without using a try, and the next success closes it; the platform Service levels page shows its state and the text counts (DEV-200, test_text_breaker.py). Only texts have a breaker; there is no second provider to fail over to, and no alert is sent when it opens."
+  "status": "met",
+  "evidence": "The text provider has a circuit breaker kept in the database: after 5 failures in a row it opens for 5 minutes, nothing is sent while it is open, the next success closes it, Service levels shows its state, and the worker raises one deduplicated platform incident with counts only and no phone numbers (test_text_breaker.py, DEV-200, DEV-434). Only texts have a breaker."
  },
  {
   "source": "GHE-16",
