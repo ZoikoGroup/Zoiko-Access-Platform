@@ -5016,3 +5016,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** none of the four is "met"; there is no location check on staff and no failover.
 - **Checked:** `tests/test_traceability.py`.
 
+### DEV-596: no scope opens a patient resource, and a test keeps it that way (GHE-13 T-11, 9 December 2026)
+
+- **Why:** T-11 asks that a partner holding a read scope without a relationship and purpose cannot fetch patient resources. No such scope exists: the public API has four routes and two scopes, none touching a person.
+- **Choices made:** I did not build a patient-read endpoint just to put checks on it. That would reverse the rule that the public API opens no person's record (DEV-393), and nothing in the product needs it today. Instead the absence is pinned: the scope list and the route list are asserted exactly, patient-like paths answer 404 to a key with every scope, patient-like scopes are refused when a key is made, and the published contract names none. Adding such a read has to change those tests, and the test says what it must bring: a relationship check (the key's customer is party to the order) and a stated purpose.
+- **Trace:** T-11 is "partly", not "met": the protection is by absence, and the check itself is unbuilt.
+- **Checked:** `tests/test_partner_patient_reads.py`.
+
