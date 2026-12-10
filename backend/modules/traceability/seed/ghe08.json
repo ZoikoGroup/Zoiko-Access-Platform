@@ -204,8 +204,8 @@
   "req_id": "AT26",
   "group": "Acceptance",
   "title": "Network partition enters audited safe degraded state.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "partly",
+  "evidence": "test_connector_circuit.py: five failures in a row open a circuit breaker and work waits locally, one trial call closes it, and staff can confirm by hand while a booking system is down. Other kinds of partition are not modelled."
  },
  {
   "source": "GHE-08",
