@@ -252,8 +252,8 @@
   "req_id": "TC32",
   "group": "Acceptance",
   "title": "Safety plan absent/unapproved",
-  "status": "partly",
-  "evidence": "A discharge handoff is refused without a start day and a safeguarding contact (test_batch9_batch10.py, DEV-568). No separate safety plan is approved."
+  "status": "met",
+  "evidence": "A journey with a clinical review or handoff step needs a written safety plan approved by a second administrator; without one it cannot be published, started or moved on, and a new version needs approving again (test_safety_plan.py, DEV-438)."
  },
  {
   "source": "GHE-16",
@@ -340,16 +340,16 @@
   "req_id": "TC43",
   "group": "Acceptance",
   "title": "Dead-letter queue exceeds threshold",
-  "status": "partly",
-  "evidence": "A webhook delivery that gave up stays visible, can be sent again, and is counted on the administrator's dashboard (test_webhooks.py). There is no threshold that raises an alert."
+  "status": "met",
+  "evidence": "A webhook delivery that gave up stays visible and can be redriven, is counted on the administrator's dashboard, and one deduplicated platform incident per clinic, counts only, is raised when dead-lettered deliveries reach WEBHOOK_DLQ_ALERT_THRESHOLD, 5 by default (test_webhooks.py, DEV-434)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC44",
   "group": "Acceptance",
   "title": "Regional KMS unavailable",
-  "status": "partly",
-  "evidence": "If a key is unavailable, decryption fails safely with no fallback. Nothing reports it as degraded."
+  "status": "met",
+  "evidence": "An unavailable key raises an error with no fallback (test_named_roles.py), and GET /readyz checks the key and answers 503 unavailable with no detail (test_health_db.py, DEV-433)."
  },
  {
   "source": "GHE-16",

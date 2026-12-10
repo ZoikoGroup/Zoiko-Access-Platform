@@ -52,8 +52,8 @@
   "req_id": "T-07",
   "group": "Contract and version",
   "title": "Cursor pagination cannot leak records when privilege is revoked between pages.",
-  "status": "partly",
-  "evidence": "Lists can be read a page at a time with a signed cursor that holds only a position, belongs to one login and one list, and expires; every page checks the caller's rights again, so a right taken away between two pages stops the next page (test_pagination.py). The clinic's and the partner's request lists use it; other lists are still capped."
+  "status": "met",
+  "evidence": "Lists are read a page at a time with a signed cursor that holds only a position, is bound to one login and one list, and expires; every page re-checks the caller's rights, so a right taken away between two pages stops the next page (test_pagination.py, test_paging_lists.py)."
  },
  {
   "source": "GHE-13",
@@ -428,8 +428,8 @@
   "req_id": "T-54",
   "group": "Observability, incident and offboarding",
   "title": "Regional support can inspect attempts without reading unauthorized clinical payload.",
-  "status": "partly",
-  "evidence": "The delivery attempt list shows status, counts, owner and a fingerprint of the message but never the message itself (test_support_view.py asserts the exact fields), and Zoiko's own support staff cannot open a clinic's attempts or inbound events at all (403). There is no separate regional support view of attempts."
+  "status": "met",
+  "evidence": "Zoiko's regional support has its own view of every customer's delivery attempts, status only (DEV-328), and a customer's own list shows status, counts, owner and a fingerprint but never the message; both are asserted field by field, and platform staff cannot open a clinic's attempts (test_support_view.py)."
  },
  {
   "source": "GHE-13",
@@ -508,7 +508,7 @@
   "req_id": "T-64",
   "group": "Clinical safety and user-facing claims",
   "title": "Final production evidence includes independent partner test proof, security signoff and clinical safety signoff when applicable.",
-  "status": "not_built",
-  "evidence": "No independent partner proof or signoffs exist."
+  "status": "partly",
+  "evidence": "Security and clinical sign-offs are recorded before go-live (test_readiness.py, test_partner_checklist.py, DEV-397, DEV-401). There is no independent partner proof."
  }
 ]

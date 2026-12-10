@@ -124,8 +124,8 @@
   "req_id": "B-06",
   "group": "Keys, access and release supply chain",
   "title": "KMS key unavailable at application startup -> Cell health degraded; cannot decrypt; no bypass.",
-  "status": "partly",
-  "evidence": "If a key is unavailable, decryption fails safely with no fallback. The health check does not report it as degraded."
+  "status": "met",
+  "evidence": "An unavailable key makes decryption fail with no fallback, and GET /readyz answers 503 unavailable with no detail until the key is back, then ready again (test_health_db.py, test_named_roles.py, DEV-433)."
  },
  {
   "source": "GHE-18",

@@ -268,8 +268,8 @@
   "req_id": "WF-T34",
   "group": "Evidence",
   "title": "Closure export requested by employer without clinical disclosure rights.",
-  "status": "partly",
-  "evidence": "An employer never receives a person's health information (test_prohibitions.py, test_programme.py). There is no closure export to request."
+  "status": "met",
+  "evidence": "A closed workflow's export carries states, times, roles, the closure digest and the chain check, never notes or a clinical step's evidence, and each export is audited; an employer's programme administrator is refused (test_closure_export.py, DEV-453)."
  },
  {
   "source": "GHE-12",
