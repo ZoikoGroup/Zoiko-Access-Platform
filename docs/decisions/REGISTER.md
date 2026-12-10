@@ -3398,6 +3398,850 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
   - `modules/integration/services.py` checks `gave_up_count() >= dlq_alert_threshold()` (`WEBHOOK_DLQ_ALERT_THRESHOLD`, default `5`) inside `deliver_all_tenants()`, raising `"Webhook dead-letter threshold exceeded (<tenant_public_id>)"` with counts only and no payloads or URLs.
 - **Tests:** `tests/test_text_breaker.py` (breaker alert & deduplication, no phone numbers), `tests/test_webhooks.py` (below vs at threshold, deduplication, no payload/URL leak), plus `test_incidents.py` / `test_incident_oncall.py`.
 
+### DEV-433: one notice to many patients, checked person by person (5 December 2026)
+
+- **Why:** GHE-16 TC16 ("mass send with one unapproved recipient in batch: the unapproved recipient is excluded with a reason, the rest are sent, nothing leaks"). There was no way for a clinic to tell many patients the same thing (a closure, "please contact us", a change of services), so the case could not be tested at all.
+- **What:**
+  - `POST /staff/clinic-notices {notice, people}`, for the clinic's administrator (`write:staff`), gated with messaging. `GET` lists the notices on offer.
+  - A notice is one of a fixed list in `modules/comms/clinic_notices.py` (`clinic_closed`, `contact_clinic`, `service_change`), never free text, so nothing about anyone's care can be put in it.
+  - Each recipient is checked on its own: an active patient record of this customer (another customer's patient is simply not found), connected to this clinic, and not recorded as having died. One who fails is held back with a reason code (`not_found`, `not_this_clinic`, `deceased`), audited, and named back to the sender; the rest still get it. Only a malformed request (an unknown notice, no recipients, more than 500, a badly formed id) refuses the whole batch.
+  - Each patient gets an in-app notice; their own email, text and push choices then apply as for any update, and like a reminder it waits out their quiet hours. The email says only "your clinic has posted a notice for you".
+  - With an `Idempotency-Key`, a repeated click sends nothing twice; the staff screen sends one key per batch.
+  - Staff app: a "Send a notice to many patients" card on Messages, for the administrator, with search, choose-all-shown, the patient's own wording as a preview, and the held-back list after sending.
+- **Not built:** notices written by the clinic, scheduled sends, sending to a saved group, and per-recipient delivery status for the batch.
+- **Tests:** `tests/test_clinic_notices.py` (14); OpenAPI snapshot refreshed; capability gate, consumer contract and email-notice tests; the staff app type-checks.
+
+### DEV-434: recalling a notice after some of it has already gone out (5 December 2026)
+
+- **Why:** GHE-16 TC24 ("attempt cancellation after irreversible external delivery: what can be stopped is stopped, what has been delivered is recorded as not recallable, nothing is hidden"). A clinic notice sent by mistake (DEV-433) could not be taken back at all, and there was no record of which emails, texts and pushes belonged to it.
+- **What:**
+  - `foundation/batches.py`: while a batch is sent, `tagged(batch_ref)` marks it, and `queue_email`, `queue_text` and `queue_push` stamp each row with `batch_ref` (a new column on the three queues). `recall(batch_ref)` cancels that batch's rows still queued or held (wiped and masked as after a send) and counts the ones sent or being sent.
+  - `comms.NoticeBatch` (row-level secured) keeps each batch's counts; the in-app notices carry `batch_ref`.
+  - `POST /staff/clinic-notices/<batch>/recall`, for the clinic's administrator: the in-app notices are removed (and how many had already been opened is counted), queued messages are stopped, and what had already left is counted as `already_out` and shown, never hidden. Once only (a second recall is 409); another clinic's batch is not found. Audited with the counts.
+  - Staff app: the notice card lists recent batches with a Recall button, a warning before recalling, and afterwards says how many had already gone out and cannot be taken back, so the clinic can follow up.
+- **Not built:** a correction notice sent automatically to those who already had it; recall of single messages outside a batch.
+- **Tests:** `tests/test_clinic_notices.py` (7 more, 21 in all), with the identifier, capability gate, database grant and person-merge checks; OpenAPI snapshot refreshed; the staff app type-checks.
+
+### DEV-435: marketing only with a yes, and a no stops it at once (5 December 2026)
+
+- **Why:** GHE-16 TC51 ("patient withdraws optional marketing consent: marketing stops, including anything already queued; care messages continue"). There was no marketing at all and no choice to withdraw.
+- **What:**
+  - A consent purpose `clinic_news` ("Send me news and offers from my clinic"), off until the patient says yes (opt-in, as UK direct-marketing rules expect). It appears on the patient's privacy page with the other choices.
+  - A clinic notice `clinic_news` ("News and offers from your clinic") is the only marketing a clinic can send. It reaches only patients who said yes; anyone else is held back with `no_marketing_consent`, like any other unapproved recipient (DEV-433).
+  - Saying no (`POST /access/consent`) at once stops every marketing email, text and push still waiting for that patient (their confirmed address, their phone, their own devices; `foundation.batches.recall_to`) and removes their unread marketing notices from the app. Audited with the counts. Care notices and every other message are untouched; marketing that already went out stays recorded as sent.
+- **Not built:** an unsubscribe link in the marketing email itself; marketing by guardians' consent.
+- **Tests:** `tests/test_clinic_notices.py` (3 more, 24 in all) with the consent tests; the staff and patient apps type-check.
+
+### DEV-436: someone who leaves the team holds no waiting work (7 December 2026)
+
+- **Why:** GHE-16 TC11 ("change clinician team membership while a work item is pending: the item is re-routed to an eligible person or the team queue, never left with someone who can no longer act"). Switching a member off signed them out at once, but every work item they had taken stayed assigned to them (nobody else could take it: claiming someone else's item is refused), and a care handoff offered to them waited a full day before moving on.
+- **What:**
+  - `POST /staff/members/<id>/status` with `suspended` now also, in the same transaction, gives every open work item that person holds back to the clinic's shared queue (`workflow.release_all_held_by`: a "released" step in the item's history and an audit entry with reason `member_left`, both by the administrator), and moves each care handoff waiting for their answer on, as if they had declined (`workflow.handoffs.reroute_from`: to the fallback once, otherwise back to the sender, who sees it). The answer says how many (`released`, `rerouted`); the Team page shows it.
+  - A handoff is never passed to a fallback who has already left the team, whether after a decline, a timeout or this: it goes back to the sender instead.
+  - Switching the person back on gives nothing back automatically.
+- **Not built:** care links and patients a departing doctor looks after are not moved (a clinic decision, through handoffs); the partner portal's team has no work items.
+- **Tests:** `tests/test_member_left.py` (6), with the team, handoff and work-queue tests (55 in all); the staff app type-checks.
+
+### DEV-437: a clinic's own legal hold keeps a patient's records (7 December 2026)
+
+- **Why:** GHE-16 TC54 ("legal hold prevents immediate erasure"). A hold existed only on a data request (DEV-192, WF-T35), so a clinic under a legal duty to keep someone's records (a claim, an investigation, a regulator's request) had no way to record it unless the patient had asked for something.
+- **What:**
+  - New `rights.LegalHold` (RLS, append-only in spirit: lifting sets `ended_at`, the row stays). At most one standing hold per patient (a unique constraint); a second gives 409.
+  - `GET/POST /people/<id>/legal-hold` and `POST /people/<id>/legal-hold/lift`: the clinic administrator (R13) only, with a reason or note of 3 to 300 characters, for a patient linked to the clinic. Audited as `rights.legal_hold_placed` and `rights.legal_hold_lifted`. The reason is for staff and is never shown to the patient.
+  - While a hold stands, completing an erasure request is refused (as for a hold on the request), and the hold is a hold source for retention, so every batch leaves the patient's records alone, including a batch prepared before the hold.
+  - In-app notices are now a retention kind ("notifications", suggested 2 years): past the period, their title and text are replaced and the patient is removed.
+- **Not built:** a staff screen for placing a hold (API only for now); holds on a whole organisation or a date range.
+- **Tests:** `tests/test_legal_hold.py` (9), with the retention, rights and registry tests (149 in all).
+
+### DEV-438: a safety-critical journey runs only on an approved safety plan (7 December 2026)
+
+- **Why:** GHE-16 TC32 ("safety plan absent or unapproved: the safety-critical workflow cannot activate or dispatch"). A journey with clinical steps needed only the clinical switch (WFL-06); nothing said who acts, and how, when something urgent goes wrong on it.
+- **What:**
+  - A workflow definition whose path has a clinical review or handoff step is safety-critical. It carries a safety plan (20 to 2,000 characters), written by an administrator and approved by a different one (`POST /staff/workflows/definitions/<id>/plan`, `/approve-plan`, `/withdraw-plan` with a reason).
+  - Without an approved plan such a journey cannot be published, started by a person or automatically (DEV-395), or moved forward by a person or automatically; cancelling and blocking stay possible, so nothing is stranded. The check runs every time, like the clinical switch.
+  - The plan is not part of the frozen content: rewriting it clears the approval, and withdrawing the approval stops new work at once. A new version copies the text, which must be approved again.
+  - Writing, approving and withdrawing are audited (`orchestration.safety_plan_*`). The Workflows page shows the plan's state with Save, Approve and Withdraw.
+- **Not built:** timers and escalations already running on a journey keep firing after a withdrawal (stopping an alert would be less safe); the plan is free text, not a structured contact list.
+- **Tests:** `tests/test_safety_plan.py` (11), with the workflow engine, journey and pack tests (183 in all); the five apps type-check.
+
+### DEV-439: accepting an invitation is its own page, in every staff and partner app (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, section 13) lists `/auth/invite` ("accept invitation") apart from password reset. An invitation email opened the password-reset page, so a new person read "Choose a new password" and then "Password changed. You have been signed out everywhere". The partners app did not read the links in our emails at all: a lab, pharmacy, payer or employer user who was invited landed on the sign-in page with no way to choose a password.
+- **What:** invitation emails now link to `/?action=invite&token=…` (the server step is unchanged: the token's purpose decides what it may do, and older `action=reset` invitation links still work). The shared link page welcomes the person, asks for "your password", says "You have joined" afterwards, and, if the link expired or was used, tells them to ask their administrator for a new one. The partners app now has the link page (invitations, resets and email checks), like the staff, doctor and platform apps.
+- **Not built:** the address is still `/?action=invite`, not `/auth/invite`: the apps have no path routing yet (see the URL comparison). Patients are never invited, so the patient app is unchanged.
+- **Tests:** the team, onboarding, partner portal, sponsor and email tests check the new link; the five apps type-check.
+
+### DEV-440: see where you are signed in, and sign out one device (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, section 13) lists `/account/security` as "security and sessions". A person could only sign out everywhere: they could not see which browsers and phones held a session, or sign out one they lost.
+- **What:**
+  - New `trust.SignInSession` (RLS): one row per sign-in (password, registration, the second step, an outside sign-in) with a short device label made from the browser ("Chrome on Windows"; never the full browser string or the address), when it started, when it was last used (written at most every 5 minutes), when it expires, and when and by whom it was ended.
+  - The signed token carries the session's id; each request refuses a session that was ended. A token issued again on the same device (a new password, two-step switched on or off, the second step proved again) keeps the same session. Signing out everywhere still moves the epoch on, so every older session ends and drops off the list.
+  - `GET /auth/sessions` (your own, with "this device") and `POST /auth/sessions/<id>/end` (your own only; audited as `auth.session_ended`). The shared security section shows "Where you are signed in" in all five apps, with Sign out beside every other device.
+  - Tokens issued before this change carry no session: they keep working until they expire and are not listed.
+- **Not built:** an administrator cannot see or end a team member's sessions (they can suspend the member, which signs them out); old session rows are not yet in the retention list.
+- **Tests:** `tests/test_sign_in_sessions.py` (9), with the sign-in, password, two-step and registry tests.
+
+### DEV-441: a patient's test results, each with where it came from (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, section 14) lists `/portal/patient/results` ("diagnostic orders and results list") and `/portal/patient/results/{id}` ("authorized source-linked result detail"). Results were a card on the Records page and a line on My Tests & Requests; nothing showed one result with its source: who asked for it, which lab sent it, whether it was corrected, and who looked at it.
+- **What:**
+  - `GET /exchange/mine/<id>`: one of the patient's own requests with `ordered_by` (the clinic), `source` (the lab or service), every version received with how it came (a correction or an amendment, not final yet) and which is the latest, when it was reviewed and the reviewing doctor's name, and the measured values only when the patient may see them (a doctor reviewed this version a day ago, DEV-332; not while disputed or held for an identity check, DEV-385). The same checks as the values page; reading values here is audited the same way. Never the order number, the lab's reference or the doctor's summary.
+  - The patient app has a new **Results** page: tests and scans, newest first, each opening a detail with "Where this result came from" as a timeline, the values table and "Something wrong with this result?".
+- **Not built:** the address is still the app's own page, not `/portal/patient/results/{id}` (no path routing yet); the lab's PDF report is still for the clinic's doctors only (DEV-345).
+- **Tests:** `tests/test_result_detail.py` (6), with the exchange tests; the patient app type-checks.
+
+### DEV-442: a patient sees the approvals their clinic asked their insurer for (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, section 14) lists `/portal/patient/authorizations` ("coverage and authorization status") and `/{id}` ("authorization detail"). Prior authorizations (DEV-384) were seen only by the clinic and the payer; the patient, whose care waited on the answer, saw nothing until a claim.
+- **What:**
+  - `GET /claims/authorizations/mine`: the approvals the clinic asked for the patient (or a person a guardian acts for, with `read:coverage` for that person, as for their claims): what for, which insurer, the member number's last four only, where it stands (waiting, insurer needs more and what, approved with the insurer's reference and end date, ended, not approved and the reason), when asked and decided.
+  - `GET /claims/authorizations/mine/<id>`: the same, with the clinic that asked, the request number, and the claims that used the approval (what, when, how much, where each stands). Not found for anyone else.
+  - My Claims in the patient app has a card "Approvals asked for you", each opening its details.
+- **Not built:** the patient cannot ask for an approval or answer the insurer themselves (the clinic does both); no notice is sent when one is decided.
+- **Tests:** `tests/test_my_authorizations.py` (5), with the claims tests; the patient app type-checks.
+
+### DEV-443: a family member chooses whose account they are looking at (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, section 14) lists `/portal/caregiver` ("caregiver context selection"). A parent or guardian saw their own and every child's bookings, results, claims and messages mixed together, and a booking with no person named was refused as ambiguous.
+- **What:**
+  - Every request may carry `X-Zoiko-Acting-For: <person id>`. It only ever NARROWS: `trust.reachable_persons` keeps that one person if the login may already act for them (otherwise nobody), and the policy's OWN and PROXY checks fail for any other person, so reading and changing alike stay inside the chosen account. A malformed value is ignored; nothing is granted by it. `/me` still lists everyone the login may act for (the choices).
+  - A booking with no person named goes to the chosen person.
+  - The patient app shows a "Showing: Everyone / Me / <child>" choice in the top bar when the login acts for more than one person, a notice while looking at someone else's account, and reloads every page for the choice. The choice lasts for the browser tab and is cleared at sign-out, or when the access ends.
+- **Not built:** the address is not `/portal/caregiver`; the staff apps do not use this (staff reach patients through care relationships, not grants).
+- **Tests:** `tests/test_acting_for.py` (5), with the family, people, policy and API tests; the patient app type-checks.
+
+### DEV-444: an administrator sees what each role may do and changes a team member's roles (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0) lists `/portal/{role}/permissions`. The Team page could invite with one role and switch a person off or on. It could not show what a role allows, or change a person's roles afterwards.
+- **What:**
+  - `staff/directory` now gives each role this kind of organization can hand out with `can` (its areas, verbs and which records), read from `policy.role_capabilities`: the same rules the server decides with. It also gives `login_kind`. Only roles in `roles_allowed_here` are listed.
+  - `POST staff/members/<id>/roles {role}` adds a role. `POST staff/members/<id>/roles/<code>/end {reason}` ends one; the reason must be 3 to 64 characters. Both need `write:staff` and a recent second step, and both are audited (`staff.role_added`, `staff.role_ended`, plus `role.assign`, `role.end`). An ended role keeps its history.
+  - **Refused:**
+    - changing your own roles;
+    - a doctor's role for a login that is not a doctor's (only the administrator role crosses kinds);
+    - a role this kind of organization does not have;
+    - a role the person already holds;
+    - ending a person's only role (409: switch them off instead);
+    - ending the last active administrator.
+  - The operations Team page has a "Roles and what they may do" card, plus "Change roles" for each member. It lists the roles they hold, each with "End this role" and a reason, and has an "Add role" choice limited to roles that fit their login.
+- **Temporary, for the lead:** "only the administrator role crosses kinds" and "never end a person's only role" are my rules; the URL document does not say.
+- **Not built:**
+  - the address is not `/portal/{role}/permissions`;
+  - roles cannot be edited (what a role may do is fixed in the rules);
+  - there are no time-limited roles here (`effective_until` exists but is not offered).
+- **Tests:** `tests/test_member_roles.py` (6); the operations and partners apps type-check.
+
+### DEV-445: the full audit trail, searched and opened entry by entry (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0) lists a full audit viewer. Staff saw only the newest 50 entries, on the Compliance page and the dashboard.
+- **What:**
+  - `GET staff/audit` searches this customer's whole trail, newest first, 50 at a time:
+    - **Filters:** who (`actor`, a login id or `system`); what (`action`, a whole name or a family such as `staff`); result (`outcome`); which record (`object`); and days `since` and `until` (UTC, `until` inclusive).
+    - **Paging:** `next` is a sequence number to continue `before`.
+    - **Also returned:** `families`, the action families present.
+  - Bad values are refused with 422.
+  - `GET staff/audit/<seq>` gives one entry with everything stored on it:
+    - details, request, session fingerprint, purpose and rules digest;
+    - whether its seal still matches (`sealed_ok`) and whether it links to the entry before it (`linked_ok`).
+  - Both need `read:evidence` at the organization, under the existing rules. Clinic staff hold that right (doctor, receptionist, administrator); patients, employers and payers do not.
+  - Looking is recorded: one `evidence.audit_searched` per new search (not per page), and an `evidence.audit_entry_viewed` for each opened entry.
+  - The operations app has a new "Audit trail" page:
+    - filters: who, from the team list; what, from the families; result; record id; and dates;
+    - "Show older entries";
+    - an opened entry shows a "Seal intact" or "Seal broken" badge;
+    - "Save as spreadsheet" saves every match, up to 5,000 rows, a page at a time.
+- **For the lead:** the rules give receptionists and doctors the whole trail of their organization (`read:evidence` ORG). I kept the rules as they are; narrowing the viewer to administrators would be a change to the rules.
+- **Not built:**
+  - the address is not the URL document's path;
+  - there is no free-text search inside details;
+  - the platform (Zoiko staff) has no viewer across customers here.
+- **Tests:** `tests/test_audit_viewer.py` (6); the operations app type-checks.
+
+### DEV-446: every screen has a real address, as the URL document lays out (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, sections 13 to 15) gives each private screen an address (`/portal/patient/results/{record-id}`, `/portal/{role}/team`, `/account/security`...). The apps kept the page in memory: every screen was at `/`, Back left the app, and a screen could not be bookmarked or linked (only `?page=` when the app opened).
+- **What:**
+  - New `frontend/shared/src/paths.ts`. It adds no router library; it keeps the address bar in step with the page each app already keeps:
+    - opening a page adds a history entry, and Back and Forward change the page;
+    - a typed or bookmarked address opens its page;
+    - a bare `/` or an old `?page=` link is rewritten to the page's real address. Other query values, such as an email link's `?action=`, are kept.
+  - **Rules kept from the document:**
+    - paths are lowercase with hyphens and no trailing slash;
+    - only a page name and an opaque record id ever appear in a path (letters, digits, `_` and `-`; anything else is ignored);
+    - an address grants nothing, and the server still checks every request.
+  - **Patient app:** `/portal/patient` and the document's names (`appointments`, `appointments/new` for finding care, `referrals`, `results`, `messages`, `notifications`, `health-information`, `authorizations`, `representatives`).
+    - `/portal/patient/results/{id}` opens one result.
+    - The account pages are at `/account/profile` and `/account/privacy`. `/account/security`, `/account/notifications` and `/account/permissions` open the page that holds them.
+    - `/portal/caregiver` opens family access.
+  - **Staff (operations) app:** `/portal/hospital/...`, with the document's words where it has them: `worklist`, `appointments`, `referrals`, `diagnostics` (partner requests), `claims`, `eligibility` (insurance status), `reports`, `messages`, `team`, `integrations`, `audit`. `permissions` opens the Team page.
+  - **Doctor app:** `/portal/clinician/...`: `diagnostics` (orders and results), `transitions` (handoffs), `prescriptions` (medicines), `appointments`, and the account at `/account`.
+  - **Partners app:** the role in the path comes from the document's allowlist: `/portal/laboratory`, `/portal/pharmacy`, `/portal/payer`, `/portal/employer`, `/portal/developer`, or `/portal/organization` for another partner. The developer paths are the document's own (`sandbox`, `credentials`, `events`); an employer's programme is at `reports`.
+  - A path for another workspace opens this app's home: the default is to deny.
+- **Hosting:** the AWS and GCP front ends already serve `index.html` for any deep path, and so does the Vite development server; nothing changed there.
+- **Temporary, for the lead:**
+  - the role names are my mapping: a clinic's staff as `hospital`, and a home-care or other partner as `organization`;
+  - the paths for screens the document does not list are my own names (`coverage`, `care-team`, `duplicates`, `waiting-list`...).
+- **Not built:**
+  - `/login` and `/auth/...` (sign-in still shows on the page that was asked for);
+  - `/portal/select-context`;
+  - record ids in the address for anything but a patient's result;
+  - the platform (Zoiko staff) app, which the document does not cover;
+  - email links still carry their one-time token in the query string. The document asks for a POST or session instead; that is a change to the sign-in flows.
+- **Tests:** a script checked the path matching (pages, record ids, bad ids refused, case and trailing slash, the account paths, old `?page=`). The five development servers returned the app at deep addresses. All five apps type-check.
+
+### DEV-447: sign-in at /login, and email links out of the address bar at once (7 December 2026)
+
+- **Why:** the URL path architecture (v1.0, section 13) lists `/login`, `/auth/forgot-password`, `/auth/invite`, `/auth/verify` and `/auth/reset-password`. It also says "single-use invite/reset state via secure POST/session (avoid raw tokens in URL)" and "no tokens in path, query or fragment". Sign-in showed on whatever address was asked for. An email link's token stayed in the address bar, the history and anything copied from it.
+- **What:**
+  - **Signing in:** signed out, every app (the platform's too) shows its sign-in at `/login` and remembers, for this tab only, the page that was asked for. After signing in it goes back there.
+    - Only the path and an old `?page=` are remembered, never a query with a password or token. The return address is one of our own paths only: not another site, and never a sign-in page again.
+    - The patient's "forgot password" tab is at `/auth/forgot-password`, and that address opens it.
+  - **Email links:** the links still arrive as `?action=...&token=...`. On opening, the app at once moves the token out of the address into this tab's session storage, until the step is finished or abandoned, and shows `/auth/verify`, `/auth/reset-password` or `/auth/invite`. The token is then not in the history, a bookmark or a copied address.
+- **Not done (for the lead):**
+  - the token is still in the link itself, so it reaches the browser once. The document's full rule needs the server to swap the link for a short-lived cookie (a POST) before the page opens, which is a change to the backend's sign-in flows and to how the front ends and API share an origin;
+  - `/auth/callback` (the identity provider still returns to `/`; moving it changes the address registered with each provider and the server's allowlist);
+  - `/auth/verify-identity` (the two-step code is asked on the sign-in page);
+  - `/auth/logout` (signing out is already a POST to the API).
+- **Also fixed (CI):**
+  - the audit search call was written in a form the consumer-contract scanner could not read (`staff/audit${tail`). It is now `staff/audit?${query}`, and the contract is regenerated;
+  - `test_guardian_email` lists the `clinic_news` consent added by DEV-435.
+- **Tests:** the guardian-email and consumer-contract files (19 passed, 1 skipped); all five apps type-check.
+
+### DEV-448: right-to-left languages, ready before any is switched on (GHE-16 TC35, 8 December 2026)
+
+- **Why:** GHE-16 TC35, "User selects right-to-left locale". English is the only language (DEV-402), but Urdu is already named as a message language. If a right-to-left language were switched on, nothing was in place for it: screens laid out left to right, a phone number or link inside an Urdu sentence could come out in the wrong order, and emails and texts carried no direction.
+- **What, messages (backend):**
+  - `foundation/message_locales.py`: `RTL` (ar, he, fa, ur, ps, yi, dv, ckb, sd, ug), `is_rtl`, `isolate` (U+2068 ... U+2069) and `mark_rtl` (U+200F at the start of every line).
+  - When an email or text is sent from a right-to-left translation, every value (link, code, time) is isolated and every line is marked right to left. English, a left-to-right translation and an English fallback are byte for byte as before.
+  - Values are still checked against their template's pattern first, so a hidden direction-override character in a value is refused.
+- **What, screens (all five apps):**
+  - `i18n.ts`: `directionOf`, `direction`, `isolate`. Choosing a right-to-left language sets `<html dir="rtl">`, and every value put into a translated sentence by `t()` is isolated. In English nothing changes.
+  - Every left/right in the stylesheets and inline styles is now start/end (`margin-inline-start`, `text-align: start`, `inset-inline-end`...), so layouts mirror by themselves. In English they look exactly as before.
+  - In a right-to-left page, phone, email and number inputs, codes and ids stay left to right.
+  - Development only: `localStorage["zoiko.dir"] = "rtl"` draws any app right to left, to check layouts before a translation exists.
+- **Not built:** a language picker on screen (there is still one language); right-to-left fonts; text-message length counting for non-Latin scripts (70 characters a part, not 160); an approved Urdu or Arabic translation (needs an approved translator, DEV-402).
+- **Trace:** TC35 is now Partly (totals 20 met, 36 partly, 8 not built). The platform matrix seed (`traceability/seed/ghe16.json`) still says not built for TC35 and the other cases finished since 4 December; it is not kept in step with the trace.
+- **Tests:** `tests/test_rtl_messages.py` (6) with `test_message_locales.py` (14 passed together); a script checked `directionOf`, `isolate` and unchanged English; all five apps type-check.
+
+### DEV-449: contacting a patient another way, and their access needs (GHE-16 TC39, 8 December 2026)
+
+- **Why:** GHE-16 TC39, "No usable digital channel / disability access needs". An appointment cancelled for a patient with no email, app or texts was written only as an in-app notice they would never see, and nowhere could anyone record that a patient needs large print, an interpreter or a phone call instead.
+- **What, contact needs:**
+  - New `comms.ContactNeeds` (one row per patient): the way that works (`digital`, `phone_call`, `letter`, `in_person`, `carer`), needs from a fixed list (`no_digital`, `large_print`, `easy_read`, `braille`, `sign_language`, `interpreter`, `no_phone_calls`, `carer_contact`) and a short note.
+  - `GET/POST /people/{id}/contact-needs`: the same rights as the patient's details (the patient, someone acting for them, or their clinic). Unknown codes are refused (422). Every change is audited as `comms.contact_needs_set`.
+  - The patient's Profile has a "How we should contact you" card for each person they manage.
+- **What, the follow-up:**
+  - New `comms.ContactFallback`. After an important update (`booking_cancelled`, `booking_rescheduled`, `booking_no_show`, `referral_needs_info`, `referral_declined`), one is opened if the patient asked for another way (reason `asked`), or if nothing digital of their own reaches them (reason `no_channel`): no confirmed email with updates on, no push device, and no confirmed number with texts on where texts are allowed. A deceased patient is skipped. It is opened once per event.
+  - The in-app notice is still written; the follow-up is extra.
+  - Events `comms.contact_needed.v1` and `comms.contact_done.v1`. Workflow opens and closes a `contact_patient` work item from them, with the clinic's usual response target.
+  - `GET/POST /staff/contact-tasks/{id}`: the clinic's staff only, and another clinic's task is not found. It shows who, why, the patient's needs and phone number, and takes the outcome: `reached`, `message_left` or `letter_sent` closes it; `not_reached` needs a note and keeps it open. Each attempt is audited as `comms.contact_attempt`.
+  - The operations work queue has a "Record contact" button and panel for these items.
+- **Choices made here (not in the specification):** which updates count as important, what counts as reachable, and the outcomes list. A patient whose only login is a guardian's counts as unreachable themselves: the guardian is told by their own rules, and the clinic decides whether that is enough.
+- **Not built:** printed letters, and large-print, easy-read or braille output; a real phone or text channel (DEV-016); booking an interpreter; a clinic list of patients with needs; showing the needs on the patient-detail screens.
+- **Migrations:** comms 0013 (two tables, row-level security on both) and workflow 0006 (the new kind).
+- **Trace:** TC39 is now Partly (totals 20 met, 37 partly, 7 not built).
+- **Tests:** `tests/test_contact_fallback.py` (6). The identifier, event-catalogue, work-queue, notification and RTL tests were run with them (95 passed; the event snapshot and OpenAPI were refreshed after). The consumer contract was regenerated and checked, and the patient and operations apps type-check.
+
+### DEV-450: partner notices to patients over FHIR, and messages that lose their order (GHE-16 TC57, TC58, TC59, 8 December 2026)
+
+- **Why:** GHE-16 TC57 to TC59. A lab or other partner had no way to ask Zoiko to tell a patient something about an order, or to say it had contacted the patient itself. And nothing defined what happens to such a message when it no longer says which order it belongs to.
+- **Reading (only the case titles were available):** "dispatched intent" is read as one notice to the patient through their own notice rules. "Delivery fact" is read as the partner's own report of contacting the patient. "Loses correlation" is read as a message with no link, or an unknown link, to the order or notice.
+- **What, TC57:**
+  - The FHIR slice (`foundation/fhir.py`) now takes `CommunicationRequest`: id, status, priority, category, subject, basedOn and authoredOn, with no payload or free text.
+  - The partner picks a notice by code from `https://zoiko.invalid/fhir/CodeSystem/partner-notice`: `sample_needed`, `appointment_needed` or `please_contact`. Zoiko words it.
+  - `integration/notices.py` sends it only for an active request about an open order (accepted, in progress, or with a result) of this clinic, whose patient agreed to share their details with that partner, and whose patient reference is not another order's.
+  - New `integration.PartnerNotice` (one per partner request id) and event `integration.partner_notice.v1`. Comms writes the notice (in the app; email, push or text by the patient's own choices). It names neither the partner, the order nor the test.
+- **What, TC58:** the slice also takes `Communication` (status, statusReason, sent, medium, basedOn CommunicationRequest/<id>). Its outcome is kept on the notice: delivered, not delivered or in progress, with when and how. A withdrawn or unknown status is held for a person. The patient is told nothing more.
+- **What, TC59:** a message with no basedOn, or one naming an order or request Zoiko doesn't know (or another clinic's), is held in the clinic's FHIR quarantine with issue code `correlation`. Nothing is sent or recorded. Staff can discard it, ask for a resend, or retry it, and a retry runs the same checks.
+- **Staff:** `GET /staff/fhir/partner-notices` (`?request=<order>`), for the same people as the held list (the clinic's administrator). The operations Integrations page has a "Partner messages to patients" card.
+- **Merge:** a partner notice is evidence of what was sent: it stays on its record in a patient merge, and is counted for the reviewer.
+- **Not built:** Zoiko sending its own CommunicationRequest to a partner; more notice types; contacting a patient another way after a partner notice (TC39 covers clinic updates only).
+- **Migration:** integration 0009 (one table, row-level security).
+- **Trace:** TC58 and TC59 are Met; TC57 is Partly (totals 22 met, 38 partly, 4 not built).
+- **Tests:** `tests/test_partner_notices.py` (6), run with the FHIR validator, intake, API and wrong-patient tests and the identifier and event-catalogue tests (120 passed; the event and OpenAPI snapshots were refreshed after). The consumer contract was regenerated and checked, and the operations and patient apps type-check.
+
+### DEV-451: the public website's demo requests and clinic list (8 December 2026)
+
+- **Why:** the project is winding up around a public website (Product Orientation; URL document, public pages). The front-end team builds the pages; the website needed somewhere to send "book a demo" and contact forms, and a way for a patient signing up to pick a clinic.
+- **What:**
+  - New module `modules/inquiry` with one table, `Inquiry`, held in the platform tenant: kind (demo, contact, partner), topic, organization, city, and name, email, phone and message sealed at rest. A digest of the email stops the same person sending again within 10 minutes. The consent wording the visitor agreed to is kept with it.
+  - `POST /api/v1/public/inquiries`: no sign-in, under the stricter sign-in rate limit, with a hidden honeypot field. Answers 201 with a reference only.
+  - `GET /api/v1/public/clinics`: the name and country of each active clinic that lets patients register themselves. Nothing else. A patient then signs up with the existing `POST /api/v1/auth/register`.
+  - `GET /api/v1/platform/inquiries` (`?status=`) and `POST /api/v1/platform/inquiries/<id>/<contacted|close|reopen>`: Zoiko staff with the right to write the platform. Each step is audited.
+  - A daily job deletes inquiries a year old.
+- **Rules:** the public site holds no patient data, so an inquiry is about a business; its free text is never shown on the public side. No prices: `/pricing` stays off until a model is approved.
+- **Migration:** `inquiry.0001` (one table, row-level security).
+- **Tests:** `tests/test_inquiries.py` (5), with the identifier, capability-gate, auth and OpenAPI tests. The OpenAPI check's limit on routes open without sign-in went from 20 to 22, for these two. The consumer contract was regenerated and checked.
+
+### DEV-452: reporting an incident to a regulator in time, and notices a clinic must acknowledge (GHE-06 AT37, AT40, 8 December 2026)
+
+- **Why:** GHE-06 AT37 and AT40, the last two "not built" rows of the safety trace.
+- **What, AT37:**
+  - New `trust.ReportingLimit`: hours per country and severity, in the platform tenant. Set or removed by a safety officer (R12) at `GET/POST /platform/reporting-limits`. A removed limit is kept with 0 hours, because the app never deletes rows. **None are preset:** the time limits are the law's, and the owners or regulators must supply them.
+  - An incident may name a country (`country` when recording it, or `POST /platform/incidents/<id>/country` by a safety officer). Its deadline is the time it was recorded plus that limit. It is worked out again when the limit changes or a safety officer gives an unknown severity its level.
+  - `POST /platform/incidents/<id>/reported` (safety officer, once) records the regulator's reference. It notes whether that was late.
+  - A worker job every 15 minutes flags each missed deadline once on the incident's timeline and pages the on-call person.
+  - An incident with a report due and not recorded cannot be closed (`fields=["report"]`).
+- **What, AT40:**
+  - New `trust.IncidentNotice`. Support (write:platform) sends one for an open incident to an active clinic, with a message of at least 10 characters, at `POST /platform/incidents/<id>/notices` (GET lists them).
+  - It is written in the platform tenant and the clinic's own tenant under one reference, in one database transaction.
+  - Only that clinic's administrator (R13) sees it, at `GET /staff/incident-notices`, and acknowledges it once, with an optional note, at `POST /staff/incident-notices/<id>/acknowledge`. That updates the platform's copy and the incident's timeline.
+  - One waiting notice per clinic and incident.
+  - The incident cannot be closed while any notice waits (`fields=["notices"]`).
+- **Screens:**
+  - Platform, Incidents: a time-limits card; on each incident, the regulator, deadline, report and clinic notices.
+  - Operations, Settings: an "Incident notices from Zoiko" card, shown to the administrator only.
+- **Not built:** email or push to the clinic when a notice arrives (it shows in the console only); reminders for notices left unacknowledged.
+- **Migration:** `trust.0041` (six incident fields with defaults, two tables, row-level security).
+- **Tests:** `tests/test_incident_reporting.py` (7), with the incident, identifier and capability-gate tests (116 passed), and the database-grant tests (38 passed with the new tests). The OpenAPI snapshot was refreshed and the consumer contract checked. The platform and operations apps type-check.
+- **Trace:** safety AT37 and AT40 are Met (totals 15 met, 39 partly, 0 not built).
+
+### DEV-453: a closed workflow's record without clinical disclosure (GHE-12 WF-T34, 8 December 2026)
+
+- **Why:** GHE-12 WF-T34: a closure export asked for by an employer, who has no right to clinical disclosure.
+- **Reading:** only the case title was available. It is read as two rules:
+  - a closure export never discloses clinical content;
+  - the employer side may not ask for one at all.
+- **What:** `GET /staff/workflows/<id>/closure-export` (`?download=1` names the file).
+  - Only for a closed workflow; an open one is a conflict.
+  - Clinic staff who may read workflows.
+  - It carries the path, states, times, roles, the closure digest, whether the history chain is intact, and the evidence kinds and references of non-clinical steps.
+  - It never carries notes. For a clinical review or handoff it says only that the step was recorded. `withheld` names what was left out.
+  - Each export is audited (`workflow.closure_export`).
+  - An employer's programme administrator (R08) is refused: that role's hard prohibition covers workflows.
+- **Screen:** operations, Workflows: "Download closure record" on a closed workflow.
+- **Not built:** an employer-facing export through the programme portal (the employer sees programme counts only).
+- **Tests:** `tests/test_closure_export.py` (3), with the capability-gate and OpenAPI tests (23 passed; snapshot refreshed). The consumer contract was checked, and the operations app type-checks.
+- **Trace:** WF-T34 is Met (workflow totals 34 met, 24 partly, 2 not built).
+
+### DEV-454: a token is refused when revocation cannot be checked (GHE-05 AT-25, 8 December 2026)
+
+- **Why:** GHE-05 AT-25: the revocation store is unavailable. Revocation here is the database: the session epoch (sign out everywhere, a new password), ended sign-in sessions (DEV-440), and suspended logins and tenants.
+- **What:** `trust.auth.authenticate_token` still checks the signature and expiry first. A forged or expired token is refused with 401 without asking the database. If the database check then fails, the request is refused with 503 `SERVICE_UNAVAILABLE` (retryable), never accepted on the signature alone. It used to be an unexplained 500.
+- **Tests:** `tests/test_revocation_unavailable.py` (2), with `tests/test_auth.py` (40 passed).
+- **Trace:** identity AT-25 is Met.
+
+### DEV-455: a patient named by another assigning authority is never matched (GHE-05 AT-11, 8 December 2026)
+
+- **Why:** GHE-05 AT-11: a patient identifier from the wrong assigning authority.
+- **What:** in the FHIR slice (`foundation/fhir.py`) a resource's `subject` must be the per-order reference Zoiko issued (`Patient/<id>`). A `subject.identifier`, from any system, is now a named issue, `assigning_authority`, not a general format error. The message is held in the clinic's FHIR quarantine. Nothing is filed and nobody is alerted. The identifier value is not echoed back.
+- **Not built:** matching across assigning authorities (a national number or another system's record number to a person). By this rule, it is refused rather than guessed.
+- **Tests:** `tests/test_fhir_assigning_authority.py` (4), with the FHIR validator and wrong-patient tests (60 passed).
+- **Trace:** identity AT-11 is Met.
+
+### DEV-456: the public website claims only approved capabilities (GHE-14 AT-34, 8 December 2026)
+
+- **Why:** GHE-14 AT-34: what the website and any marketing API claim must not exceed the capabilities that are approved.
+- **What:**
+  - `GET /api/v1/public/capabilities`, open without sign-in and cached for 5 minutes. It returns `approved`, every capability switched on by at least one signed, unexpired, unsuspended country pack, and `markets`, the same by country. It holds no customer, person or pack details.
+  - The public website (`frontend/website/src/claims.ts`): each home-page module card and hub item names the capability it depends on, or none (billing and claims, family access, the work queue). A card or item that depends on a capability is shown only while that capability is in `approved`. While the list loads, or if it cannot be fetched, those cards and items stay hidden.
+  - The website's development server proxies `/api` to the backend. Its only API call is this list.
+- **Not built:** the detail pages are not gated card by card. Their words were checked against the docs by hand (DEV-451 work), and the front-end team owns them.
+- **Tests:** `tests/test_public_capabilities.py` (3), with the OpenAPI and capability-gate tests (26 passed). The limit on routes open without sign-in went from 22 to 23, and the snapshot was refreshed. The consumer contract was checked. The website type-checks and builds.
+- **Trace:** packs AT-34 is Met.
+
+### DEV-457: a partner key runs out, is refused and is announced (GHE-13 T-53, 8 December 2026)
+
+- **Why:** GHE-13 T-53: an expired connector certificate produces an alert, and the service degrades in a predictable, safe way. Our connector credential is the partner's signing key; there are no TLS client certificates.
+- **What:**
+  - `PartnerClient` has three new fields: `secret_expires_at`, `expiry_warned_at` and `expired_alerted_at`. Issuing or rotating a secret starts a term of `PARTNER_SECRET_DAYS` (365 unless set). Keys issued before this have no end.
+  - Once a secret has run out, inbound events and public-API calls are refused with 401 and the field `credential_expired`. The reason is given only after the secret or signature checks out, so a stranger learns nothing. Nothing the partner sends is accepted or half-processed, other partners are unaffected, and rotating the secret restores the key at once.
+  - A daily worker job, `integration.key_expiry`, emails each clinic's administrators (verified emails) once 14 days before the end and once when it has passed (new template `partner_key_expiry`). The second email is audited.
+  - Operations, Partners: each key shows when its secret runs out, in red once it has.
+- **Migration:** `integration.0010` (three fields that may be empty).
+- **Tests:** `tests/test_partner_key_expiry.py` (3), with the public API, partner event, message template and identifier tests (127 passed). The OpenAPI and event snapshots were refreshed and the consumer contract was checked. The operations app type-checks.
+- **Trace:** API T-53 is Met.
+
+### DEV-458: a critical alert whose email fails is not counted as delivered (GHE-16 TC62, 8 December 2026)
+
+- **Why:** GHE-16 TC62: all urgent routes are unavailable. Until now, a critical-result alert sent only by email counted as reaching the doctor as soon as the email was queued, even if the mail server was down or the email bounced.
+- **What:**
+  - When email is the only route (no text), the alert is recorded as an `UrgentFailure` waiting on that email (`email_ref`, `waiting_on_email`), hidden from the Dashboard.
+  - A worker job every minute, `comms.urgent_email_watch`, checks each waiting email. If it failed after every retry, was refused, bounced or was dropped, the alert opens on the Dashboard with the clinic's urgent contact (DEV-567). If the mail server accepted it, the system closes the alert with a note. While the email is still retrying, the alert stays waiting.
+  - A text that was sent still counts as reaching the doctor. A push never does.
+- **Migration:** `comms.0014` (two fields with defaults).
+- **Tests:** `tests/test_urgent_routes_down.py` (3: mail server down, a bounce, accepted), with `test_batch9_batch10.py` and the identifier tests (51 passed).
+- **Trace:** comms TC62 is Met. The row had not been updated for DEV-567.
+
+### DEV-459: a partner that changes its subprocessors is held until the clinic approves (GHE-16 TC56, 8 December 2026)
+
+- **Why:** GHE-16 TC56: a partner vendor changes a subprocessor without approval. Until now, the platform did not record which subprocessors a partner used, so a change went unnoticed.
+- **What:**
+  - A partner declares its subprocessors with `PUT public/v1/subprocessors`; `GET` shows the approved list, any proposed list and whether the partner is held. A new partner starts with an empty approved list, so its first list also waits for approval. Declaring the approved list again withdraws a proposal and lifts the hold.
+  - If the new list differs from the approved one, the partner is held. While held, any data it sends in is refused (403 POLICY_DENIED, field `subprocessor_change`). Only the ping and the subprocessor endpoint stay open.
+  - The Partners screen in the operations app shows the proposed list and an approve button. The clinic administrator approves with the partner step `approve-subprocessors`, which makes the proposed list the approved one and lifts the hold. Each step is audited.
+- **Migration:** `integration.0011` (three fields with defaults).
+- **Tests:** `tests/test_partner_subprocessors.py` (8), with the public API, partner event, identifier, OpenAPI and capability gate tests. The OpenAPI snapshot and the consumer contract were refreshed.
+- **Trace:** comms TC56 is Met.
+
+### DEV-460: a privileged disclosure missing who or which request blocks release sign-off (GHE-18 E-06, 8 December 2026)
+
+- **Why:** GHE-18 E-06: "Logs lack actor/correlation for a privileged disclosure -> Audit completeness failure blocks signoff." Until now, readiness did not look at whether privileged audit entries were complete.
+- **What:**
+  - `evidence.privileged_gaps()` finds, for one tenant, the last 30 days of privileged entries (`data.export`, `trust.emergency_access`, `workflow.closure_export`) whose actor is empty, "-" or "system", or whose request id is missing. It also finds disclosure-log lines with no actor. It returns counts and references only.
+  - Readiness gains a requirement, `audit_complete` (gate G3), checked across every tenant. Any gap makes it "missing", which blocks sign-off like any other missing requirement. The platform Readiness screen shows it.
+- **Tests:** `tests/test_audit_completeness.py` (3); `tests/test_readiness.py` now counts 8 signed requirements.
+- **Trace:** operations E-06 is Met.
+
+### DEV-461: paging holds repeats and sums up a storm, and never holds a critical page (GHE-18 E-08, 8 December 2026)
+
+- **Why:** GHE-18 E-08: "Alert storm repeats identical pages -> Dedup and escalation still preserve safety signal."
+- **What:** In `foundation/paging.py`:
+  - The same page at the same severity is not sent again within 15 minutes. A raised severity goes out at once.
+  - When more than 20 non-critical pages are triggered within 5 minutes, the rest are held and counted, and one summary page says how many.
+  - A critical page is never held. Resolving an alert lets the same page open again.
+- **Tests:** `tests/test_page_storm.py` (4); `tests/test_providers.py` clears the paging memory between tests.
+- **Trace:** operations E-08 is Met.
+
+### DEV-462: cloud cost tags must not carry patient data (GHE-15 H-03, 8 December 2026)
+
+- **Why:** GHE-15 H-03: "Cost tag embeds subject/diagnosis -> Tagging policy rejects sensitive data." Tags are copied into billing exports and cost reports, outside the cell's access rules.
+- **What:**
+  - `foundation/tag_policy.py` rejects a tag key or value containing any of: an email address, a ten-digit number (the shape of an NHS number), a date, a diagnosis code, or words such as patient, subject, diagnosis, condition, NHS or birth.
+  - `scripts/check_cost_tags.py` scans every `tags`, `labels`, `user_labels` and `default_tags` in `deploy/`. The new CI step "Cost tags carry no patient data" runs it, and the current tags pass.
+- **Tests:** `tests/test_tag_policy.py` (10).
+- **Trace:** operations H-03 is Met.
+
+### F-07: a feature switched on in an unlicensed market is already blocked (GHE-15 F-07, 8 December 2026)
+
+- **Why:** GHE-15 F-07 had been marked "not built" because there is no release pipeline. The behaviour it asks for already exists.
+- **What:** No new code. Every customer route needs a capability that the customer's signed, current country pack switches on (DEV-383, enforced in production). A clinic's own switch, such as partner booking, cannot be turned on without a pack that allows it, and a suspended pack turns it off.
+- **Trace:** operations F-07 is Met, citing `tests/test_capability_gate.py` and `tests/test_partner_pack_gate.py`.
+
+### DEV-463: a partner that misses its delivery target gets its own incident (GHE-20 G-09, 8 December 2026)
+
+- **Why:** GHE-20 G-09: "Partner contract SLO breached but platform SLO green -> Partner incident raised, separately reported." The platform's budget counts requests to Zoiko. It stays green while one partner's system stops accepting what we send.
+- **What:**
+  - Every hour, the job `integration.partner_slo` measures each customer's webhook addresses over the last 24 hours: delivered against tried (dead letters and retries count as failures).
+  - Below the target (setting `PARTNER_DELIVERY_TARGET`, default 99%, with at least 20 tried), it opens one incident on Zoiko's console. The new field `Incident.partner_ref` names the address, and the details give the partner's figure beside the platform's own availability state.
+  - While that incident is open, no second one is opened. The details carry counts and the address's label, never the URL or any message.
+  - The platform Incidents screen shows a "partner" badge.
+- **Migration:** `trust.0042` (one field with a default).
+- **Tests:** `tests/test_partner_slo.py` (3), with the identifier and error-budget tests.
+- **Trace:** operations G-09 is Met.
+
+### DEV-464: a 200 with a wrong patient result counts as a failed request (GHE-20 E-02, 8 December 2026)
+
+- **Why:** GHE-20 E-02: "HTTP 200 with invalid patient-scoped result -> SLI counts failed correctness/safety transaction." Until now, only 5xx answers counted as failures.
+- **What:**
+  - `foundation/sli.py`: a view calls `mark_invalid(<reason code>)`. MetricsMiddleware logs the route and the code, and the 30-day budget counts the request as failed whatever its status. Failures now include the new column `SloMinute.invalid_results`; a 5xx that is also marked still counts once.
+  - `api/result_checks.py` checks a patient's result detail before it is sent:
+    - about another person: refused (404);
+    - versions that disagree: counted;
+    - values shown before the patient may see them: removed and counted;
+    - values missing when they should be shown: counted.
+- **Migration:** `foundation.0015` (one counter with a default).
+- **Tests:** `tests/test_invalid_result_sli.py` (6), with `test_result_detail.py` and `test_error_budget.py` (68 passed in the run).
+- **Trace:** operations E-02 is Met.
+
+### E-03 and B-07: already built, traces corrected (GHE-18 E-03, GHE-15 B-07, 8 December 2026)
+
+- **Why:** Both rows were marked "not built" with a general reason ("no monitoring stack", "no build pipeline"), but the app already does what each asks.
+- **What:** No new code.
+  - E-03 is met by DEV-388: a used-up error budget holds every release, and a safety officer may override it for one release, with a reason and a time limit.
+  - B-07 is met by DEV-381: a support session ends by itself, and every later look is refused and recorded in the customer's own audit trail.
+  - Also corrected: API T-54 was marked "Yes" instead of "Met", so the API totals had counted one row too few.
+- **Trace:** operations is now 17 met, 28 partly, 35 not built; API is 18 met, 42 partly, 4 not built.
+
+### DEV-465: a customer or the cell stays on hold while obligations remain (GHE-15 A-10, D-10, 8 December 2026)
+
+- **Why:** A-10: a cell decommissioned with open legal holds. D-10: a full cell deleted before obligations and exports are resolved. Both must stay on HOLD, with evidence.
+- **What:**
+  - `readiness.decommission.check()` counts, per customer: standing legal holds, unanswered rights requests, exports owed (access or portability), erasures on a lawful hold, and partner messages not yet delivered. For the whole cell it also counts regulator reports still due. Any count above zero is HOLD.
+  - Each check is audited on Zoiko's record with the counts, never a person.
+  - `python manage.py decommission_check [--customer <id>]` exits with an error on HOLD, so any teardown step must pass it first. Staff can ask at `GET platform/decommission-check`.
+  - The app still never deletes a customer: its database role cannot delete ordinary rows.
+- **Tests:** `tests/test_decommission_check.py` (4).
+- **Trace:** operations A-10 and D-10 are Met.
+
+### DEV-466: what retention anonymised stays anonymised after a restore (GHE-15 D-07, 8 December 2026)
+
+- **Why:** D-07: a backup holds data under a retention period that has run out. Restoring a backup taken before an approved erasure batch would bring the anonymised records back.
+- **What:**
+  - `retention.reapply()` runs every completed batch again with its fixed cut-off, for each customer. Anyone under a lawful hold is left out. Running it on a database that lost nothing changes nothing.
+  - `python manage.py reapply_retention` runs it; the recovery drill calls it after its restore.
+  - The retention report shows `backups_kept_days` (setting `ZOIKO_BACKUP_RETENTION_DAYS`, 30, matching the deploy files), and for each done batch the date its records are gone from every backup.
+- **Tests:** `tests/test_retention_after_restore.py` (3), with the retention batch tests.
+- **Trace:** operations D-07 is Met.
+
+### DEV-467: a read-only database refuses writes cleanly and says so (GHE-15 C-07, 8 December 2026)
+
+- **Why:** C-07: a region becomes read-only. Uncertain writes must be denied, and old data must be shown as read-only.
+- **What:**
+  - The new ReadOnlyMiddleware applies when the database reports `transaction_read_only`, or when operators set `ZOIKO_READ_ONLY=true`. The database answer is cached for 15 seconds.
+  - Every write is refused before any work with 503 SERVICE_UNAVAILABLE, `fields: ["read_only"]`, `Retry-After: 60`.
+  - Reads answer with `X-Zoiko-Read-Only: 1`.
+  - A write that reaches a read-only database anyway (SQLSTATE 25006) becomes the same 503, never a 500.
+  - The front-end note says what each app should show.
+- **Tests:** `tests/test_read_only.py` (5). This includes a session set to read-only in the database itself.
+- **Trace:** operations C-07 is Met.
+
+### DEV-468: the service levels are measured as agreed, and a change shows (GHE-20 E-07, 8 December 2026)
+
+- **Why:** E-07: removing a nonurgent partner delay from the SLI without agreement must fail a configuration test, and the definition change must be recorded.
+- **What:**
+  - `readiness/sli_definition.py` gathers the whole definition: the targets, the routes left out, the budget window and burn rules, wrong answers counted, and the partner target with what counts against a partner (dead letters and retries).
+  - `sli_definition.json` holds the agreed definition, `agreed_in: DEV-468`.
+  - `tests/test_sli_definition.py` fails on any difference. Readiness requirement `sli_definition` (G3) holds every release while they differ, naming the keys that changed and both fingerprints.
+  - To change the definition: agree it, add a register entry, then update the JSON.
+- **Tests:** `tests/test_sli_definition.py` (5). `test_readiness.py` now counts 9 signed requirements; 10 with DEV-471.
+- **Trace:** operations E-07 is Met.
+
+### DEV-469: a pretend user walks the main journey; when they cannot, it is an incident (GHE-20 G-07, 8 December 2026)
+
+- **Why:** G-07: monitoring shows all green while the user journey fails. Request counts only see requests that arrive.
+- **What:**
+  - Every 5 minutes the worker job `readiness.synthetic_journey` goes over the real address (`ZOIKO_SYNTHETIC_BASE_URL`): `/readyz`, `public/capabilities`, `public/clinics`. With a test account (`ZOIKO_SYNTHETIC_ORG`, `_LOGIN`, `_PASSWORD`; no patient data), it also signs in and calls `me`.
+  - A 200 with the wrong body fails the step.
+  - After two failed runs in a row, on-call is paged (critical) and one platform incident opens naming the step. The next good run resolves the page.
+  - It only uses http or https addresses, and logs only the step and the status.
+  - New runbook: `docs/runbooks/09-synthetic-journey-failing.md`.
+- **Tests:** `tests/test_synthetic_journey.py` (4).
+- **Trace:** operations G-07 is Met.
+
+### DEV-470: a security incident with a clinical hazard needs both owners, and the clinical veto stays separate (GHE-20 G-06, 8 December 2026)
+
+- **Why:** G-06: a security incident and a critical clinical hazard at once. Both owners must be engaged, and the clinical veto must stay independent.
+- **What:**
+  - `Incident` gains `security`, `co_acknowledged_at` and `co_acknowledged_by_ref` (migration `trust/0043`). An incident marked security that also has a safety impact is joint.
+  - Assigning a joint incident needs one security owner (R11) and one clinical owner (R12); otherwise 422 `security_and_clinical_owner`.
+  - The second owner acknowledges separately ("I have it too", event `co_acknowledged`). Resolving before both have it gives 422 `both_owners`.
+  - Whoever recorded the clinical hand-off cannot close the incident (403 `clinical_veto`).
+  - Platform Incidents screen: a "this is security" checkbox, a joint badge and the co-acknowledge button.
+- **Tests:** `tests/test_joint_incident.py` (4).
+- **Trace:** operations G-06 is Met.
+
+### DEV-471: a clinical-priority purpose without an approved recovery objective blocks release (GHE-20 H-09, 8 December 2026)
+
+- **Why:** H-09: a clinical-priority feature with no approved RTO must be vetoed.
+- **What:**
+  - `IntendedPurpose.rto_minutes` (migration `safety/0005`); `purposes.propose(rto_minutes=)` accepts 1 to 10080.
+  - Readiness gate G4 (`RECOVERY_OBJECTIVE`) fails while a live or proposed clinical-priority purpose has no RTO or one above the limit.
+  - Platform Purposes screen shows and sets the RTO.
+- **Tests:** `tests/test_recovery_objective.py` (3); `test_readiness` now counts ten signed gates.
+- **Trace:** operations H-09 is Met.
+
+### DEV-472: accepting a known vulnerability is a signed, time-limited decision (GHE-15 B-04, 8 December 2026)
+
+- **Why:** B-04: an unresolved critical vulnerability vetoes release; an exception is never silently assumed.
+- **What:**
+  - `backend/security/vulnerability_exceptions.json` holds the exceptions (empty today).
+  - `foundation/vuln_exceptions.py` checks each one: id and package, a reason of at least 20 characters, two different signers, and an expiry at most 90 days after the decision.
+  - The CI security job runs `python -m foundation.vuln_exceptions --check` and passes only valid, in-date ids to pip-audit as ignores.
+- **Tests:** `tests/test_vuln_exceptions.py` (4).
+- **Trace:** operations B-04 is Met.
+
+### DEV-473: a scanner keeps real-looking people out of seed data (GHE-15 A-09, 8 December 2026)
+
+- **Why:** A-09: production data copied into a test environment must be caught.
+- **What:**
+  - `foundation/synthetic_data.py` and `scripts/check_synthetic_data.py` flag email addresses outside reserved domains, NHS numbers outside the 999 range and UK phone numbers outside Ofcom's drama ranges, naming the file and line.
+  - Not yet a CI step: the demo seeds still sign in with gmail addresses. Once they move to example.org, CI can run the check.
+- **Tests:** `tests/test_synthetic_data.py`.
+- **Trace:** operations A-09 is Partly.
+
+### DEV-474: every app shows when changes are paused (GHE-15 C-07, 8 December 2026)
+
+- **Why:** DEV-467 made the backend read-only during a failover, but the apps showed a refused save as a generic error.
+- **What:**
+  - New `frontend/shared/src/readOnly.tsx`: `noteReadOnly(res)` reads `X-Zoiko-Read-Only`, `readOnlyMessage(status, body)` recognises the 503 `read_only` refusal (also when the database itself refused), `useReadOnly()` for buttons, and `<ReadOnlyBanner />`.
+  - The request wrapper in all five apps (clinician, operations, partners, patient, platform) uses them; each app shell shows the banner, which goes away on the next normal answer.
+  - Wording: `common.readOnlyBanner`, `common.readOnlyRefused`.
+- **Checks:** `tsc --noEmit` passes in all five apps.
+- **Trace:** operations C-07 stays Met; this is the screen side.
+
+### DEV-475: patient sign-up picks the clinic from a list (8 December 2026)
+
+- **Why:** sign-up asked the patient to type the clinic's exact name; a typo was refused as "this clinic doesn't take sign-ups".
+- **What:**
+  - On the Register tab the patient app reads `GET public/clinics` (`listSignUpClinics()`) and shows a list to choose from; the chosen name is sent unchanged as `organization`.
+  - An empty list shows "ask your clinic to send you an invitation" and the create button stays off.
+  - If the list cannot be read, the form falls back to typing the name, as before. Sign-in is unchanged.
+  - Wording: `pat.in.chooseClinic`, `pat.in.noSelfSignUp`.
+- **Checks:** `tsc --noEmit` passes in the patient app.
+
+### DEV-476: Zoiko support works website requests in the platform console (8 December 2026)
+
+- **Why:** website demo and partnership requests (DEV-451) had routes but no screen, so nobody could see them.
+- **What:**
+  - New platform page "Website requests" (`pages/WebsiteRequests.tsx`), next to Incidents in the menu.
+  - It lists requests by status (new, contacted, closed or all), newest first: organization, topic, kind, name, email, phone, city, message and when it arrived.
+  - Each request can be marked contacted, closed or reopened, with an optional note of up to 300 characters; the last note and when it was handled are shown.
+  - `listInquiries()` and `stepInquiry()` in the platform `api.ts`; wording under `plat.inquiries.*`.
+- **Checks:** `tsc --noEmit` passes in the platform app.
+
+### DEV-477: no "contact the patient another way" task when the patient made the change themselves (8 December 2026)
+
+- **Why:** CI failed in `test_work_queue.py`: a patient who cancelled their own booking, and whom nothing digital reaches, got a contact-another-way task on the clinic's queue (DEV-449). They already know; the clinic has nothing to tell them.
+- **What:** in `modules/comms/subscribers.py`, a booking change whose event says `side: "patient"` no longer opens the fallback. Changes made by the clinic or the system still do. Referral updates are unchanged.
+- **Tests:** `tests/test_work_queue.py` and `tests/test_contact_fallback.py` (28 passed).
+
+### DEV-478: a restore drill fails on a missing key or lost queued work (GHE-15 D-02, D-09, 9 December 2026)
+
+- **Why:**
+  - D-02: a restored copy whose data needs a key we do not hold must fail the exercise, not be called recoverable.
+  - D-09: a restore that brings the tables back but loses the work still to do must fail too.
+  - The drill checked only that display names decrypt, which passes trivially when there are none.
+- **What:**
+  - New `modules/readiness/restore_check.py`:
+    - `key_ids_in_use()` reads the key id of every `zf1:` value in every text column of every customer table, without decrypting anything.
+    - `missing_keys()` names the ids this environment does not hold (`crypto.known_key_ids()`, ids only, never keys).
+    - `queue_state()` counts unpublished and quarantined events, emails, texts and push messages not yet sent, and open work (`workflow.open_count()`).
+    - `queue_differences()` says what changed.
+  - `scripts/recovery_drill.py` takes the live queue counts before and after the backup (if they differ, the system was busy and the drill says so), then requires the restored copy to hold every key it needs and to have the same queues, per customer.
+- **First run:** passed. 112,736 encrypted values on 1 key; 38 unsent or open items across 25 customers came back exactly (`docs/evidence/recovery-drill-2026-12-09.md`).
+- **Tests:** `tests/test_restore_check.py` (3).
+- **Trace:** operations D-02 and D-09 are Met, at development scale.
+
+### DEV-479: when several incidents are open at once, patient safety is worked first (GHE-20 G-04, 9 December 2026)
+
+- **Why:** G-04: when several outages hit the same cell, the incident commander must put patient safety and data isolation first. The list showed open incidents newest first, whatever they touched.
+- **What:**
+  - `trust/incidents.py`: `priority()` gives each open incident 1 (patient-safety impact), 2 (security: keeping customers' data apart) or 3 (everything else).
+  - The list orders open incidents by priority, then severity (SEV-0, then unassessed, then SEV-1 to SEV-3), then the one waiting longest. Resolved ones follow, newest first.
+  - Each incident carries `priority` and `priority_reason` (null and empty once resolved).
+  - `GET platform/incidents` adds `at_once`: how many are open, whether more than one, and which to work first and why.
+  - The platform Incidents screen shows "N incidents are open at once. Work X first (patient safety)" and a patient-safety or keeping-data-apart badge on open incidents.
+  - The order is advice only: nothing is paused, merged or closed because of it.
+- **Changed:** `test_incidents.py` expected open incidents newest first; it now expects the longest waiting first.
+- **Tests:** `tests/test_incident_priority.py` (3); the incident, joint, on-call, reporting, platform-work and OpenAPI tests pass.
+- **Trace:** operations G-04 is Met.
+
+### DEV-480: a monthly text budget never holds back an essential text (GHE-20 H-02, 9 December 2026)
+
+- **Why:** H-02: when a budget cap is hit during urgent work, cost automation must not hard-stop safety-critical processing. Texts are the platform's own paid resource, so the first cost control is built with that rule from the start.
+- **What:**
+  - New setting `ZOIKO_TEXT_MONTHLY_CAP`: texts each customer may send in a calendar month. 0, the default, means no budget.
+  - `foundation/texts.py` counts the budget down text by text, oldest first, as the worker sends. Every text uses it up, but only routine ones (`booking_reminder`, `clinic_notice`) are held back once it is gone: cancelled, marked `over_budget`, the body wiped and the number masked.
+  - Held texts are taken out of the queue, so a batch of reminders can never stand in front of an urgent text.
+  - Urgent results, sign-in codes and every other kind are still sent over the budget.
+  - `comms.send_texts_and_alert` opens one platform incident, "Monthly text budget reached", with counts only, saying essential texts are still going out.
+- **Bug found by the tests:** checking the budget once per batch let a batch overshoot it; it is now counted down per text.
+- **Tests:** `tests/test_text_budget.py` (4); the text-breaker tests still pass.
+- **Trace:** operations H-02 is Met. Any later cloud spend cap needs the same exemption.
+
+### DEV-481: a country pack that no longer matches its signature is named and announced (GHE-20 F-02, 9 December 2026)
+
+- **Why:**
+  - F-02: country pack version drift between gateways must deny the feature and lead back to the approved version.
+  - Here every server reads packs from one database, and a signed pack already counts only while its signature checks out against the exact row (DEV-210), so the denial existed.
+  - But it was silent: a whole country's features could disappear and nobody was told.
+- **What:**
+  - New `modules/jurisdiction/drift.py`. `drifted()` lists signed, unexpired packs whose signature no longer checks out, each with a reason:
+    - `changed_after_signing`: the content was edited after the approvals.
+    - `signed_with_another_key`: this server's `ZOIKO_PACK_SIGNING_KEY` differs from the key that signed it, which is the real "drift between gateways" case.
+  - Worker job `jurisdiction.pack_drift` runs every 15 minutes and opens one platform incident, "Country pack no longer matches its signature", naming the packs and what to do.
+  - Nothing is re-signed or restored automatically.
+- **Not done:** automatic rollback to the approved version. The database keeps no copy of each signed version, so the way back is to put the content back or have the pack signed again by two people.
+- **Tests:** `tests/test_pack_drift.py` (3); all pack tests pass (46 together).
+- **Trace:** operations F-02 is Partly.
+
+### DEV-482: a suspended partner gets nothing that was already queued for it (GHE-08 AT34, 9 December 2026)
+
+- **Why:** AT34: an immediate suspension must block sensitive actions already queued. Suspending a partner connector's certification stopped new requests (they check `is_live` first), but the worker still sent operations queued before the suspension, such as bookings.
+- **What:**
+  - `connector/certification.is_suspended(key)`: is the version the partner speaks today suspended?
+  - The worker's `_passable` leaves those operations out, as it already did for an open circuit. They stay `pending`: held, kept and never sent while the suspension stands.
+  - Only a suspension holds them. A first try that held everything not live also held operations of never-certified test adapters; in the product nothing can be queued for a partner that is not live, so the narrower rule is exact.
+- **Tests:**
+  - `tests/test_suspended_partner_queue.py`: a live partner gets the first booking; the second is queued, the partner is suspended, and the second never reaches it.
+  - The test was run once with the hold switched off and failed (the partner got the queued booking).
+  - The connector, booking-flow and partner tests pass (84).
+- **Trace:** safety AT34 is Met.
+
+### DEV-483: unchecked hazard controls take a release's sign-off away (GHE-08 AT09, 9 December 2026)
+
+- **Why:** AT09: insufficient clinical-risk controls must prevent release sign-off. The trace said no sign-off depended on the controls, but the code already joined them: a hazard is accepted only with a verified control and none waiting (DEV-382), a new control reopens an accepted hazard, and any hazard not accepted or retired holds the release at "no go" (AT42). No test showed the whole chain.
+- **What:** one test in `test_readiness.py` walks it end to end: a ready release, a new unchecked control on an accepted hazard, the release back at "no go", and acceptance refused with `controls` until the control is checked. No code change.
+- **Trace:** AT09 Partly to Met. Safety 17 met, 37 partly, 0 not built.
+
+### DEV-484: a post-market follow-up after every closed safety incident (GHE-08 AT54, 9 December 2026)
+
+- **Why:** AT54: an incident must trigger the required post-market follow-up. A safety incident could not close without the safety officer's hand-off, but once closed nobody had to look back at whether the fix held.
+- **What:**
+  - Four columns on `Incident` (migration `trust/0044_incident_followup`): `followup_due_on`, `followup_note`, `followup_by_ref`, `followup_at`.
+  - Closing an incident with `safety_impact` sets the follow-up due `FOLLOW_UP_DAYS` (30) days later. Ordinary incidents get none.
+  - `POST platform/incidents/<id>/followup`: a safety officer (R12) records what was checked, at least 10 characters, once. It is audited as `incident.followup` and appears on the incident's timeline.
+  - A late follow-up holds every release at "no go" through the open-incidents requirement, until it is recorded. A late one is still accepted.
+  - The platform Incidents screen shows the due date, a "Follow-up late" pill and the record button.
+- **Not done:** requalification. Nothing in the product is called a requalification yet, so AT54 stays Partly.
+
+### DEV-485: incidents outlive suspensions and hold a decommission (GHE-08 AT39, 9 December 2026)
+
+- **Why:** AT39: an incident must be preserved after a feature is suspended or decommissioned. Incidents were never deleted, but nothing proved it, and the cell decommission check (DEV-465) held only for regulator reports still due. A cell could pass with an incident still open or a post-market follow-up (DEV-484) still owed.
+- **What:**
+  - `trust.still_owed()` counts, in the database rather than from the capped incident list, regulator reports due, incidents open and follow-ups waiting.
+  - The cell decommission check holds on any of them, returns all three counts, and records them in its audit evidence. The `decommission_check` command prints each one.
+  - The old report count came from a list capped at 100 rows; the database count also fixes that.
+- **Proof:** `test_incident_preserved.py`:
+  - an incident about a partner is unchanged, with its timeline, after the partner is suspended, and can still be closed;
+  - the database refuses to delete an incident or its history;
+  - an open incident, then a follow-up still owed, each hold the cell until done, and the closed incident stays listed.
+- **Trace:** AT39 Partly to Met. Safety 18 met, 36 partly, 0 not built.
+
+### DEV-486: escalations nobody could take raise a safety incident (GHE-08 AT21, 9 December 2026)
+
+- **Why:** AT21: an unavailable primary provider route must raise an unresolved escalation incident. A journey step that runs out of time opens an escalation for a named person, and only a person recording that someone was reached closes it (WF-08). When nobody can be reached, it just waited on the clinic's workbench; Zoiko's incident register never heard of it.
+- **What:**
+  - `orchestration/unresolved.py`: the worker job `orchestration.unresolved_escalations`, every 5 minutes, counts open escalations older than `UNRESOLVED_AFTER` (1 hour) in every customer.
+  - While any exist it opens one platform incident, "Escalations waiting for a person", marked as touching patient safety and of unknown severity. So a safety officer must assess it and record the hand-off before it closes.
+  - Its text holds counts only: no patient, subject or clinic.
+  - A failed try (not reached) keeps the escalation waiting, so it still counts.
+  - An escalation now records the time its timer fired, from the same clock, as its start.
+- **Trace:** AT21 Partly to Met. Safety 19 met, 35 partly, 0 not built.
+
+### DEV-487: no signing or attesting on a revoked registration (GHE-08 AT11, 9 December 2026)
+
+- **Why:** AT11: a revoked clinical professional must not review or attest. Where a clinic enforces credentials, reviewing a result, deciding a referral and accepting a handoff already needed the person's checked registration in force (DEV-378). Three attestations did not: signing a consultation note (`attest:note`), attesting a record in the clinic's own system (`attest:diagnostic`), and moving a workflow to "clinical reviewed" (its `review_attestation` evidence).
+- **What:**
+  - Each now calls `trust.credentials_allow` inside its service, so every way in is covered.
+  - Refusal is `POLICY_DENIED` with field `credentials`, the same as the existing checks.
+  - A note that cannot be signed stays a draft.
+  - Clinics that do not enforce credentials work as before.
+- **Trace:**
+  - AT11 Partly to Met. Safety 20 met, 34 partly, 0 not built.
+  - AT27's wording corrected: it named a `ZOIKO_REGISTRATION_CHECK` setting that does not exist; the switch is the clinic's own.
+
+### DEV-488: no country go-live without a signed training record (GHE-08 AT49, 9 December 2026)
+
+- **Why:** AT49: no release if documented training and clinical sign-off are incomplete. Clinical sign-off was already required: the Clinical safety lead for production, and the clinical partner and clinical safety sign-off for a country. The deploy step's `release_gate` already refuses anything not approved. The trace's "nothing blocks a release" was out of date. Training, though, was asked for nowhere.
+- **What:**
+  - A fifth country (G4) requirement, `staff_trained`: the documented training of the clinic staff and clinicians who will use the release in that country.
+  - It is signed like the other clinical requirements: by a safety officer (R12), against the training record's reference, with an expiry. A support officer cannot sign it.
+  - The platform Readiness screen lists it.
+  - Releases already in the register now show it as missing until it is signed.
+- **Trace:** AT49 Partly to Met. Safety 21 met, 33 partly, 0 not built.
+
+### DEV-489: a region does not start with a modified country pack (GHE-08 AT36, 9 December 2026)
+
+- **Why:** AT36: an unsigned or modified manifest must be rejected on regional startup. A pack's signature was checked on every read (DEV-210), and a drifted pack was announced within 15 minutes (DEV-481), but a region could start and take traffic with one.
+- **What:**
+  - `python manage.py pack_check`, a deploy step after `migrate` and before traffic (DEPLOYMENT.md). It exits non-zero while any signed, unexpired pack was changed after signing or was signed with a key other than this server's `ZOIKO_PACK_SIGNING_KEY`, and prints each pack and the reason, never the key.
+  - It is not part of `/readyz`: `foundation` may not import modules, and one bad pack (whose features are already off) should not take the whole server out.
+- **Trace:** AT36 Partly to Met. Safety 22 met, 32 partly, 0 not built.
+
+### DEV-490: no release until its build passed every safety-critical test (GHE-08 AT50, 9 December 2026)
+
+- **Why:** AT50: the go-live dossier must fail when one safety-critical integration test fails. Each verified hazard control names the test that proves it, and the dossier required those tests to exist (DEV-382), but their result was never read.
+- **What:**
+  - **Recording results.** New append-only table `readiness_safetytestrun` (migration `readiness/0003`, with the same no-change trigger as the other readiness evidence). `python manage.py record_safety_tests --release --build --report` reads the JUnit XML that `pytest --junitxml` writes and keeps, for the release's own build, the result of every test named by a verified control: passed, failed, skipped or not run. A parametrized test passes only when every case does. A report with a DTD or entities is refused.
+  - **The new requirement.** System requirement `safety_tests` (G3) is signed only when the latest run for the release's build has all of them passed. Otherwise it reads "no test run recorded for build ..." or "N of M safety tests did not pass", and `release_gate` refuses the deploy. With no verified control yet there is nothing to run: the hazard register requirement holds a release until hazards have controls.
+  - **Deploy step.** DEPLOYMENT.md step 3 records the report before `release_gate`.
+- **Trace:** AT50 Partly to Met. Safety 23 met, 31 partly, 0 not built.
+
+### DEV-491: no rollback to a release carrying a retired feature (GHE-08 AT35, 9 December 2026)
+
+- **Why:** AT35: a rollback must not silently reinstate a retired unsafe feature. Retiring a capability's intended purpose only failed the country (G4) requirement. An earlier production release still carrying the capability passed G3, so `release_gate` without `--country` would redeploy it.
+- **What:**
+  - `safety.retired_for(capabilities)`: capabilities whose approved statement was retired with no newer one approved. A proposal withdrawn before approval does not count.
+  - New system requirement `retired_feature` (G3) is **vetoed** while any capability of the release is among them, so every release carrying it, old or new, production or country, is "no go" and `release_gate` refuses it.
+  - A retired statement can never be approved again. The feature comes back only through a new statement reviewed and approved by another safety officer, and then the veto clears by itself.
+- **Trace:** AT35 Partly to Met. Safety 24 met, 30 partly, 0 not built.
+
+### DEV-492: feature activation requests and approvals in the audit trail (GHE-08 AT53, 9 December 2026)
+
+- **Why:** AT53: a feature activation request and its approval must be recorded in the cell-local audit trail. Features are switched on for a country's customers only by a signed country pack, and every pack step was audited, but only as "this pack moved", not which features or country.
+- **What:**
+  - Every pack audit event now carries `country`, `revision`, `asks_count` and one `asks_<feature>` key per feature the pack asks to switch on. This covers the request (`submitted`), each approval (`approved_legal`, `approved_clinical`) and every status change.
+  - Each status change also records the difference it made to the country's enabled features: `switched_on_count` and `switched_off_count`, with one `on_<feature>` or `off_<feature>` key each. Signing records what it turned on, a suspension or retirement what it turned off, and a request or rejection nothing.
+  - Audit details must be flat (`foundation/payloads.py`: no lists or nested objects), hence one key per feature. A first version that stored lists was refused there and broke pack creation; the test suite caught it.
+  - The events are in the platform tenant's own chained audit trail in this cell.
+- **Trace:** AT53 Partly to Met. Safety 25 met, 29 partly, 0 not built.
+
+### DEV-493: a withdrawn report no longer counts as reviewed (GHE-08 AT14, 9 December 2026)
+
+- **Why:** AT14: a preliminary or revoked report must not satisfy the "reviewed final" milestone. Preliminary reports could never be reviewed, but a report the lab withdrew AFTER a doctor reviewed it kept the state `reviewed`. The patient's screens still showed "Reviewed by your doctor", and the doctor's value trend still plotted it as reviewed.
+- **What:**
+  - `exchange.reviewed_final(row)`, the one rule: state reviewed, not withdrawn, not preliminary, no re-review due after a correction, and the reviewed version is the current one. It is given to the clinic, partner and patient as `reviewed_final`.
+  - The patient sees a withdrawn report as `withdrawn` ("Report withdrawn", with who withdrew it), never as reviewed.
+  - The doctor's value trend leaves withdrawn reports out and marks a point reviewed only when it is reviewed final.
+  - The stored state and history do not change: the withdrawal is still shown to the clinic with its reason.
+- **Trace:** AT14 Partly to Met. Safety 26 met, 28 partly, 0 not built.
+
+### DEV-494: one clinical safety record per release; the deploy refused on unaccepted risk (GHE-08 AT41, AT42, 9 December 2026)
+
+- **Why:**
+  - AT41: the clinical safety record must trace to the build digest, controls and test runs. The pieces existed (hazards, controls with the build they were verified on, and since DEV-490 test runs per build), but nothing put them together.
+  - AT42: unaccepted residual risk must veto a live release. The trace still said the register "stops no real release", which stopped being true when `release_gate` became the deploy step (DEV-397), but no test proved that the deploy itself is refused on that ground.
+- **What:**
+  - A release's detail (`GET platform/readiness/<id>`) now carries `safety_record`: build and tuple fingerprint, the test run recorded for that build with its report's sha256, and a chain row per verified control. Each row holds the hazard, its status and residual risk, the control, the test, the build it was verified on and the test's result in this build's run.
+  - A test shows `release_gate` approving a release, refusing it while one hazard is verified but not accepted, and approving it again once accepted.
+- **Trace:** AT41 and AT42 Partly to Met. Safety 28 met, 26 partly, 0 not built.
+
+### DEV-495: unknown-severity incidents evaluated by a registered clinician, in time (GHE-08 AT38, 9 December 2026)
+
+- **Why:** AT38: an incident of unknown severity must stay open pending a clinician's evaluation. It stayed open until a safety officer gave it a level, but any safety officer could, with no check that they are a clinician, and nothing happened if nobody did.
+- **What:**
+  - **A registered clinician evaluates it.** Assessing a severity now needs the safety officer's checked professional registration in force (`registration_in_force`); otherwise `403` with field `registration`. A clinical safety officer is a registered clinician. The test platform's safety officers are given one.
+  - **A time limit.** `ASSESS_WITHIN` is 4 hours. The incident worker job also runs `assessment_overdue`: an open incident still unknown after that is flagged once (`assessment_overdue_at`, migration `trust/0045`). That means a timeline entry, an email to every safety officer with a verified address, and a page. It stays open and unknown, and a late evaluation is still accepted.
+  - The platform Incidents screen shows "Not evaluated in time".
+- **Trace:** AT38 Partly to Met. Safety 29 met, 25 partly, 0 not built.
+
+### DEV-496: an expired pack proven to stop clinical work (GHE-08 AT04, 9 December 2026)
+
+- **Why:** AT04: an expired market pack must block clinically consequential use. The trace said "no clinical use is gated". In fact, since DEV-365 and DEV-383, starting a lab order needs `diagnostics`, sending to a partner `record_exchange`, and emergency access `emergency_access`, all checked against the signed, current packs in enforce mode. But no test showed an EXPIRED pack doing it, and the gate table still gave the old "not built" reason for the result routes.
+- **What:**
+  - `test_expired_pack_clinical.py`: with a signed pack for the clinic's country that switches `diagnostics` on and expires in three days, a lab order is accepted. Moved four days on, the same order is refused `403 JURISDICTION_INACTIVE`, while reading existing requests still works.
+  - The gate table's reason for the result routes now says how they are really gated.
+  - No change in behaviour.
+- **Trace:** AT04 Partly to Met. Safety 30 met, 24 partly, 0 not built.
+
+### DEV-497: a tampered workflow raises a safety incident; definitions in use cannot be deleted; an expired registration stops a review (GHE-12 WF-T33, WF-T05, WF-T12, 9 December 2026)
+
+- **Why:**
+  - WF-T33: a workflow whose stored history no longer agrees with itself was frozen, but only found when someone next tried to move it. That refusal rolls back, so nothing was raised.
+  - WF-T05: the database refusal to delete a definition still in use was never tested.
+  - WF-T12: the trace pointed at a setting that does not exist. The real check (DEV-487) was not shown for a registration expiring between request and review.
+- **What:**
+  - `modules/orchestration/integrity.py`: an hourly worker job (`orchestration.integrity`) replays every live workflow in every active customer, up to 2000 each. While any fail it opens one platform incident, "Workflow history failed its integrity check", marked as touching patient safety. The incident gives counts by kind of problem only, never a subject, patient or clinic. Nothing is repaired automatically.
+  - `test_workflow_integrity.py`:
+    - a tampered workflow raises one incident, and a second check does not raise another;
+    - deleting a definition in use is refused by the model (`ProtectedError`) and by the database's foreign key;
+    - a registration that expires after the request stops the clinical review with `credentials`.
+- **Trace:** WF-T05, WF-T12, WF-T33 Partly to Met. Workflow 37 met, 21 partly, 2 not built.
+
+### DEV-498: a clinical journey is not published without its fallbacks (GHE-12 WF-T02, 9 December 2026)
+
+- **Why:** WF-T02: a workflow template must not activate without designated clinical fallbacks for a safety-relevant step. A clinical path already needed the clinical switch and an approved safety plan (TC32). But nothing made sure that a review or handoff nobody picks up is ever chased.
+- **What:**
+  - Publishing a definition whose path has "clinical reviewed" or "handoff acknowledged" now needs, on the step just before each, a timer of the matching kind (`clinical_review_overdue`, `handoff_overdue`). When it runs out it escalates to a person, and unanswered escalations go to the fallback owner (WF-08) and, after an hour, raise a safety incident (DEV-486). Without them: `403 POLICY_DENIED`, `fields: ["timer_policies"]`.
+  - The minutes are the clinic's own choice; there is no default (GHE-12 section 06).
+  - The Workflow screen explains the refusal (`ops.wf.needsFallbacks`).
+  - Drafts can still be saved without them; only publishing is refused. Definitions already published are unchanged.
+  - `test_workflow_integrity.py`: missing either timer, or the wrong kind, is refused; with both it publishes and the review timer starts when the result is available. An ordinary journey needs none.
+- **Trace:** WF-T02 Partly to Met. Workflow 38 met, 20 partly, 2 not built.
+
+### DEV-499: a partner's message moves a workflow (GHE-12 WF-T29, WF-T44, WF-T45, WF-T47, 9 December 2026)
+
+- **Why:** partner messages were checked and stored (DEV-131), but nothing connected them to the workflow engine. So "a callback from an unapproved key", "the same callback delivered again", "an outcome the partner cannot confirm" and "a message that keeps failing" had nothing to act on.
+- **What:**
+  - A checked partner message whose type starts `partner.workflow.` publishes `integration.partner_workflow.v1` (references only) in the same transaction as it is stored. Only a key the clinic allowed that prefix gets this far; any other key's message is held at the door, as before.
+  - `modules/orchestration/partners.py`, subscriber `orchestration.partner_updates`:
+    - `partner.workflow.progress.v1` `{"workflow", "state"}` moves the workflow forward to accepted, in progress or output available. It goes one state at a time, under every rule an automatic step already followed (path, clinical switch, safety plan, country pack, frozen history). The message is the evidence and the partner's key is the actor. A partner never reviews, hands off, closes or cancels.
+    - `partner.workflow.outcome_unknown.v1` `{"workflow"}` sets the health to "reconciling", which blocks closing until a person clears it with evidence (WF-T54).
+    - A message the engine cannot use is held (`integration.hold_workflow_message`) with its reason (`workflow_unreadable`, `workflow_state_refused`, `workflow_not_found`, `workflow_finished`, ...), audited, and never retried.
+  - The engine's automatic step is now one function, `move_on_record`, which both the standard journeys (DEV-407) and partner updates use. Standard journeys behave as before.
+  - `test_event_catalog.py` lists the two incoming message kinds as not published events.
+  - `test_partner_workflow.py`.
+  - **Open decision:** a live partner key for `partner.workflow.` is still refused (`403`, `partner_kind`). Only laboratory, pharmacy and booking keys go live (`PARTNER_LIVE_KINDS`, DEV-401). Sandbox keys can test workflow updates now. Turning it on in production means adding `partner.workflow.` to that setting, which is a business decision, not made here.
+- **Trace:** WF-T29, WF-T44, WF-T45, WF-T47 Partly to Met. Workflow 42 met, 16 partly, 2 not built.
+
+### DEV-500: a safety obligation never stays with someone who has left (GHE-12 WF-T26, 9 December 2026)
+
+- **Why:** WF-T26: a required safety obligation must not remain unowned. When a workflow's deadline ran out, the escalation went to its accountable person even if they had been suspended or had left. Nobody active then held it until the workflow was reassigned by hand (WF-T42 only flags it).
+- **What:**
+  - When a timer fires and the person it would go to is no longer active, the escalation goes to the administrator who published the journey. It is audited as `orchestration.escalation_rerouted` (reason `owner_inactive`).
+  - If that administrator is gone too, it stays where it was, and the hourly check on escalations nobody has taken raises a safety incident (DEV-486).
+  - The workflow's own owner does not change; reassigning it is still an administrator's decision (WF-T42).
+  - `test_workflow_integrity.py`.
+- **Trace:** WF-T26 Partly to Met. Workflow 43 met, 15 partly, 2 not built.
+
+### Note: trace documents refreshed against the code (8 December 2026)
+
+- The API, identity, packs, safety and workflow traces were checked row by row against the tests. Rows that changed say "(updated 2026-12-08)". Totals now: API 16 met, 42 partly, 5 not built; identity 12 / 24 / 4; packs 7 / 25 / 4; safety 13 / 39 / 2; workflow 33 / 24 / 3.
+- **Numbering found wrong:** earlier summaries cited DEV-582 and DEV-583, which do not exist. DEV-415 and DEV-417 were replaced by DEV-379, DEV-565, DEV-357 and DEV-564. The docstrings in `test_batch9_batch10.py` use main's numbers, not this branch's.
+
 ### Note: the whole backend suite, run once on 23 November
 
 3,097 passed, 2 skipped, 4 failed (3 hours). The 4 failures were the API and event snapshot checks, because code was changed while the run was going (the merge events of DEV-365 and the endpoints of DEV-366 to DEV-368 were added after it started). Run again on the final code, the event catalogue and OpenAPI tests pass (31 passed, then the snapshot refreshed for the last new endpoint: 7 passed).

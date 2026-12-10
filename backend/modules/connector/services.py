@@ -275,18 +275,29 @@ def request_operation(
 # --------------------------------------------------------------------------- sending
 
 
+def _suspended(key: str) -> bool:
+    """A real partner whose version in use was suspended after its operations were queued (new
+    ones are already refused before they are queued: is_live)."""
+    from .certification import is_suspended
+
+    return is_suspended(key)
+
+
 def _passable(
     ops: list[ExternalOperation], now: dt.datetime, limit: int
 ) -> list[ExternalOperation]:
     """Leave out operations whose connector's circuit is open or halted, and let only ONE through
-    for a connector on trial (DEV-221). Those left out simply stay as they are."""
+    for a connector on trial (DEV-221). Also leave out those of a partner that has been suspended
+    (GHE-08 AT34, DEV-482): a suspension stops what was already queued, not only new requests.
+    Those left out simply stay as they are, held, nothing deleted."""
     chosen: list[ExternalOperation] = []
     seen: dict[str, tuple[bool, bool]] = {}
     trial_used: set[str] = set()
     for op in ops:
         key = op.connector_key
         if key not in seen:
-            seen[key] = circuit.blocked(key, now)
+            blocked, trial = circuit.blocked(key, now)
+            seen[key] = (blocked or _suspended(key), trial)
         is_blocked, trial = seen[key]
         if is_blocked or (trial and key in trial_used):
             continue

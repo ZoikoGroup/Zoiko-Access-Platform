@@ -85,6 +85,9 @@ jobs:
         run: ruff check .
       - name: Architecture boundaries
         run: lint-imports
+      - name: Cost tags carry no patient data (DEV-462)
+        working-directory: .
+        run: python scripts/check_cost_tags.py
       - name: Type check
         run: mypy .                # everything, tests included (DEV-361)
       - name: No missing migrations
@@ -214,13 +217,18 @@ jobs:
         working-directory: backend
         run: |
           pip install --quiet "pip-audit>=2.7,<3"
+          # DEV-472: a flaw may be passed over only by a complete, signed, unexpired entry in
+          # security/vulnerability_exceptions.json. A bad or expired entry fails here.
+          python -m foundation.vuln_exceptions --check
+          IGNORES=$(python -m foundation.vuln_exceptions)
           # Up to three tries: PyPI sometimes drops the connection mid-audit (a network failure, not
           # a finding). The second try asks OSV instead, in case PyPI keeps dropping it. A real flaw
           # fails every try the same way, so the job still fails on it.
           try=0
           for service in pypi osv pypi; do
             try=$((try + 1))
-            pip-audit --vulnerability-service "$service" \
+            # shellcheck disable=SC2086
+            pip-audit --vulnerability-service "$service" $IGNORES \
               -r requirements/base.txt -r requirements/production.txt -r requirements/dev.txt && exit 0
             echo "pip-audit failed (try $try of 3, $service)"; sleep 20
           done

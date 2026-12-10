@@ -3,7 +3,7 @@
 This is the ONLY module other domain modules may import from `modules.safety`.
 """
 
-from .controls import controls_of, test_status, trace
+from .controls import controls_of, test_status, trace, verified_test_refs
 from .controls import propose as propose_control
 from .controls import verify as verify_control
 from .controls import withdraw as withdraw_control
@@ -13,7 +13,9 @@ from .purposes import (
 from .purposes import (
     list_purposes,
     missing_for,
+    missing_recovery_for,
     propose,
+    retired_for,
 )
 from .purposes import (
     retire as retire_purpose,
@@ -32,9 +34,12 @@ from .services import (
 
 __all__ = [
     "controls_of", "propose_control", "test_status", "trace", "verify_control", "withdraw_control",
+    "verified_test_refs",
     "approve_purpose",
     "list_purposes",
     "missing_for",
+    "retired_for",
+    "missing_recovery_for",
     "propose",
     "retire_purpose",
     "accept",

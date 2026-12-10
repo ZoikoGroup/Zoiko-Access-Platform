@@ -1,3 +1,4 @@
+import { ReadOnlyBanner } from "@shared/readOnly";
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
 import { securityCall, ApiError, changePassword, clearDisplayName, getDisplayName, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getOverview, loadSession, setSession, signOutEverywhere, twoStepApi, type Session } from "./api";
@@ -14,6 +15,7 @@ import { Planned } from "./pages/Planned";
 import { Hazards } from "./pages/Hazards";
 import { Packs } from "./pages/Packs";
 import { Incidents } from "./pages/Incidents";
+import { WebsiteRequests } from "./pages/WebsiteRequests";
 import { Matrix } from "./pages/Matrix";
 import { CodeMaps } from "./pages/CodeMaps";
 import { DeliveryAttempts } from "./pages/DeliveryAttempts";
@@ -32,6 +34,7 @@ import { Settings } from "./pages/Settings";
 import { SignIn } from "./pages/SignIn";
 
 import { t, formatClock } from "@shared/i18n";
+import { useSignInAddress } from "@shared/paths";
 function startPage(): PageId {
   const wanted = new URLSearchParams(window.location.search).get("page");
   return NAV.find((n) => n.id === wanted)?.id ?? "overview";
@@ -40,7 +43,8 @@ function startPage(): PageId {
 export default function App() {
   const [session, setSessionState] = useState<Session | null>(loadSession());
   useEffect(() => { if (session) dropDevLogin(); }, [session]);   // development only
-  const [link, setLink] = useState(readLinkAction());
+  const [link, setLink] = useState(readLinkAction);
+  useSignInAddress(!!session, !!link);    // /login and back (DEV-447)
   if (link) {
     return <LinkPage link={link} onDone={() => { clearLink(); setLink(null); }} />;
   }
@@ -94,6 +98,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (page === "purposes") body = <Purposes canPropose canDecide={session.roles.some((r) => r.role === "R12")} />;
   else if (page === "partnerchecks") body = <PartnerChecks canWrite={session.roles.some((r) => r.role === "R11")} />;
   else if (page === "incidents") body = <Incidents canWrite={session.roles.some((r) => r.role === "R11")} canAssess={session.roles.some((r) => r.role === "R12")} />;
+  else if (page === "inquiries") body = <WebsiteRequests />;
   else if (page === "matrix") body = <Matrix canWrite={session.roles.some((r) => r.role === "R11")} />;
   else if (page === "readiness") body = <Readiness canWrite={session.roles.some((r) => r.role === "R11")} canAttest={session.roles.some((r) => r.role === "R12")} />;
   else if (page === "levels") body = <ServiceLevels />;
@@ -140,7 +145,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut}
         onGo={(p, query) => { setCustomerQuery(query ?? ""); setPage(p); }} />
       <Sidebar page={page} onPage={(p) => { setCustomerQuery(""); setPage(p); }} cell={data?.cell ?? ""} api={health.api} database={health.database} />
-      <main className="content" id="main" tabIndex={0}>{error && data && (
+      <main className="content" id="main" tabIndex={0}><ReadOnlyBanner />{error && data && (
         <div className="error" role="alert">
           {error}
           {asOf && t("plat.app.theInformationBelowIs", { v: formatClock(asOf) })}

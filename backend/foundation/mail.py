@@ -91,8 +91,10 @@ def queue_email(*, kind: str, to_address: str, values: dict[str, str] | None = N
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["body"])
     cleaned = subject.strip()
     held = decide("email", template.key, template.version) == HOLD
+    from .batches import current as current_batch
+
     return QueuedEmail.objects.create(
-        kind=kind, to_address=address, subject=cleaned, body=body,
+        batch_ref=current_batch(), kind=kind, to_address=address, subject=cleaned, body=body,
         template_key=template.key, template_version=template.version,
         state=MailState.HELD if held else MailState.QUEUED,
         content_digest=hashlib.sha256(f"{cleaned}\n{body}".encode()).hexdigest())

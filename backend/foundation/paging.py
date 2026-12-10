@@ -9,9 +9,15 @@ is sent and one line naming only the alert is logged.
 
 Each alert has a stable dedup key per cell and day, so a repeated trigger is the same page; when
 an alert clears, it is resolved.
+
+Alert storms (GHE-18 E-08, DEV-461): the same page at the same severity is not sent again within
+REPEAT_EVERY; a raised severity always goes out at once. When more than STORM_LIMIT pages below
+"critical" are triggered within STORM_WINDOW, the rest are held and counted, and ONE summary page
+says how many; a critical page (a safety signal) is never held back.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import logging
 import urllib.error
@@ -25,6 +31,13 @@ from .timeutil import Clock, utc_now
 log = logging.getLogger("zoiko.paging")
 ENDPOINT = "https://events.pagerduty.com/v2/enqueue"
 _open: set[str] = set()          # dedup keys this process triggered and has not resolved
+REPEAT_EVERY = dt.timedelta(minutes=15)
+STORM_WINDOW = dt.timedelta(minutes=5)
+STORM_LIMIT = 20
+_RANK = {"info": 0, "warning": 1, "error": 2, "critical": 3}
+_last: dict[str, tuple[dt.datetime, str]] = {}    # key -> when last sent, at which severity
+_recent: list[dt.datetime] = []                   # when non-critical pages were sent lately
+_held = {"count": 0}                              # non-critical pages held in the current storm
 
 
 def enabled() -> bool:
@@ -46,18 +59,66 @@ def _send(body: dict[str, Any]) -> bool:
         return False
 
 
+def _should_send(dedup_key: str, severity: str, now: dt.datetime) -> bool:
+    """Storm control (DEV-461). Critical pages and raised severities always go out."""
+    last = _last.get(dedup_key)
+    raised = last is not None and _RANK.get(severity, 2) > _RANK.get(last[1], 2)
+    if last is not None and not raised and now - last[0] < REPEAT_EVERY:
+        return False                                   # the same page again: PagerDuty has it
+    if severity == "critical" or raised:
+        return True
+    while _recent and now - _recent[0] > STORM_WINDOW:
+        _recent.pop(0)
+    if len(_recent) >= STORM_LIMIT:
+        _held["count"] += 1
+        return False
+    _recent.append(now)
+    return True
+
+
+def _storm_summary(now: dt.datetime) -> None:
+    """One page saying how many were held in the storm, once the window has room again."""
+    if not _held["count"]:
+        return
+    count, _held["count"] = _held["count"], 0
+    key = f"zoiko-{settings.ZOIKO_CELL_ID}-alert-storm-{now.date().isoformat()}"
+    _send({"event_action": "trigger", "dedup_key": key, "payload": {
+        "summary": f"Alert storm: {count} further page(s) held back; see the monitoring view",
+        "source": f"zoiko-{settings.ZOIKO_CELL_ID}", "severity": "warning",
+        "custom_details": {"held": count}}})
+
+
+def forget() -> None:
+    """Clear what this process remembers about pages (tests, and a worker restart)."""
+    _open.clear()
+    _last.clear()
+    _recent.clear()
+    _held["count"] = 0
+
+
+def storm_state() -> dict[str, int]:
+    return {"held": _held["count"], "recent": len(_recent)}
+
+
 def trigger(dedup_key: str, summary: str, *, severity: str = "error",
-            runbook: str = "") -> bool:
+            runbook: str = "", clock: Clock | None = None) -> bool:
     """Open (or repeat) a page. `summary` must be fixed wording, never anything personal."""
     if not enabled():
         log.warning("page (not sent, development) key=%s", dedup_key)
         return False
+    now = utc_now(clock)
+    if not _should_send(dedup_key, severity, now):
+        log.info("page held key=%s", dedup_key)
+        return False
+    if len(_recent) < STORM_LIMIT:
+        _storm_summary(now)
     details: dict[str, Any] = {"runbook": runbook} if runbook else {}
     ok = _send({"event_action": "trigger", "dedup_key": dedup_key, "payload": {
         "summary": summary[:200], "source": f"zoiko-{settings.ZOIKO_CELL_ID}",
         "severity": severity, "custom_details": details}})
     if ok:
         _open.add(dedup_key)
+        _last[dedup_key] = (now, severity)
     return ok
 
 
@@ -67,6 +128,7 @@ def resolve(dedup_key: str) -> bool:
     ok = _send({"event_action": "resolve", "dedup_key": dedup_key})
     if ok:
         _open.discard(dedup_key)
+        _last.pop(dedup_key, None)
     return ok
 
 

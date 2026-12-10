@@ -36,6 +36,7 @@ OTHER_RUNBOOKS = (
     "docs/runbooks/05-texts-circuit-open.md",
     "docs/runbooks/06-partner-deliveries-stuck.md",
     "docs/runbooks/07-request-flood.md",
+    "docs/runbooks/09-synthetic-journey-failing.md",
 )
 
 

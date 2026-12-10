@@ -16,6 +16,7 @@ and run commands on the server, but may not know this code.
 | 06 | [Partner deliveries stuck](06-partner-deliveries-stuck.md) | Delivery attempts: dead letters |
 | 07 | [Request flood](07-request-flood.md) | many 429 answers; "rate_limit" log lines |
 | 08 | [Error budget used up](08-error-budget-exhausted.md) | `availability_exhausted`, `latency_exhausted`; releases held |
+| 09 | [Synthetic journey failing](09-synthetic-journey-failing.md) | `synthetic-journey`: the scheduled pretend user cannot get through (DEV-469) |
 
 ## Rules for every runbook
 

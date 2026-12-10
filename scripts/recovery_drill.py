@@ -5,7 +5,9 @@
 What it proves (the recovery evidence asked for in the Product Orientation document, section 12 item 08,
 at the size of one development machine): a backup of the live database can be restored into a fresh
 database, every table comes back with the same number of rows, each customer's audit chain still checks
-out, and encrypted names still decrypt with our keys. It does NOT prove a regional failover, a restore on
+out, encrypted names still decrypt with our keys, no stored value needs a key this environment
+does not hold (D-02), and the work still to do (unsent events, emails, texts and push messages,
+and the clinics' open work) came back exactly as it was at backup time (D-09). It does NOT prove a regional failover, a restore on
 different hardware, or a restore time at production size.
 
 It writes docs/evidence/recovery-drill-<date>.md and removes the scratch database and the dump file.
@@ -36,8 +38,10 @@ from foundation.cell_context import CellContext, tenant_transaction
 from modules.evidence.api import verify_chain
 from modules.trust import api as trust
 
+from modules.readiness.api import restore_check
+
 out = {"database": connection.settings_dict["NAME"], "chains": [], "skipped": 0,
-       "names_readable": 0, "names_stored": 0}
+       "names_readable": 0, "names_stored": 0, "keys_in_use": {}, "queues": {}}
 with connection.cursor() as c:
     c.execute("select distinct tenant_id from evidence_auditevent")
     tenants = [r[0] for r in c.fetchall()]
@@ -49,15 +53,58 @@ for tenant in tenants:
             report = verify_chain()
             out["chains"].append({"ok": report.ok, "checked": report.checked, "problem": report.problem})
             out["names_readable"] += len(trust.display_names())
+            for key_id, n in restore_check.key_ids_in_use().items():
+                out["keys_in_use"][key_id] = out["keys_in_use"].get(key_id, 0) + n
+            out["queues"][str(tenant)] = restore_check.queue_state()
     except Exception as error:
         out["skipped"] += 1
+out["keys_missing"] = restore_check.missing_keys(out["keys_in_use"])
+# D-07 (DEV-466): what retention had anonymised must not come back with the restore.
+from modules.retention.api import reapply_all_tenants
+out["retention_reapplied"] = reapply_all_tenants()
 print("RESULT " + json.dumps(out))
 '''
+
+
+QUEUES_CODE = r'''
+import json
+from django.conf import settings
+from django.db import connection
+from foundation.cell_context import CellContext, tenant_transaction
+from modules.readiness.api import restore_check
+
+out = {}
+with connection.cursor() as c:
+    c.execute("select distinct tenant_id from evidence_auditevent")
+    tenants = [r[0] for r in c.fetchall()]
+for tenant in tenants:
+    with tenant_transaction(CellContext(settings.ZOIKO_CELL_ID, tenant)):
+        out[str(tenant)] = restore_check.queue_state()
+print("QUEUES " + json.dumps(out))
+'''
+
+
+def live_queues():
+    """The live database's work still to do, per customer (D-09, DEV-478)."""
+    _, out, err = sh(["docker", "compose", "exec", "-T", "backend", "python", "manage.py", "shell"],
+                     input_text=QUEUES_CODE)
+    line = next((ln for ln in out.splitlines() if ln.startswith("QUEUES ")), "")
+    if not line:
+        raise SystemExit(f"could not read the live queues: {err.strip()[-200:]}")
+    return json.loads(line[7:])
 
 
 def sh(args, input_text=None):
     done = subprocess.run(args, capture_output=True, text=True, input=input_text)
     return done.returncode, done.stdout, done.stderr
+
+
+def restore_check_differences(at_backup, restored):
+    """The same words as modules/readiness/restore_check.queue_differences (this script runs outside
+    the backend, so it cannot import it)."""
+    return [f"{name}: {at_backup.get(name, 0)} at backup, {restored.get(name, 0)} restored"
+            for name in sorted(set(at_backup) | set(restored))
+            if at_backup.get(name, 0) != restored.get(name, 0)]
 
 
 def in_db(command):
@@ -82,6 +129,7 @@ def run() -> int:
     timings: dict[str, float] = {}
 
     before = counts('"$POSTGRES_DB"')
+    queues_before = live_queues()
 
     t = time.time()
     code, _, err = in_db(f'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB" -f {DUMP}')
@@ -92,6 +140,7 @@ def run() -> int:
     size_bytes = int(size_out.strip() or 0)
 
     after = counts('"$POSTGRES_DB"')
+    queues_after = live_queues()
     stable = before == after
     checks.append(("The live database did not change while the backup ran", stable,
                    "" if stable else "it changed: run the drill again when nothing is happening"))
@@ -124,6 +173,25 @@ def run() -> int:
     checks.append((f"The audit chain of each of the {len(chains)} customers checks out in the restored copy "
                    f"({sum(c['checked'] for c in chains)} entries)", chains_ok,
                    "" if chains_ok else f"{verify!r}"[:300]))
+    in_use = verify.get("keys_in_use", {})
+    missing = verify.get("keys_missing", ["?"] if not verify else [])
+    checks.append(((f"No stored value needs a key this environment does not hold "
+                    f"({sum(in_use.values())} encrypted values, on {len(in_use)} key(s))"),
+                   bool(verify) and not missing,
+                   f"missing key id(s): {', '.join(missing)}" if missing else ""))
+    queue_problems = []
+    if queues_before != queues_after:
+        queue_problems.append("the live queues changed while the backup ran: run the drill again "
+                              "when nothing is happening")
+    restored_queues = verify.get("queues", {})
+    for tenant in sorted(set(queues_before) | set(restored_queues)):
+        for problem in restore_check_differences(queues_before.get(tenant, {}),
+                                                 restored_queues.get(tenant, {})):
+            queue_problems.append(f"customer {tenant[:8]}: {problem}")
+    waiting = sum(sum(q.values()) for q in queues_before.values())
+    checks.append(((f"The work still to do came back exactly as it was ({waiting} unsent or open "
+                    f"items across {len(queues_before)} customers)"), bool(verify) and not queue_problems,
+                   "; ".join(queue_problems[:5])))
     names_ok = bool(verify) and verify.get("names_readable") == verify.get("names_stored")
     checks.append((f"All {verify.get('names_stored', '?')} encrypted display names still decrypt with our keys",
                    names_ok, ""))

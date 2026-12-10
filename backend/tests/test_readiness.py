@@ -18,7 +18,7 @@ pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("
 G3 = ["signed_build", "security_signoff", "privacy_signoff", "requirements_coverage",
       "recovery_exercised", "operations_staffed"]
 G4_SUPPORT = ["legal_authority", "operating_entity"]
-G4_SAFETY = ["clinical_partner", "clinical_safety_signoff"]
+G4_SAFETY = ["clinical_partner", "clinical_safety_signoff", "staff_trained"]
 
 
 @pytest.fixture(autouse=True)
@@ -31,7 +31,7 @@ def make_world():
     w = Platform()
     for subject in ("sam", "tess", *[f"s{i}" for i in range(1, 9)]):
         w.staff(subject, "R11")
-    for subject in ("iyer", "c1", "c2"):
+    for subject in ("iyer", "c1", "c2", "c3"):
         w.staff(subject, "R12")
     setattr(w, "named", {"cto": w.staff("cto", "R11"), "lead": w.staff("lead", "R12"),  # noqa: B010
                          "kh1": w.staff("kh1", "R11"), "kh2": w.staff("kh2", "R12")})
@@ -154,7 +154,7 @@ def sign_g3(w, rel):
 def sign_g4(w, rel):
     for requirement, who in zip(G4_SUPPORT, ("s7", "s8"), strict=True):
         assert attest(w, rel, requirement, who).status_code == 200
-    for requirement, who in zip(G4_SAFETY, ("c1", "c2"), strict=True):
+    for requirement, who in zip(G4_SAFETY, ("c1", "c2", "c3"), strict=True):
         assert attest(w, rel, requirement, who).status_code == 200
 
 
@@ -166,12 +166,12 @@ def decision_of(w, rel):
 def test_a_new_release_is_not_ready_and_lists_everything_missing(world):
     rel = release(world)
     assert rel["decision"] == "no_go" and len(rel["tuple_digest"]) == 64
-    assert len(rel["blockers"]) == 13            # eight G3, four G4, and the country pack
+    assert len(rel["blockers"]) == 14            # eight G3, five G4, and the country pack
     assert "g4.country_pack:missing" in rel["blockers"]
     # the six system checks (hazards, incidents, purposes, matrix and, DEV-388, the error
-    # budget with no traffic yet, DEV-390, Zoiko staff two-step, and DEV-396, two key holders)
-    # are already clear here
-    assert sorted(q["status"] for q in rel["requirements"]) == ["missing"] * 13 + ["signed"] * 7
+    # budget with no traffic yet, DEV-390, Zoiko staff two-step, DEV-396, two key holders, and
+    # DEV-460, a complete record of privileged disclosures) are already clear here
+    assert sorted(q["status"] for q in rel["requirements"]) == ["missing"] * 14 + ["signed"] * 12
 
 
 def test_only_support_creates_a_release_and_nobody_else_can_see_them(world):
@@ -253,7 +253,7 @@ def test_signing_every_production_requirement_makes_it_ready_but_not_authorised(
     assert set(now["blockers"]) == {"g4.legal_authority:missing", "g4.operating_entity:missing",
                                     "g4.clinical_partner:missing",
                                     "g4.clinical_safety_signoff:missing",
-                                    "g4.country_pack:missing"}
+                                    "g4.staff_trained:missing", "g4.country_pack:missing"}
 
 
 def test_country_go_live_also_needs_the_country_requirements_and_a_signed_pack(world):
@@ -441,6 +441,39 @@ def test_accepted_and_retired_hazards_let_it_through_and_resolving_the_last_one_
     with tenant_transaction(bare.ctx):
         Hazard.objects.filter(status="VERIFIED").update(status="RETIRED")
     assert decision_of(bare, rel) == "g3_ready"
+
+
+def test_a_hazard_whose_controls_are_not_yet_checked_takes_the_sign_off_away(bare):
+    """AT09: insufficient clinical-risk controls prevent release sign-off. A new control on an
+    accepted hazard reopens it, the release drops to not ready, and the hazard cannot be accepted
+    again until the control has been checked by someone else."""
+    from foundation.errors import ZoikoError
+    from modules.safety import api as safety
+    from modules.safety.controls import propose
+    from modules.safety.models import Hazard
+    rel = release(bare)
+    name_everyone(bare)
+    sign_g3(bare, rel)
+    require_zoiko_two_step(bare)
+    settle_hazards(bare)
+    assert decision_of(bare, rel) == "g3_ready"
+    with tenant_transaction(bare.ctx):
+        first = Hazard.objects.order_by("ref_no").first()
+        assert first is not None
+        propose(first.public_id, actor_ref="iyer", kind="preventive",
+                description="A booking is checked against the patient before it is confirmed",
+                implementation="backend/modules/scheduling/services.py",
+                test_ref="tests/test_hazards.py::test_retiring_needs_a_reason_and_is_final")
+        first.refresh_from_db()
+        assert first.status == "OPEN"
+    now = show(bare, rel)
+    assert now["decision"] == "no_go" and "g3.hazard_register:missing" in now["blockers"]
+    with tenant_transaction(bare.ctx):
+        Hazard.objects.filter(pk=first.pk).update(status="VERIFIED", residual_risk="low")
+        with pytest.raises(ZoikoError) as refused:
+            safety.accept(first.public_id, actor_ref="someone-else", note="")
+        assert refused.value.fields == ("controls",)
+    assert decision_of(bare, rel) == "no_go"
 
 
 def test_the_hazard_requirement_is_checked_by_the_system_and_cannot_be_signed(world):

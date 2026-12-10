@@ -39,6 +39,7 @@ def p():
     practice = Practice()
     practice.boss_id = practice.login("boss", trust.ActorType.FACILITY_USER, "R13")
     practice.ops2_id = practice.login("ops2", trust.ActorType.FACILITY_USER, "R04")
+    practice.login("boss2", trust.ActorType.FACILITY_USER, "R13")      # approves safety plans
     return practice
 
 
@@ -50,16 +51,37 @@ def post(p, path, body, who="boss"):
     return p.post(path, body, subject=who)
 
 
+CLINICAL_FALLBACKS = [            # WF-T02: who is chased when a clinical step is not done
+    {"state": "output_available", "kind": "clinical_review_overdue", "after_minutes": 10080},
+    {"state": "clinical_reviewed", "kind": "handoff_overdue", "after_minutes": 10080}]
+
+
 def define(p, key="visit-flow", path=None, timers=None, publish=True, journey="visit"):
+    if timers is None and path == CLINICAL_PATH:
+        timers = CLINICAL_FALLBACKS
     r = post(p, "staff/workflows/definitions", {
         "key": key, "journey": journey, "path": path or PATH, "timer_policies": timers or []})
     assert r.status_code == 201, r.content
     made = json.loads(r.content)["definition"]
+    if made["clinical"]:                       # a safety-critical journey needs an approved plan
+        plan_approved(p, made)
     if publish:
         r = post(p, f"staff/workflows/definitions/{made['public_id']}/publish", {})
         assert r.status_code == 200, r.content
         made = json.loads(r.content)["definition"]
     return made
+
+
+PLAN = "If a result is urgent the on-call doctor is phoned at once; the clinic manager next."
+
+
+def plan_approved(p, made, plan=PLAN):
+    """The safety plan, written by one administrator and approved by another (TC32)."""
+    base = f"staff/workflows/definitions/{made['public_id']}"
+    assert post(p, f"{base}/plan", {"plan": plan}).status_code == 200
+    r = post(p, f"{base}/approve-plan", {}, who="boss2")
+    assert r.status_code == 200, r.content
+    return json.loads(r.content)["definition"]
 
 
 def begin(p, key="visit-flow", subject="subject-0001", owner=None, who="ops", evidence=ORIGIN):

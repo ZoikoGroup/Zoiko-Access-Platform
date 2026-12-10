@@ -154,7 +154,7 @@ def pages(settings, monkeypatch):
         return True
 
     monkeypatch.setattr(paging, "_send", send)
-    paging._open.clear()
+    paging.forget()
     return sent
 
 

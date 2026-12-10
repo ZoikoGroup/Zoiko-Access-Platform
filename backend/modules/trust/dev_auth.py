@@ -38,6 +38,7 @@ class Authenticated:
     second_step_at: int = 0
     two_step_on: bool = False
     must_set_up_two_step: bool = False
+    session_ref: str = ""     # the sign-in session of a signed token (DEV-440); empty otherwise
 
 
 def authenticate(authorization_header: str | None) -> Authenticated:

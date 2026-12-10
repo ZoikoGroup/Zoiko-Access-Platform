@@ -252,6 +252,7 @@ def clinic_dict(r: ExchangeRequest) -> dict[str, Any]:
         "result_at": r.result_at.isoformat() if r.result_at else None,
         "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
         "reviewed_version": r.reviewed_version,
+        "reviewed_final": reviewed_final(r),                     # AT14 (DEV-493)
         # The patient's dispute (DEV-385): "", open, confirmed or not_theirs, and why.
         "dispute": r.dispute_state or None,
         "dispute_reason": r.dispute_reason or None,
@@ -280,6 +281,7 @@ def partner_dict(r: ExchangeRequest) -> dict[str, Any]:
         "result_preliminary": r.result_preliminary,
         "fulfilment": r.fulfilment or None,
         "withdrawn": r.withdrawn_at is not None,
+        "reviewed_final": reviewed_final(r),                     # AT14 (DEV-493)
         "last_held": _last_held(r),
         "on_hold": r.on_hold_at is not None,
         "consent": consent_of(r),
@@ -299,7 +301,9 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
         "partner": r.to_name,
         "label": r.label,
         "urgency": r.urgency,
-        "state": r.state,
+        # AT14 (DEV-493): a withdrawn report is never shown to the patient as reviewed.
+        "state": "withdrawn" if isinstance(r.withdrawn_at, dt.datetime) else r.state,
+        "reviewed_final": reviewed_final(r),
         "consent": consent_of(r),
         "consent_expires_at": r.consent_expires_at.isoformat() if r.consent_expires_at else None,
         "created_at": r.created_at.isoformat(),
@@ -316,6 +320,20 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
 
 
 PATIENT_VALUES_DELAY_HOURS = 24  # after the doctor's review, as for notes (DEV-332)
+
+
+def reviewed_final(r: ExchangeRequest) -> bool:
+    """GHE-08 AT14 (DEV-493): the "reviewed final" milestone. Only a FINAL report (not
+    preliminary), not withdrawn, whose CURRENT version a doctor reviewed, with no re-review asked
+    for after a correction. A withdrawn report keeps its state but no longer counts."""
+    return (
+        r.state == State.REVIEWED
+        and not isinstance(r.withdrawn_at, dt.datetime)
+        and not bool(getattr(r, "result_preliminary", False))
+        and not bool(getattr(r, "needs_rereview", False))
+        and r.reviewed_version is not None
+        and r.reviewed_version == r.result_version
+    )
 
 
 def _patient_may_see_values(r: ExchangeRequest, now: dt.datetime) -> bool:
@@ -352,6 +370,47 @@ def patient_values(
         "reviewed_at": row.reviewed_at.isoformat() if row.reviewed_at else None,
         "version": row.result_version,
         "values": _open_values(row, row.result_values_enc),
+    }
+
+
+def patient_result_detail(
+    *, request_ref: str, tenant_ref: str, person_refs: list[str], actor_ref: str,
+    clock: Clock | None = None,
+) -> dict[str, Any]:
+    """One result, for the patient it is about, with where it came from (URL architecture
+    /portal/patient/results/{id}, "authorized source-linked result detail"; DEV-441): which clinic
+    asked, which lab or service sent it, every version received and how each came (a correction or
+    an amendment), and when a doctor reviewed it. The measured values come with it only when the
+    patient may see them (DEV-332), and reading them is audited as for `patient_values`. Never the
+    partner's own reference, the order number or the doctor's summary. Platform tenant bound."""
+    row = ExchangeRequest.objects.filter(
+        public_id=request_ref, from_tenant_ref=tenant_ref, person_ref__in=person_refs, **_scope()
+    ).first()
+    if row is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    shown = _patient_may_see_values(row, utc_now(clock))
+    earlier = ExchangeResultVersion.objects.filter(request=row, **_scope()).order_by("version")
+    versions = [{"version": v.version, "received_at": v.delivered_at.isoformat()
+                 if v.delivered_at else None, "correction": v.correction or None,
+                 "preliminary": v.preliminary, "current": False} for v in earlier]
+    if row.result_version:
+        versions.append({"version": row.result_version,
+                         "received_at": row.result_at.isoformat() if row.result_at else None,
+                         "correction": row.result_correction or None,
+                         "preliminary": bool(row.result_preliminary), "current": True})
+    if shown:
+        _audit(actor_ref, "exchange.values_read_by_patient", row)
+    return {
+        **patient_dict(row),
+        "ordered_by": row.from_name,
+        "source": row.to_name,
+        "version": row.result_version,
+        "preliminary": bool(row.result_preliminary),
+        "withdrawn": isinstance(row.withdrawn_at, dt.datetime),
+        "reviewed_version": row.reviewed_version,
+        "reviewed_by_ref": row.reviewed_by_ref,
+        "versions": versions,
+        "values": _open_values(row, row.result_values_enc) if shown else None,
     }
 
 
@@ -1387,6 +1446,8 @@ def delivery_lookup(request_ref: str) -> dict[str, str] | None:
         "person_ref": row.person_ref,
         "state": str(row.state),
         "preliminary": "yes" if row.result_preliminary else "",
+        "kind": str(row.kind),                      # GHE-16 TC57 (DEV-450)
+        "consent": consent_of(row),
     }
 
 
@@ -1407,8 +1468,9 @@ def value_trend(
     wanted = key.strip().lower()
     rows = ExchangeRequest.objects.filter(
         from_tenant_ref=tenant_ref, person_ref=person_ref,
-        state__in=(State.RESULT_AVAILABLE, State.REVIEWED), **_scope(),
-    ).exclude(result_values_enc="").order_by("result_at")
+        state__in=(State.RESULT_AVAILABLE, State.REVIEWED), withdrawn_at__isnull=True,
+        **_scope(),
+    ).exclude(result_values_enc="").order_by("result_at")      # a withdrawn report: no point
     points: list[dict[str, Any]] = []
     for r in rows:
         for v in _open_values(r, r.result_values_enc):
@@ -1419,7 +1481,7 @@ def value_trend(
                     "at": r.result_at.isoformat() if r.result_at else None,
                     "value": v.get("value"), "unit": v.get("unit") or "",
                     "low": v.get("low"), "high": v.get("high"), "flag": v.get("flag") or "",
-                    "reviewed": r.state == State.REVIEWED, "version": r.result_version,
+                    "reviewed": reviewed_final(r), "version": r.result_version,
                 })
     first = rows.first()
     if first is not None:

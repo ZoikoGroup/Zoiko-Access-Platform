@@ -501,5 +501,12 @@ def test_the_fingerprints_hold_no_readable_details(reg):
     with tenant_transaction(reg.ctx):
         row = PersonProfile.objects.get()
         assert len(row.birth_key) == 64 and len(row.phone_key) == 64
-        assert "1990" not in row.birth_key and "900123" not in row.phone_key
+        # A keyed hash is hex and changes every run, so a short run of digits ("1990") turns up in
+        # it by chance about once in a thousand runs. Look for the whole readable values instead.
+        hexdigits = set("0123456789abcdef")
+        assert set(row.birth_key) <= hexdigits and set(row.phone_key) <= hexdigits
+        for readable in ("1990-03-12", "19900312", "12031990"):
+            assert readable not in row.birth_key
+        for readable in ("+447700900123", "447700900123", "07700900123"):
+            assert readable not in row.phone_key
         assert "Asha" not in row.legal_name_enc            # and the details themselves stay sealed

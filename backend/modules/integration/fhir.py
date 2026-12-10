@@ -399,6 +399,9 @@ def _accept_fhir(
             values=fhir_validator.values_of(data), born=_born(text),
         )
 
+    if resource_type in ("CommunicationRequest", "Communication"):   # GHE-16 TC57-TC59
+        return _route_notice(client, data, resource_type, delivery_id, digest, raw_body, clock)
+
     if resource_type == "ServiceRequest":
         record(
             actor_ref=client.public_id,
@@ -437,6 +440,27 @@ def _accept_fhir(
         id=q.public_id,
         error="unsupported_resource",
     )
+
+
+def _route_notice(
+    client: PartnerClient, data: dict[str, Any], resource_type: str, delivery_id: str,
+    digest: str, raw_body: bytes, clock: Clock | None,
+) -> Answer:
+    """A partner notice (CommunicationRequest) or its outcome (Communication): see notices.py. One
+    that lost its order, or fails a check, is held here like any other message (TC59)."""
+    from . import notices
+
+    def hold(path: str, code: str, text: str, error: str) -> dict[str, Any]:
+        q = _quarantine(client=client, delivery_id=delivery_id, resource_type=resource_type,
+                        partner_ref=str(data.get("id", ""))[:64], digest=digest,
+                        raw_body=raw_body, issues=[{"path": path, "code": code, "text": text}])
+        return {"received": True, "quarantined": True, "id": q.public_id, "error": error}
+
+    if resource_type == "CommunicationRequest":
+        body = notices.communication_request(client, data, hold)
+    else:
+        body = notices.communication(client, data, hold, clock)
+    return _reply(202, **body)
 
 
 def _handle_diagnostic_report(
@@ -834,6 +858,9 @@ def _retry_row(row: FhirQuarantine, actor_ref: str, clock: Clock | None) -> dict
         row.save(update_fields=["issues", "entity_version", "updated_at"])
         return quarantine_dict(row)
     answer: Answer = _reply(202, quarantined=False)
+    if data.get("resourceType") in ("CommunicationRequest", "Communication"):   # TC59
+        answer = _route_notice(row.client, data, str(data["resourceType"]), row.delivery_id,
+                               row.body_digest, text.encode("utf-8"), clock)
     if data.get("resourceType") in ("DiagnosticReport", "Bundle"):
         answer = _handle_diagnostic_report(
             row.client, fhir_validator.report_of(data), row.delivery_id, row.body_digest,

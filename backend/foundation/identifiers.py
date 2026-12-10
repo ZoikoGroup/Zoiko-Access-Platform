@@ -261,10 +261,14 @@ FIELDS: dict[str, str] = {
     "applicant_tenant_ref": "tenant_ref",                           # DEV-373
     "person_a_ref": "person_ref", "person_b_ref": "person_ref",
     "incident_ref": "object_ref",                                   # DEV-428: a platform incident
+    "batch_ref": "object_ref",                                      # DEV-434: a notice batch
+    "notice_ref": "object_ref", "fact_ref": "external_ref",         # DEV-450: partner notices
+    "message_ref": "object_ref",                                    # DEV-499: a partner message
 }
 # Every name for a login: who did, approved, checked, owns or watches something.
 FIELDS.update(dict.fromkeys((
-    "actor_ref", "delegate_ref", "acknowledged_by_ref", "added_by_ref", "approved_by_ref",
+    "actor_ref", "delegate_ref", "acknowledged_by_ref", "co_acknowledged_by_ref", "added_by_ref",
+    "approved_by_ref",
     "holder_ref", "appointed_by_ref",                               # DEV-396
     "prepared_by_ref",                                              # DEV-398
     "zoiko_signer_ref",                                             # DEV-399
@@ -272,7 +276,8 @@ FIELDS.update(dict.fromkeys((
     "author_ref", "blocked_owner_ref", "booked_by_ref", "cancelled_by_ref", "changed_by_ref",
     "checked_by_ref", "clinical_owner_ref", "closed_by_ref", "consent_by_ref", "signed_by_ref",
     "created_by_ref", "decided_by_ref",
-    "ended_by_ref", "fallback_ref", "first_reviewer_ref", "handoff_by_ref", "hold_by_ref",
+    "ended_by_ref", "fallback_ref", "first_reviewer_ref", "followup_by_ref", "handoff_by_ref",
+    "hold_by_ref",
     "identity_checked_by_ref", "joined_by_ref", "on_hold_owner_ref", "owner_ref",
     "proposed_by_ref", "provider_ref", "published_by_ref", "recorded_by_ref", "referrer_ref",
     "requested_by_ref", "resolved_by_ref", "responded_by_ref",
@@ -283,9 +288,11 @@ FIELDS.update(dict.fromkeys((
     "prioritized_by_ref",                                          # waiting-list priority
     "uploaded_by_ref",                                             # message attachments
     "granted_by_ref",                                              # DEV-357
+    "safety_plan_by_ref", "safety_plan_approved_by_ref",           # DEV-438
     "a_answered_by_ref", "b_answered_by_ref",                      # DEV-363
     "applicant_actor_ref",                                         # DEV-373
     "prescriber_ref",                                              # DEV-385
+    "handled_by_ref",                                              # DEV-451
     "done_by_ref", "orderer_ref", "previous_reviewer_ref",         # DEV-386, DEV-381, DEV-377
     "from_ref", "to_ref", "holder_ref",                            # DEV-380
     "deputy_ref",                                                  # DEV-202

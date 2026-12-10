@@ -299,7 +299,9 @@ def send_invitation(
         raise ZoikoError(ErrorCode.RATE_LIMITED)
     token = _issue(actor, TokenPurpose.RESET_PASSWORD, INVITE_TTL, now)
     # A doctor belongs in the doctor app, everyone else in the staff console.
-    link = f"{app_url_for(actor)}/?action=reset&token={token}"
+    # Its own action, so the page welcomes a new person instead of "your password was changed";
+    # the server step is the same as a reset (the token's purpose decides what it may do).
+    link = f"{app_url_for(actor)}/?action=invite&token={token}"
     # Sign-in asks for the ORGANIZATION (the customer), not the site named in the invitation.
     tenant_name = Tenant.objects.get(id=ctx.tenant_id).name
     queue_email(kind="invite_staff", to_address=cred.email, values={

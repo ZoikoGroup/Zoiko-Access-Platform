@@ -304,3 +304,89 @@ def activity_summary(since: dt.datetime) -> dict[str, Any]:
         "failed_logins": events.filter(
             action="auth.login", outcome=AuditOutcome.DENIED, occurred_at__gte=since).count(),
     }
+
+
+# --- The full audit viewer (URL document: the audit section, DEV-445) ---------------------------
+_ACTION_PREFIX = re.compile(r"^[a-z][a-z0-9_.]{0,99}$")
+SEARCH_PAGE = 50
+
+
+def _row(e: AuditEvent) -> dict[str, Any]:
+    return {
+        "seq": e.chain_seq, "at": e.occurred_at.isoformat(), "actor": e.actor_ref,
+        "actor_kind": e.actor_kind, "action": e.action, "object_type": e.object_type,
+        "object_ref": e.object_ref, "outcome": e.outcome, "reason": e.reason_code,
+        "purpose": e.purpose_code,
+    }
+
+
+def search_events(
+    *,
+    actor: str = "",
+    action: str = "",
+    outcome: str = "",
+    object_ref: str = "",
+    since: dt.datetime | None = None,
+    until: dt.datetime | None = None,
+    before_seq: int | None = None,
+    limit: int = SEARCH_PAGE,
+) -> dict[str, Any]:
+    """This tenant's events, newest first, filtered. `action` matches a whole name or a family
+    ("staff." or "staff"). `next` is the sequence number to continue before, or None."""
+    ctx = require_context()
+    rows = _chain(ctx)
+    if actor:
+        if not _NAME.match(actor):
+            raise ValueError("actor")
+        rows = rows.filter(actor_ref=actor)
+    if action:
+        if not _ACTION_PREFIX.match(action):
+            raise ValueError("action")
+        family = action if action.endswith(".") else f"{action}."
+        rows = rows.filter(action=action) | rows.filter(action__startswith=family)
+    if outcome:
+        if outcome not in AuditOutcome.values:
+            raise ValueError("outcome")
+        rows = rows.filter(outcome=outcome)
+    if object_ref:
+        if not _NAME.match(object_ref):
+            raise ValueError("object")
+        rows = rows.filter(object_ref=object_ref)
+    if since is not None:
+        rows = rows.filter(occurred_at__gte=since)
+    if until is not None:
+        rows = rows.filter(occurred_at__lt=until)
+    if before_seq is not None:
+        rows = rows.filter(chain_seq__lt=before_seq)
+    size = max(1, min(limit, 200))
+    page = list(rows.order_by("-chain_seq")[: size + 1])
+    more = len(page) > size
+    page = page[:size]
+    return {"events": [_row(e) for e in page],
+            "next": page[-1].chain_seq if more and page else None}
+
+
+def action_families() -> list[str]:
+    """The first part of every action name in this tenant's log ("auth", "staff", ...)."""
+    ctx = require_context()
+    names = _chain(ctx).values_list("action", flat=True).distinct()
+    return sorted({n.split(".", 1)[0] for n in names})
+
+
+def event_detail(seq: int) -> dict[str, Any] | None:
+    """One event with everything stored on it, and whether its seal and its link to the event
+    before it still hold (so a reader sees at once if this entry was changed)."""
+    ctx = require_context()
+    event = _chain(ctx).filter(chain_seq=seq).first()
+    if event is None:
+        return None
+    before = _chain(ctx).filter(chain_seq=seq - 1).values_list("event_hash", flat=True).first()
+    linked = event.prev_hash == (before if seq > 1 else GENESIS_HASH)
+    return {
+        **_row(event),
+        "details": event.details, "request_id": event.request_id,
+        "session": event.session_ref, "source_service": event.source_service,
+        "policy_digest": event.policy_digest[:12], "hash": event.event_hash,
+        "prev": event.prev_hash, "sealed_ok": compute_hash(event) == event.event_hash,
+        "linked_ok": linked,
+    }

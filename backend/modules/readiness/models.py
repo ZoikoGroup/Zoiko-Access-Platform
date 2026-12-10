@@ -74,6 +74,23 @@ class GateDecision(CellScopedModel):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="readiness_gd_scope_idx")]
 
 
+class SafetyTestRun(CellScopedModel):
+    """The results of one automated test run for a release's build, as recorded by the deploy step
+    from the test report (GHE-08 AT50, DEV-490). Only the safety-critical tests (those named by
+    verified hazard controls) are kept, each "passed", "failed", "skipped" or "not_run".
+    Append-only: a new run is a new row."""
+
+    release = models.ForeignKey(Release, on_delete=models.PROTECT, related_name="+")
+    build = models.CharField(max_length=80)
+    results = models.JSONField(default=dict)
+    total_tests = models.PositiveIntegerField(default=0)
+    report_digest = models.CharField(max_length=64)          # sha256 of the test report file
+    recorded_by_ref = models.CharField(max_length=40)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="readiness_str_scope_idx")]
+
+
 class NamedTitle(models.TextChoices):
     """Who Zoiko named for what (decided 27 Nov 2026, DEV-396 and DEV-397)."""
 

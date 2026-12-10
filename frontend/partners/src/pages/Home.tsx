@@ -28,7 +28,7 @@ function RoleCard({ role }: { role: PortalRole }) {
           word(SCOPE, c.scope),
         ])} empty={t("part.home.noAccess")} />
       <h3 style={{ margin: "16px 0 6px", fontSize: 14 }}>{t("part.home.never")}</h3>
-      <ul style={{ margin: 0, paddingLeft: 18 }}>
+      <ul style={{ margin: 0, paddingInlineStart: 18 }}>
         {role.prohibitions.map((p) => <li key={p}>{p}</li>)}
       </ul>
     </Card>
@@ -80,11 +80,11 @@ export function Home() {
             <Card title={t("part.home.connected")}>
               {o.connected.length === 0
                 ? <div className="empty">Nothing is connected for your kind of account yet. See what is not available yet below.</div>
-                : <ul style={{ margin: 0, paddingLeft: 18 }}>{o.connected.map((c) => <li key={c}>{c}</li>)}</ul>}
+                : <ul style={{ margin: 0, paddingInlineStart: 18 }}>{o.connected.map((c) => <li key={c}>{c}</li>)}</ul>}
             </Card>
             {o.waiting.length > 0 && (
               <Card title={t("part.home.notAvailable")} sub={t("part.home.notAvailableSub")}>
-                <ul style={{ margin: 0, paddingLeft: 18 }}>{o.waiting.map((w) => <li key={w}>{w}</li>)}</ul>
+                <ul style={{ margin: 0, paddingInlineStart: 18 }}>{o.waiting.map((w) => <li key={w}>{w}</li>)}</ul>
               </Card>
             )}
           </div>

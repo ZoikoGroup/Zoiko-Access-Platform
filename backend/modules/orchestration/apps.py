@@ -17,6 +17,18 @@ class OrchestrationConfig(AppConfig):
 
         periodic.register("orchestration.timers", 30.0, fire_all_tenants)
 
+        # GHE-08 AT21 (DEV-486): escalations nobody has taken raise a platform incident.
+        from . import unresolved
+
+        periodic.register("orchestration.unresolved_escalations",
+                          float(unresolved.CHECK_EVERY_SECONDS), unresolved.check)
+
+        # GHE-12 WF-T33 (DEV-497): a workflow whose stored history fails raises an incident.
+        from . import integrity
+
+        periodic.register("orchestration.integrity", float(integrity.CHECK_EVERY_SECONDS),
+                          integrity.check)
+
         # Referrals arriving and people joining a waiting list start the clinic's journey (DEV-395).
         from .subscribers import register_subscribers
 

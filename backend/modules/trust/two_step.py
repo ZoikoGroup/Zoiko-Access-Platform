@@ -52,12 +52,14 @@ from .auth import (
     REMEMBER_LIFETIME,
     TOKEN_LIFETIME,
     LoginResult,
+    carry_session,
     check_current_password,
     is_staff_login,
     issue_token,
     login_of_deceased,
     must_set_up_two_step,
     read_second_step_ticket,
+    start_session,
 )
 from .models import Actor, ActorType, Credential, Organization, RoleAssignment, Status, Tenant
 from .people import preferred_language
@@ -202,7 +204,8 @@ def _tenant() -> Tenant:
 
 def _fresh_token(cred: Credential, now: dt.datetime, second_step_at: int) -> str:
     return issue_token(tenant_public_id=_tenant().public_id, actor_public_id=cred.actor.public_id,
-                       epoch=cred.session_epoch, now=now, second_step_at=second_step_at)
+                       epoch=cred.session_epoch, now=now, second_step_at=second_step_at,
+                       session=carry_session(cred, now, TOKEN_LIFETIME))
 
 
 # ------------------------------------------------------------------ what a person sees
@@ -377,7 +380,7 @@ def finish_sign_in(*, ticket: object, code: object, clock: Clock | None = None) 
             token = issue_token(
                 tenant_public_id=tenant.public_id, actor_public_id=actor.public_id,
                 epoch=cred.session_epoch, now=now, lifetime=lifetime,
-                second_step_at=int(now.timestamp()))
+                second_step_at=int(now.timestamp()), session=start_session(cred, now, lifetime))
             _audit(actor.public_id, "auth.login_second_step", AuditOutcome.ALLOWED, kind)
             result = LoginResult(
                 token, now + lifetime, actor.public_id, actor.actor_type, cred.login,

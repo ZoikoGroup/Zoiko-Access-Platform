@@ -65,6 +65,22 @@
     }
    }
   },
+  "comms_contact_done_v1": {
+   "address": "comms.contact_done.v1",
+   "messages": {
+    "comms_contact_done_v1": {
+     "$ref": "#/components/messages/comms_contact_done_v1"
+    }
+   }
+  },
+  "comms_contact_needed_v1": {
+   "address": "comms.contact_needed.v1",
+   "messages": {
+    "comms_contact_needed_v1": {
+     "$ref": "#/components/messages/comms_contact_needed_v1"
+    }
+   }
+  },
   "connector_operation_accepted_v1": {
    "address": "connector.operation.accepted.v1",
    "messages": {
@@ -158,6 +174,22 @@
    "messages": {
     "identity_subject_proofed_v1": {
      "$ref": "#/components/messages/identity_subject_proofed_v1"
+    }
+   }
+  },
+  "integration_partner_notice_v1": {
+   "address": "integration.partner_notice.v1",
+   "messages": {
+    "integration_partner_notice_v1": {
+     "$ref": "#/components/messages/integration_partner_notice_v1"
+    }
+   }
+  },
+  "integration_partner_workflow_v1": {
+   "address": "integration.partner_workflow.v1",
+   "messages": {
+    "integration_partner_workflow_v1": {
+     "$ref": "#/components/messages/integration_partner_workflow_v1"
     }
    }
   },
@@ -594,6 +626,50 @@
     },
     "x-schema-hash": "1f06c0bfd95bd8c5"
    },
+   "comms_contact_done_v1": {
+    "contentType": "application/json",
+    "name": "comms.contact_done.v1",
+    "payload": {
+     "additionalProperties": false,
+     "properties": {
+      "actor_ref": {
+       "type": "string"
+      },
+      "fallback_ref": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "fallback_ref",
+      "actor_ref"
+     ],
+     "type": "object",
+     "x-aggregate": "contact_fallback"
+    },
+    "x-schema-hash": "7eb01ce96aec336e"
+   },
+   "comms_contact_needed_v1": {
+    "contentType": "application/json",
+    "name": "comms.contact_needed.v1",
+    "payload": {
+     "additionalProperties": false,
+     "properties": {
+      "fallback_ref": {
+       "type": "string"
+      },
+      "organization_ref": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "fallback_ref",
+      "organization_ref"
+     ],
+     "type": "object",
+     "x-aggregate": "contact_fallback"
+    },
+    "x-schema-hash": "4a53abbe0e6e104e"
+   },
    "connector_operation_accepted_v1": {
     "contentType": "application/json",
     "name": "connector.operation.accepted.v1",
@@ -913,6 +989,58 @@
      "x-aggregate": "person"
     },
     "x-schema-hash": "a767f7cdb7e19d1d"
+   },
+   "integration_partner_notice_v1": {
+    "contentType": "application/json",
+    "name": "integration.partner_notice.v1",
+    "payload": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "type": "string"
+      },
+      "notice": {
+       "type": "string"
+      },
+      "notice_ref": {
+       "type": "string"
+      },
+      "person_ref": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "notice_ref",
+      "person_ref",
+      "notice",
+      "kind"
+     ],
+     "type": "object",
+     "x-aggregate": "partner_notice"
+    },
+    "x-schema-hash": "c18e364eaf228df7"
+   },
+   "integration_partner_workflow_v1": {
+    "contentType": "application/json",
+    "name": "integration.partner_workflow.v1",
+    "payload": {
+     "additionalProperties": false,
+     "properties": {
+      "kind": {
+       "type": "string"
+      },
+      "message_ref": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "message_ref",
+      "kind"
+     ],
+     "type": "object",
+     "x-aggregate": "inbound_event"
+    },
+    "x-schema-hash": "94b0f87aaa4a5ee8"
    },
    "message_sent_v1": {
     "contentType": "application/json",
@@ -1491,6 +1619,20 @@
    },
    "summary": "Zoiko publishes claim.consent_needed.v1"
   },
+  "publish_comms_contact_done_v1": {
+   "action": "send",
+   "channel": {
+    "$ref": "#/channels/comms_contact_done_v1"
+   },
+   "summary": "Zoiko publishes comms.contact_done.v1"
+  },
+  "publish_comms_contact_needed_v1": {
+   "action": "send",
+   "channel": {
+    "$ref": "#/channels/comms_contact_needed_v1"
+   },
+   "summary": "Zoiko publishes comms.contact_needed.v1"
+  },
   "publish_connector_operation_accepted_v1": {
    "action": "send",
    "channel": {
@@ -1574,6 +1716,20 @@
     "$ref": "#/channels/identity_subject_proofed_v1"
    },
    "summary": "Zoiko publishes identity.subject.proofed.v1"
+  },
+  "publish_integration_partner_notice_v1": {
+   "action": "send",
+   "channel": {
+    "$ref": "#/channels/integration_partner_notice_v1"
+   },
+   "summary": "Zoiko publishes integration.partner_notice.v1"
+  },
+  "publish_integration_partner_workflow_v1": {
+   "action": "send",
+   "channel": {
+    "$ref": "#/channels/integration_partner_workflow_v1"
+   },
+   "summary": "Zoiko publishes integration.partner_workflow.v1"
   },
   "publish_message_sent_v1": {
    "action": "send",

@@ -209,7 +209,7 @@ export function Sandbox() {
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
-                <tr style={{ borderBottom: "2px solid #ddd", textAlign: "left" }}>
+                <tr style={{ borderBottom: "2px solid #ddd", textAlign: "start" }}>
                   <th style={{ padding: "8px 6px" }}>{t("part.sb.refNo")}</th>
                   <th style={{ padding: "8px 6px" }}>{t("clin.colPatient")}</th>
                   <th style={{ padding: "8px 6px" }}>{t("part.sb.testItem")}</th>
@@ -244,7 +244,7 @@ export function Sandbox() {
                           className="btn small"
                           disabled={actionPending === o.id}
                           onClick={() => handleSimulateReview(o.id)}
-                          style={{ marginRight: 6 }}
+                          style={{ marginInlineEnd: 6 }}
                         >
                           {actionPending === o.id ? t("part.sb.reviewing") : t("part.sb.simReview")}
                         </button>
@@ -254,7 +254,7 @@ export function Sandbox() {
                           className="btn ghost small"
                           disabled={actionPending === o.id}
                           onClick={() => handleSimulateCancel(o.id)}
-                          style={{ marginRight: 6 }}
+                          style={{ marginInlineEnd: 6 }}
                         >
                           {actionPending === o.id ? t("part.sb.cancelling") : t("part.sb.simCancel")}
                         </button>

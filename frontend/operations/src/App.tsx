@@ -1,12 +1,15 @@
+import { ReadOnlyBanner } from "@shared/readOnly";
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
 import { t } from "@shared/i18n";
+import { usePathPage, useSignInAddress, type PathTable } from "@shared/paths";
 import { checkHealth, getDisplayName, getMe, loadSession, setSession, signOutEverywhere, staffFromSession, type Session } from "./api";
 import { NAV, type PageId } from "./nav";
 import { Sidebar, Topbar } from "./Shell";
 import type { Health } from "./types";
 import { useLoad } from "./useLoad";
 import { Compliance } from "./pages/Compliance";
+import { AuditTrail } from "./pages/AuditTrail";
 import { Appointments } from "./pages/Appointments";
 import { Dashboard } from "./pages/Dashboard";
 import { Organizations, Patients } from "./pages/Lists";
@@ -16,6 +19,7 @@ import { PartnerSystems } from "./pages/PartnerSystems";
 import { Retention } from "./pages/Retention";
 import { Settings } from "./pages/Settings";
 import { AlertPhone } from "./pages/AlertPhone";
+import { ClinicNotices } from "./pages/ClinicNotices";
 import { WorkQueue } from "./pages/WorkQueue";
 import { FamilyRequests } from "./pages/FamilyRequests";
 import { Messages } from "./pages/Messages";
@@ -39,15 +43,31 @@ import { Team } from "./pages/Team";
 import { SignIn } from "./pages/SignIn";
 import { clearLink, LinkPage, readLinkAction } from "./pages/LinkActions";
 
-function startPage(): PageId {
-  const wanted = new URLSearchParams(window.location.search).get("page");
-  return NAV.find((n) => n.id === wanted)?.id ?? "dashboard";
-}
+// Each page's address (URL path architecture v1.0, section 15; DEV-446). A clinic's staff work at
+// /portal/hospital, the document's role for a care organization. Pages the document names keep
+// its words (worklist, eligibility, diagnostics...); the others are named here.
+const PATHS: PathTable<PageId> = {
+  base: "/portal/hospital",
+  home: "dashboard",
+  pages: {
+    dashboard: "", workflows: "worklist", appointments: "appointments", referrals: "referrals",
+    exchange: "diagnostics", claims: "claims", insurance: "eligibility", reports: "reports",
+    messages: "messages", team: "team", integrations: "integrations", audit: "audit",
+    patients: "patients", matches: "duplicates", providers: "providers", organizations: "organizations",
+    services: "services", waitlist: "waiting-list", family: "family-requests", billing: "billing",
+    ledger: "ledger", money: "money", compliance: "compliance", rights: "data-requests", engine: "workflow-engine",
+    exceptions: "exceptions", "partner-systems": "partner-systems", ai: "ai-permits",
+    retention: "keeping-records", settings: "settings",
+  },
+  extra: { "/": "dashboard", "/portal/hospital/permissions": "team" },
+};
+const isPage = (p: string): p is PageId => NAV.some((n) => n.id === p);
 
 export default function App() {
   const [session, setSessionState] = useState<Session | null>(loadSession());
   useEffect(() => { if (session) dropDevLogin(); }, [session]);   // development only
-  const [link, setLink] = useState(readLinkAction());
+  const [link, setLink] = useState(readLinkAction);
+  useSignInAddress(!!session, !!link);    // /login and back (DEV-447)
   if (link) {
     return <LinkPage link={link} onDone={() => { clearLink(); setLink(null); }} />;
   }
@@ -59,7 +79,8 @@ export default function App() {
 }
 
 function Console({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
-  const [page, setPage] = useState<PageId>(startPage());
+  const { page, go } = usePathPage(PATHS, isPage);
+  const setPage = useCallback((id: PageId) => go(id), [go]);
   const [shownName, setShownName] = useState("");      // the name this person chose, if any
   useEffect(() => {
     getDisplayName().then(setShownName).catch(() => setShownName(""));
@@ -107,10 +128,11 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (page === "partner-systems") body = <PartnerSystems staff={staff} />;
   else if (page === "settings") body = <><Settings staff={staff} /><AlertPhone admin={session.roles.some((r) => r.role === "R13")} /></>;
   else if (page === "workflows") body = <WorkQueue staff={staff} onGo={setPage} />;
-  else if (page === "messages") body = <Messages staff={staff} />;
+  else if (page === "messages") body = <><Messages staff={staff} />{session.roles.some((r) => r.role === "R13") && <ClinicNotices />}</>;
   else if (page === "family") body = <FamilyRequests staff={staff} />;
   else if (page === "waitlist") body = <WaitingList staff={staff} />;
   else if (page === "compliance") body = <Compliance />;
+  else if (page === "audit") body = <AuditTrail />;
   else body = <Dashboard tenantName={session.tenantName} api={health.api} database={health.database} onGo={setPage} />;
 
   return (
@@ -120,7 +142,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut}
         onGo={(p, query) => { setPatientQuery(query ?? ""); setPage(p); }} />
       <Sidebar page={page} onPage={(p) => { setPatientQuery(""); setPage(p); }} cell={me.data?.cell ?? ""} api={health.api} database={health.database} off={off} />
-      <main className="content" id="main" tabIndex={0}>{body}</main>
+      <main className="content" id="main" tabIndex={0}><ReadOnlyBanner />{body}</main>
     </div>
   );
 }

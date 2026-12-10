@@ -232,7 +232,7 @@ export function Ledger() {
           <Card title={t("ops.ledger.checks.title")} sub={t("ops.ledger.checks.sub")}
             action={<Pill kind={data.checks.ok ? "ok" : "warn"}>{data.checks.ok ? t("ops.ledger.checks.allAgree") : t("ops.ledger.checks.toLookAt", { count: data.checks.problems.length })}</Pill>}>
             {data.checks.ok ? <div className="empty">{t("ops.ledger.checks.agreeText")}</div> : (
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
+              <ul style={{ margin: 0, paddingInlineStart: 18 }}>
                 {data.checks.problems.map((p, i) => <li key={i}>{problemText(p)}</li>)}
               </ul>
             )}

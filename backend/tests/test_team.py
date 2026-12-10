@@ -91,7 +91,7 @@ def test_inviting_creates_the_person_with_the_role_and_emails_a_link(web):
     message = mail.outbox[0]
     assert message.to == ["new.doctor@example.org"]
     assert "invited to North" in message.subject and "a doctor" in message.body
-    assert "http://doctor.test/?action=reset&token=" in message.body   # a doctor: the doctor app
+    assert "http://doctor.test/?action=invite&token=" in message.body   # a doctor: the doctor app
     assert token
     # the sign-in instructions name the ORGANIZATION (what the sign-in form asks for), not the site
     assert f"organization '{web.clinic.tenant_name}'" in message.body
@@ -101,7 +101,7 @@ def test_inviting_creates_the_person_with_the_role_and_emails_a_link(web):
 def test_the_person_chooses_their_own_password_from_the_link_and_can_then_sign_in(web):
     invite(web, "new.desk@example.org", "R04")
     token = link_in_mail()
-    assert "http://staff.test/?action=reset&token=" in mail.outbox[-1].body   # staff console
+    assert "http://staff.test/?action=invite&token=" in mail.outbox[-1].body   # staff console
     with pytest.raises(Exception):  # noqa: B017 - ZoikoError: the placeholder password is unknown
         auth.login(tenant_name=web.clinic.tenant_name, login="new.desk@example.org",
                    password="Whatever-Passw0rd")

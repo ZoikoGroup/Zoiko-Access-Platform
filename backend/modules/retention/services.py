@@ -18,6 +18,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 
+from .after_restore import backup_days, gone_from_backups_on
 from .models import BatchStatus, ErasureBatch, RetentionRule, RuleStatus
 
 MAX_DAYS = 36_500             # a hundred years: anything longer is "no limit" (null)
@@ -132,6 +133,7 @@ def report(organization_ref: str, clock: Clock | None = None) -> dict[str, Any]:
             "suggested_days": kind.suggested_days, "can_anonymise": kind.erase is not None,
         })
     return {"classes": rows, "patients_on_hold": len(held), "deletes_anything": False,
+            "backups_kept_days": backup_days(),
             "batches": [batch_dict(b) for b in ErasureBatch.objects.filter(
                 organization_ref=organization_ref, **_scope()).order_by("-created_at")[:20]]}
 
@@ -142,6 +144,9 @@ def batch_dict(b: ErasureBatch) -> dict[str, Any]:
             "expected_count": b.expected_count, "done_count": b.done_count, "status": b.status,
             "prepared_by_ref": b.prepared_by_ref, "decided_by_ref": b.decided_by_ref,
             "decided_at": b.decided_at.isoformat() if b.decided_at else None,
+            # D-07 (DEV-466): when its records have aged out of every backup too.
+            "gone_from_backups_on": gone_from_backups_on(b.decided_at)
+            if b.status == BatchStatus.DONE else None,
             "created_at": b.created_at.isoformat()}
 
 

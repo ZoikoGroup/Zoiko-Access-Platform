@@ -82,6 +82,12 @@ def list_items(
     return [item_dict(i, clock) for i in rows.order_by("due_at")[: max(1, min(limit, 500))]]
 
 
+def open_count() -> int:
+    """How much open work every clinic of the bound customer has. The restore drill checks that a
+    restored copy kept all of it (GHE-15 D-09, DEV-478)."""
+    return WorkItem.objects.filter(status=Status.OPEN, **_scope()).count()
+
+
 MAX_CLOSED_DAYS = 30
 
 
@@ -134,3 +140,24 @@ def release(item_ref: str, organization_ref: str, actor_public_id: str) -> dict[
                object_ref=item.public_id, outcome=AuditOutcome.ALLOWED)
         log_event(item, ItemEventType.RELEASED, actor_ref=actor_public_id)
         return item_dict(item)
+
+
+def release_all_held_by(member_ref: str, organization_ref: str, *, by: str) -> int:
+    """A team member left (suspended, GHE-16 TC11, DEV-436): every open item they hold goes back
+    to the clinic's shared queue at once, so nothing waits on someone who will never act on it.
+    Each is recorded as given back by whoever suspended them. Returns how many."""
+    if not member_ref:
+        return 0
+    with transaction.atomic():
+        rows = list(WorkItem.objects.select_for_update().filter(
+            organization_ref=organization_ref, assigned_to_ref=member_ref, status=Status.OPEN,
+            **_scope()))
+        for item in rows:
+            item.assigned_to_ref = ""
+            item.entity_version += 1
+            item.save(update_fields=["assigned_to_ref", "entity_version", "updated_at"])
+            record(actor_ref=by, action="workitem.release", object_type="workitem",
+                   object_ref=item.public_id, outcome=AuditOutcome.ALLOWED,
+                   reason_code="member_left")
+            log_event(item, ItemEventType.RELEASED, actor_ref=by)
+    return len(rows)

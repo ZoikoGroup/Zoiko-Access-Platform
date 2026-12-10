@@ -19,6 +19,32 @@ const STORAGE_KEY = "zoiko.language";
 
 let current: Language = "en";
 
+// Languages written right to left (GHE-16 TC35, DEV-448). None is switched on yet (DEV-402); when
+// one is, the page turns right to left and every value put into a sentence is isolated.
+export const RTL_LANGUAGES: ReadonlySet<string> = new Set(["ar", "he", "fa", "ur", "ps", "yi", "dv", "ckb", "sd", "ug"]);
+
+/** "rtl" for a right-to-left language (the base of "ur-PK" is "ur"), else "ltr". */
+export function directionOf(code: string): "rtl" | "ltr" {
+  return RTL_LANGUAGES.has(code.toLowerCase().split("-")[0]) ? "rtl" : "ltr";
+}
+
+const DIR_KEY = "zoiko.dir";
+
+/** The direction screens are drawn in: the language's, or (development only, to check layouts
+ *  before any right-to-left language exists) `localStorage["zoiko.dir"] = "rtl"`. */
+export function direction(): "rtl" | "ltr" {
+  if (import.meta.env?.DEV) {
+    try { if (localStorage.getItem(DIR_KEY) === "rtl") return "rtl"; } catch { /* blocked */ }
+  }
+  return directionOf(current);
+}
+
+/** A value (a name, a number, a code) kept in its own order inside a sentence of the other
+ *  direction: Unicode first-strong isolate ... pop directional isolate. */
+export function isolate(value: string): string {
+  return `⁨${value}⁩`;
+}
+
 function isAvailable(code: string): code is Language {
   return AVAILABLE.some((l) => l.code === code);
 }
@@ -39,7 +65,10 @@ export function language(): Language {
 export function setLanguage(code: string): Language {
   current = isAvailable(code) ? code : "en";
   try { localStorage.setItem(STORAGE_KEY, current); } catch { /* storage may be blocked */ }
-  if (typeof document !== "undefined") document.documentElement.lang = current;
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = current;
+    document.documentElement.dir = direction();
+  }
   return current;
 }
 
@@ -54,8 +83,9 @@ export function startLanguage(): Language {
 export function t(key: MessageKey, vars?: Record<string, string | number>): string {
   const text = CATALOGUES[current][key] ?? en[key];
   if (!vars) return text;
+  const wrap = direction() === "rtl" ? isolate : (v: string) => v;   // names stay readable (TC35)
   return text.replace(/\{(\w+)\}/g, (whole, name: string) =>
-    name in vars ? String(vars[name]) : whole);
+    name in vars ? wrap(String(vars[name])) : whole);
 }
 
 export function formatDate(iso: string, options?: Intl.DateTimeFormatOptions): string {

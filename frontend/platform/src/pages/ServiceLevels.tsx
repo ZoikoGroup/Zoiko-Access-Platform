@@ -59,7 +59,7 @@ function BudgetCard() {
           </div>
         </div>
       )}
-      <p><small>Runbooks: {b.runbooks.map((r) => <code key={r} style={{ marginRight: 8 }}>{r.replace("docs/runbooks/", "")}</code>)}</small></p>
+      <p><small>Runbooks: {b.runbooks.map((r) => <code key={r} style={{ marginInlineEnd: 8 }}>{r.replace("docs/runbooks/", "")}</code>)}</small></p>
     </Card>
   );
 }

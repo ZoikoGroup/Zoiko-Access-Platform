@@ -1,4 +1,5 @@
 // The only file that talks to the backend. Pages call these functions, never fetch().
+import { noteReadOnly, readOnlyMessage } from "@shared/readOnly";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
 import { friendlyEmailError } from "@shared/EmailCard";
@@ -96,6 +97,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
     ...init,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${current.token}` },
   });
+  noteReadOnly(res);
   if (!(res.headers.get("Content-Type") ?? "").includes("json")) {
     throw new ApiError("The server sent something that is not JSON (is the backend reachable?)");
   }
@@ -109,7 +111,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
       return v1<T>(path, init, true);
     }
     if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
-    throw new ApiError(isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`, body.code);
+    throw new ApiError(readOnlyMessage(res.status, body) ?? (isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`), body.code);
   }
   return body;
 }
@@ -122,6 +124,21 @@ export const addCustomer = (body: { customer: string; site: string; admin_email:
   });
 
 export const getOverview = () => v1<Overview>("platform/overview");
+
+/** Website demo and partnership requests (DEV-451; screen DEV-476). Opening the list is recorded. */
+export type InquiryStatus = "new" | "contacted" | "closed";
+export type InquiryStep = "contacted" | "close" | "reopen";
+export interface Inquiry {
+  id: string; kind: string; topic: "demo" | "partner"; organization: string; city: string | null;
+  name: string; email: string; phone: string; message: string; status: InquiryStatus;
+  note: string; handled_by: string | null; handled_at: string | null; received_at: string;
+}
+export const listInquiries = async (status?: InquiryStatus) =>
+  (await v1<{ items: Inquiry[] }>(`platform/inquiries?status=${status ?? ""}`)).items;   // empty = all
+export const stepInquiry = async (id: string, step: InquiryStep, note: string) =>
+  (await v1<{ item: Inquiry }>(`platform/inquiries/${encodeURIComponent(id)}/${step}`, {
+    method: "POST", body: JSON.stringify({ note }),
+  })).item;
 /** What each customer still has to set up (DEV-376). */
 export interface CompletenessRow {
   id: string; name: string; type: string; country: string; sites: number; sites_without_region: number;
@@ -210,11 +227,52 @@ export interface IncidentRow {
   owner: string; deputy: string; owner_ref: string; deputy_ref: string;
   acknowledged_at: string | null; escalated_at: string | null;
   restoration_notice: string;
+  // AT37 (DEV-452): the regulator's country, the deadline and whether it was met
+  country: string; report_due_at: string | null; reported_at: string | null;
+  report_number: string; report_overdue: boolean;
+  // G-09 (DEV-463): set when the incident is about one partner, not the platform itself
+  partner_ref: string;
+  // G-06 (DEV-470): a security incident; joint when it also touches patient safety
+  security: boolean; joint: boolean;
+  /** G-04 (DEV-479): 1 patient safety, 2 data isolation, 3 severity; null once resolved. */
+  priority: 1 | 2 | 3 | null; priority_reason: "patient_safety" | "data_isolation" | "severity" | "";
+  co_acknowledged_at: string | null; co_acknowledged_by: string;
+  /** AT54 (DEV-484): the post-market follow-up a closed safety incident needs. */
+  followup_due_on: string | null; followup_note: string; followup_by: string;
+  followup_at: string | null; followup_overdue: boolean;
+  /** AT38 (DEV-495): severity still unknown after the 4 hours a clinician has to evaluate it. */
+  assessment_overdue: boolean;
 }
 
+/** AT37 (DEV-452): time limits for reporting to each country's regulator, by severity. */
+export interface ReportingLimit { country: string; severity: string; hours: number }
+export const getReportingLimits = async () =>
+  (await v1<{ limits: ReportingLimit[] }>("platform/reporting-limits")).limits;
+export const setReportingLimit = (country: string, severity: string, hours: number) =>
+  v1<unknown>("platform/reporting-limits", { method: "POST", body: JSON.stringify({ country, severity, hours }) });
+export const setIncidentCountry = (id: string, country: string) =>
+  v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/country`, {
+    method: "POST", body: JSON.stringify({ country }) });
+export const markIncidentReported = (id: string, report_number: string) =>
+  v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/reported`, {
+    method: "POST", body: JSON.stringify({ report_number }) });
+/** AT40 (DEV-452): notices to affected clinics, which each must acknowledge. */
+export interface IncidentNotice {
+  public_id: string; clinic: string; message: string; sent_at: string;
+  acknowledged_at: string | null; acknowledgment_note: string;
+}
+export const getIncidentNotices = async (id: string) =>
+  (await v1<{ notices: IncidentNotice[] }>(`platform/incidents/${encodeURIComponent(id)}/notices`)).notices;
+export const sendIncidentNotice = (id: string, clinic: string, message: string) =>
+  v1<{ notice: IncidentNotice }>(`platform/incidents/${encodeURIComponent(id)}/notices`, {
+    method: "POST", body: JSON.stringify({ clinic, message }) });
+
 /** The hand-written incident log. Reading: support and safety staff; adding and closing: support only. */
-export const getIncidents = async () => (await v1<{ incidents: IncidentRow[] }>("platform/incidents")).incidents;
-export const addIncident = (body: { title: string; severity: string; happened_on: string; details: string; safety_impact: boolean }) =>
+/** How many incidents are open together, and which to work first (G-04, DEV-479). */
+export interface IncidentsAtOnce { open: number; simultaneous: boolean; first: string | null; first_reason: IncidentRow["priority_reason"] }
+export const getIncidentLog = () => v1<{ incidents: IncidentRow[]; at_once: IncidentsAtOnce }>("platform/incidents");
+export const getIncidents = async () => (await getIncidentLog()).incidents;
+export const addIncident = (body: { title: string; severity: string; happened_on: string; details: string; safety_impact: boolean; security?: boolean }) =>
   v1<{ incident: IncidentRow }>("platform/incidents", { method: "POST", body: JSON.stringify(body) });
 export const assessIncident = (id: string, severity: string, note: string) =>
   v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/assess`, {
@@ -222,6 +280,10 @@ export const assessIncident = (id: string, severity: string, note: string) =>
   });
 export const recordHandoff = (id: string, note: string) =>
   v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/handoff`, {
+    method: "POST", body: JSON.stringify({ note }),
+  });
+export const recordFollowup = (id: string, note: string) =>
+  v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/followup`, {
     method: "POST", body: JSON.stringify({ note }),
   });
 export const resolveIncident = (id: string, resolution: string, restoration_notice = "") =>
@@ -505,10 +567,12 @@ export interface PurposeRow {
   intended_users: string; legal_manufacturer: string;
   status: "draft" | "approved" | "superseded" | "retired"; note: string; created_at: string;
   reclassifies: boolean; reviews: number; reviews_needed: number;
+  rto_minutes: number | null;          // H-09 (DEV-471): recovery-time objective
 }
 export const getPurposes = async () => v1<{ purposes: PurposeRow[]; capabilities: string[] }>("platform/purposes");
 export const proposePurpose = (body: {
   capability: string; statement: string; classification: string; intended_users: string; legal_manufacturer: string;
+  rto_minutes?: number | null;
 }) => v1<{ purpose: PurposeRow }>("platform/purposes", { method: "POST", body: JSON.stringify(body) });
 export const purposeStep = (id: string, step: "approve" | "retire", reason = "") =>
   v1<{ purpose: PurposeRow }>(`platform/purposes/${encodeURIComponent(id)}/${step}`, {

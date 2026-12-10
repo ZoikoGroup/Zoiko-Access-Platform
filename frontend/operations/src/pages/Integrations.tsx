@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { t } from "@shared/i18n";
+import { formatWhen, t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
-import { addWebhook, fhirQuarantineStep, listFhirQuarantine, listWebhookDeliveries, listWebhooks, redriveDelivery, webhookStep } from "../api";
+import { addWebhook, fhirQuarantineStep, listFhirQuarantine, listPartnerNotices, listWebhookDeliveries, listWebhooks, redriveDelivery, webhookStep } from "../api";
 import type { FhirQuarantineItem, FhirQuarantineState, WebhookDelivery, WebhookEndpoint } from "../types";
-import { Card, Pill, type PillKind } from "../ui";
+import type { PartnerNotice } from "../api";
+import { Card, Pill, Table, type PillKind } from "../ui";
 import { Partners } from "./Partners";
 
 // The kinds of event a partner can ask for: the families the system really emits (GHE-13).
@@ -84,7 +85,7 @@ function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone:
         {item.issues && item.issues.length > 0 && (
           <div style={{ marginTop: "4px" }}>
             <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>{t("ops.integ.validationIssues")}</span>
-            <ul style={{ margin: "4px 0", paddingLeft: 20, fontSize: "0.85rem" }}>
+            <ul style={{ margin: "4px 0", paddingInlineStart: 20, fontSize: "0.85rem" }}>
               {item.issues.map((iss, idx) => (
                 <li key={idx}>
                   <code>{iss.path || "root"}</code>: {iss.text} {iss.code ? `(${iss.code})` : ""}
@@ -210,6 +211,40 @@ function FhirQuarantineCard() {
   );
 }
 
+
+const NOTICE_STATE: Record<PartnerNotice["state"], { textKey: MessageKey; kind: PillKind }> = {
+  sent: { textKey: "ops.integ.pnSent", kind: "info" },
+  delivered: { textKey: "ops.integ.pnDelivered", kind: "ok" },
+  not_delivered: { textKey: "ops.integ.pnNotDelivered", kind: "bad" },
+  in_progress: { textKey: "ops.integ.pnInProgress", kind: "warn" },
+};
+
+/** GHE-16 TC57-TC58: notices partners asked us to send patients, and what they said happened.
+ *  One that lost its order never appears here: it is in the held list above. */
+function PartnerNoticesCard() {
+  const [items, setItems] = useState<PartnerNotice[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    listPartnerNotices().then(setItems).catch((e) => setError(e instanceof Error ? e.message : t("ops.integ.pnCouldNotLoad")));
+  }, []);
+  return (
+    <Card title={t("ops.integ.pnTitle")} sub={t("ops.integ.pnSub")}>
+      {error && <div className="error">{error}</div>}
+      {items === null ? (!error && <div className="empty">{t("common.loading")}</div>) : (
+        <Table headers={[t("ops.integ.pnColWhen"), t("ops.integ.pnColPartner"), t("ops.integ.pnColNotice"), t("ops.integ.pnColOutcome")]}
+          empty={t("ops.integ.pnEmpty")}
+          rows={items.map((n) => [
+            formatWhen(n.sent_at),
+            n.partner,
+            <span key="n">{t(`ops.integ.pn.${n.notice}` as MessageKey)}{n.priority === "urgent" && <> <Pill kind="bad">{t("ops.integ.pnUrgent")}</Pill></>}</span>,
+            <span key="o"><Pill kind={NOTICE_STATE[n.state].kind}>{t(NOTICE_STATE[n.state].textKey)}</Pill>
+              {n.fact?.medium ? ` ${t("ops.integ.pnBy", { medium: n.fact.medium.toLowerCase() })}` : ""}
+              {n.fact?.sent_at ? ` · ${formatWhen(n.fact.sent_at)}` : ""}</span>,
+          ])} />
+      )}
+    </Card>
+  );
+}
 
 function EndpointRow({ e, onDone }: { e: WebhookEndpoint; onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
@@ -354,6 +389,7 @@ export function Integrations() {
           )}
         </Card>
         <FhirQuarantineCard />
+        <PartnerNoticesCard />
         <Partners />
       </div>
     </>

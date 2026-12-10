@@ -46,7 +46,7 @@ def test_a_partner_user_adds_a_colleague_of_their_own_kind_who_is_invited_to_the
         assert list(RoleAssignment.objects.filter(actor=actor).values_list(
             "role__role_code", flat=True)) == ["R05"]
     mailer.send_due()
-    assert "http://partners.test/?action=reset&token=" in str(mail.outbox[-1].body)
+    assert "http://partners.test/?action=invite&token=" in str(mail.outbox[-1].body)
     team = body(c.get("portal/team", subject="lab1"))["team"]
     assert {m["login"] for m in team} >= {"second.lab@example.org"}
 

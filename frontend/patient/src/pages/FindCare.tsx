@@ -278,7 +278,7 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
                 <div>{whenLabel(slot.local_start, slot.local_zone)} - {slot.location}{slot.provider ? t("appts.withProvider", { name: slot.provider.name }) : ""}{slot.provider && <VerifiedMark on={slot.provider.verified} />}</div>
                 {me.persons.length > 1 && (
                   <label style={{ display: "block", marginTop: 8 }}>{t("find.for")}
-                    <select value={person} onChange={(e) => setPerson(e.target.value)} style={{ marginLeft: 8 }}>
+                    <select value={person} onChange={(e) => setPerson(e.target.value)} style={{ marginInlineStart: 8 }}>
                       {me.persons.map((p, i) => <option key={p} value={p}>{labelOf(p, i)}</option>)}
                     </select>
                   </label>

@@ -45,6 +45,7 @@ APPEND_ONLY = frozenset({
     "foundation_emailattempt",
     "readiness_evidence",
     "readiness_gatedecision",
+    "readiness_safetytestrun",      # recorded safety test results (DEV-490)
     "billing_invoiceevent",
     "billing_creditnote",
     "billing_ledgerentry",           # the ledger (DEV-572)

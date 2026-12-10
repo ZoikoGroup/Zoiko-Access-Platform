@@ -110,6 +110,17 @@ class PartnerClient(CellScopedModel):
     environment = models.CharField(max_length=8, default="live")
     created_by_ref = models.CharField(max_length=22)
     last_used_at = models.DateTimeField(null=True, blank=True)
+    # GHE-13 T-53 (DEV-457): a secret lasts a set time. Past it the key is refused with a stable
+    # reason until rotated; the clinic's administrators are told before and when it runs out.
+    # Keys issued before this have no end (None).
+    secret_expires_at = models.DateTimeField(null=True, blank=True)
+    expiry_warned_at = models.DateTimeField(null=True, blank=True)
+    expired_alerted_at = models.DateTimeField(null=True, blank=True)
+    # GHE-16 TC56 (DEV-459): the subprocessors the clinic approved, and a changed list the partner
+    # stated that waits for approval (the key is held while it waits).
+    subprocessors = models.JSONField(default=list, blank=True)
+    proposed_subprocessors = models.JSONField(null=True, blank=True)
+    subprocessors_proposed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         constraints = [models.UniqueConstraint(fields=["key_id"], name="partner_client_key_unique")]
@@ -218,3 +229,37 @@ class EgressPermit(CellScopedModel):
                                     name="egress_permit_uq"),
         ]
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="egress_scope_idx")]
+
+
+# ------------------------------------- partner notices to patients (GHE-16 TC57-TC59, DEV-450)
+class PartnerNotice(CellScopedModel):
+    """A partner asked Zoiko to tell a patient something about one order (a FHIR
+    CommunicationRequest), and what the partner later said happened (a FHIR Communication).
+
+    Only Zoiko's own fixed wording is sent: the partner picks a notice, never the words. Kept in the
+    clinic's space, beside the partner's key it came with. One per partner request id."""
+
+    client = models.ForeignKey(PartnerClient, on_delete=models.PROTECT, related_name="+")
+    partner_ref = models.CharField(max_length=64)             # the CommunicationRequest's id
+    request_ref = models.CharField(max_length=22)             # exchange request (the order)
+    person_ref = models.CharField(max_length=22)              # trust Person.public_id
+    notice = models.CharField(max_length=32)                  # foundation.fhir.PARTNER_NOTICES
+    priority = models.CharField(max_length=8, default="routine")
+    # sent: the notice went to the patient. Then from the partner's Communication: delivered (they
+    # reached the patient), not_delivered (they could not), or in_progress.
+    state = models.CharField(max_length=16, default="sent")
+    fact_ref = models.CharField(max_length=64, blank=True, default="")   # the Communication's id
+    fact_status = models.CharField(max_length=16, blank=True, default="")
+    fact_medium = models.CharField(max_length=32, blank=True, default="")
+    fact_sent_at = models.DateTimeField(null=True, blank=True)
+    fact_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["client", "partner_ref"],
+                                    name="partner_notice_once_per_request"),
+        ]
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="partner_notice_scope_idx"),
+            models.Index(fields=["request_ref"], name="partner_notice_request_idx"),
+        ]

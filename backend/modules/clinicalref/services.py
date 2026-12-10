@@ -24,6 +24,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
+from modules.trust import api as trust
 
 from .models import ClinicalReference, RecordKind, ReferenceStatus, WithdrawReason
 
@@ -108,6 +109,8 @@ def add(*, person_ref: str, organization_ref: str, system: Any, external_id: Any
     _require_on()
     policy.check_receipt(decision, actor_public_id=by, operation=OPERATION,
                          organization_public_id=organization_ref, subject_ref=person_ref)
+    if not trust.credentials_allow(by, organization_ref, clock):     # GHE-08 AT11 (DEV-487)
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["credentials"])
     clean_system = _clean_system(system)
     clean_id = _clean_external_id(external_id)
     if kind not in RecordKind.values:

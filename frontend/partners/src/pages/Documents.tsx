@@ -22,7 +22,7 @@ export function Documents() {
           <a className="btn" href="/api/v1/asyncapi.json" target="_blank" rel="noopener">{t("part.doc.openAsync")}</a>
         </Card>
         <Card title={t("part.doc.goodToKnow")}>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
+          <ul style={{ margin: 0, paddingInlineStart: 18 }}>
             <li>{t("part.doc.know1")}</li>
             <li>{t("part.doc.know2")}</li>
             <li>{t("part.doc.know3")}</li>

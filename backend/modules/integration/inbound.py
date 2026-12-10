@@ -14,8 +14,10 @@
   8  the body is JSON of the allowed shape and kind  -> 422, the message is HELD (fingerprint only)
   9  accepted: stored                                -> 202
 
-Nothing here changes any booking, patient or clinical record: the specification says a verified
-message then goes to the workflow engine for semantic checks, and that does not exist (DEV-131).
+Nothing here changes any booking, patient or clinical record. A checked message whose type
+starts "partner.workflow." (and only from a key the clinic allowed that type) goes, through the
+outbox, to the workflow engine for its semantic checks (DEV-499); one the engine refuses is held
+here for a person (`hold_workflow_message`), never retried for ever.
 Signature proves transport origin only, not that a named licensed person attested anything.
 """
 from __future__ import annotations
@@ -35,6 +37,7 @@ from foundation import pagination
 from foundation.cell_context import require_context, tenant_transaction
 from foundation.crypto import CryptoError, decrypt, encrypt
 from foundation.errors import ErrorCode, ZoikoError
+from foundation.outbox import emit
 from foundation.payloads import PayloadError, check_reference_payload
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
@@ -42,7 +45,9 @@ from modules.policy import api as policy
 from modules.trust import api as trust
 
 from .delivery import sign
+from .key_expiry import new_term, refuse_if_expired
 from .models import ClientState, InboundEvent, InboundState, PartnerClient
+from .subprocessors import is_held, refuse_if_held
 
 WRITE = "write:integration"
 WRITE_PLATFORM = "write:platform"
@@ -54,6 +59,7 @@ CHECK_WORDS = {"identity": "Identity checked", "legal": "Signed contract",
 # R10: a partner developer manages its own keys and webhooks (DEV-161)
 MANAGING_ROLES = frozenset({"R13", "R10"})
 MAX_BODY = 4096
+WORKFLOW_PREFIX = "partner.workflow."          # partner updates for the workflow engine (DEV-499)
 MAX_SKEW = dt.timedelta(minutes=5)
 MAX_CLIENTS = 10
 MAX_TYPES = 10
@@ -81,6 +87,9 @@ def client_dict(c: PartnerClient) -> dict[str, Any]:
         "scopes": scopes_of(c), "environment": c.environment,
         "checks": {name: name in (c.validation or {}) for name in CHECKS},
         "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None,
+        "secret_expires_at": c.secret_expires_at.isoformat() if c.secret_expires_at else None,
+        "subprocessors": list(c.subprocessors or []),
+        "proposed_subprocessors": c.proposed_subprocessors, "held": is_held(c),
     }
 
 
@@ -207,7 +216,8 @@ def rotate_client_secret(
         row.secret_enc = encrypt(secret, tenant_id=row.tenant_id,
                                  context=_secret_context(row.public_id))
         row.entity_version += 1
-        row.save(update_fields=["secret_enc", "entity_version", "updated_at"])
+        term = new_term(row, utc_now())                          # T-53: a fresh term
+        row.save(update_fields=["secret_enc", "entity_version", "updated_at", *term])
         record(actor_ref=actor_public_id, action="integration.partner_secret_rotated",
                object_type="partner_client", object_ref=row.public_id,
                outcome=AuditOutcome.ALLOWED)
@@ -283,7 +293,8 @@ def issue_client_secret(
                                  context=_secret_context(row.public_id))
         row.state = ClientState.ACTIVE
         row.entity_version += 1
-        row.save(update_fields=["secret_enc", "state", "entity_version", "updated_at"])
+        term = new_term(row, utc_now())                          # T-53
+        row.save(update_fields=["secret_enc", "state", "entity_version", "updated_at", *term])
         record(actor_ref=actor_public_id, action="integration.partner_secret_issued",
                object_type="partner_client", object_ref=row.public_id,
                outcome=AuditOutcome.ALLOWED)
@@ -343,6 +354,8 @@ def receive(*, raw_body: bytes, signature: str, delivery_id: str, clock: Clock |
             raise ZoikoError(ErrorCode.UNAUTHENTICATED) from None
         if not hmac.compare_digest(sign(secret, stamp, delivery_id, raw_body), given):
             raise ZoikoError(ErrorCode.UNAUTHENTICATED)
+        refuse_if_expired(client, now)                           # T-53 (DEV-457)
+        refuse_if_held(client)                                   # TC56 (DEV-459)
         if getattr(client, "environment", "live") != "live":  # sandbox keys cannot hit live queues
             raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["environment"])
         if "events:send" not in scopes_of(client):             # a read-only key (DEV-393)
@@ -383,8 +396,40 @@ def _accept(client: PartnerClient, raw_body: bytes, delivery_id: str, now: dt.da
                 body_digest=digest, body="" if reason else raw_body.decode("utf-8", "replace"),
                 state=InboundState.QUARANTINED if reason else InboundState.RECEIVED,
                 reason=reason, **_scope())
+            if not reason and event_type.startswith(WORKFLOW_PREFIX):
+                emit(event_type="integration.partner_workflow.v1", aggregate_type="inbound_event",
+                     aggregate_ref=row.public_id,
+                     payload={"message_ref": row.public_id, "kind": event_type[:64]})
     except IntegrityError:          # two copies arrived at once: the other one won
         return _reply(202, received=True, duplicate=True)
     if reason:
         return _reply(422, error=reason, held=True, id=row.public_id)
     return _reply(202, received=True, duplicate=False, id=row.public_id)
+
+
+# ------------------------------------------------------------------ for the workflow engine
+def workflow_message(message_ref: str) -> dict[str, Any] | None:
+    """In the CURRENT customer: one accepted partner update for the workflow engine (DEV-499), or
+    None when it is not one (or was held since)."""
+    row = (InboundEvent.objects.select_related("client")
+           .filter(public_id=message_ref, state=InboundState.RECEIVED, **_scope()).first())
+    if row is None or not row.event_type.startswith(WORKFLOW_PREFIX):
+        return None
+    try:
+        data = json.loads(row.body).get("data") or {}
+    except (ValueError, AttributeError):
+        data = {}
+    return {"message_ref": row.public_id, "client_ref": row.client.public_id,
+            "type": row.event_type, "data": data if isinstance(data, dict) else {}}
+
+
+def hold_workflow_message(message_ref: str, reason: str) -> None:
+    """The engine refused it: held for a person, like any message that cannot be used. Only its
+    fingerprint and the reason are kept; the partner is not asked again by us."""
+    held = InboundEvent.objects.filter(
+        public_id=message_ref, state=InboundState.RECEIVED, **_scope()).update(
+        state=InboundState.QUARANTINED, reason=reason[:32], body="")
+    if held:
+        record(actor_ref="system", action="integration.partner_message_held",
+               object_type="inbound_event", object_ref=message_ref, outcome=AuditOutcome.DENIED,
+               details={"reason": reason[:32]})

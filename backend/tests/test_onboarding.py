@@ -68,7 +68,7 @@ def test_support_adds_a_customer_and_its_administrator_can_then_sign_in(platform
     message = mail.outbox[-1]
     assert message.to == [ADMIN] and "administrator" in message.body
     assert "organization 'Green Valley Clinics'" in message.body
-    assert "http://staff.test/?action=reset&token=" in message.body
+    assert "http://staff.test/?action=invite&token=" in message.body
 
     with pytest.raises(Exception):  # noqa: B017 - ZoikoError: nobody knows the placeholder password
         auth.login(tenant_name="Green Valley Clinics", login=ADMIN, password="Whatever-Passw0rd")

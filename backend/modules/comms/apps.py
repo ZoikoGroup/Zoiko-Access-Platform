@@ -13,6 +13,14 @@ class CommsConfig(AppConfig):
 
         register_subscribers()
 
+        # In-app notices in the retention report and approved batches (TC54, DEV-437).
+        from foundation import retention
+
+        from .retention import count_older, erase_older
+
+        retention.register("notifications", "In-app notices", "when it was sent", count_older,
+                           erase=erase_older, suggested_days=2 * retention.YEAR)
+
         # Once an hour the worker checks for late work and emails clinic operations (once a day).
         from foundation import periodic
 
@@ -29,6 +37,12 @@ class CommsConfig(AppConfig):
         # A report that a contact reached the wrong person is evidence: append-only, never moved
         # by a merge (only counted), like the ledger (DEV-428).
         person_refs.keep("comms.ContactProblem", ContactProblem)
+        # TC39 (DEV-449): a follow-up moves with the patient; their contact needs stay on each
+        # record (one row a patient), and a reviewer sees them counted.
+        from .models import ContactFallback, ContactNeeds
+
+        person_refs.register("comms.ContactFallback", ContactFallback)
+        person_refs.keep("comms.ContactNeeds", ContactNeeds)
         # Held partner requests that wait too long are emailed to the administrator (DEV-310).
         from .exchange_alerts import ESCALATION_EVERY_SECONDS, send_escalation_alerts
 
@@ -49,6 +63,12 @@ class CommsConfig(AppConfig):
         from .push import send_and_tidy
 
         periodic.register("comms.push", 30.0, send_and_tidy)
+
+        # Every minute: a critical alert whose only route was an email that failed or bounced
+        # opens on the Dashboard; one the mail server took is closed (TC62, DEV-458).
+        from .exchange_alerts import settle_all_tenants
+
+        periodic.register("comms.urgent_email_watch", 60.0, settle_all_tenants)
 
         # A patient-record merge (DEV-365): these rows move to the surviving record.
         from foundation import person_refs

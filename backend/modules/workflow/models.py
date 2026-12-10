@@ -18,6 +18,7 @@ class Kind(models.TextChoices):
     ANSWER_MESSAGE = "answer_message", "Answer a patient message"
     ANSWER_DATA_REQUEST = "answer_data_request", "Answer a data request"
     SETTLE_PARTNER_OPERATION = "settle_partner_op", "Settle a partner operation"   # DEV-226
+    CONTACT_PATIENT = "contact_patient", "Contact a patient another way"     # TC39, DEV-449
 
 
 class Status(models.TextChoices):

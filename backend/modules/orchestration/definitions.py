@@ -18,6 +18,7 @@ from django.db import transaction
 
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
+from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 from modules.jurisdiction.api import CAPABILITIES
 from modules.policy import api as policy
@@ -127,7 +128,124 @@ def definition_dict(d: WorkflowDefinition) -> dict[str, Any]:
         "required_capabilities": list(d.required_capabilities),
         "content_hash": d.content_hash, "created_at": d.created_at.isoformat(),
         "clinical": bool(set(d.path) & CLINICAL),
+        "safety_plan": d.safety_plan, "safety_plan_status": plan_status(d),
+        "safety_plan_by_ref": d.safety_plan_by_ref,
+        "safety_plan_approved_by_ref": d.safety_plan_approved_by_ref,
+        "safety_plan_approved_at": (d.safety_plan_approved_at.isoformat()
+                                    if d.safety_plan_approved_at else None),
     }
+
+
+# ------------------------------------------------------------------ safety plans (TC32, DEV-438)
+PLAN_MIN, PLAN_MAX = 20, 2000
+
+
+def plan_status(d: WorkflowDefinition) -> str:
+    """absent | unapproved | approved. Only a safety-critical journey needs one."""
+    if not d.safety_plan:
+        return "absent"
+    return "approved" if d.safety_plan_approved_by_ref else "unapproved"
+
+
+def safety_critical(d: WorkflowDefinition) -> bool:
+    return bool(set(d.path) & CLINICAL)
+
+
+def plan_ready(d: WorkflowDefinition) -> bool:
+    """A safety-critical journey runs only on an approved safety plan; others need none."""
+    return not safety_critical(d) or plan_status(d) == "approved"
+
+
+# WF-T02 (DEV-498): a clinical step needs a designated fallback. While the work waits for a
+# clinical review or handoff, a timer of the matching kind must be set on the step before it, so
+# that if nobody acts the escalation goes to a person (and, unanswered, to the fallback owner).
+FALLBACK_KIND = {"clinical_reviewed": "clinical_review_overdue",
+                 "handoff_acknowledged": "handoff_overdue"}
+
+
+def missing_fallbacks(path: list[str], policies: list[dict[str, Any]]) -> list[str]:
+    """The clinical steps on this path that no overdue timer covers."""
+    have = {(t["state"], t["kind"]) for t in policies}
+    return [step for step in path if step in FALLBACK_KIND
+            and (path[path.index(step) - 1], FALLBACK_KIND[step]) not in have]
+
+
+def require_plan(d: WorkflowDefinition) -> None:
+    if not plan_ready(d):
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["safety_plan"])
+
+
+def write_plan(
+    *, definition_ref: str, plan: Any, actor_public_id: str, decision: policy.Decision,
+    organization_ref: str | None,
+) -> dict[str, Any]:
+    """Write (or rewrite) the journey's safety plan: who acts and how when something urgent goes
+    wrong. A rewrite needs approving again, so until then the journey cannot start or move on."""
+    _managed(decision, actor_public_id, organization_ref)
+    if not isinstance(plan, str) or not PLAN_MIN <= len(plan.strip()) <= PLAN_MAX:
+        raise _bad("plan")
+    with transaction.atomic():
+        row = WorkflowDefinition.objects.select_for_update().get(pk=_own(definition_ref).pk)
+        if row.status == DefinitionStatus.RETIRED:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        row.safety_plan, row.safety_plan_by_ref = plan.strip(), actor_public_id
+        row.safety_plan_approved_by_ref, row.safety_plan_approved_at = "", None
+        row.entity_version += 1
+        row.save(update_fields=["safety_plan", "safety_plan_by_ref",
+                                "safety_plan_approved_by_ref", "safety_plan_approved_at",
+                                "entity_version", "updated_at"])
+        record(actor_ref=actor_public_id, action="orchestration.safety_plan_written",
+               object_type="workflow_definition", object_ref=row.public_id,
+               outcome=AuditOutcome.ALLOWED)
+        return definition_dict(row)
+
+
+def approve_plan(
+    *, definition_ref: str, actor_public_id: str, decision: policy.Decision,
+    organization_ref: str | None, clock: Clock | None = None,
+) -> dict[str, Any]:
+    """A second administrator approves the plan; its writer never can."""
+    _managed(decision, actor_public_id, organization_ref)
+    with transaction.atomic():
+        row = WorkflowDefinition.objects.select_for_update().get(pk=_own(definition_ref).pk)
+        if not row.safety_plan or row.status == DefinitionStatus.RETIRED:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["safety_plan"])
+        if row.safety_plan_approved_by_ref:
+            return definition_dict(row)                       # repeating it is harmless
+        if row.safety_plan_by_ref == actor_public_id:
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["second_person"])
+        row.safety_plan_approved_by_ref = actor_public_id
+        row.safety_plan_approved_at = utc_now(clock)
+        row.entity_version += 1
+        row.save(update_fields=["safety_plan_approved_by_ref", "safety_plan_approved_at",
+                                "entity_version", "updated_at"])
+        record(actor_ref=actor_public_id, action="orchestration.safety_plan_approved",
+               object_type="workflow_definition", object_ref=row.public_id,
+               outcome=AuditOutcome.ALLOWED)
+        return definition_dict(row)
+
+
+def withdraw_plan(
+    *, definition_ref: str, reason: Any, actor_public_id: str, decision: policy.Decision,
+    organization_ref: str | None,
+) -> dict[str, Any]:
+    """Withdraw the approval (the plan is out of date, a contact left). New work on the journey
+    stops at once; running ones can still be cancelled or blocked, never moved on."""
+    _managed(decision, actor_public_id, organization_ref)
+    if not isinstance(reason, str) or not 3 <= len(reason.strip()) <= 300:
+        raise _bad("reason")
+    with transaction.atomic():
+        row = WorkflowDefinition.objects.select_for_update().get(pk=_own(definition_ref).pk)
+        if not row.safety_plan_approved_by_ref:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["safety_plan"])
+        row.safety_plan_approved_by_ref, row.safety_plan_approved_at = "", None
+        row.entity_version += 1
+        row.save(update_fields=["safety_plan_approved_by_ref", "safety_plan_approved_at",
+                                "entity_version", "updated_at"])
+        record(actor_ref=actor_public_id, action="orchestration.safety_plan_withdrawn",
+               object_type="workflow_definition", object_ref=row.public_id,
+               outcome=AuditOutcome.ALLOWED, details={"reason": reason.strip()})
+        return definition_dict(row)
 
 
 def _managed(decision: policy.Decision, actor: str, org: str | None) -> None:
@@ -209,6 +327,9 @@ def publish_definition(
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         if set(row.path) & CLINICAL and not getattr(settings, "WORKFLOW_CLINICAL_ENABLED", False):
             raise ZoikoError(ErrorCode.POLICY_DENIED)         # clinical pathways stay off
+        require_plan(row)                                    # TC32: an approved safety plan
+        if missing_fallbacks(list(row.path), list(row.timer_policies)):
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["timer_policies"])   # WF-T02
         row.status = DefinitionStatus.PUBLISHED
         row.published_by_ref = actor_public_id
         row.entity_version += 1
@@ -236,7 +357,8 @@ def new_version(
         row = WorkflowDefinition(
             key=old.key, version=latest.version + 1, journey=old.journey, path=old.path,
             timer_policies=old.timer_policies, required_capabilities=old.required_capabilities,
-            created_by_ref=actor_public_id, **_scope())
+            created_by_ref=actor_public_id, safety_plan=old.safety_plan,
+            safety_plan_by_ref=old.safety_plan_by_ref, **_scope())   # approved again (TC32)
         row.content_hash = fingerprint(row.key, row.version, row.journey, row.path,
                                        row.timer_policies, list(row.required_capabilities))
         row.save()

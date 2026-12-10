@@ -21,7 +21,9 @@ SNAPSHOT = ROOT / "foundation" / "asyncapi.snapshot.json"
 TYPE = re.compile(r"^[a-z_]+(\.[a-z_]+)+\.v\d+$")
 ALL = {**event_catalog.EVENTS, **event_catalog.DIRECT}
 # Strings shaped like an event type that are not events (the paging cursor signing salt, DEV-171).
-NOT_EVENTS = frozenset({"zoiko.cursor.v1"})
+# Also what a partner SENDS us for the workflow engine (DEV-499): read, never published.
+NOT_EVENTS = frozenset({"zoiko.cursor.v1", "partner.workflow.progress.v1",
+                        "partner.workflow.outcome_unknown.v1"})
 
 
 def published_in_source() -> set[str]:

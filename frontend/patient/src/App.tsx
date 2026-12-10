@@ -1,6 +1,7 @@
+import { ReadOnlyBanner } from "@shared/readOnly";
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
-import { ApiError, resendVerification, getBookings, getCoverage, getMe, getProfiles, getReferrals, getWaitlist, getNotifications, loadSession, setSession, signOutEverywhere, type Booking, type Me, type Notice, type CoverageRow, type ProfileRow, type Referral, type Session, type WaitEntry } from "./api";
+import { ApiError, resendVerification, getBookings, getCoverage, getMe, getAllProfiles, getActingFor, getProfiles, setActingFor, getReferrals, getWaitlist, getNotifications, loadSession, setSession, signOutEverywhere, type Booking, type Me, type Notice, type CoverageRow, type ProfileRow, type Referral, type Session, type WaitEntry } from "./api";
 import { displayName } from "./format";
 import { Appointments } from "./pages/Appointments";
 import { CareTeam } from "./pages/CareTeam";
@@ -21,15 +22,17 @@ import { MyClaims } from "./pages/MyClaims";
 import { Records } from "./pages/Records";
 import { MyNotes } from "./pages/MyNotes";
 import { MyProgramme } from "./pages/MyProgramme";
+import { Results } from "./pages/Results";
 import { MyRequests } from "./pages/MyRequests";
 import { SignIn } from "./pages/SignIn";
 import { QuickSearch } from "./QuickSearch";
 import { Doctors } from "./pages/Doctors";
 import { Icon, Logo } from "./ui";
 import { formatClock, t, translated } from "@shared/i18n";
+import { usePathPage, useSignInAddress, type PathTable } from "@shared/paths";
 
 export type PageId =
-  | "dashboard" | "find" | "doctors" | "appointments" | "referrals" | "records" | "careteam" | "family"
+  | "results" | "dashboard" | "find" | "doctors" | "appointments" | "referrals" | "records" | "careteam" | "family"
   | "bills" | "insurance" | "messages" | "notifications" | "privacy" | "profile" | "help" | "requests" | "notes" | "claims" | "programme";
 
 interface NavItem { id: PageId; label: string; icon: string; waitsFor?: string; capability?: string }
@@ -40,6 +43,7 @@ const NAV: NavItem[] = translated<NavItem[]>([  // labels are catalogue keys, re
   { id: "doctors", label: "pat.nav.doctors", icon: "providers", capability: "provider_directory" },
   { id: "appointments", label: "pat.nav.appointments", icon: "appointments", capability: "booking" },
   { id: "referrals", label: "pat.nav.referrals", icon: "referrals", capability: "referrals" },
+  { id: "results", label: "pat.nav.results", icon: "reports" },
   { id: "requests", label: "pat.nav.requests", icon: "services" },
   { id: "notes", label: "pat.nav.notes", icon: "services" },
   { id: "claims", label: "pat.nav.claims", icon: "compliance" },
@@ -55,12 +59,28 @@ const NAV: NavItem[] = translated<NavItem[]>([  // labels are catalogue keys, re
   { id: "profile", label: "pat.nav.profile", icon: "settings" },
   { id: "help", label: "pat.nav.help", icon: "integrations" },
 ]);
-const LIVE: PageId[] = ["dashboard", "find", "doctors", "appointments", "referrals", "notifications", "profile", "insurance", "records", "careteam", "privacy", "family", "messages", "help", "bills", "requests", "notes", "claims", "programme"];
+const LIVE: PageId[] = ["dashboard", "find", "doctors", "appointments", "referrals", "notifications", "profile", "insurance", "records", "careteam", "privacy", "family", "messages", "help", "bills", "requests", "notes", "claims", "programme", "results"];
 
-function startPage(): PageId {
-  const wanted = new URLSearchParams(window.location.search).get("page");
-  return NAV.find((n) => n.id === wanted)?.id ?? "dashboard";
-}
+// Each page's address (URL path architecture v1.0, section 14; DEV-446). "coverage" and the pages
+// the document does not list are named here; the account pages live under /account.
+const PATHS: PathTable<PageId> = {
+  base: "/portal/patient",
+  home: "dashboard",
+  pages: {
+    dashboard: "", find: "appointments/new", appointments: "appointments", referrals: "referrals",
+    results: "results", messages: "messages", notifications: "notifications",
+    records: "health-information", claims: "authorizations", insurance: "coverage",
+    family: "representatives", doctors: "doctors", careteam: "care-team", bills: "bills",
+    requests: "requests", notes: "notes", programme: "programme", help: "help",
+    profile: "/account/profile", privacy: "/account/privacy",
+  },
+  extra: {
+    "/": "dashboard", "/account": "profile", "/account/security": "profile",
+    "/account/notifications": "profile", "/account/permissions": "privacy",
+    "/portal/caregiver": "family",
+  },
+};
+const isPage = (p: string): p is PageId => NAV.some((n) => n.id === p);
 
 export default function App() {
   const [session, setSessionState] = useState<Session | null>(loadSession());
@@ -70,20 +90,26 @@ export default function App() {
   const [referrals, setReferrals] = useState<Referral[]>([]);
   const [waiting, setWaiting] = useState<WaitEntry[]>([]);
   const [profiles, setProfiles] = useState<ProfileRow[]>([]);
+  const [everyone, setEveryone] = useState<ProfileRow[]>([]);       // whose account to act in
+  const [acting, setActing] = useState(getActingFor());
   const [coverage, setCoverage] = useState<CoverageRow[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [unread, setUnread] = useState(0);
-  const [page, setPage] = useState<PageId>(startPage());
+  const { page, id: recordId, go } = usePathPage(PATHS, isPage);
+  const setPage = useCallback((id: PageId) => go(id), [go]);
   const [findQuery, setFindQuery] = useState("");        // set by the top-bar search
   const [findService, setFindService] = useState("");    // a service to open straight away (DEV-357)
   const openPage = (id: PageId) => { setFindQuery(""); setFindService(""); setPage(id); };
   const bookAgain = (serviceId: string) => { setFindQuery(""); setFindService(serviceId); setPage("find"); };
   const [error, setError] = useState("");
   const [asOf, setAsOf] = useState<number | null>(null);   // when the data on screen last loaded
-  const [link, setLink] = useState(readLinkAction());
+  const [link, setLink] = useState(readLinkAction);
+  useSignInAddress(!!session, !!link, { forgot: true });    // /login and back (DEV-447)
 
   const forget = useCallback(() => {
     setSession(null);
+    setActing("");
+    setEveryone([]);
     setSessionState(null);
     setMe(null);
     setBookings([]);
@@ -98,9 +124,13 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [who, list, inbox, sent, queue, mine, cover] = await Promise.all([
+      const [who, list, inbox, sent, queue, mine, cover, all] = await Promise.all([
         getMe(), getBookings(), getNotifications(), getReferrals(), getWaitlist(), getProfiles(),
-        getCoverage()]);
+        getCoverage(), getAllProfiles()]);
+      setEveryone(all);
+      if (getActingFor() && !all.some((x) => x.person === getActingFor())) {   // access ended
+        setActingFor(""); setActing("");
+      }
       setMe(who);
       setBookings(list);
       setReferrals(sent);
@@ -137,7 +167,12 @@ export default function App() {
   const off = me?.switched_off ?? [];
   const visibleNav = NAV.filter((n) => !n.capability || !off.includes(n.capability));
   // The patient's own saved name (My Profile) when there is one; otherwise a name made from the login.
-  const ownName = profiles.find((x) => x.own)?.name.trim() ?? "";
+  const ownName = everyone.find((x) => x.own)?.name.trim() ?? profiles.find((x) => x.own)?.name.trim() ?? "";
+  const label = (x: ProfileRow) => (x.own ? t("pat.act.me") : x.name.trim() || t("pat.act.unnamed"));
+  const actingAs = everyone.find((x) => x.person === acting);
+  function chooseAccount(person: string) {
+    setActingFor(person); setActing(person); void refresh();
+  }
   const name = ownName ? ownName.split(" ")[0] : displayName(session.login);
   let body;
   if (!me) body = <div className="notice">Loading…</div>;
@@ -157,6 +192,7 @@ export default function App() {
   else if (page === "profile") body = <Profile key={profiles.map((x) => x.name).join("|")} profiles={profiles} onSaved={refresh} />;
   else if (page === "referrals") body = <Referrals referrals={referrals} />;
   else if (page === "requests") body = <MyRequests />;
+  else if (page === "results") body = <Results openId={recordId} onOpen={(id) => go("results", id)} />;
   else if (page === "notes") body = <MyNotes />;
   else if (page === "claims") body = <MyClaims />;
   else if (page === "programme") body = <MyProgramme />;
@@ -179,6 +215,14 @@ export default function App() {
           <Icon name="bell" size={20} />
           {unread > 0 && <span className="bell-badge">{unread > 9 ? "9+" : unread}</span>}
         </button>
+        {everyone.length > 1 && (
+          <label className="acting-for">{t("pat.act.label")}
+            <select value={acting} onChange={(e) => chooseAccount(e.target.value)}>
+              <option value="">{t("pat.act.everyone")}</option>
+              {everyone.map((x) => <option key={x.person} value={x.person}>{label(x)}</option>)}
+            </select>
+          </label>
+        )}
         <span className="chip" title={t("pat.shell.groupTitle")}>{me?.tenant ?? "…"}</span>
         <div className="user">
           <div className="avatar">{name.slice(0, 2).toUpperCase()}</div>
@@ -201,7 +245,7 @@ export default function App() {
           <div className="cell">{me?.cell ?? "…"}</div>
         </div>
       </nav>
-      <main className="content" id="main" tabIndex={0}>
+      <main className="content" id="main" tabIndex={0}><ReadOnlyBanner />
         {me?.email?.email && !me.email.verified && <VerifyBanner address={me.email.email} />}
         {error && (
           <div className="error" role="alert">
@@ -209,7 +253,13 @@ export default function App() {
             {asOf && ` ${t("shell.staleData", { time: formatClock(asOf) })}`}
           </div>
         )}
-        {body}
+        {actingAs && !actingAs.own && (
+          <div className="notice" role="status">
+            {t("pat.act.banner", { name: label(actingAs) })}{" "}
+            <button className="btn ghost" onClick={() => chooseAccount("")}>{t("pat.act.showAll")}</button>
+          </div>
+        )}
+        <div key={acting || "everyone"}>{body}</div>
       </main>
     </div>
   );

@@ -6,19 +6,24 @@ Everything else (models, services, domain rules) is private. Enforced by import-
 from .audit import (
     ChainReport,
     Entry,
+    action_families,
     activity_summary,
     chain_length,
+    event_detail,
     recent_events,
     record,
     record_many,
+    search_events,
     verify_chain,
     verify_since_checkpoint,
 )
+from .completeness import privileged_gaps
 from .disclosures import list_disclosures, record_disclosure
 from .models import AuditOutcome
 
 __all__ = [
     "AuditOutcome", "ChainReport", "Entry", "activity_summary", "chain_length", "list_disclosures",
-    "recent_events",
-    "record", "record_disclosure", "record_many", "verify_chain", "verify_since_checkpoint",
+    "action_families", "event_detail", "recent_events", "search_events",
+    "privileged_gaps", "record", "record_disclosure", "record_many", "verify_chain",
+    "verify_since_checkpoint",
 ]

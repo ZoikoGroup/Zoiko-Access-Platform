@@ -111,6 +111,12 @@ def _keys() -> dict[str, bytes]:
         raise CryptoError from None
 
 
+def known_key_ids() -> frozenset[str]:
+    """The ids of the keys this environment can decrypt with; never the keys themselves. A restore
+    drill compares them with the ids its data needs (GHE-15 D-02, DEV-478)."""
+    return frozenset(_keys())
+
+
 def current_key_id() -> str:
     keys = _keys()
     wanted = getattr(settings, "FIELD_KEY_ID", "") or next(iter(keys))

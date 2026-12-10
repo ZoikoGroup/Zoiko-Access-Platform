@@ -168,3 +168,6 @@ def register_subscribers() -> None:
         subscribe(ATTENDANCE, "booking.attendance.v1", on_attendance)
     if REFERRAL_BOOKINGS not in current:
         subscribe(REFERRAL_BOOKINGS, "booking.confirmed.v1", on_referral_booking)
+    from . import partners  # partner updates (DEV-499)
+
+    partners.register()

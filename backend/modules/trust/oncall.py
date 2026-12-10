@@ -36,6 +36,9 @@ from .models import (
 from .services import context_for, list_tenants
 
 ACK_WITHIN = dt.timedelta(minutes=15)
+# GHE-08 AT38 (DEV-495): an incident of unknown severity must be evaluated by a clinician within
+# this time, or every safety officer is told and the on-call person is paged, once.
+ASSESS_WITHIN = dt.timedelta(hours=4)
 ESCALATE_EVERY_SECONDS = 60.0
 ON_CALL_ROLES = ("R11", "R12")
 SERIOUS = (IncidentSeverity.SEV0, IncidentSeverity.SEV1, IncidentSeverity.UNKNOWN)
@@ -78,25 +81,50 @@ def assign(*, incident_ref: str, owner_ref: str, deputy_ref: str, actor_ref: str
         row = _own(incident_ref)
         if row.status != IncidentStatus.OPEN:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if row.security and row.safety_impact:        # G-06 (DEV-470): both owners engaged
+            pair = (_roles(owner_ref), _roles(deputy_ref))
+            if not (("R11" in pair[0] and "R12" in pair[1])
+                    or ("R12" in pair[0] and "R11" in pair[1])):
+                raise ZoikoError(ErrorCode.VALIDATION_FAILED,
+                                 fields=["security_and_clinical_owner"])
         row.owner_ref, row.deputy_ref = owner_ref, deputy_ref
         row.assigned_at = utc_now()
         row.acknowledged_at, row.acknowledged_by_ref, row.escalated_at = None, "", None
+        row.co_acknowledged_at, row.co_acknowledged_by_ref = None, ""
         row.entity_version += 1
         row.save(update_fields=["owner_ref", "deputy_ref", "assigned_at", "acknowledged_at",
-                                "acknowledged_by_ref", "escalated_at", "entity_version",
-                                "updated_at"])
+                                "acknowledged_by_ref", "escalated_at", "co_acknowledged_at",
+                                "co_acknowledged_by_ref", "entity_version", "updated_at"])
         log_event(row, "assigned", actor_ref)
         record(actor_ref=actor_ref, action="incident.assign", object_type="incident",
                object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
         return row
 
 
+def _roles(actor_ref: str) -> set[str]:
+    return set(RoleAssignment.objects.filter(
+        actor__public_id=actor_ref, status=Status.ACTIVE, **_scope())
+        .values_list("role__role_code", flat=True))
+
+
 def acknowledge(*, incident_ref: str, actor_ref: str, clock: Clock | None = None) -> Incident:
-    """The owner or the deputy says "I have it". Once."""
+    """The owner or the deputy says "I have it". Once; on a joint security and safety incident
+    (G-06) each of the two says it, the second as the co-acknowledgement."""
     with transaction.atomic():
         row = _own(incident_ref)
         if actor_ref not in (row.owner_ref, row.deputy_ref) or not row.owner_ref:
             raise ZoikoError(ErrorCode.POLICY_DENIED)
+        joint = row.security and row.safety_impact
+        if (joint and row.status == IncidentStatus.OPEN and row.acknowledged_at is not None
+                and row.co_acknowledged_at is None and actor_ref != row.acknowledged_by_ref):
+            row.co_acknowledged_at, row.co_acknowledged_by_ref = utc_now(clock), actor_ref
+            row.entity_version += 1
+            row.save(update_fields=["co_acknowledged_at", "co_acknowledged_by_ref",
+                                    "entity_version", "updated_at"])
+            log_event(row, "co_acknowledged", actor_ref)
+            record(actor_ref=actor_ref, action="incident.co_acknowledge", object_type="incident",
+                   object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
+            return row
         if row.status != IncidentStatus.OPEN or row.acknowledged_at is not None:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         row.acknowledged_at, row.acknowledged_by_ref = utc_now(clock), actor_ref
@@ -147,6 +175,40 @@ def escalate_due(clock: Clock | None = None) -> int:
     return done
 
 
+def assessment_overdue(clock: Clock | None = None) -> int:
+    """Flag, once, every open incident whose severity is still unknown after ASSESS_WITHIN: a
+    timeline entry, an email to every safety officer with a verified address, and a page. It stays
+    open and unknown until a clinician evaluates it. Bound to the platform tenant."""
+    now = utc_now(clock)
+    done = 0
+    with transaction.atomic():
+        due = list(Incident.objects.select_for_update(skip_locked=True).filter(
+            status=IncidentStatus.OPEN, severity=IncidentSeverity.UNKNOWN,
+            assessment_overdue_at__isnull=True, created_at__lte=now - ASSESS_WITHIN, **_scope()))
+        if not due:
+            return 0
+        officers = RoleAssignment.objects.filter(
+            role__role_code="R12", status=Status.ACTIVE, actor__status=Status.ACTIVE, **_scope()
+        ).values_list("actor__public_id", flat=True)
+        addresses = sorted({a for a in (verified_login_email_of_actor(o) for o in officers) if a})
+        from foundation import paging
+
+        for row in due:
+            row.assessment_overdue_at = now
+            row.entity_version += 1
+            row.save(update_fields=["assessment_overdue_at", "entity_version", "updated_at"])
+            log_event(row, "assess_overdue", "system",
+                      "Severity still unknown: waiting for a clinician's evaluation")
+            for address in addresses:
+                queue_email(kind="incident_escalation", to_address=address, values={
+                    "app_url": str(getattr(settings, "PLATFORM_APP_URL", ""))})
+            paging.trigger(f"zoiko-{settings.ZOIKO_CELL_ID}-assess-{row.public_id}",
+                           "An incident's severity was not evaluated in time",
+                           severity="critical", runbook="docs/runbooks/README.md")
+            done += 1
+    return done
+
+
 def escalate_all() -> int:
     """For the worker: every active platform tenant in turn."""
     total = 0
@@ -154,8 +216,10 @@ def escalate_all() -> int:
         if tenant["type"] == "platform" and tenant["status"] == "active":
             with tenant_transaction(context_for(tenant["public_id"])):
                 total += escalate_due()
+                total += assessment_overdue()
     return total
 
 
-__all__ = ["Actor", "acknowledge", "assign", "escalate_all", "escalate_due", "log_event",
+__all__ = ["Actor", "acknowledge", "assessment_overdue", "assign", "escalate_all", "escalate_due",
+           "log_event",
            "staff_choices", "timeline"]
