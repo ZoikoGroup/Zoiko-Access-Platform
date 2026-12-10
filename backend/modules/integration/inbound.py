@@ -14,10 +14,10 @@
   8  the body is JSON of the allowed shape and kind  -> 422, the message is HELD (fingerprint only)
   9  accepted: stored                                -> 202
 
-Nothing here changes any booking, patient or clinical record. A checked message whose type starts
-"partner.workflow." (and only from a key the clinic allowed that type) goes, through the outbox, to the
-workflow engine for its semantic checks (DEV-499); one the engine refuses is held here for a person
-(`hold_workflow_message`), never retried for ever.
+Nothing here changes any booking, patient or clinical record. A checked message whose type
+starts "partner.workflow." (and only from a key the clinic allowed that type) goes, through the
+outbox, to the workflow engine for its semantic checks (DEV-499); one the engine refuses is held
+here for a person (`hold_workflow_message`), never retried for ever.
 Signature proves transport origin only, not that a named licensed person attested anything.
 """
 from __future__ import annotations
