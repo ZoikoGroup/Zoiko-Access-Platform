@@ -292,8 +292,8 @@
   "req_id": "AT37",
   "group": "Acceptance",
   "title": "Country-specific adverse event time limits are configurable/tested.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "Time limits for reporting to each country's regulator are set per country and severity; an incident's deadline follows, a missed one is flagged and pages on-call, and an incident with a report due cannot close until the regulator's reference is recorded (test_incident_reporting.py, DEV-452). No limit is preset: the figures are the law's and must be supplied."
  },
  {
   "source": "GHE-08",
@@ -316,8 +316,8 @@
   "req_id": "AT40",
   "group": "Acceptance",
   "title": "Affected provider receives acknowledgment-required incident notice.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "Support sends an affected clinic an incident notice; only that clinic's administrator sees it and must acknowledge it, and the incident cannot close while one waits (test_incident_reporting.py, DEV-452). No email or push tells the clinic a notice has arrived."
  },
  {
   "source": "GHE-08",

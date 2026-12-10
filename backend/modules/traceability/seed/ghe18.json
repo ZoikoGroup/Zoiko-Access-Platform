@@ -68,16 +68,16 @@
   "req_id": "A-09",
   "group": "Isolation, jurisdiction and IaC",
   "title": "Production data copied to synthetic staging -> Data scanner rejects and quarantines.",
-  "status": "not_built",
-  "evidence": "There are no regional cells, cloud accounts or infrastructure-as-code in this project yet."
+  "status": "partly",
+  "evidence": "A scanner flags real-looking email addresses, NHS numbers and phone numbers in seed files (test_synthetic_data.py, DEV-473). It is not yet a CI step, and it does not scan copied data."
  },
  {
   "source": "GHE-18",
   "req_id": "A-10",
   "group": "Isolation, jurisdiction and IaC",
   "title": "Cell decommissioned with open legal holds -> Deletion denied; retain evidence and hold state.",
-  "status": "not_built",
-  "evidence": "There are no regional cells, cloud accounts or infrastructure-as-code in this project yet."
+  "status": "met",
+  "evidence": "A check counts legal holds, unanswered rights requests, exports owed, erasures on hold and undelivered partner messages; any count above zero is HOLD, audited, and the command fails so a teardown cannot pass (test_decommission_check.py, DEV-465). The app never deletes a customer."
  },
  {
   "source": "GHE-18",
@@ -212,8 +212,8 @@
   "req_id": "C-07",
   "group": "Durable operations and clinical integrity",
   "title": "Region becomes read-only -> Uncertain writes denied, old state explicitly read-only.",
-  "status": "not_built",
-  "evidence": "Nothing models this resilience behaviour yet."
+  "status": "met",
+  "evidence": "A read-only database, or the operator switch, refuses every write with a stable 503 and marks reads as read-only; every app shows that changes are paused (test_read_only.py, DEV-467, DEV-474)."
  },
  {
   "source": "GHE-18",
@@ -292,8 +292,8 @@
   "req_id": "D-07",
   "group": "Backups, DR and lawful failover",
   "title": "Backup includes data under expiring retention category -> Retention/legal hold-aware lifecycle applied.",
-  "status": "not_built",
-  "evidence": "There are no backups, restores or disaster-recovery targets in this project yet."
+  "status": "met",
+  "evidence": "What retention anonymised stays anonymised after a restore (test_retention_after_restore.py, DEV-466)."
  },
  {
   "source": "GHE-18",
@@ -316,8 +316,8 @@
   "req_id": "D-10",
   "group": "Backups, DR and lawful failover",
   "title": "Full cell deletion before obligations and exports resolved -> Decommission remains HOLD with evidence.",
-  "status": "not_built",
-  "evidence": "There are no backups, restores or disaster-recovery targets in this project yet."
+  "status": "met",
+  "evidence": "The same decommission check keeps a cell on HOLD while obligations and exports are unresolved, with the counts audited (test_decommission_check.py, DEV-465)."
  },
  {
   "source": "GHE-18",
@@ -332,8 +332,8 @@
   "req_id": "E-02",
   "group": "E",
   "title": "HTTP 200 with invalid patient-scoped result -> SLI counts failed correctness/safety transaction.",
-  "status": "not_built",
-  "evidence": "There is no monitoring stack beyond request counts and two indicators (DEV-130)."
+  "status": "met",
+  "evidence": "A 200 response carrying an invalid patient result counts as a failed request in the service-level measure (test_invalid_result_sli.py, DEV-464)."
  },
  {
   "source": "GHE-18",
@@ -364,16 +364,16 @@
   "req_id": "E-06",
   "group": "E",
   "title": "Logs lack actor/correlation for a privileged disclosure -> Audit completeness failure blocks signoff.",
-  "status": "not_built",
-  "evidence": "There is no monitoring stack beyond request counts and two indicators (DEV-130)."
+  "status": "met",
+  "evidence": "A privileged disclosure missing who did it or which request it answered counts as an audit completeness failure and blocks release sign-off (test_audit_completeness.py, DEV-460)."
  },
  {
   "source": "GHE-18",
   "req_id": "E-07",
   "group": "E",
   "title": "Nonurgent partner delay removed from SLI without agreement -> Configuration test fails and records definition change.",
-  "status": "not_built",
-  "evidence": "There is no monitoring stack beyond request counts and two indicators (DEV-130)."
+  "status": "met",
+  "evidence": "The service levels are measured as agreed, and a change to what counts is shown and must be recorded (test_sli_definition.py, DEV-468)."
  },
  {
   "source": "GHE-18",
@@ -524,16 +524,16 @@
   "req_id": "G-06",
   "group": "G",
   "title": "Security incident and critical clinical hazard coincide -> Both owners engaged; clinical veto remains independent.",
-  "status": "not_built",
-  "evidence": "There is no on-call, incident-response tooling or status communication in this project yet."
+  "status": "met",
+  "evidence": "An incident touching both security and patient safety needs a security owner and a clinical owner; the second must acknowledge separately and whoever recorded the clinical hand-off cannot close it (test_joint_incident.py, DEV-470)."
  },
  {
   "source": "GHE-18",
   "req_id": "G-07",
   "group": "G",
   "title": "False monitoring all-green while user journey fails -> Synthetic UX failure triggers incident.",
-  "status": "not_built",
-  "evidence": "There is no on-call, incident-response tooling or status communication in this project yet."
+  "status": "met",
+  "evidence": "A pretend user walks the main journey every 5 minutes over the real address; after two failures in a row on-call is paged and a platform incident opens (test_synthetic_journey.py, DEV-469)."
  },
  {
   "source": "GHE-18",
@@ -548,8 +548,8 @@
   "req_id": "G-09",
   "group": "G",
   "title": "Partner contract SLO breached but platform SLO green -> Partner incident raised, separately reported.",
-  "status": "not_built",
-  "evidence": "There is no on-call, incident-response tooling or status communication in this project yet."
+  "status": "met",
+  "evidence": "A partner that misses its delivery target gets its own incident, reported separately from the platform's service level (test_partner_slo.py, DEV-463)."
  },
  {
   "source": "GHE-18",
@@ -580,8 +580,8 @@
   "req_id": "H-03",
   "group": "H",
   "title": "Cost tag embeds subject/diagnosis -> Tagging policy rejects sensitive data.",
-  "status": "not_built",
-  "evidence": "There are no capacity, cost or go-live controls in this project yet."
+  "status": "met",
+  "evidence": "A cost tag that carries a person's name or health detail is rejected by the tag policy (test_tag_policy.py, DEV-462)."
  },
  {
   "source": "GHE-18",
@@ -628,8 +628,8 @@
   "req_id": "H-09",
   "group": "H",
   "title": "Clinical priority feature with unapproved RTO -> Release veto.",
-  "status": "not_built",
-  "evidence": "There are no capacity, cost or go-live controls in this project yet."
+  "status": "met",
+  "evidence": "A clinical-priority purpose without an approved recovery objective blocks release sign-off (test_recovery_objective.py, DEV-471)."
  },
  {
   "source": "GHE-18",

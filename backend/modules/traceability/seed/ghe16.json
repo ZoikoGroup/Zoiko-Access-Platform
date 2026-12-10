@@ -308,8 +308,8 @@
   "req_id": "TC39",
   "group": "Acceptance",
   "title": "No usable digital channel / disability access needs",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "partly",
+  "evidence": "A clinic can contact a patient another way when no digital channel works, and the patient's access needs are recorded (test_contact_fallback.py, DEV-449). Printed letters, large-print, easy-read or braille output, interpreter booking and a real phone channel are not built."
  },
  {
   "source": "GHE-16",
@@ -444,32 +444,32 @@
   "req_id": "TC56",
   "group": "Acceptance",
   "title": "Partner vendor subprocessor changed unapproved",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "A partner that changes its list of subprocessors is held until the clinic approves the change; nothing it sends is accepted meanwhile (test_partner_subprocessors.py, DEV-459)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC57",
   "group": "Acceptance",
   "title": "Map FHIR CommunicationRequest to dispatched intent",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "partly",
+  "evidence": "A partner can ask Zoiko to tell a patient something about an order with a FHIR CommunicationRequest and a fixed notice code; Zoiko words it and sends it by the patient's own choices (test_partner_notices.py, DEV-450). Zoiko sending its own request to a partner is not built."
  },
  {
   "source": "GHE-16",
   "req_id": "TC58",
   "group": "Acceptance",
   "title": "Import partner Communication delivery fact",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "A partner's Communication message is kept as the delivery outcome (delivered, not delivered or in progress) on the notice it answers (test_partner_notices.py, DEV-450)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC59",
   "group": "Acceptance",
   "title": "Connector loses source event correlation",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "A message with no link, or an unknown link, to an order is held in the clinic's quarantine and nothing is sent or recorded (test_partner_notices.py, DEV-450)."
  },
  {
   "source": "GHE-16",

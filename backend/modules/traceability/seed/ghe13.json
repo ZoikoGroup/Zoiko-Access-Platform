@@ -420,8 +420,8 @@
   "req_id": "T-53",
   "group": "Observability, incident and offboarding",
   "title": "Expired connector certificate produces alert and predictable fail-safe degradation.",
-  "status": "not_built",
-  "evidence": "There are no connector certificates."
+  "status": "met",
+  "evidence": "Read as the partner's key secret, since Zoiko manages no TLS certificates: a secret has an end date, past it the key is refused with a stable reason until it is rotated, and the clinic's administrators are told before and when it runs out (test_partner_key_expiry.py, DEV-457)."
  },
  {
   "source": "GHE-13",
