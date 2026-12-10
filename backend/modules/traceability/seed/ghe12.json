@@ -36,8 +36,8 @@
   "req_id": "WF-T05",
   "group": "Activation",
   "title": "Remove old definition deployment while an N instance is in flight.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: a retired definition keeps running instances going. There is no delete path, and the database refuses deleting a definition an instance uses (not tested)."
+  "status": "met",
+  "evidence": "A definition with work in flight cannot be deleted, by the application or by the database itself; retiring it starts nothing new while the running work carries on against the version it began on (test_orchestration.py)."
  },
  {
   "source": "GHE-12",

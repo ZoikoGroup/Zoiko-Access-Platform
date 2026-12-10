@@ -300,8 +300,8 @@
   "req_id": "T-38",
   "group": "Idempotency and consistency",
   "title": "Crash after local outbox commit delivers eventually without losing request or creating duplicate effects.",
-  "status": "partly",
-  "evidence": "Webhook deliveries are rows in the database, so a crash does not lose them, and the outbox is at-least-once. No test kills the process between commit and send."
+  "status": "met",
+  "evidence": "A write and its event commit together. If the process dies before the event is sent, or after it is sent but before that is recorded, the event still goes out, and a consumer that sees it twice acts once (test_crash_recovery.py, test_outbox.py, test_inbox.py)."
  },
  {
   "source": "GHE-13",

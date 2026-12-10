@@ -164,8 +164,8 @@
   "req_id": "C-01",
   "group": "Durable operations and clinical integrity",
   "title": "Worker restarts after write before response -> Exactly one downstream effect; persisted idempotent receipt.",
-  "status": "partly",
-  "evidence": "Repeating a request with the same key gives one effect (test_orchestration.py, test_partner_events.py). A restart between write and response is not simulated."
+  "status": "met",
+  "evidence": "A request that was written but never answered can be repeated with the same key: the saved answer is returned and the work is not redone, even for two identical requests at once (test_idempotency.py), and a crash after the event was committed still gives one effect (test_crash_recovery.py)."
  },
  {
   "source": "GHE-18",
@@ -204,8 +204,8 @@
   "req_id": "C-06",
   "group": "Durable operations and clinical integrity",
   "title": "Event replay duplicates critical notification -> Idempotency suppresses unsafe duplicate actions.",
-  "status": "partly",
-  "evidence": "The event inbox records each event once per consumer. Not tested against critical notifications here."
+  "status": "met",
+  "evidence": "A critical result delivered again, by the partner or as a FHIR report under a new delivery id, alerts the person who ordered it once (test_critical_replay.py, test_exchange.py), and the event inbox handles each event once per consumer (test_inbox.py)."
  },
  {
   "source": "GHE-18",
