@@ -538,6 +538,19 @@ export const partnerStep = async (id: string, step: "suspend" | "resume" | "revo
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`)).client;
 export const setPartnerAuthority = async (id: string, authority: string) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/patient-authority`, { authority })).client;
+export interface CriticalCover {
+  covered_now: boolean;
+  shifts: { id: string; doctor: string; starts_at: string; ends_at: string }[];
+  protocols: { id: string; partner_name: string; agreement: string; review_on: string; in_force: boolean }[];
+  doctors: { id: string; name: string }[];
+  partners: { id: string; name: string }[];
+}
+export const getCriticalCover = () => v1<CriticalCover>("staff/critical-cover");
+export const addDutyShift = (body: { doctor: string; ends_at: string }) => post<{ shift: string }>("staff/critical-cover/shifts", body);
+export const endDutyShift = (id: string) => post<{ ended: boolean }>(`staff/critical-cover/shifts/${encodeURIComponent(id)}/end`);
+export const addCriticalProtocol = (body: { partner: string; agreement: string; review_on: string }) =>
+  post<{ protocol: unknown }>("staff/critical-cover/protocols", body);
+export const endCriticalProtocol = (id: string) => post<{ ended: boolean }>(`staff/critical-cover/protocols/${encodeURIComponent(id)}/end`);
 export const listInboundEvents = async () =>
   (await v1<{ events: InboundEvent[] }>("staff/integrations/inbound")).events;
 export const listInboundEventsPage = (cursor?: string | null) =>

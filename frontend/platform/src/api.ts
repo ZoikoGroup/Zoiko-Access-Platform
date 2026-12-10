@@ -238,6 +238,8 @@ export interface IncidentRow {
   // G-06 (DEV-470): a security incident; joint when it also touches patient safety
   security: boolean; joint: boolean;
   co_acknowledged_at: string | null; co_acknowledged_by: string;
+  // DEV-593: the follow-up owed after closing
+  followup_due_on: string | null; followup_at: string | null; followup_note: string; followup_by: string;
 }
 
 /** AT37 (DEV-452): time limits for reporting to each country's regulator, by severity. */
@@ -262,6 +264,8 @@ export const getIncidentNotices = async (id: string) =>
 export const sendIncidentNotice = (id: string, clinic: string, message: string) =>
   v1<{ notice: IncidentNotice }>(`platform/incidents/${encodeURIComponent(id)}/notices`, {
     method: "POST", body: JSON.stringify({ clinic, message }) });
+export const recordFollowUp = (id: string, note: string) =>
+  v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/follow-up`, { method: "POST", body: JSON.stringify({ note }) });
 
 /** The hand-written incident log. Reading: support and safety staff; adding and closing: support only. */
 export const getIncidents = async () => (await v1<{ incidents: IncidentRow[] }>("platform/incidents")).incidents;

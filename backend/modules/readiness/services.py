@@ -191,9 +191,11 @@ def _incident_state() -> dict[str, Any]:
     goes forward (DEV-183, GHE-20 E-03/B-04 in spirit: a serious unresolved problem is a veto, not
     a waiver). Zero incidents is clean."""
     sums = trust.serious_incident_summary()
-    ok = sums["serious"] == 0
+    overdue = sums.get("followups_overdue", 0)
+    ok = sums["serious"] == 0 and overdue == 0
     why = ("no serious incident open" if ok else
-           f"{sums['serious']} serious incident(s) open ({sums['unassessed']} not yet assessed)")
+           f"{sums['serious']} serious incident(s) open ({sums['unassessed']} not yet assessed), "
+           f"{overdue} follow-up(s) overdue")
     return {"gate": "G3", "requirement": OPEN_INCIDENTS, "status": "signed" if ok else "missing",
             "signer": "", "role": "", "reference": why, "expires_on": None, "note": ""}
 

@@ -2825,6 +2825,8 @@ def platform_pack_step(
 
 def _incident_json(r: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
     return {
+        "followup_due_on": r["followup_due_on"], "followup_at": r["followup_at"],
+        "followup_note": r["followup_note"], "followup_by": labels.get(r["followup_by_ref"], ""),
         "id": r["public_id"],
         "title": r["title"],
         "severity": r["severity"],
@@ -5712,6 +5714,7 @@ def _alert_critical(request_id: str, partner_ref: str) -> None:
         if target is not None:
             with tenant_transaction(trust.context_for(target["clinic"])):
                 comms.alert_critical_result(target["orderer"], request_ref=request_id)
+                comms.alert_duty_doctors(target["partner"], target["orderer"])
     except Exception as exc:  # noqa: BLE001 - never let an alert undo a delivery
         logging.getLogger("zoiko.alerts").warning("critical alert failed: %s", type(exc).__name__)
 
@@ -5993,6 +5996,97 @@ def staff_member_status(
             moved["handoffs"] += rerouted
             done["released"], done["rerouted"] = released, rerouted
     return JsonResponse({"member": done, "moved": moved})
+
+
+def _cover_admin(auth: trust.Authenticated) -> str:
+    """The clinic's administrator, for its own organization."""
+    org = _staff_only(auth)
+    if org is None or "R13" not in auth.roles:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "write:staff", organization_public_id=org)
+    return org
+
+
+@endpoint("GET")
+def staff_critical_cover(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The duty rota for critical results and the procedures agreed with partners (DEV-593)."""
+    org = _cover_admin(auth)
+    partners = [{"id": t["public_id"], "name": t["name"]} for t in _partner_tenants()]
+    with tenant_transaction():
+        found = workflow.critical_cover.overview(org)
+        labels = trust.actor_labels()
+    for shift in found["shifts"]:
+        shift["doctor"] = labels.get(shift.pop("actor_ref"), "A doctor")
+    found["doctors"] = [{"id": d, "name": labels.get(d, "A doctor")} for d in found["doctors"]]
+    return JsonResponse({**found, "partners": partners})
+
+
+@endpoint("POST")
+def staff_critical_cover_shifts(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """{doctor, starts_at?, ends_at}: put a doctor on duty."""
+    org = _cover_admin(auth)
+    body = json_body(request)
+    with tenant_transaction():
+        made = workflow.critical_cover.add_shift(
+            organization_ref=org, doctor_ref=text(body, "doctor"),
+            starts_at=body.get("starts_at"), ends_at=body.get("ends_at"),
+            actor_ref=auth.actor_public_id)
+    return JsonResponse({"shift": made["id"]}, status=201)
+
+
+@endpoint("POST")
+def staff_critical_cover_shift_end(
+    request: HttpRequest, auth: trust.Authenticated, shift_id: str
+) -> HttpResponse:
+    org = _cover_admin(auth)
+    with tenant_transaction():
+        workflow.critical_cover.end_shift(
+            organization_ref=org, shift_ref=shift_id, actor_ref=auth.actor_public_id)
+    return JsonResponse({"ended": True})
+
+
+@endpoint("POST")
+def staff_critical_cover_protocols(
+    request: HttpRequest, auth: trust.Authenticated
+) -> HttpResponse:
+    """{partner, agreement, review_on}: record what was agreed. Refused with nobody on duty."""
+    org = _cover_admin(auth)
+    body = json_body(request)
+    partner = next(
+        (t for t in _partner_tenants() if t["public_id"] == body.get("partner")), None)
+    if partner is None:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["partner"])
+    with tenant_transaction():
+        made = workflow.critical_cover.add_protocol(
+            organization_ref=org, partner_ref=partner["public_id"], partner_name=partner["name"],
+            agreement=body.get("agreement"), review_on=body.get("review_on"),
+            actor_ref=auth.actor_public_id)
+    return JsonResponse({"protocol": made}, status=201)
+
+
+@endpoint("POST")
+def staff_critical_cover_protocol_end(
+    request: HttpRequest, auth: trust.Authenticated, protocol_id: str
+) -> HttpResponse:
+    org = _cover_admin(auth)
+    with tenant_transaction():
+        workflow.critical_cover.end_protocol(
+            organization_ref=org, protocol_ref=protocol_id, actor_ref=auth.actor_public_id)
+    return JsonResponse({"ended": True})
+
+
+@endpoint("POST")
+def platform_incident_follow_up(
+    request: HttpRequest, auth: trust.Authenticated, incident_id: str
+) -> HttpResponse:
+    """{note}: what was found after a closed incident. A safety officer records it (DEV-593)."""
+    _safety_officer(auth)
+    body = json_body(request)
+    with tenant_transaction():
+        made = trust.record_followup(
+            incident_ref=incident_id, note=body.get("note"), actor_ref=auth.actor_public_id)
+        labels = trust.actor_labels()
+    return JsonResponse({"incident": _incident_json(made, labels)})
 
 
 @endpoint("GET")

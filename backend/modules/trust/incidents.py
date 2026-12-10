@@ -21,6 +21,7 @@ from .oncall import cover, log_event
 from .releases import _clean
 
 MAX_LIST = 200
+FOLLOW_UP_WITHIN = dt.timedelta(days=30)
 
 
 def _reporting() -> Any:
@@ -65,6 +66,9 @@ def incident_dict(row: Incident) -> dict[str, Any]:
         "co_acknowledged_at": row.co_acknowledged_at.isoformat()
         if row.co_acknowledged_at else None,
         "co_acknowledged_by_ref": row.co_acknowledged_by_ref,
+        "followup_due_on": row.followup_due_on.isoformat() if row.followup_due_on else None,
+        "followup_at": row.followup_at.isoformat() if row.followup_at else None,
+        "followup_by_ref": row.followup_by_ref, "followup_note": row.followup_note,
         "created_at": row.created_at.isoformat(),
     }
 
@@ -201,10 +205,12 @@ def resolve_incident(
     row.restoration_notice = notice
     row.status, row.resolution = IncidentStatus.RESOLVED, note
     row.resolved_on, row.resolved_by_ref = utc_now(clock).date(), actor_public_id
+    if row.safety_impact or row.severity in (IncidentSeverity.SEV0, IncidentSeverity.SEV1):
+        row.followup_due_on = row.resolved_on + FOLLOW_UP_WITHIN              # AT54
     row.entity_version += 1
     row.save(update_fields=[
         "status", "resolution", "resolved_on", "resolved_by_ref", "restoration_notice",
-        "entity_version", "updated_at"])
+        "followup_due_on", "entity_version", "updated_at"])
     log_event(row, "resolved", actor_public_id)
     record(actor_ref=actor_public_id, action="incident.resolve", object_type="incident",
            object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
@@ -336,7 +342,7 @@ def assess_incident(
 SERIOUS = (IncidentSeverity.SEV0, IncidentSeverity.SEV1, IncidentSeverity.UNKNOWN)
 
 
-def serious_incident_summary() -> dict[str, int]:
+def serious_incident_summary(clock: Clock | None = None) -> dict[str, int]:
     """Open incidents that should hold a release back (DEV-183): SEV-0, SEV-1, and any whose
     severity nobody has assessed yet (an unknown level counts as serious until a safety officer
     says otherwise, AT38). Counts only. Needs a bound tenant (the platform's)."""
@@ -346,7 +352,10 @@ def serious_incident_summary() -> dict[str, int]:
     return {"open": open_rows.count(),
             "serious": open_rows.filter(
                 Q(severity__in=SERIOUS) | Q(safety_impact=True)).count(),
-            "unassessed": open_rows.filter(severity=IncidentSeverity.UNKNOWN).count()}
+            "unassessed": open_rows.filter(severity=IncidentSeverity.UNKNOWN).count(),
+            "followups_overdue": Incident.objects.filter(
+                followup_due_on__lt=utc_now(clock).date(), followup_at__isnull=True,
+                cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).count()}
 
 
 def list_incidents(limit: int = 100) -> list[dict[str, Any]]:

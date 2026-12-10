@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, acknowledgeIncident, addIncident, addShift, assessIncident, assignIncident, checkHandoff, endShift, flagSafety, getIncidentTimeline, getIncidents, getOnCallStaff, getRota, recordHandoff, resolveIncident, type IncidentRow, type OnCallPerson, type OnCallRota, type TimelineEntry } from "../api";
 import { Card, Pill } from "../ui";
 import { IncidentReportingPanel, ReportingLimitsCard } from "./IncidentReporting";
+import { IncidentFollowUp } from "./IncidentFollowUp";
 
 import { t, translated, formatWhen } from "@shared/i18n";
 function today(): string {
@@ -25,6 +26,7 @@ const STEP = translated({
   safety_flagged: "plat.incidents.stepSafetyFlagged", handoff: "plat.incidents.stepHandoff",
   handoff_checked: "plat.incidents.stepHandoffChecked", handoff_refused: "plat.incidents.stepHandoffRefused",
   resolved: "plat.incidents.stepResolved",
+  followup_done: "plat.follow.stepFollowUp",
 } as const);
 
 // One fact or control per line: the rows hold too much to run on.
@@ -241,6 +243,8 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                   <span><button className="btn" onClick={() => setHanding({ id: r.id, note: "", evidence: "" })}>{t("plat.incidents.recordTheHandOff")}</button></span>
                 ))}
                 <IncidentReportingPanel row={r} canWrite={canWrite} canAssess={canAssess} onChanged={load} />
+                <IncidentFollowUp r={r} canAssess={canAssess}
+                  onDone={load} onError={(e) => setError(friendly(e))} />
                 {r.status === "open" && r.severity === "unknown" && (
                   <span className="sub">{t("plat.incidents.itCanBeClosed")}</span>
                 )}

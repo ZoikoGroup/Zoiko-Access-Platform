@@ -156,8 +156,8 @@
   "req_id": "AT20",
   "group": "Acceptance",
   "title": "Critical event routing without active partner protocol blocked.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "partly",
+  "evidence": "A critical result reaches a duty doctor only for a partner with an agreed procedure in force (test_clinical_duty.py, DEV-593). The person who ordered the test is deliberately alerted with or without one: nothing blocks that alert."
  },
  {
   "source": "GHE-08",
@@ -172,8 +172,8 @@
   "req_id": "AT22",
   "group": "Acceptance",
   "title": "Provider duty roster absent blocks clinical-critical configuration.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "A procedure for critical results cannot be switched on while no doctor is on the clinic's duty rota (test_clinical_duty.py, DEV-593)."
  },
  {
   "source": "GHE-08",
@@ -428,7 +428,7 @@
   "req_id": "AT54",
   "group": "Acceptance",
   "title": "Incident/requalification triggers required postmarket follow-up.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "partly",
+  "evidence": "Closing a safety, SEV-0 or SEV-1 incident owes a follow-up in 30 days that a safety officer records; an overdue one holds releases (test_clinical_duty.py, DEV-593). There is no requalification concept to trigger one."
  }
 ]

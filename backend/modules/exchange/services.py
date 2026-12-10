@@ -1385,7 +1385,8 @@ def critical_target(*, request_ref: str, tenant_ref: str) -> dict[str, str] | No
     ).first()
     if row is None:
         return None
-    return {"clinic": row.from_tenant_ref, "orderer": row.created_by_ref}
+    return {"clinic": row.from_tenant_ref, "orderer": row.created_by_ref,
+            "partner": row.to_tenant_ref}
 
 
 ORDER_OPERATION = "exchange.order"

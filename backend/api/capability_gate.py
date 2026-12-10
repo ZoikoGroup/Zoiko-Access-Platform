@@ -192,6 +192,9 @@ UNGATED: dict[str, str] = {
         "staff/members/<str:member_id>/roles/<str:role_code>/end",
         "staff/members/<str:member_id>/status",
         "staff/departed-work",                        # DEV-588: what a leaver still holds
+        "staff/critical-cover", "staff/critical-cover/shifts",                  # DEV-593
+        "staff/critical-cover/shifts/<str:shift_id>/end", "staff/critical-cover/protocols",
+        "staff/critical-cover/protocols/<str:protocol_id>/end",
         "staff/settings", "staff/business-hours", "staff/compliance", "staff/reports",
         "staff/audit", "staff/audit/<int:seq>",
         "staff/two-step-rule", "staff/support-access",

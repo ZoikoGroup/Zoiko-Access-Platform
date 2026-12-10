@@ -56,6 +56,7 @@ from .family import (
     suspend_family_member,
     withdraw_family_member,
 )
+from .followup import record_followup
 from .identities import change as change_identity
 from .identities import mine as my_identities
 from .identity_match import decide as decide_match
@@ -234,6 +235,7 @@ __all__ = [
     "acknowledge_incident", "assign_incident", "incident_timeline", "on_call_staff",
     "add_on_call_shift", "check_handoff", "end_on_call_shift", "flag_safety", "on_call_rota",
     "add_member_role", "end_member_role", "roles_allowed_here",
+    "record_followup",
     "ActorType", "Authenticated", "CareBasis", "INVITABLE_ROLES", "LoginResult", "Status",
     "TenantType", "active_roles", "actor_labels", "approve_proxy_grant", "assign_role",
     "inactive_actors", "incident_dict",

@@ -4742,3 +4742,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** results already filed keep the rating they were given. Anyone with real lab connections should check past results rated normal.
 - **Checked:** `tests/test_incoming_checks.py`, and the exchange, FHIR and HL7 tests.
 
+### DEV-593: cover for critical results, and a follow-up after an incident (FIX, 9 December 2026)
+
+- **Why:** GHE-08 AT20, AT22 and AT54.
+- **What:** a clinic keeps a duty rota and, per partner, an agreed procedure for critical results, recordable only with somebody on duty; with one in force the duty doctor is alerted too. A closed safety or serious incident owes a follow-up in 30 days; overdue ones hold releases. Migrations: `trust 0041`, `workflow 0007` (the other branch also has a `trust 0041`: join them with a merge migration).
+- **Choices made:** the alert to whoever ordered a test is never blocked or replaced. 30 days is our figure, not the documents'. AT37, AT40 and G-06 are left to the work on the `venky` branch (DEV-452, DEV-470), so the same thing is not built twice.
+- **Not covered:** no requalification trigger.
+- **Checked:** `tests/test_clinical_duty.py` and the incident tests.
+

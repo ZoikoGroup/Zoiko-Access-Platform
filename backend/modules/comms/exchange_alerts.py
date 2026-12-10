@@ -15,14 +15,33 @@ from foundation.models import QueuedEmail
 from foundation.timeutil import Clock, utc_now
 from modules.exchange import api as exchange
 from modules.trust import api as trust
+from modules.workflow.api import critical_cover
 
 from .alert_phone import text_critical, text_hold
 from .push import push_to_login
 
 CRITICAL_KIND = "critical_result"
+DUTY_KIND = "critical_result_duty"
 ESCALATION_KIND = "hold_escalation"
 ESCALATION_EVERY_SECONDS = 3600.0
 ADMIN_ROLE = "R13"
+
+
+def alert_duty_doctors(partner_ref: str, orderer_ref: str) -> int:
+    """The doctors on duty for this partner's critical results, as well as whoever ordered it
+    (GHE-08 AT20, DEV-593). Runs with the clinic's tenant bound. Returns the emails queued."""
+    queued = 0
+    for duty in critical_cover.duty_for_partner(partner_ref):
+        if duty == orderer_ref:
+            continue                                  # told already
+        push_to_login(duty, kind=CRITICAL_KIND, template="urgent", urgency="high")
+        address = trust.verified_login_email_of_actor(duty)
+        if address:
+            queue_email(kind=DUTY_KIND, to_address=address, values={
+                "doctor_app_url": str(settings.CLINICIAN_APP_URL),
+                "staff_app_url": str(settings.STAFF_APP_URL)})
+            queued += 1
+    return queued
 
 
 def alert_critical_result(orderer_ref: str, request_ref: str = "") -> int:

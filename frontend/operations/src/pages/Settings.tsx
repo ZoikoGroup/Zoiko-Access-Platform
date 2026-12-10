@@ -12,6 +12,7 @@ import { Card, Pill, Table } from "../ui";
 import { NoStaff } from "./Appointments";
 import { t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
+import { CriticalCoverCard } from "./CriticalCover";
 
 /** The customer's rule (DEV-380): every staff login must use two-step sign-in. Only the
  *  administrator changes it, and must have it on themselves first. */
@@ -390,6 +391,7 @@ export function Settings({ staff }: { staff: Staff | null }) {
             <PrivilegesCard on={s.privileges_enforced ?? false} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             {s.market && <PackCard market={s.market} />}
             <BookingSystemCard />
+            {s.can_set_target && <CriticalCoverCard />}
             <Card title={t("ops.set2.timing")}>
               <Table headers={[t("ops.set2.colRule"), t("ops.set2.colValue"), t("ops.set2.colWhat")]} empty=""
                 rows={[
