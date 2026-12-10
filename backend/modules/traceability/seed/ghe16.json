@@ -124,8 +124,8 @@
   "req_id": "TC16",
   "group": "Acceptance",
   "title": "Mass send with one unapproved recipient in batch",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "test_clinic_notices.py: each recipient is checked on its own; one who is not approved is held back with a reason and the rest still get the notice (DEV-433)."
  },
  {
   "source": "GHE-16",
@@ -404,8 +404,8 @@
   "req_id": "TC51",
   "group": "Acceptance",
   "title": "Patient withdraws optional marketing consent",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "test_clinic_notices.py: marketing reaches only patients who said yes; withdrawing stops what is waiting while care messages still go (DEV-435)."
  },
  {
   "source": "GHE-16",
