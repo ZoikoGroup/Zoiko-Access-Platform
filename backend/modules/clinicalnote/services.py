@@ -23,6 +23,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
+from modules.trust import api as trust
 
 from .models import AmendReason, ClinicalNote, NoteAddendum, NoteAttachment, NoteState, ScanState
 
@@ -635,6 +636,10 @@ def sign(
             return meta_dict(note)  # repeating it is harmless
         if note.state != NoteState.DRAFT:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        # GHE-08 AT11 (DEV-487): where the clinic enforces credentials, a revoked, withdrawn or
+        # expired registration cannot sign. The draft stays a draft.
+        if not trust.credentials_allow(by, note.organization_ref, clock):
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["credentials"])
         note.state, note.signed_by_ref, note.signed_at = NoteState.SIGNED, by, utc_now(clock)
         note.entity_version += 1
         note.save(

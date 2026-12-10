@@ -749,7 +749,10 @@ export async function setEmail(email: string, currentPassword: string) {
 export interface MyRequest {
   id: string; kind: "lab_order" | "pharmacy_request" | "homecare_referral"; partner: string; label: string;
   urgency: "routine" | "urgent";
-  state: "requested" | "accepted" | "declined" | "in_progress" | "result_available" | "reviewed" | "cancelled";
+  /** "withdrawn": the lab or service took the report back; never shown as reviewed (AT14). */
+  state: "requested" | "accepted" | "declined" | "in_progress" | "result_available" | "reviewed" | "cancelled" | "withdrawn";
+  /** Reviewed by a doctor, final, current version, not withdrawn (GHE-08 AT14, DEV-493). */
+  reviewed_final?: boolean;
   consent: "pending" | "granted" | "declined" | "withdrawn" | "expired"; consent_expires_at: string | null;
   created_at: string; result_at: string | null; reviewed_at: string | null;
   values_ready?: boolean;

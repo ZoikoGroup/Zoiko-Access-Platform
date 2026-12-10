@@ -257,6 +257,9 @@ PACK_SIGNING_KEY = env("ZOIKO_PACK_SIGNING_KEY", "")
 # real, "console" is the development stand-in, "" (the default) sends nothing. Provider values come
 # from the environment and are never logged.
 TEXT_PROVIDER = env("TEXT_PROVIDER", "")
+# H-02 (DEV-480): texts each customer may send in a month; 0 (the default) means no budget. Over
+# it only routine texts (reminders, clinic news) are held back; essential texts always go.
+TEXT_MONTHLY_CAP = int(env("ZOIKO_TEXT_MONTHLY_CAP", "0") or 0)
 # Push notifications (A11): "webpush" sends, "console" logs only, "" sends nothing. Zoiko's VAPID
 # key is the raw P-256 private value, base64url; VAPID_SUBJECT is a mailto: or https: contact the
 # push services can use. Without both, the apps do not offer push.

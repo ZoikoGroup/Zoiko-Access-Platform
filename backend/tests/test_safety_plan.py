@@ -8,6 +8,7 @@ import pytest
 from foundation.cell_context import tenant_transaction
 from modules.evidence.models import AuditEvent
 from tests.test_orchestration import (
+    CLINICAL_FALLBACKS,
     CLINICAL_PATH,
     PLAN,
     begin,
@@ -31,7 +32,8 @@ def clinical_on(settings):
 
 def draft(p, key="lab-flow"):
     r = post(p, "staff/workflows/definitions", {
-        "key": key, "journey": "lab", "path": CLINICAL_PATH, "timer_policies": []})
+        "key": key, "journey": "lab", "path": CLINICAL_PATH,
+        "timer_policies": CLINICAL_FALLBACKS})                     # WF-T02 (DEV-498)
     assert r.status_code == 201, r.content
     return json.loads(r.content)["definition"]
 

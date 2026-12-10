@@ -1,13 +1,11 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
-"""The duty rota and agreed procedure for critical results (GHE-08 AT20, AT22) and the follow-up
-owed after an incident closes (AT54). DEV-593."""
+"""The duty rota and agreed procedure for critical results (GHE-08 AT20, AT22; DEV-593)."""
 import datetime as dt
 
 import pytest
 
 from foundation.cell_context import tenant_transaction
 from foundation.timeutil import FixedClock, utc_now
-from modules.trust import api as trust
 from modules.workflow.api import critical_cover
 from tests.test_exchange import (
     FAC,
@@ -18,7 +16,6 @@ from tests.test_exchange import (
     step,
     world,  # noqa: F401 - a fixture
 )
-from tests.test_incidents import made
 from tests.test_incidents import post as zoiko_post
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
@@ -143,28 +140,3 @@ def zoiko(world):
 
 def staff_post(platform, path, data, subject="zsam"):
     return zoiko_post(platform, path, data, subject)
-
-
-def follow(platform, ref, data, subject):
-    return staff_post(platform, f"platform/incidents/{ref}/follow-up", data, subject)
-
-
-def test_closing_a_serious_incident_owes_a_follow_up_that_holds_releases_when_late(world):
-    platform = zoiko(world)
-    ref = made(platform, subject="zsam", severity="sev1")
-    early = follow(platform, ref, {"note": "Nothing further found."}, "ziyer")
-    assert early.status_code == 409                               # not closed yet
-    r = staff_post(platform, f"platform/incidents/{ref}/resolve", {
-        "resolution": "Fixed.", "restoration_notice": "All customers were told it is back."})
-    assert r.status_code == 200, r.content
-    due = body(r)["incident"]["followup_due_on"]
-    assert due == (utc_now().date() + dt.timedelta(days=30)).isoformat()
-    with tenant_transaction(platform.ctx):
-        assert trust.serious_incident_summary()["followups_overdue"] == 0
-        month_on = FixedClock(utc_now() + dt.timedelta(days=32))
-        assert trust.serious_incident_summary(month_on)["followups_overdue"] == 1
-    data = {"note": "Checked the next 20 results: all correct."}
-    assert follow(platform, ref, data, "zsam").status_code == 403
-    assert follow(platform, ref, data, "ziyer").status_code == 200
-    with tenant_transaction(platform.ctx):
-        assert trust.serious_incident_summary(month_on)["followups_overdue"] == 0

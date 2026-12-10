@@ -2567,6 +2567,7 @@ def platform_readiness_one(
         labels = trust.actor_labels()
     out = _release_json(one, labels)
     out["history"] = [{**h, "actor": labels.get(h["actor"], "Zoiko staff")} for h in one["history"]]
+    out["safety_record"] = one["safety_record"]          # GHE-08 AT41 (DEV-494): one chain
     return JsonResponse({"release": out})
 
 
@@ -2825,8 +2826,6 @@ def platform_pack_step(
 
 def _incident_json(r: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
     return {
-        "followup_due_on": r["followup_due_on"], "followup_at": r["followup_at"],
-        "followup_note": r["followup_note"], "followup_by": labels.get(r["followup_by_ref"], ""),
         "id": r["public_id"],
         "title": r["title"],
         "severity": r["severity"],
@@ -2867,6 +2866,15 @@ def _incident_json(r: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
         "co_acknowledged_at": r["co_acknowledged_at"],
         "co_acknowledged_by": labels.get(r["co_acknowledged_by_ref"], "Zoiko staff")
         if r["co_acknowledged_by_ref"] else "",
+        # G-04 (DEV-479): 1 patient safety, 2 data isolation, 3 severity; null once resolved.
+        "priority": r["priority"], "priority_reason": r["priority_reason"],
+        # AT54 (DEV-484): the post-market follow-up a closed safety incident needs.
+        "followup_due_on": r["followup_due_on"], "followup_note": r["followup_note"],
+        "followup_by": labels.get(r["followup_by_ref"], "Zoiko staff")
+        if r["followup_by_ref"] else "",
+        "followup_at": r["followup_at"], "followup_overdue": r["followup_overdue"],
+        # AT38 (DEV-495): severity still unknown after the time a clinician has to evaluate it.
+        "assessment_overdue": r["assessment_overdue"],
     }
 
 
@@ -2901,7 +2909,8 @@ def platform_incidents(request: HttpRequest, auth: trust.Authenticated) -> HttpR
     with tenant_transaction():
         rows = trust.list_incidents()
         labels = trust.actor_labels()
-    return JsonResponse({"incidents": [_incident_json(r, labels) for r in rows]})
+    return JsonResponse({"incidents": [_incident_json(r, labels) for r in rows],
+                         "at_once": trust.incidents_at_once(rows)})
 
 
 def _safety_officer(auth: trust.Authenticated) -> str | None:
@@ -3146,6 +3155,22 @@ def platform_incident_safety(
     _support_or_safety(auth)
     with tenant_transaction():
         made = trust.flag_safety(incident_ref=incident_id, actor_public_id=auth.actor_public_id)
+        labels = trust.actor_labels()
+    return JsonResponse({"incident": _incident_json(made, labels)})
+
+
+@endpoint("POST")
+def platform_incident_followup(
+    request: HttpRequest, auth: trust.Authenticated, incident_id: str
+) -> HttpResponse:
+    """A safety officer (R12) records the post-market follow-up of a closed incident that touched
+    patient safety: what was checked once the fix had been in use (AT54, DEV-484)."""
+    _safety_officer(auth)
+    body = json_body(request)
+    with tenant_transaction():
+        made = trust.record_followup(
+            incident_ref=incident_id, note=body.get("note"), actor_public_id=auth.actor_public_id
+        )
         labels = trust.actor_labels()
     return JsonResponse({"incident": _incident_json(made, labels)})
 
@@ -6073,20 +6098,6 @@ def staff_critical_cover_protocol_end(
         workflow.critical_cover.end_protocol(
             organization_ref=org, protocol_ref=protocol_id, actor_ref=auth.actor_public_id)
     return JsonResponse({"ended": True})
-
-
-@endpoint("POST")
-def platform_incident_follow_up(
-    request: HttpRequest, auth: trust.Authenticated, incident_id: str
-) -> HttpResponse:
-    """{note}: what was found after a closed incident. A safety officer records it (DEV-593)."""
-    _safety_officer(auth)
-    body = json_body(request)
-    with tenant_transaction():
-        made = trust.record_followup(
-            incident_ref=incident_id, note=body.get("note"), actor_ref=auth.actor_public_id)
-        labels = trust.actor_labels()
-    return JsonResponse({"incident": _incident_json(made, labels)})
 
 
 @endpoint("GET")

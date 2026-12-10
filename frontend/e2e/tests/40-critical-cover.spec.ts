@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { LOGINS, PLATFORM, signIn } from "../helpers";
+import { LOGINS, signIn } from "../helpers";
 
-// Robot 40: cover for critical results and the follow-up after an incident (DEV-593). The lists are
+// Robot 40: cover for critical results (DEV-593). The lists are
 // given by the robot, so nothing is saved; the rules are covered by test_clinical_duty.py.
 async function sound(page: Page, name: string, show: Locator) {
   const found = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
@@ -35,37 +35,4 @@ test("a clinic administrator puts a doctor on duty for critical results", async 
   await page.getByRole("button", { name: "Put on duty" }).click();
   await expect.poll(() => sent.doctor).toBe("doc1");
   await sound(page, "critical-cover", page.getByRole("button", { name: "Put on duty" }));
-});
-
-test("a safety officer records the follow-up on a closed incident", async ({ page }) => {
-  test.setTimeout(200_000);
-  const incident = {
-    id: "robot-closed", title: "Robot: results feed stopped", severity: "sev1", happened_on: "2026-12-01",
-    details: "", status: "resolved", resolution: "Feed restarted.", resolved_on: "2026-12-02", recorded_by: "Zoiko system",
-    resolved_by: "Asha Support", assessed_by: "", assessment_note: "", safety_impact: false, handoff_note: "",
-    handoff_by: "", handoff_by_ref: "", handoff_evidence: "", handoff_checked_by: "", handoff_checked_at: null,
-    owner: "", deputy: "", owner_ref: "", deputy_ref: "", acknowledged_at: null, escalated_at: null,
-    all_paged_at: null, restoration_notice: "All customers were told.",
-    followup_due_on: "2027-01-01", followup_at: null, followup_note: "", followup_by: "",
-  };
-  await page.route("**/api/v1/auth/login", async (r) => {         // the robot's login may lack the role
-    const res = await r.fetch();
-    const body = await res.json();
-    if (body.roles?.length) body.roles = [...body.roles, { ...body.roles[0], role: "R12" }];
-    await r.fulfill({ response: res, json: body });
-  });
-  await page.route("**/api/v1/platform/incidents", (r) => r.fulfill({ json: { incidents: [incident] } }));
-  let said: Record<string, unknown> = {};
-  await page.route("**/api/v1/platform/incidents/robot-closed/follow-up", (r) => {
-    said = r.request().postDataJSON();
-    return r.fulfill({ json: { incident } });
-  });
-  await signIn(page, "platform", process.env.E2E_PLATFORM_LOGIN ?? PLATFORM.asker, PLATFORM.org, PLATFORM.password);
-  await page.getByRole("button", { name: "Incidents", exact: true }).first().click();
-  const field = page.getByLabel("Follow-up for Robot: results feed stopped");
-  await expect(field).toBeVisible({ timeout: 60_000 });
-  await field.fill("Checked the next 20 results.");
-  await sound(page, "follow-up", field);
-  await page.getByRole("button", { name: "Record the follow-up" }).click();
-  await expect.poll(() => said).toEqual({ note: "Checked the next 20 results." });
 });

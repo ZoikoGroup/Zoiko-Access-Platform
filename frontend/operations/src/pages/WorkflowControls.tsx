@@ -81,7 +81,9 @@ function SafetyPlan({ d, canWrite, busy, run }: {
 
 export function problem(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
-  return code === "POLICY_DENIED" ? t("ops.wf.notAllowed")
+  const fields = e instanceof ApiError ? e.fields : [];
+  return code === "POLICY_DENIED" && fields.includes("timer_policies") ? t("ops.wf.needsFallbacks")
+    : code === "POLICY_DENIED" ? t("ops.wf.notAllowed")
     : code === "CONFLICT_VERSION" ? t("ops.wf.notPossible")
     : code === "VALIDATION_FAILED" ? t("ops.wf.checkTyped")
     : code === "JURISDICTION_INACTIVE" ? t("ops.wf.countryRules")

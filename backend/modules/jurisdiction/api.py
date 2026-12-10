@@ -2,6 +2,7 @@
 
 This is the ONLY module other domain modules may import from `modules.jurisdiction`.
 """
+from . import drift
 from .manifest import CAPABILITIES
 from .services import (
     approve,
@@ -25,7 +26,8 @@ from .services import (
     validate,
 )
 
-__all__ = ["CAPABILITIES", "approve", "approved_markets", "create_pack", "customer_capabilities",
+__all__ = ["CAPABILITIES", "drift",
+           "approve", "approved_markets", "create_pack", "customer_capabilities",
            "data_request_days",
            "edit_pack",
            "emergency_number", "emergency_text",

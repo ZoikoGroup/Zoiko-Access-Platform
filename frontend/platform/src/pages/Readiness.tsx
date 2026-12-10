@@ -18,6 +18,7 @@ const WORDS: Record<string, string> = translated({
   recovery_exercised: "plat.readiness.recoveryExercised", operations_staffed: "plat.readiness.operationsStaffed",
   legal_authority: "plat.readiness.legalAuthorityForThe", clinical_partner: "plat.readiness.clinicalPartnerInPlace",
   clinical_safety_signoff: "plat.readiness.clinicalSafetySignOff", operating_entity: "plat.readiness.operatingEntity",
+  staff_trained: "plat.readiness.staffTrained",
   country_pack: "plat.readiness.signedCountryPackChecked",
   hazard_register: "plat.readiness.everyHazardAcceptedOr",
   open_incidents: "plat.readiness.noSeriousOrUnassessed",
@@ -180,7 +181,7 @@ function BudgetOverride({ rel, onDone }: { rel: ReleaseReadiness; onDone: () => 
 
 function ReleaseCard({ r, canWrite, canAttest, onDone }: { r: ReleaseReadiness; canWrite: boolean; canAttest: boolean; onDone: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
-  const clinical = (name: string) => name === "clinical_partner" || name === "clinical_safety_signoff";
+  const clinical = (name: string) => name === "clinical_partner" || name === "clinical_safety_signoff" || name === "staff_trained";
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">

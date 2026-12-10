@@ -30,9 +30,9 @@ class Command(BaseCommand):
             if c["blockers"]:
                 parts = ", ".join(f"{k}={v}" for k, v in sorted(c["blockers"].items()))
                 self.stdout.write(f"HOLD {c['id']}: {parts}")
-        if found["regulator_reports_due"]:
-            self.stdout.write(f"HOLD platform: regulator_reports_due="
-                              f"{found['regulator_reports_due']}")
+        for owed in ("regulator_reports_due", "incidents_open", "followups_waiting"):
+            if found[owed]:
+                self.stdout.write(f"HOLD platform: {owed}={found[owed]}")
         if found["state"] == HOLD:
             raise CommandError("decommission held: obligations remain (see above)")
         self.stdout.write(f"CLEAR ({found['scope']})")

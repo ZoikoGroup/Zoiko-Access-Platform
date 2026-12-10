@@ -11192,9 +11192,9 @@
     "summary": "AT37: a safety officer names the country whose regulator must hear of an incident."
    }
   },
-  "/platform/incidents/{incident_id}/follow-up": {
+  "/platform/incidents/{incident_id}/followup": {
    "post": {
-    "operationId": "post_platform_incident_follow_up",
+    "operationId": "post_platform_incident_followup",
     "parameters": [
      {
       "in": "path",
@@ -11253,7 +11253,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "{note}: what was found after a closed incident. A safety officer records it (DEV-593)."
+    "summary": "A safety officer (R12) records the post-market follow-up of a closed incident that touched     patient safety: what was checked once the fix had been in use (AT54, DEV-484)."
    }
   },
   "/platform/incidents/{incident_id}/handoff": {

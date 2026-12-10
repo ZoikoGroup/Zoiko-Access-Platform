@@ -489,11 +489,6 @@ class Incident(CellScopedModel):
     handoff_evidence = models.CharField(max_length=300, blank=True, default="")
     handoff_checked_by_ref = models.CharField(max_length=22, blank=True, default="")
     handoff_checked_at = models.DateTimeField(null=True, blank=True)
-    # AT54: a follow-up owed once a safety or serious incident is closed.
-    followup_due_on = models.DateField(null=True, blank=True)
-    followup_at = models.DateTimeField(null=True, blank=True)
-    followup_by_ref = models.CharField(max_length=22, blank=True, default="")
-    followup_note = models.CharField(max_length=500, blank=True, default="")
     # G-10: what customers and partners were told when service came back (SEV-0 and SEV-1).
     restoration_notice = models.CharField(max_length=1000, blank=True, default="")
     # AT37 (DEV-452): the country whose regulator must hear of it, and by when. The time limit
@@ -514,6 +509,16 @@ class Incident(CellScopedModel):
     security = models.BooleanField(default=False)
     co_acknowledged_at = models.DateTimeField(null=True, blank=True)
     co_acknowledged_by_ref = models.CharField(max_length=22, blank=True, default="")
+    # AT54 (DEV-484): closing an incident that touched patient safety starts a post-market
+    # follow-up: a safety officer records, by the due date, what was checked after the fix (did
+    # it hold, did it happen again, does the hazard register need a change). Late ones hold
+    # releases back.
+    followup_due_on = models.DateField(null=True, blank=True)
+    followup_note = models.CharField(max_length=600, blank=True, default="")
+    followup_by_ref = models.CharField(max_length=22, blank=True, default="")
+    followup_at = models.DateTimeField(null=True, blank=True)
+    # AT38 (DEV-495): set once when an incident of unknown severity was not evaluated in time.
+    assessment_overdue_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="incident_scope_idx")]

@@ -237,9 +237,14 @@ export interface IncidentRow {
   partner_ref: string;
   // G-06 (DEV-470): a security incident; joint when it also touches patient safety
   security: boolean; joint: boolean;
+  /** G-04 (DEV-479): 1 patient safety, 2 data isolation, 3 severity; null once resolved. */
+  priority: 1 | 2 | 3 | null; priority_reason: "patient_safety" | "data_isolation" | "severity" | "";
   co_acknowledged_at: string | null; co_acknowledged_by: string;
-  // DEV-593: the follow-up owed after closing
-  followup_due_on: string | null; followup_at: string | null; followup_note: string; followup_by: string;
+  /** AT54 (DEV-484): the post-market follow-up a closed safety incident needs. */
+  followup_due_on: string | null; followup_note: string; followup_by: string;
+  followup_at: string | null; followup_overdue: boolean;
+  /** AT38 (DEV-495): severity still unknown after the 4 hours a clinician has to evaluate it. */
+  assessment_overdue: boolean;
 }
 
 /** AT37 (DEV-452): time limits for reporting to each country's regulator, by severity. */
@@ -264,11 +269,12 @@ export const getIncidentNotices = async (id: string) =>
 export const sendIncidentNotice = (id: string, clinic: string, message: string) =>
   v1<{ notice: IncidentNotice }>(`platform/incidents/${encodeURIComponent(id)}/notices`, {
     method: "POST", body: JSON.stringify({ clinic, message }) });
-export const recordFollowUp = (id: string, note: string) =>
-  v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/follow-up`, { method: "POST", body: JSON.stringify({ note }) });
 
 /** The hand-written incident log. Reading: support and safety staff; adding and closing: support only. */
-export const getIncidents = async () => (await v1<{ incidents: IncidentRow[] }>("platform/incidents")).incidents;
+/** How many incidents are open together, and which to work first (G-04, DEV-479). */
+export interface IncidentsAtOnce { open: number; simultaneous: boolean; first: string | null; first_reason: IncidentRow["priority_reason"] }
+export const getIncidentLog = () => v1<{ incidents: IncidentRow[]; at_once: IncidentsAtOnce }>("platform/incidents");
+export const getIncidents = async () => (await getIncidentLog()).incidents;
 export const addIncident = (body: { title: string; severity: string; happened_on: string; details: string; safety_impact: boolean; security?: boolean }) =>
   v1<{ incident: IncidentRow }>("platform/incidents", { method: "POST", body: JSON.stringify(body) });
 export const assessIncident = (id: string, severity: string, note: string) =>
@@ -292,6 +298,10 @@ export const addShift = (body: { owner: string; deputy: string; starts_at: strin
   v1<{ shift: OnCallShift }>("platform/on-call", { method: "POST", body: JSON.stringify(body) });
 export const endShift = (id: string) =>
   v1<{ shift: OnCallShift }>(`platform/on-call/${encodeURIComponent(id)}/end`, { method: "POST", body: "{}" });
+export const recordFollowup = (id: string, note: string) =>
+  v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/followup`, {
+    method: "POST", body: JSON.stringify({ note }),
+  });
 export const resolveIncident = (id: string, resolution: string, restoration_notice = "") =>
   v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/resolve`, {
     method: "POST", body: JSON.stringify({ resolution, restoration_notice }),

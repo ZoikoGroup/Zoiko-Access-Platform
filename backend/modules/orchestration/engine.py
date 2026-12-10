@@ -514,46 +514,82 @@ def advance_automatically(
                 .select_for_update(of=("self",))
                 .filter(definition_key=definition_key, subject_ref=subject_ref, **_scope())
                 .exclude(state__in=TERMINAL).first())
-        if inst is None or inst.state == State.BLOCKED:
+        if inst is None:
             return None
-        path = list(inst.definition.path)
-        if to_state != "cancelled":
-            if to_state not in path or set(path) & CLINICAL and not getattr(
-                    settings, "WORKFLOW_CLINICAL_ENABLED", False):
-                return None
-            if not plan_ready(inst.definition):
-                return None                                # TC32: no approved safety plan
-            if inst.definition.required_capabilities:
-                from modules.jurisdiction import api as jurisdiction
+        moved, _why = move_on_record(inst, to_state, evidence_ref, actor="system",
+                                     idem_prefix=f"auto.{inst.public_id[:12]}", at=at, note=note,
+                                     now=now)
+        return moved
 
-                enabled = jurisdiction.customer_capabilities(require_context().tenant_id)
-                if set(inst.definition.required_capabilities) - set(enabled):
-                    return None
-            if path.index(to_state) <= path.index(inst.state):
-                return instance_dict(inst)                 # already there or further on
-        if not replay(inst)["ok"]:
-            return None                                    # frozen: a person must look first
-        when = {"at": at.astimezone(UTC).isoformat()} if at else {}
-        targets = (["cancelled"] if to_state == "cancelled"
-                   else path[path.index(inst.state) + 1: path.index(to_state) + 1])
-        for target in targets:
-            idem = f"auto.{inst.public_id[:12]}.{target}"[:64]
-            if _seen(inst, idem) is not None:
-                continue
-            old = inst.state
-            _stale_timers(inst)
-            inst.state = State(target)
-            inst.entity_version += 1
-            inst.save()
-            _append(inst, "transition", old, actor="system", purpose="OPERATIONS",
-                    evidence=[{"kind": EDGE_EVIDENCE[target], "ref": evidence_ref, **when}],
-                    note=_clean_note(note) if target == "cancelled" else "", idem=idem, now=now)
-            if target not in TERMINAL:
-                _start_timers(inst, now)
-            record(actor_ref="system", action=f"orchestration.{target}_automatically",
-                   object_type="workflow_instance", object_ref=inst.public_id,
-                   outcome=AuditOutcome.ALLOWED)
-        return instance_dict(inst)
+
+def move_on_record(
+    inst: WorkflowInstance, to_state: str, evidence_ref: str, *, actor: str, idem_prefix: str,
+    at: dt.datetime | None, note: str, now: dt.datetime,
+) -> tuple[dict[str, Any] | None, str]:
+    """The locked instance moves forward to `to_state` on a record someone else made (its own
+    module's, DEV-407, or a partner's message, DEV-499), one state at a time, each with its evidence
+    kind. Returns (the instance, "") or (None, why nothing moved)."""
+    if inst.state in TERMINAL:
+        return None, "finished"
+    if inst.state == State.BLOCKED:
+        return None, "blocked"
+    path = list(inst.definition.path)
+    if to_state != "cancelled":
+        if to_state not in path:
+            return None, "not_on_path"
+        if set(path) & CLINICAL and not getattr(settings, "WORKFLOW_CLINICAL_ENABLED", False):
+            return None, "clinical_off"
+        if not plan_ready(inst.definition):
+            return None, "no_safety_plan"                  # TC32: no approved safety plan
+        if inst.definition.required_capabilities:
+            from modules.jurisdiction import api as jurisdiction
+
+            enabled = jurisdiction.customer_capabilities(require_context().tenant_id)
+            if set(inst.definition.required_capabilities) - set(enabled):
+                return None, "country_rules"
+        if path.index(to_state) <= path.index(inst.state):
+            return instance_dict(inst), ""                 # already there or further on
+    if not replay(inst)["ok"]:
+        return None, "frozen"                              # a person must look first
+    when = {"at": at.astimezone(UTC).isoformat()} if at else {}
+    targets = (["cancelled"] if to_state == "cancelled"
+               else path[path.index(inst.state) + 1: path.index(to_state) + 1])
+    for target in targets:
+        idem = f"{idem_prefix}.{target}"[:64]
+        if _seen(inst, idem) is not None:
+            continue
+        old = inst.state
+        _stale_timers(inst)
+        inst.state = State(target)
+        inst.entity_version += 1
+        inst.save()
+        _append(inst, "transition", old, actor=actor, purpose="OPERATIONS",
+                evidence=[{"kind": EDGE_EVIDENCE[target], "ref": evidence_ref, **when}],
+                note=_clean_note(note) if target == "cancelled" else "", idem=idem, now=now)
+        if target not in TERMINAL:
+            _start_timers(inst, now)
+        record(actor_ref=actor, action=f"orchestration.{target}_automatically",
+               object_type="workflow_instance", object_ref=inst.public_id,
+               outcome=AuditOutcome.ALLOWED)
+    return instance_dict(inst), ""
+
+
+def mark_reconciling(inst: WorkflowInstance, evidence_ref: str, *, actor: str,
+                     now: dt.datetime) -> dict[str, Any]:
+    """The locked instance's outside outcome is unknown (GHE-12 WF-T45): health "reconciling",
+    which blocks closing until a person clears it with evidence of the resolution (WF-T54). The
+    state never changes. Marking it again changes nothing."""
+    if inst.overlay != Overlay.RECONCILING:
+        inst.overlay = Overlay.RECONCILING
+        inst.entity_version += 1
+        inst.save()
+        _append(inst, "overlay", inst.state, actor=actor,
+                evidence=[{"kind": "request_origin", "ref": evidence_ref}],
+                note="Outcome not known by the partner", now=now)
+        record(actor_ref=actor, action="orchestration.overlay_reconciling",
+               object_type="workflow_instance", object_ref=inst.public_id,
+               outcome=AuditOutcome.ALLOWED)
+    return instance_dict(inst)
 
 
 def subjects_moved_on(definition_key: str, evidence_ref: str) -> list[str]:
@@ -628,6 +664,11 @@ def advance(
             _clinical_must_be_on(inst.definition)
         if to_state in OWNER_ONLY_TARGETS and actor_public_id != inst.owner_ref:
             raise ZoikoError(ErrorCode.POLICY_DENIED)  # not on the responsible person's behalf
+        # GHE-08 AT11 (DEV-487): a clinical review is an attestation; where the clinic enforces
+        # credentials, it needs the reviewer's checked registration in force.
+        if (to_state == "clinical_reviewed"
+                and not trust.credentials_allow(actor_public_id, organization_ref, clock)):
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["credentials"])
         if inst.entity_version != expected_version:
             raise _conflict()                          # re-read; never a blind retry
         if inst.state in TERMINAL or inst.state == State.BLOCKED:
@@ -802,11 +843,28 @@ def fire_due_timers(*, clock: Clock | None = None, limit: int = 100) -> dict[str
                 inst.save()
                 _append(inst, "timer", inst.state, actor="system", note=f"timer:{timer.kind}",
                         now=now)
-            Escalation.objects.create(
-                instance=inst, timer=timer, owner_ref=timer.owner_ref or inst.owner_ref,
-                **_scope())
+            owner = _someone_present(timer.owner_ref or inst.owner_ref, inst)
+            esc = Escalation.objects.create(
+                instance=inst, timer=timer, owner_ref=owner,
+                created_at=now, **_scope())      # when it fired: how long it waits (DEV-486)
+            if owner != (timer.owner_ref or inst.owner_ref):
+                record(actor_ref="system", action="orchestration.escalation_rerouted",
+                       object_type="escalation", object_ref=esc.public_id,
+                       outcome=AuditOutcome.ALLOWED, details={"reason": "owner_inactive"})
             counts["fired"] += 1
     return counts
+
+
+def _someone_present(owner_ref: str, inst: WorkflowInstance) -> str:
+    """GHE-12 WF-T26 (DEV-500): a safety obligation is never left with nobody. When the person it
+    would go to has been suspended or has left, the escalation goes to the administrator who
+    published the journey instead. If they are gone too it stays where it was: the hourly check on
+    escalations nobody has taken still raises a platform incident (DEV-486)."""
+    gone = set(trust.inactive_actors())
+    if owner_ref not in gone:
+        return owner_ref
+    publisher = inst.definition.published_by_ref
+    return publisher if publisher and publisher not in gone else owner_ref
 
 
 def fire_all_tenants(limit: int = 100) -> int:

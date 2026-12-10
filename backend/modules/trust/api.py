@@ -56,7 +56,6 @@ from .family import (
     suspend_family_member,
     withdraw_family_member,
 )
-from .followup import record_followup
 from .identities import change as change_identity
 from .identities import mine as my_identities
 from .identity_match import decide as decide_match
@@ -79,14 +78,18 @@ from .incidents import (
     assess_incident,
     check_handoff,
     flag_safety,
+    followup_summary,
     get_incident,
     incident_dict,
+    incidents_at_once,
     list_incidents,
     open_platform_incident,
+    record_followup,
     record_handoff,
     record_system_incident,
     resolve_incident,
     serious_incident_summary,
+    still_owed,
 )
 from .models import ActorType, CareBasis, Status, TenantType
 from .name_checks import BASES as NAME_CHECK_BASES
@@ -235,7 +238,6 @@ __all__ = [
     "acknowledge_incident", "assign_incident", "incident_timeline", "on_call_staff",
     "add_on_call_shift", "check_handoff", "end_on_call_shift", "flag_safety", "on_call_rota",
     "add_member_role", "end_member_role", "roles_allowed_here",
-    "record_followup",
     "ActorType", "Authenticated", "CareBasis", "INVITABLE_ROLES", "LoginResult", "Status",
     "TenantType", "active_roles", "actor_labels", "approve_proxy_grant", "assign_role",
     "inactive_actors", "incident_dict",
@@ -248,8 +250,10 @@ __all__ = [
     "is_clinician_at",
     "link_person_to_actor", "list_releases", "list_tenants", "login", "add_release",
     "add_incident", "assess_incident", "get_incident", "list_incidents", "open_platform_incident",
+    "incidents_at_once",                                                     # G-04, DEV-479
+    "record_followup", "followup_summary",
     "record_handoff",
-    "record_system_incident", "resolve_incident", "serious_incident_summary",
+    "record_system_incident", "resolve_incident", "serious_incident_summary", "still_owed",
     "cancel_change", "decide_change", "list_changes", "request_change",
     "onboard_customer", "organization_names", "set_customer_country", "set_customer_sign_up",
     "sso_finish", "sso_providers", "sso_start",

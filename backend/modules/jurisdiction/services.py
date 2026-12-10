@@ -90,10 +90,20 @@ def _check(decision: policy.Decision, actor: str, operation: str, org: str | Non
                          organization_public_id=org)
 
 
-def _audit(actor: str, action: str, pack: CountryPack, outcome: AuditOutcome = AuditOutcome.ALLOWED
-           ) -> None:
+def _features(pack: CountryPack) -> dict[str, Any]:
+    """GHE-08 AT53 (DEV-492): which features the pack asks to switch on, for which country, so the
+    audit trail shows what was requested and approved, not only that a pack moved."""
+    asked = sorted(n for n, v in pack.manifest.get("capabilities", {}).items() if v)
+    # Audit details are flat (foundation.payloads): one key per feature, never a list.
+    return {"country": pack.country, "revision": pack.revision, "asks_count": len(asked),
+            **{f"asks_{name}": True for name in asked}}
+
+
+def _audit(actor: str, action: str, pack: CountryPack, outcome: AuditOutcome = AuditOutcome.ALLOWED,
+           extra: dict[str, Any] | None = None) -> None:
     record(actor_ref=actor, action=f"jurisdiction.{action}", object_type="country_pack",
-           object_ref=pack.public_id, outcome=outcome, reason_code=pack.status)
+           object_ref=pack.public_id, outcome=outcome, reason_code=pack.status,
+           details={**_features(pack), **(extra or {})})
 
 
 def _rehash(pack: CountryPack) -> None:
@@ -147,6 +157,7 @@ def edit_pack(
 
 
 def _move(row: CountryPack, status: str, actor: str, action: str, note: str = "") -> None:
+    before = enabled_capabilities(row.country)
     row.status = status
     if note or action in ("reject", "suspend"):
         row.note = note
@@ -157,7 +168,12 @@ def _move(row: CountryPack, status: str, actor: str, action: str, note: str = ""
     row.entity_version += 1
     row.save(update_fields=["status", "note", "signature", "signing_key_id", "entity_version",
                             "updated_at"])
-    _audit(actor, action, row)
+    after = enabled_capabilities(row.country)
+    # AT53: what this step actually switched on or off for the country's customers.
+    _audit(actor, action, row, extra={
+        "switched_on_count": len(after - before), "switched_off_count": len(before - after),
+        **{f"on_{name}": True for name in sorted(after - before)},
+        **{f"off_{name}": True for name in sorted(before - after)}})
 
 
 def validate(
@@ -234,7 +250,8 @@ def approve(
         PackApproval(pack=row, role=role, approver_ref=actor_public_id,
                      content_hash=row.content_hash, **_scope()).save()
         record(actor_ref=actor_public_id, action=f"jurisdiction.approved_{role}",
-               object_type="country_pack", object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
+               object_type="country_pack", object_ref=row.public_id, outcome=AuditOutcome.ALLOWED,
+               details=_features(row))
         if len(existing) + 1 == len(APPROVAL_ROLES):
             _move(row, PackStatus.SIGNED, actor_public_id, "signed")
         return pack_dict(row)

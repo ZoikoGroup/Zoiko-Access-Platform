@@ -62,6 +62,7 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "comms.contact_done.v1": ("contact_fallback", ("fallback_ref", "actor_ref"), ()),
     "integration.partner_notice.v1": ("partner_notice",
                                       ("notice_ref", "person_ref", "notice", "kind"), ()),
+    "integration.partner_workflow.v1": ("inbound_event", ("message_ref", "kind"), ()),
     "workflow.changed.v1": ("workflow", ("instance_ref", "kind", "state", "overlay"), ()),
     "access.denied.v1": ("access_decision", ("operation", "purpose", "reason"), ()),
     # Possible duplicate patients (DEV-180) and merging them (DEV-365). Published since DEV-180 but

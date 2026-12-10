@@ -263,6 +263,7 @@ FIELDS: dict[str, str] = {
     "incident_ref": "object_ref",                                   # DEV-428: a platform incident
     "batch_ref": "object_ref",                                      # DEV-434: a notice batch
     "notice_ref": "object_ref", "fact_ref": "external_ref",         # DEV-450: partner notices
+    "message_ref": "object_ref",                                    # DEV-499: a partner message
 }
 # Every name for a login: who did, approved, checked, owns or watches something.
 FIELDS.update(dict.fromkeys((
@@ -275,9 +276,8 @@ FIELDS.update(dict.fromkeys((
     "author_ref", "blocked_owner_ref", "booked_by_ref", "cancelled_by_ref", "changed_by_ref",
     "checked_by_ref", "clinical_owner_ref", "closed_by_ref", "consent_by_ref", "signed_by_ref",
     "created_by_ref", "decided_by_ref",
-    "ended_by_ref", "fallback_ref", "first_reviewer_ref", "handoff_by_ref",
+    "ended_by_ref", "fallback_ref", "first_reviewer_ref", "followup_by_ref", "handoff_by_ref",
     "handoff_checked_by_ref", "hold_by_ref",
-    "followup_by_ref",                                                # DEV-593
     "identity_checked_by_ref", "joined_by_ref", "on_hold_owner_ref", "owner_ref",
     "proposed_by_ref", "provider_ref", "published_by_ref", "recorded_by_ref", "referrer_ref",
     "requested_by_ref", "resolved_by_ref", "responded_by_ref",

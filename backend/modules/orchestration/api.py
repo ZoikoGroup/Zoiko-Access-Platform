@@ -2,6 +2,7 @@
 
 This is the ONLY module other domain modules may import from `modules.orchestration`.
 """
+from . import integrity, unresolved
 from .definitions import (
     approve_plan,
     create_definition,
@@ -35,6 +36,7 @@ from .engine import (
 )
 
 __all__ = [
+    "integrity", "unresolved",
     "advance", "advance_automatically", "approve_plan", "subjects_moved_on",
     "create_definition", "create_from_template",
     "edit_definition", "fire_all_tenants", "fire_due_timers",

@@ -17,6 +17,7 @@ from .fhir import (
 )
 from .inbound import (
     create_client,
+    hold_workflow_message,
     issue_client_secret,
     list_clients,
     list_events,
@@ -26,6 +27,7 @@ from .inbound import (
     rotate_client_secret,
     set_client_state,
     set_patient_id_authority,
+    workflow_message,
 )
 from .jobs_retry import retry_all_tenants
 from .models import FhirQuarantineState
@@ -49,6 +51,8 @@ from .services import (
 )
 
 __all__ = [
+    "hold_workflow_message",
+    "workflow_message",
     "parse_payload",
     "partner_slo",
     "subprocessors",

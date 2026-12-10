@@ -208,3 +208,10 @@ def ready_to_accept(hazard_ref: str) -> bool:
     states = list(HazardControl.objects.filter(hazard_ref=hazard_ref, **_scope())
                   .values_list("state", flat=True))
     return ControlState.VERIFIED in states and ControlState.PROPOSED not in states
+
+
+def verified_test_refs() -> list[str]:
+    """The tests named by verified (not withdrawn) controls: the safety-critical tests a release's
+    build must pass (GHE-08 AT50, DEV-490)."""
+    return sorted(set(HazardControl.objects.filter(state=ControlState.VERIFIED, **_scope())
+                      .values_list("test_ref", flat=True)))

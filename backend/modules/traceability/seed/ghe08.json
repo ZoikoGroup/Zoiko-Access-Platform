@@ -429,6 +429,6 @@
   "group": "Acceptance",
   "title": "Incident/requalification triggers required postmarket follow-up.",
   "status": "partly",
-  "evidence": "Closing a safety, SEV-0 or SEV-1 incident owes a follow-up in 30 days that a safety officer records; an overdue one holds releases (test_clinical_duty.py, DEV-593). There is no requalification concept to trigger one."
+  "evidence": "Closing an incident that touched patient safety starts a post-market follow-up due in 30 days; only a safety officer records it, once; a late one holds every release (test_incident_followup.py, DEV-484). No requalification event exists to start one."
  }
 ]
