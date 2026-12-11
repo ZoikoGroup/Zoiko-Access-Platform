@@ -436,8 +436,8 @@
   "req_id": "T-55",
   "group": "Observability, incident and offboarding",
   "title": "On connector suspension, in-flight healthcare obligations remain tracked and assigned.",
-  "status": "partly",
-  "evidence": "A paused or halted connector keeps every operation in its own state (DEV-221), and an operation that gives up opens a \"Settle a partner operation\" item in the clinic's work queue, due within the clinic's response target, which staff claim and which closes on a final answer (test_partner_work.py, DEV-226). A connector being switched off by a person (rather than failing) does not yet open work for what it had in flight."
+  "status": "met",
+  "evidence": "A paused or halted connector keeps every operation in its own state (DEV-221), and one that gives up opens a 'Settle a partner operation' item in the clinic's work queue, which staff claim and which closes on a final answer (test_partner_work.py, DEV-226). When Zoiko suspends a connector, nothing more is sent or asked, each unfinished operation goes to its clinic's queue the same way, and it cannot be sent again while suspended (test_connector_suspension.py, DEV-602). Paused webhook addresses are not connectors and open no work."
  },
  {
   "source": "GHE-13",

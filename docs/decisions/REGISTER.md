@@ -5039,3 +5039,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** the same `messaging` switch covers all three. Account and security emails and staff messages are not held.
 - **Not covered:** a message already waiting for quiet hours to end is not checked again if the pack is suspended meanwhile; plain SMTP is treated as the development mailbox.
 - **Checked:** `tests/test_email_market.py`, `tests/test_text_market.py`, robot 45.
+
+### DEV-602: a suspended connector hands its unfinished work to the clinics (GHE-13 T-55, 10 December 2026)
+
+- **Why:** suspending a connector's certification stopped new use, but the worker still sent what was queued and nothing told the clinics.
+- **What:** on its next pass the worker marks each queued, received or unknown operation of a suspended connector as needing a person, which puts it on that clinic's work queue. Nothing more is sent or asked. "Try again" is refused while it is suspended. Staff see why; whoever suspends is told what it does.
+- **Choices made:** it uses the existing "gave up" state, so no new state or migration. Queued work is handed over rather than held, because a suspended version is never resumed.
+- **Not covered:** a call already in progress at the moment of suspension is picked up on a later pass. Paused webhook addresses open no work.
+- **Checked:** `tests/test_connector_suspension.py`, robot 46.
