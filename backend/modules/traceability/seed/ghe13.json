@@ -413,7 +413,7 @@
   "group": "Observability, incident and offboarding",
   "title": "Spoofed source or forged source-review attestation is rejected and alerted.",
   "status": "partly",
-  "evidence": "test_partner_events.py: a forged or unknown signature is refused. Nothing alerts."
+  "evidence": "A forged or unknown signature is refused (test_partner_events.py). Five wrong signatures for one real key within a minute also open one platform incident that names the key and holds no message; a key that does not exist counts for nothing, so guessing cannot flood the log (test_partner_forgery.py, DEV-599). A forged source-review attestation is not modelled."
  },
  {
   "source": "GHE-13",
@@ -469,7 +469,7 @@
   "group": "Clinical safety and user-facing claims",
   "title": "Partner critical-result webhook cannot silently replace independent approved urgent notification channel.",
   "status": "partly",
-  "evidence": "A result a partner delivers can be rated critical (DEV-307). That rating never travels as a webhook to a person: it shows as a red mark on the ordering doctor's page and separately sends the person who ordered it an email from our own system, to a confirmed address only, once (DEV-310, test_exchange.py). There is no approved list of urgent channels, no text or phone alert, and no reminder if the result stays unreviewed."
+  "evidence": "A result a partner delivers can be rated critical (DEV-307). That rating never travels as a webhook to a person: it shows as a red mark on the ordering doctor's page and separately sends the person who ordered it an email from our own system, to a confirmed address only (DEV-310, test_exchange.py). Two hours later, if it is still unreviewed, not held, withdrawn or disputed, a reminder goes by the same route once, and the doctor's page says so; with no confirmed address the clinic is told to reach them (test_critical_reminder.py, DEV-598). There is still no approved list of urgent channels and no text or phone alert."
  },
  {
   "source": "GHE-13",

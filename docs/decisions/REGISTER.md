@@ -5023,3 +5023,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Trace:** T-11 is "partly", not "met": the protection is by absence, and the check itself is unbuilt.
 - **Checked:** `tests/test_partner_patient_reads.py`.
 
+### DEV-598: a critical result nobody has reviewed gets a reminder (GHE-13 T-59, 9 December 2026)
+
+- **Why:** the matrix said there was no reminder if a critical partner result stayed unreviewed. One email was the only warning.
+- **What:** two hours after a result rated critical arrives, if it is still unreviewed, not held, not withdrawn and not in an open dispute, the person who ordered it gets one more email, from our own system, to a confirmed address only. A worker check runs every five minutes. With no confirmed address, the clinic's urgent-failure list shows it. The doctor's page says "A reminder went out at ...".
+- **Choices made:** two hours is my figure, not the document's. One reminder, not a repeating one. The reminder holds no result values.
+- **Not covered:** an approved list of urgent channels, and any text or phone alert.
+- **Checked:** `tests/test_critical_reminder.py`, robot 43. Migration `exchange/0018_critical_reminded`.

@@ -862,6 +862,7 @@ export const en = {
   "clin.res.cannotReview": "It cannot be marked reviewed now: a newer version may have arrived, it may still be preliminary, the patient may be disputing it, or their records are being checked for a duplicate. Reload and read the notices on it.",
   "clin.res.urgent": "urgent",
   "clin.res.critical": "CRITICAL RESULT",
+  "clin.res.reminded": "A reminder went out at {when}: this result is still not reviewed.",
   "clin.res.abnormal": "abnormal",
   "clin.res.unrated": "not rated by the lab",
   "clin.res.version": "{what}: version {n}",

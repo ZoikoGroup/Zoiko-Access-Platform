@@ -20,6 +20,7 @@ from .exchange_alerts import (
     alert_critical_result,
     alert_duty_doctors,
     open_urgent_failures,
+    remind_unreviewed_critical,
     resolve_urgent_failure,
     send_escalation_alerts,
 )
@@ -44,7 +45,7 @@ from .subscribers import register_subscribers
 __all__ = [
     "push",
     "alert_phone",
-    "alert_critical_result", "alert_duty_doctors",
+    "alert_critical_result", "alert_duty_doctors", "remind_unreviewed_critical",
     "check_report", "list_contact_problems", "report_contact_problem",   # TC15, TC46
     "CONTACT_NEEDS", "CONTACT_OUTCOMES", "CONTACT_WAYS", "get_fallback", "needs_of",
     "record_contact", "set_needs",                                       # TC39, DEV-449
