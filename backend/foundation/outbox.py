@@ -18,6 +18,7 @@ serialized (the services will lock the aggregate row). It is not a global total 
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import re
 import secrets
 import uuid
@@ -25,15 +26,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from django.conf import settings
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Exists, OuterRef
 
-from .event_catalog import EVENTS
+from .event_catalog import EVENTS, off_catalogue
 from .models import OutboxEvent, OutboxState
 from .payloads import check_reference_payload
 from .request_context import get_request_id, new_request_id
 from .timeutil import Clock, require_aware, utc_now
 
+log = logging.getLogger("zoiko.outbox")
 MAX_ATTEMPTS = 10
 _EVENT_TYPE = re.compile(r"^[A-Za-z][A-Za-z0-9_.]{0,90}\.v[0-9]{1,3}$")
 _NAME = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
@@ -50,6 +53,13 @@ def _check_against_catalogue(event_type: str, aggregate_type: str, body: dict[st
     keys = set(body)
     if aggregate_type != about or not set(always) <= keys or keys - set(always) - set(sometimes):
         raise OutboxError(f"{event_type} does not match its catalogue entry")
+    wrong = off_catalogue(event_type, body)
+    if wrong:
+        # Tests and development stop here, so every test that publishes checks the catalogue's
+        # types (DEV-600); production records it and still publishes, never failing a booking.
+        if getattr(settings, "ZOIKO_STRICT_EVENTS", False):
+            raise OutboxError(f"{event_type}: {', '.join(wrong)} not as the catalogue says")
+        log.warning("event_off_catalogue type=%s fields=%s", event_type, ",".join(wrong))
 
 
 class OutboxError(RuntimeError):

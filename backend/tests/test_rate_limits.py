@@ -101,6 +101,41 @@ def test_safety_critical_work_is_not_blocked_by_the_customer_cap(p, settings):
     assert p.get("clinician/schedule", subject="doc").status_code == 200
 
 
+# ------------------------------------------------------------------ safety governed apart (DEV-591)
+def test_a_logins_other_traffic_never_uses_up_its_safety_budget(p):
+    for _ in range(4):
+        p.get("me", subject="doc")
+    assert p.get("me", subject="doc").status_code == 429            # reading budget gone
+    assert p.get("clinician/schedule", subject="doc").status_code == 200
+
+
+def test_safety_work_has_its_own_limit_and_never_uses_up_the_others(p, settings):
+    settings.RATE_LIMITS = {**settings.RATE_LIMITS, "actor_safety": 3}
+    for _ in range(3):
+        assert p.get("clinician/schedule", subject="doc").status_code == 200
+    assert p.get("clinician/schedule", subject="doc").status_code == 429
+    assert p.get("me", subject="doc").status_code == 200            # reading budget untouched
+
+
+def test_one_region_has_a_cap_across_customers_but_never_on_safety_work(p, settings):
+    settings.RATE_LIMITS = {**settings.RATE_LIMITS, "actor_read": 100, "tenant": 100, "cell": 6}
+    other = Practice()
+    codes = [c.get("me", subject=who).status_code for c in (p, other) for who in ("pat", "ops")]
+    codes += [p.get("me", subject="ops").status_code for _ in range(3)]
+    assert codes[:6] == [200] * 6 and codes[6] == 429
+    assert other.get("me", subject="pat").status_code == 429        # the whole region, not one
+    assert p.get("clinician/schedule", subject="doc").status_code == 200
+
+
+def test_moving_a_pathway_and_handling_an_incident_are_safety_work():
+    for route in ("staff/workflows/<str:instance_id>/<str:step>",
+                  "platform/incidents/<str:incident_id>/acknowledge",
+                  "exchange/requests/<str:request_id>/result"):
+        assert ratelimit.kinds_for(route, "POST", "a", "t", "c") == [("actor_safety", "a")]
+    assert ratelimit.kinds_for("me", "GET", "a", "t", "c") == [
+        ("actor_read", "a"), ("tenant", "t"), ("cell", "c")]
+
+
 def test_a_new_minute_starts_afresh(p):
     later = FixedClock(utc_now().replace(second=0, microsecond=0))
     for _ in range(5):

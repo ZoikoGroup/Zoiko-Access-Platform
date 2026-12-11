@@ -57,6 +57,7 @@ urlpatterns = [
     path("me", views.me),
     path("portal/overview", views.portal_overview),
     path("exchange/partners", views.exchange_partners),
+    path("exchange/partners/<str:partner_id>/<str:step>", views.exchange_partner_step),  # DEV-610
     path("exchange/mine", views.exchange_mine),
     # Before the generic "<step>" routes below, which would otherwise catch "dispute" (DEV-385).
     path("exchange/mine/<str:request_id>/dispute", result_holds.exchange_mine_dispute),
@@ -245,6 +246,7 @@ urlpatterns = [
     path("staff/integrations/partners", views.staff_partners),
     path("staff/integrations/partners/<str:client_id>/<str:step>", views.staff_partner_step),
     path("staff/integrations/inbound", views.staff_inbound_events),
+    path("staff/integrations/offboard", views.staff_integrations_offboard),       # DEV-594
     path("partner-events", views.partner_events),
     path("fhir", views.fhir_inbound),
     path("hl7", views.hl7_inbound),
@@ -452,6 +454,8 @@ urlpatterns = [
     path("staff/connector/circuits", views.staff_connector_circuits),
     path("staff/connector/circuits/<str:connector_key>/reset", views.staff_connector_circuit_reset),
     path("platform/connectors", views.platform_connectors),
+    path("platform/connectors/<str:connector_key>/compatibility",           # T-48, DEV-612
+         views.platform_connector_compatibility),
     path("platform/connectors/<str:connector_key>/<str:step>", views.platform_connector_step),
     path("platform/certification-applications/<str:application_id>/<str:step>",
          views.platform_certification_application),

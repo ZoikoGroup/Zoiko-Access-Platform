@@ -3,7 +3,7 @@ import { t } from "@shared/i18n";
 import { OlderButton, usePagedList } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
 import { StepHistory } from "@shared/StepHistory";
-import { cancelExchangeRequest, getExchangeHistory, getPatients, listExchangePartners, listExchangeRequestsPage, sendExchangeRequest } from "../api";
+import { cancelExchangeRequest, getExchangeHistory, getExchangePartners, getPatients, listExchangeRequestsPage, partnerConnection, sendExchangeRequest, type ExchangePartner } from "../api";
 import type { ExchangeRequest, ExchangeState, PatientRow } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
 
@@ -73,7 +73,7 @@ function Row({ r, onDone }: { r: ExchangeRequest; onDone: () => Promise<void> })
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
-        <b>{r.label} <Pill kind={state.kind}>{t(state.textKey)}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">{t("ops.pr.urgentPill")}</Pill></>}{r.on_hold && <> <Pill kind="warn">{t("ops.pr.onHoldPill")}</Pill></>}{r.consent === "pending" && r.state === "requested" && <> <Pill kind="info">{t("ops.pr.consentPendingPill")}</Pill></>}{r.consent === "declined" && <> <Pill kind="bad">{t("ops.pr.consentDeclinedPill")}</Pill></>}{r.consent === "withdrawn" && <> <Pill kind="bad">{t("ops.pr.consentWithdrawnPill")}</Pill></>}</b>
+        <b>{r.label} <Pill kind={state.kind}>{t(state.textKey)}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">{t("ops.pr.urgentPill")}</Pill></>}{r.critical_overdue && <> <Pill kind="bad">{t("ops.pr.criticalOverduePill")}</Pill></>}{r.on_hold && <> <Pill kind="warn">{t("ops.pr.onHoldPill")}</Pill></>}{r.consent === "pending" && r.state === "requested" && <> <Pill kind="info">{t("ops.pr.consentPendingPill")}</Pill></>}{r.consent === "declined" && <> <Pill kind="bad">{t("ops.pr.consentDeclinedPill")}</Pill></>}{r.consent === "withdrawn" && <> <Pill kind="bad">{t("ops.pr.consentWithdrawnPill")}</Pill></>}</b>
         <small>{t("ops.pr.metaLine", { kind: KIND[r.kind] ? t(KIND[r.kind]) : r.kind, partner: r.partner, token: r.token, patient: r.patient_name || r.patient, refNo: r.ref_no })}</small>
         {r.state === "declined" && r.decision_note && <small>{t("ops.claims.reasonGiven", { reason: r.decision_note })}</small>}
         {r.state === "result_available" && <small>{t("ops.pr.resultRefNote", { ref: r.result_ref ?? "" })}</small>}
@@ -95,14 +95,15 @@ const requestKey = (r: ExchangeRequest) => r.id;
 
 export function PartnerRequests() {
   const { rows, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(listExchangeRequestsPage, getRequests, requestKey);
-  const [partners, setPartners] = useState<{ id: string; name: string }[] | null>(null);
+  const [partners, setPartners] = useState<ExchangePartner[] | null>(null);
+  const [canDisconnect, setCanDisconnect] = useState(false);
   const [patients, setPatients] = useState<PatientRow[] | null>(null);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const [r, p, pt] = await Promise.all([listExchangeRequestsPage(), listExchangePartners(), getPatients()]);
-      applyFirst(r); setPartners(p); setPatients(pt); setError("");
+      const [r, p, pt] = await Promise.all([listExchangeRequestsPage(), getExchangePartners(), getPatients()]);
+      applyFirst(r); setPartners(p.partners); setCanDisconnect(p.can_disconnect); setPatients(pt); setError("");
     } catch (e) { setError(e instanceof Error ? e.message : t("common.couldNotLoad")); }
   }, [applyFirst]);
   useEffect(() => { void load(); }, [load]);
@@ -123,9 +124,61 @@ export function PartnerRequests() {
         </Card>
         <Card title={t("ops.pr.sendARequest")}>
           {partners === null || patients === null ? <div className="empty">{t("common.loading")}</div>
-            : <Send partners={partners} patients={patients} onDone={load} />}
+            : <Send partners={partners.filter((p) => !p.disconnected)} patients={patients} onDone={load} />}
         </Card>
+        {partners !== null && partners.length > 0 && (
+          <Card title={t("ops.pr.connectionsTitle")} sub={t("ops.pr.connectionsSub")}>
+            {partners.map((p) => <Connection key={p.id} p={p} canAct={canDisconnect} onDone={load} />)}
+          </Card>
+        )}
       </div>
     </>
+  );
+}
+
+/** T-39 (DEV-610): stop, or start again, working with one partner. Open requests go on hold for their sender. */
+function Connection({ p, canAct, onDone }: { p: ExchangePartner; canAct: boolean; onDone: () => Promise<void> }) {
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  async function go(step: "disconnect" | "reconnect") {
+    setBusy(true); setError(""); setNote("");
+    try {
+      const done = (await partnerConnection(p.id, step, reason.trim())).connection;
+      setNote(step === "disconnect"
+        ? t("ops.pr.disconnectedNote", { n: done.held ?? 0 })
+        : t("ops.pr.reconnectedNote", { n: done.released ?? 0 }));
+      setAsking(false); setReason("");
+      await onDone();
+    } catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
+      <div className="info">
+        <b>{p.name} {p.disconnected
+          ? <Pill kind="bad">{t("ops.pr.disconnectedPill")}</Pill>
+          : <Pill kind="ok">{t("ops.pr.connectedPill")}</Pill>}</b>
+        {note && <small role="status">{note}</small>}
+        {error && <div className="error" role="alert">{error}</div>}
+      </div>
+      {canAct && (p.disconnected
+        ? <div className="row"><button className="btn ghost" disabled={busy} onClick={() => void go("reconnect")}>{t("ops.pr.reconnect")}</button></div>
+        : asking
+          ? <div className="notice" role="group" aria-label={t("ops.pr.disconnectLabel", { name: p.name })}>
+              {t("ops.pr.disconnectWarning")}
+              <label className="field">
+                <span>{t("ops.pr.disconnectReason")}</span>
+                <input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
+              </label>
+              <div className="form-row">
+                <button className="btn" disabled={busy || reason.trim().length < 5} onClick={() => void go("disconnect")}>{t("ops.pr.disconnect")}</button>
+                <button className="btn ghost" onClick={() => setAsking(false)}>{t("ops.exc.cancel")}</button>
+              </div>
+            </div>
+          : <div className="row"><button className="btn ghost" onClick={() => setAsking(true)}>{t("ops.pr.disconnect")}</button></div>)}
+    </div>
   );
 }

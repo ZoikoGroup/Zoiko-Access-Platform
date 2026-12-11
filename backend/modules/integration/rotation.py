@@ -20,6 +20,8 @@ def rotate(batch: int, dry_run: bool) -> RotationResult:
                 tenant_id=ctx.tenant_id, scope=scope, batch=batch, dry_run=dry_run)
             total += rotate_model(
                 PartnerClient,
-                fields={"secret_enc": lambda r: f"integration:{r.public_id}:client-secret"},
+                fields={"secret_enc": lambda r: f"integration:{r.public_id}:client-secret",
+                        "previous_secret_enc":                       # T-14 (DEV-503)
+                            lambda r: f"integration:{r.public_id}:client-secret"},
                 tenant_id=ctx.tenant_id, scope=scope, batch=batch, dry_run=dry_run)
     return total

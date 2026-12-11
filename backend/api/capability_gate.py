@@ -150,6 +150,7 @@ UNGATED: dict[str, str] = {
         "exchange/mine/<str:request_id>/<str:step>", "exchange/mine/<str:request_id>/trend",
         "exchange/mine/<str:request_id>", "exchange/mine/<str:request_id>/values",
         "exchange/partners", "exchange/requests",
+        "exchange/partners/<str:partner_id>/<str:step>",                  # T-39, DEV-610
         "exchange/mine/<str:request_id>/dispute", "exchange/requests/<str:request_id>/dispute",
         "exchange/requests/<str:request_id>/<str:step>",
         "exchange/requests/<str:request_id>/attachments",
@@ -230,7 +231,7 @@ UNGATED: dict[str, str] = {
         "staff/connector/<str:operation_id>/resolve", "staff/connector/circuits",
         "staff/connector/circuits/<str:connector_key>/reset", "staff/integrations/deliveries",
         "staff/integrations/deliveries/<str:delivery_id>/redrive",
-        "staff/integrations/inbound", "staff/integrations/partners",
+        "staff/integrations/inbound", "staff/integrations/offboard", "staff/integrations/partners",
         "staff/integrations/partners/<str:client_id>/<str:step>",
         "staff/integrations/webhooks", "staff/integrations/webhooks/<str:endpoint_id>/<str:step>",
         "webhooks/sendgrid/events", "webhooks/twilio/status", "webhooks/ses/events",

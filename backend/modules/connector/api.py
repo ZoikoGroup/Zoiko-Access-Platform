@@ -20,7 +20,9 @@ from .certification import is_live
 from .circuit import circuits, is_down
 from .circuit import reset as reset_circuit
 from .services import (
+    cancel_unsent,
     get_operation,
+    hold_switched_off,
     is_source_confirmed,
     list_operations,
     operation_history,
@@ -38,6 +40,7 @@ __all__ = [
     "Outcome", "certification", "circuits", "is_down", "is_live", "is_simulated", "plugins",
     "reset_circuit",
     "PartnerResult", "get_operation", "is_source_confirmed", "list_operations",
-    "operation_history", "reconcile_due", "recover_stuck", "redrive", "register", "registered",
-    "request_operation", "resolve_by_hand", "send_due", "withdraw",
+    "operation_history", "reconcile_due", "recover_stuck", "hold_switched_off", "redrive",
+    "register", "registered", "cancel_unsent", "withdraw",
+    "request_operation", "resolve_by_hand", "send_due",
 ]

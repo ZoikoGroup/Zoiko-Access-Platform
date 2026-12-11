@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import secrets
 from collections.abc import Callable
 from typing import Any
 
@@ -18,7 +19,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
 from foundation import fhir, metrics, pagination, synthetic
-from foundation.cell_context import bind_context, tenant_transaction
+from foundation.cell_context import bind_context, require_context, tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.idempotency import IdempotentOutcome
 from foundation.idempotency import run as run_once
@@ -1196,12 +1197,14 @@ def staff_dashboard(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     _authorize(auth, "read:analytics", organization_public_id=org)
     # results to review (DEV-165); held requests (DEV-169); held too long, for the administrator
     partner_results = partner_on_hold = partner_held_mine = partner_escalated = 0
+    critical_overdue = 0            # critical results chased and still unreviewed (DEV-606)
     if org is not None and any(
         t["type"] == "platform" and t["status"] == "active" for t in trust.list_tenants()
     ):
         with tenant_transaction(_platform_context()):
             mine = exchange.clinic_counts(_my_customer(auth))
             partner_results, partner_on_hold = mine["to_review"], mine["on_hold"]
+            critical_overdue = mine["critical_overdue"]
             partner_held_mine = exchange.clinic_counts(_my_customer(auth), auth.actor_public_id)[
                 "on_hold_mine"
             ]
@@ -1233,6 +1236,7 @@ def staff_dashboard(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
             "partner_on_hold": partner_on_hold,
             "partner_held_mine": partner_held_mine,
             "partner_hold_escalated": partner_escalated,
+            "partner_critical_overdue": critical_overdue,
             # an administrator's number: webhook deliveries that gave up and need a person
             "webhooks_gave_up": integration.gave_up_count() if "R13" in auth.roles else 0,
         }
@@ -3967,11 +3971,59 @@ def _partner_tenants() -> list[dict[str, str]]:
 
 @endpoint("GET")
 def exchange_partners(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    """The partners a clinic may send a request to (name and id only)."""
+    """The partners a clinic may send a request to (name and id only), and whether this clinic has
+    disconnected from one (T-39, DEV-610): a disconnected partner takes no new requests."""
     _clinic_org(auth)
+    with tenant_transaction(_platform_context()):
+        off = exchange.disconnected_partners(_my_customer(auth))
     return JsonResponse(
-        {"partners": [{"id": t["public_id"], "name": t["name"]} for t in _partner_tenants()]}
+        {
+            "partners": [
+                {"id": t["public_id"], "name": t["name"], "disconnected": t["public_id"] in off}
+                for t in _partner_tenants()
+            ],
+            "can_disconnect": "R13" in auth.roles,
+        }
     )
+
+
+@endpoint("POST")
+def exchange_partner_step(
+    request: HttpRequest, auth: trust.Authenticated, partner_id: str, step: str
+) -> HttpResponse:
+    """disconnect {reason} | reconnect: this clinic stops, or starts again, working with one
+    partner (T-39, DEV-610). Disconnecting holds every request still open with it for the person
+    who sent it to decide; reconnecting lets them carry on. A clinic administrator only."""
+    org = _clinic_org(auth)
+    if step not in ("disconnect", "reconnect"):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    if "R13" not in auth.roles:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "write:referral", organization_public_id=org)
+    partner = next(
+        (t for t in trust.list_tenants()
+         if t["type"] == "partner" and t["public_id"] == partner_id), None)
+    if partner is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    mine = _my_customer(auth)
+    with tenant_transaction(_platform_context()):
+        if step == "disconnect":
+            done = exchange.disconnect(
+                clinic_ref=mine, partner_ref=partner_id,
+                reason=json_body(request).get("reason"), actor_ref=auth.actor_public_id)
+        else:
+            done = exchange.reconnect(
+                clinic_ref=mine, partner_ref=partner_id, actor_ref=auth.actor_public_id,
+                partner_active=partner["status"] == "active")
+    with tenant_transaction():
+        evidence.record(
+            actor_ref=auth.actor_public_id,
+            action=f"exchange.partner_{step}",
+            object_type="exchange_partner",
+            object_ref=partner_id,
+            outcome=evidence.AuditOutcome.ALLOWED,
+        )
+    return JsonResponse({"connection": {**done, "name": partner["name"]}})
 
 
 @endpoint("GET", "POST")
@@ -4114,6 +4166,8 @@ def exchange_request_step(
             object_ref=request_id,
             outcome=evidence.AuditOutcome.ALLOWED,
         )
+        if step == "cancel" and changed:  # T-35 (DEV-609): an unsent order never goes
+            _cancel_unsent_order(request_id, "request_cancelled", auth.actor_public_id)
         if step == "review" and changed:  # tell the patient once, in the clinic's own space
             exchange.announce_reviewed(request_ref=request_id, person_ref=person, kind=done["kind"])
     out = [done]
@@ -4313,9 +4367,21 @@ def exchange_mine_step(
                 person_ref=person, kind="request", record_ref=request_id,
                 stage="released" if step == "agree" else "withdrawn",
                 recipient_name=done["partner"], actor_ref=auth.actor_public_id)
+        if step == "withdraw":            # T-35 (DEV-609): an order not yet sent never goes
+            _cancel_unsent_order(request_id, "consent_withdrawn", auth.actor_public_id)
     if step == "agree":
         _send_order(auth, request_id, mine, person, _EXCHANGE_READ[kind], decision)
     return JsonResponse({"request": {k: v for k, v in done.items() if k != "person"}})
+
+
+def _cancel_unsent_order(request_id: str, reason: str, actor_ref: str) -> None:
+    """T-35 (DEV-609): the order to the lab's own system is no longer wanted. If it was never
+    sent, it never will be; if it may have arrived, it is left to reconciliation. Runs in the
+    clinic's space, inside the caller's transaction."""
+    from modules.connector import api as connector
+
+    connector.cancel_unsent(subject_ref=request_id, operation_type="exchange.order",
+                            reason=reason, actor_ref=actor_ref)
 
 
 def _send_order(
@@ -4344,7 +4410,9 @@ def _send_order(
                 logging.getLogger("zoiko.orders").warning("lab has several order systems")
             return
         system = chosen.pop()
-        if not connector.is_live(system):
+        # Live, and certified for this kind of order in the clinic's country (T-44, DEV-611).
+        region = trust.tenant_country(require_context().tenant_id) or ""
+        if not connector.is_live(system, region=region, use_case=order["payload"]["kind"]):
             return
         with tenant_transaction():
             clinic_orgs = sorted(trust.organization_names())
@@ -8432,7 +8500,8 @@ def _manager(auth: trust.Authenticated) -> str | None:
 
 @endpoint("GET", "POST")
 def staff_webhooks(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    """GET: the registered addresses. POST {label, url, topics}: add one (secret shown once)."""
+    """GET: the registered addresses. POST {label, url, topics, receiver_kind?}: add one (secret
+    shown once). receiver_kind: clinic_system (default), employer or payer (DEV-592)."""
     org = _manager(auth)
     if request.method == "POST":
         body = json_body(request)
@@ -8446,6 +8515,7 @@ def staff_webhooks(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
                 organization_ref=org,
                 actor_public_id=auth.actor_public_id,
                 decision=decision,
+                receiver_kind=body.get("receiver_kind", "clinic_system"),
             )
         return JsonResponse({"endpoint": made}, status=201)
     _authorize(auth, "read:integration", organization_public_id=org)
@@ -8508,7 +8578,8 @@ def staff_webhook_deliveries(request: HttpRequest, auth: trust.Authenticated) ->
 
 @endpoint("GET", "POST")
 def staff_partners(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
-    """GET: partners allowed to send to us. POST {label, allowed_types}: add one (secret once)."""
+    """GET: partners allowed to send to us. POST {label, allowed_types, speaks_for}: add one
+    (secret once); speaks_for names the partner organisation whose results it sends."""
     org = _manager(auth)
     if request.method == "POST":
         body = json_body(request)
@@ -8519,6 +8590,7 @@ def staff_partners(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
                 allowed_types=body.get("allowed_types"),
                 scopes=body.get("scopes"),                      # DEV-393
                 environment=body.get("environment", "live"),
+                speaks_for=body.get("speaks_for", ""),          # DEV-604
                 organization_ref=org,
                 actor_public_id=auth.actor_public_id,
                 decision=decision,
@@ -8528,6 +8600,22 @@ def staff_partners(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
     with tenant_transaction():
         rows = integration.list_clients()
     return JsonResponse({"clients": rows})
+
+
+@endpoint("POST")
+def staff_integrations_offboard(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """POST {reason, confirm: "END ALL CONNECTIONS"}: revoke every partner key and webhook address
+    and destroy their secrets; everything received and sent is kept as evidence (T-56, DEV-594).
+    A customer administrator, with a recent second step."""
+    org = _manager(auth)
+    require_recent_second_step(auth)
+    body = json_body(request)
+    decision = _authorize(auth, "write:integration", organization_public_id=org)
+    with tenant_transaction():
+        done = integration.offboard(
+            reason=body.get("reason"), confirm=body.get("confirm"),
+            actor_public_id=auth.actor_public_id, decision=decision, organization_ref=org)
+    return JsonResponse({"offboarding": done})
 
 
 @endpoint("POST")
@@ -8545,7 +8633,8 @@ def staff_partner_step(
     with tenant_transaction():
         if step == "rotate-secret":
             done = integration.rotate_client_secret(
-                client_ref=client_id, actor_public_id=me, decision=decision, organization_ref=org
+                client_ref=client_id, actor_public_id=me, decision=decision, organization_ref=org,
+                overlap_hours=json_body(request).get("overlap_hours", 0),  # T-14 (DEV-503)
             )
         elif step == "issue-secret":
             done = integration.issue_client_secret(
@@ -8830,7 +8919,16 @@ def hl7_inbound(request: HttpRequest) -> HttpResponse:
         fmt="hl7v2",
     )
     _note_codes(raw, status)  # local codes go to the two-person review list (DEV-322)
-    response = JsonResponse(body, status=status)
+    response: HttpResponse = JsonResponse(body, status=status)
+    # A partner that asks for HL7 gets an HL7 acknowledgement (T-26, DEV-603): a transport receipt
+    # only, CA/CE/CR and never AA. Not to a caller whose signature failed: nothing is read for it.
+    accept = request.headers.get("Accept", "")
+    if integration.HL7_ACK_MEDIA_TYPE in accept and status not in (401, 403):
+        text = raw.decode("utf-8", "replace")
+        response = HttpResponse(
+            integration.hl7_ack(text, integration.hl7_commit_code(status),
+                                "ZK" + secrets.token_hex(9), dt.datetime.now(dt.timezone.utc)),
+            status=status, content_type=integration.HL7_ACK_MEDIA_TYPE)
     response["Cache-Control"] = "no-store"
     for name, value in headers.items():
         response[name] = value
@@ -9237,7 +9335,7 @@ def staff_disclosures(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
 # A clinic may choose a partner connector as its booking system (modules/bookingflow). Then a
 # booking stays "requested" until that system itself confirms it. These endpoints choose the
 # system, ask it, show where a booking stands, and let staff look after the connector operations.
-CONNECTOR_ATTENTION = ("unknown", "dead")
+CONNECTOR_ATTENTION = ("unknown", "dead")   # and any held one (its partner switched off, DEV-607)
 CONNECTOR_WAITING = ("pending", "sent", "accepted")
 CONNECTOR_RECENT = 20
 
@@ -9344,9 +9442,12 @@ def staff_connector(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     return JsonResponse(
         {
             "can_act": can_act,
-            "attention": [o for o in operations if o["state"] in CONNECTOR_ATTENTION],
-            "waiting": [o for o in operations if o["state"] in CONNECTOR_WAITING],
-            "recent": [o for o in operations if o["state"] in ("confirmed", "rejected")][
+            "attention": [o for o in operations
+                          if o["state"] in CONNECTOR_ATTENTION or o["held"]],
+            "waiting": [o for o in operations
+                        if o["state"] in CONNECTOR_WAITING and not o["held"]],
+            "recent": [o for o in operations
+                       if o["state"] in ("confirmed", "rejected", "cancelled")][
                 :CONNECTOR_RECENT
             ],
         }
@@ -9391,21 +9492,28 @@ def staff_connector_redrive(
 def staff_connector_resolve(
     request: HttpRequest, auth: trust.Authenticated, operation_id: str
 ) -> HttpResponse:
-    """Record, after checking with the partner, how an unknown or given-up operation ended.
+    """Record, after checking with the partner, how an unknown, given-up or held operation ended.
+    {outcome: confirmed | rejected, note: how it was checked}.
 
-    The record keeps who settled it, and it never counts as the partner's own confirmation: a
-    booking it was about stays "requested"."""
+    The record keeps who settled it, how they checked, and what was uncertain before (T-63,
+    DEV-608). It never counts as the partner's own confirmation: a booking it was about stays
+    "requested", and nothing clinical is attested by it."""
     from modules.connector import api as connector
 
     org = _connector_org(auth)
     _authorize(auth, "write:workflow", organization_public_id=org)
-    outcome = text(json_body(request), "outcome")
+    body = json_body(request)
+    outcome = text(body, "outcome")
+    note = body.get("note")
+    if not isinstance(note, str) or not note.strip():
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
     with tenant_transaction():
         done = connector.resolve_by_hand(
             operation_ref=operation_id,
             outcome=outcome,
             actor_ref=auth.actor_public_id,
             organization_ref=org,
+            note=note,
         )
     return JsonResponse({"operation": done})
 
@@ -9988,27 +10096,60 @@ def platform_certification_application(
     return JsonResponse({"application": done})
 
 
+@endpoint("GET")
+def platform_connector_compatibility(
+    request: HttpRequest, auth: trust.Authenticated, connector_key: str
+) -> HttpResponse:
+    """The automated compatibility check of the adapter this deployment has, against the
+    partner's last live certification, and the risk of the change (T-48, DEV-612). Changes
+    nothing."""
+    from modules.connector import api as connector
+
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    with tenant_transaction():
+        found = connector.certification.compatibility(connector_key)
+    return JsonResponse({"compatibility": found})
+
+
 @endpoint("POST")
 def platform_connector_step(
     request: HttpRequest, auth: trust.Authenticated, connector_key: str, step: str
 ) -> HttpResponse:
-    """enrol | certify | live | suspend, each by the person the rules allow."""
+    """enrol {regions?, use_cases?, contract_ref?} | scope {regions, use_cases, contract_ref} |
+    certify | carry_over | live | suspend {note}, each by the person the rules allow. Nothing is
+    certified or put live without its scope: countries, use cases and the approved contract
+    (T-44, DEV-611), nor certified without a passing compatibility check; a low-risk change may be
+    carried over from the live version before it, anything else starts again in the sandbox
+    (T-48, DEV-612)."""
     from modules.connector import api as connector
 
     org = _platform_only(auth)
-    steps = {"enrol": connector.certification.enrol, "certify": connector.certification.certify,
-             "live": connector.certification.go_live}
-    if step not in (*steps, "suspend"):
+    steps = {"certify": connector.certification.certify, "live": connector.certification.go_live,
+             "carry_over": connector.certification.carry_over}
+    if step not in (*steps, "enrol", "scope", "suspend"):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     safety = "R12" in auth.roles and "R11" not in auth.roles
-    attesting = step == "certify" or (step == "suspend" and safety)
+    attesting = step in ("certify", "carry_over") or (step == "suspend" and safety)
     decision = _authorize(
         auth, "attest:platform" if attesting else "write:platform", organization_public_id=org)
     with tenant_transaction():
+        body = json_body(request)
         if step == "suspend":
             done = connector.certification.suspend(
-                key=connector_key, note=text(json_body(request), "note"),
+                key=connector_key, note=text(body, "note"),
                 actor_public_id=auth.actor_public_id, decision=decision, organization_ref=org)
+        elif step == "enrol":
+            given: dict[str, Any] = {
+                k: body[k] for k in ("regions", "use_cases", "contract_ref") if k in body}
+            done = connector.certification.enrol(
+                key=connector_key, actor_public_id=auth.actor_public_id, decision=decision,
+                organization_ref=org, scope=given or None)
+        elif step == "scope":
+            done = connector.certification.set_scope(
+                key=connector_key, regions=body.get("regions"), use_cases=body.get("use_cases"),
+                contract_ref=body.get("contract_ref"), actor_public_id=auth.actor_public_id,
+                decision=decision, organization_ref=org)
         else:
             done = steps[step](key=connector_key, actor_public_id=auth.actor_public_id,
                                decision=decision, organization_ref=org)

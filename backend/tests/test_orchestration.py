@@ -44,7 +44,10 @@ def p():
 
 
 def ev(state):
-    return [{"kind": EDGE_EVIDENCE.get(state, "validation"), "ref": f"ref-{state}-0001"}]
+    proof = [{"kind": EDGE_EVIDENCE.get(state, "validation"), "ref": f"ref-{state}-0001"}]
+    if state == "clinical_reviewed":            # WF-T21: which output was reviewed (DEV-501)
+        proof.append({"kind": "output_reference", "ref": "ref-output_available-0001"})
+    return proof
 
 
 def post(p, path, body, who="boss"):

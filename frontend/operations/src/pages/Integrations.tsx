@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatWhen, t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
-import { addWebhook, fhirQuarantineStep, listFhirQuarantine, listPartnerNotices, listWebhookDeliveries, listWebhooks, redriveDelivery, webhookStep } from "../api";
+import { addWebhook, offboardIntegrations, fhirQuarantineStep, listFhirQuarantine, listPartnerNotices, listWebhookDeliveries, listWebhooks, redriveDelivery, webhookStep } from "../api";
 import type { FhirQuarantineItem, FhirQuarantineState, WebhookDelivery, WebhookEndpoint } from "../types";
-import type { PartnerNotice } from "../api";
+import type { OffboardReason, OffboardResult, PartnerNotice } from "../api";
 import { Card, Pill, Table, type PillKind } from "../ui";
 import { Partners } from "./Partners";
 
@@ -13,6 +13,14 @@ const TOPICS: [string, MessageKey][] = [
   ["slot.", "ops.integ.topicSlots"], ["family.", "ops.integ.topicFamily"], ["delegation.", "ops.integ.topicDelegation"],
   ["professional.", "ops.integ.topicProfessional"],
 ];
+// Who receives what is sent (DEV-592). An employer or payer is only ever sent events that never
+// concern a person; the server refuses anything else, this list only spares the round trip.
+type ReceiverKind = NonNullable<WebhookEndpoint["receiver_kind"]>;
+const RECEIVERS: [ReceiverKind, MessageKey][] = [
+  ["clinic_system", "ops.integ.receiverOwn"], ["employer", "ops.integ.receiverEmployer"],
+  ["payer", "ops.integ.receiverPayer"],
+];
+const NOT_ABOUT_A_PERSON = ["professional.", "slot."];
 const ENDPOINT_STATE: Record<WebhookEndpoint["state"], { textKey: MessageKey; kind: PillKind }> = {
   pending_verification: { textKey: "ops.integ.epPending", kind: "warn" },
   active: { textKey: "ops.integ.epActive", kind: "ok" },
@@ -147,6 +155,47 @@ function FhirQuarantineRow({ item, onDone }: { item: FhirQuarantineItem; onDone:
   );
 }
 
+const OFFBOARD_CONFIRM = "END ALL CONNECTIONS";
+const OFFBOARD_REASONS: [OffboardReason, MessageKey][] = [
+  ["contract_ended", "ops.integ.offReasonContract"], ["security_concern", "ops.integ.offReasonSecurity"],
+  ["customer_leaving", "ops.integ.offReasonLeaving"], ["other", "ops.integ.offReasonOther"],
+];
+
+/** End every outside connection at once (T-56, DEV-594). Nothing received or sent is deleted. */
+function OffboardCard({ onDone }: { onDone: () => Promise<void> }) {
+  const [reason, setReason] = useState<OffboardReason>("contract_ended");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<OffboardResult | null>(null);
+  async function run(ev: React.FormEvent) {
+    ev.preventDefault();
+    setBusy(true); setError("");
+    try { setDone(await offboardIntegrations(reason, confirm)); setConfirm(""); await onDone(); }
+    catch (err) { setError(err instanceof Error ? err.message : t("common.didNotWork")); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Card title={t("ops.integ.offTitle")} sub={t("ops.integ.offSub")}>
+      <form className="profile-form" onSubmit={(ev) => void run(ev)}>
+        <label>{t("ops.integ.offReason")}
+          <select value={reason} onChange={(ev) => setReason(ev.target.value as OffboardReason)}>
+            {OFFBOARD_REASONS.map(([code, key]) => <option key={code} value={code}>{t(key)}</option>)}
+          </select>
+        </label>
+        <label>{t("ops.integ.offConfirm", { phrase: OFFBOARD_CONFIRM })}
+          <input value={confirm} onChange={(ev) => setConfirm(ev.target.value)} autoComplete="off" />
+        </label>
+        {error && <div className="error" role="alert">{error}</div>}
+        {done && <div className="success" role="status">{t("ops.integ.offDone", {
+          keys: done.revoked.partner_keys, addresses: done.revoked.webhook_addresses,
+          closed: done.revoked.deliveries_closed, messages: done.kept.messages_received, deliveries: done.kept.deliveries })}</div>}
+        <div><button className="btn" type="submit" disabled={busy || confirm !== OFFBOARD_CONFIRM}>{t("ops.integ.offBtn")}</button></div>
+      </form>
+    </Card>
+  );
+}
+
 function FhirQuarantineCard() {
   const [items, setItems] = useState<FhirQuarantineItem[] | null>(null);
   const [filter, setFilter] = useState<string>("held");
@@ -271,6 +320,9 @@ function EndpointRow({ e, onDone }: { e: WebhookEndpoint; onDone: () => Promise<
       <div className="info">
         <b>{e.label} <Pill kind={ENDPOINT_STATE[e.state].kind}>{t(ENDPOINT_STATE[e.state].textKey)}</Pill></b>
         <small>{e.url}</small>
+        {e.receiver_kind && e.receiver_kind !== "clinic_system" && (
+          <small><Pill kind="info">{t(e.receiver_kind === "employer" ? "ops.integ.receiverEmployer" : "ops.integ.receiverPayer")}</Pill>{t("ops.integ.receiverNote")}</small>
+        )}
         {e.address_permit && e.address_permit !== "approved" && (
           <small><Pill kind={e.address_permit === "proposed" ? "warn" : "bad"}>
             {e.address_permit === "proposed" ? t("ops.integ.permitProposed")
@@ -298,6 +350,8 @@ function NewEndpoint({ onDone }: { onDone: () => Promise<void> }) {
   const [label, setLabel] = useState("");
   const [url, setUrl] = useState("");
   const [topics, setTopics] = useState<string[]>(["booking."]);
+  const [receiver, setReceiver] = useState<ReceiverKind>("clinic_system");
+  const allowed = receiver === "clinic_system" ? TOPICS : TOPICS.filter(([code]) => NOT_ABOUT_A_PERSON.includes(code));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [secret, setSecret] = useState("");
@@ -305,7 +359,7 @@ function NewEndpoint({ onDone }: { onDone: () => Promise<void> }) {
     ev.preventDefault();
     setBusy(true); setError(""); setSecret("");
     try {
-      const made = await addWebhook(label, url, topics);
+      const made = await addWebhook(label, url, topics, receiver);
       setSecret(made.secret ?? ""); setLabel(""); setUrl("");
       await onDone();
     } catch (err) { setError(err instanceof Error ? err.message : t("common.didNotWork")); }
@@ -316,9 +370,19 @@ function NewEndpoint({ onDone }: { onDone: () => Promise<void> }) {
       <form className="profile-form" onSubmit={(ev) => void save(ev)}>
         <label>{t("ops.services.colName")}<input value={label} maxLength={80} onChange={(ev) => setLabel(ev.target.value)} required /></label>
         <label>{t("ops.integ.addressHttps")}<input type="url" value={url} maxLength={500} onChange={(ev) => setUrl(ev.target.value)} placeholder={t("ops.integ.urlPlaceholder")} required /></label>
+        <label>{t("ops.integ.receiver")}
+          <select value={receiver} onChange={(ev) => {
+            const next = ev.target.value as ReceiverKind;
+            setReceiver(next);
+            if (next !== "clinic_system") setTopics(topics.filter((topic) => NOT_ABOUT_A_PERSON.includes(topic)));
+          }}>
+            {RECEIVERS.map(([code, key]) => <option key={code} value={code}>{t(key)}</option>)}
+          </select>
+        </label>
+        {receiver !== "clinic_system" && <small>{t("ops.integ.receiverNote")}</small>}
         <fieldset>
           <legend>{t("ops.integ.whatToSend")}</legend>
-          {TOPICS.map(([code, key]) => (
+          {allowed.map(([code, key]) => (
             <label key={code} className="check">
               <input type="checkbox" checked={topics.includes(code)}
                 onChange={(ev) => setTopics(ev.target.checked ? [...topics, code] : topics.filter((topic) => topic !== code))} /> {t(key)}
@@ -391,6 +455,7 @@ export function Integrations() {
         <FhirQuarantineCard />
         <PartnerNoticesCard />
         <Partners />
+        <OffboardCard onDone={load} />
       </div>
     </>
   );

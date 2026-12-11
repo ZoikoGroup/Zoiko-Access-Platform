@@ -59,7 +59,7 @@ export interface Dashboard extends Evidence {
   late: { hours: number; bookings: number; messages: number; data_requests: number };
   today: { confirmed: number; waiting: number; still_to_come: number };
   claims: { waiting: number; approved: number; paid: number; declined: number } | null;  // null: not yours to see
-  attention: { bookings_to_confirm: number; family_requests: number; waiting_list: number; referrals_to_decide: number; messages: number; data_requests: number; workflows_without_owner: number; partner_results: number; partner_on_hold: number; partner_held_mine: number; partner_hold_escalated: number; webhooks_gave_up: number; handoffs_timed_out: number; urgent_unreached: number; care_tasks_overdue: number };
+  attention: { bookings_to_confirm: number; family_requests: number; waiting_list: number; referrals_to_decide: number; messages: number; data_requests: number; workflows_without_owner: number; partner_results: number; partner_on_hold: number; partner_held_mine: number; partner_hold_escalated: number; partner_critical_overdue: number; webhooks_gave_up: number; handoffs_timed_out: number; urgent_unreached: number; care_tasks_overdue: number };
 }
 
 export interface Directory {
@@ -370,6 +370,8 @@ export interface WorkflowInstance {
   open_escalations: number;
   timers: { kind: string; due_at: string; watches: string }[];
   path: string[];
+  /** The result this workflow received, which a clinical review must name (WF-T21, DEV-501). */
+  output?: { ref: string; version?: number } | null;
 }
 
 /** A timer runs out after fixed minutes, or after one of the clinic's own settings (DEV-394). */
@@ -467,6 +469,8 @@ export interface Subprocessor { name: string; country: string; purpose: string }
 export interface PartnerClient {
   public_id: string;
   label: string;
+  /** The partner organisation whose results it sends; "" when not checked (DEV-604). */
+  speaks_for?: string;
   key_id: string;
   allowed_types: string[];
   state: "pending" | "active" | "suspended" | "revoked";
@@ -476,6 +480,8 @@ export interface PartnerClient {
   checks: { identity: boolean; legal: boolean; security: boolean; sandbox_test?: boolean };    // what Zoiko has recorded so far
   last_used_at: string | null;
   secret_expires_at?: string | null;
+  /** After a rotation with an approved overlap, the old secret works until then (T-14). */
+  previous_secret_until?: string | null;
   // TC56 (DEV-459): approved subprocessors, and a changed list waiting (the key is held meanwhile)
   subprocessors?: Subprocessor[];
   proposed_subprocessors?: Subprocessor[] | null;
@@ -505,6 +511,8 @@ export interface WebhookEndpoint {
   created_at: string;
   verified_at: string | null;
   failure_streak: number;
+  /** Who receives it (DEV-592): an employer or payer is only sent events about no one in particular. */
+  receiver_kind?: "clinic_system" | "employer" | "payer";
   /** Zoiko's approval of the address (DEV-384): nothing is sent until it is "approved". */
   address_permit?: "none" | "proposed" | "approved" | "refused" | "revoked";
   secret?: string;                  // only in the answer to "add" and "new secret"
@@ -604,7 +612,7 @@ export interface ExchangeRequest {
   id: string; ref_no: string; kind: "lab_order" | "pharmacy_request" | "homecare_referral";
   partner: string; partner_ref: string; token: string; patient: string; patient_name?: string | null;
   label: string; urgency: "routine" | "urgent"; state: ExchangeState; decision_note: string;
-  result_ref: string; on_hold: boolean; hold_owner_name?: string; hold_mine?: boolean; hold_escalated?: boolean; consent: "pending" | "granted" | "declined" | "withdrawn" | "expired"; created_at: string; result_at: string | null; reviewed_at: string | null;
+  result_ref: string; on_hold: boolean; hold_owner_name?: string; hold_mine?: boolean; hold_escalated?: boolean; critical_overdue?: boolean; consent: "pending" | "granted" | "declined" | "withdrawn" | "expired"; created_at: string; result_at: string | null; reviewed_at: string | null;
 }
 
 export interface FhirIssue {

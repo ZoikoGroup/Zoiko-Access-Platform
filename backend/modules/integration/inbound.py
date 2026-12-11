@@ -28,6 +28,7 @@ import hmac
 import json
 import re
 import secrets
+from dataclasses import dataclass
 from typing import Any
 
 from django.conf import settings
@@ -37,14 +38,15 @@ from foundation import pagination
 from foundation.cell_context import require_context, tenant_transaction
 from foundation.crypto import CryptoError, decrypt, encrypt
 from foundation.errors import ErrorCode, ZoikoError
+from foundation.identifiers import PUBLIC_ID
 from foundation.outbox import emit
 from foundation.payloads import PayloadError, check_reference_payload
 from foundation.timeutil import Clock, utc_now
-from modules.evidence.api import AuditOutcome, record
+from modules.evidence.api import AuditOutcome, count_recent, record
 from modules.policy import api as policy
 from modules.trust import api as trust
 
-from .delivery import sign
+from .delivery import sign, sign_v2
 from .key_expiry import new_term, refuse_if_expired
 from .models import ClientState, InboundEvent, InboundState, PartnerClient
 from .subprocessors import is_held, refuse_if_held
@@ -65,7 +67,56 @@ MAX_CLIENTS = 10
 MAX_TYPES = 10
 _KEY = re.compile(r"^pc\.([A-Za-z0-9_-]{8,40})\.([0-9a-f]{8})$")
 _DELIVERY = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
-_SIGNATURE = re.compile(r"^t=(\d{9,12}),kid=([A-Za-z0-9._-]{10,80}),v1=([0-9a-f]{64})$")
+_SIGNATURE = re.compile(r"^t=(?P<t>\d{9,12}),kid=(?P<kid>[A-Za-z0-9._-]{10,80})"
+                        r"(?:,aud=(?P<aud>[A-Za-z0-9:._-]{1,80}))?,(?P<v>v1|v2)=(?P<sig>[0-9a-f]{64})$")
+
+
+@dataclass(frozen=True)
+class Signed:
+    """A partner's Zoiko-Signature header, read (API trace T-10, DEV-595)."""
+
+    stamp: int
+    key_id: str
+    customer: str                  # the customer the key id names
+    version: str                   # v1 (no audience) or v2 (signs its audience)
+    given: str
+
+    def matches(self, secret: str, delivery_id: str, raw_body: bytes) -> bool:
+        if self.version == "v2":
+            expected = sign_v2(secret, self.stamp, audience(), delivery_id, raw_body)
+        else:
+            expected = sign(secret, self.stamp, delivery_id, raw_body)
+        return hmac.compare_digest(expected, self.given)
+
+
+def audience() -> str:
+    """Who a partner's message must be for: this region's partner API (DEV-595)."""
+    return f"zoiko:{settings.ZOIKO_CELL_ID}:partner"
+
+
+def audience_required() -> bool:
+    value = str(getattr(settings, "ZOIKO_PARTNER_AUDIENCE", "required")).strip().lower()
+    return value != "optional"
+
+
+def read_signature(signature: str, delivery_id: str, now: dt.datetime) -> Signed:
+    """The header's parts, or UNAUTHENTICATED (the same answer for every identity failure). A v2
+    signature must name this region's partner API; one for another region or service is refused.
+    The older v1, which names no audience, is accepted only where the setting allows it."""
+    parsed = _SIGNATURE.match(signature or "")
+    key = _KEY.match(parsed.group("kid")) if parsed else None
+    if not parsed or not key or not _DELIVERY.match(delivery_id or ""):
+        raise ZoikoError(ErrorCode.UNAUTHENTICATED)
+    version, aud = parsed.group("v"), parsed.group("aud")
+    if version == "v2":
+        if aud is None or not hmac.compare_digest(aud, audience()):
+            raise ZoikoError(ErrorCode.UNAUTHENTICATED)
+    elif aud is not None or audience_required():
+        raise ZoikoError(ErrorCode.UNAUTHENTICATED)
+    stamp = int(parsed.group("t"))
+    if abs(now - dt.datetime.fromtimestamp(stamp, dt.timezone.utc)) > MAX_SKEW:
+        raise ZoikoError(ErrorCode.UNAUTHENTICATED)
+    return Signed(stamp, parsed.group("kid"), key.group(1), version, parsed.group("sig"))
 _EVENT_TYPE = re.compile(r"^[a-z][a-z0-9_.]{2,90}\.v[0-9]{1,3}$")
 _PREFIX = re.compile(r"^partner\.[a-z][a-z0-9_.]{0,60}$")
 
@@ -85,10 +136,13 @@ def client_dict(c: PartnerClient) -> dict[str, Any]:
         "allowed_types": list(c.allowed_types), "state": c.state,
         "rate_per_minute": c.rate_per_minute, "created_at": c.created_at.isoformat(),
         "scopes": scopes_of(c), "environment": c.environment,
+        "speaks_for": c.speaks_for,
         "patient_id_authority": c.patient_id_authority,
         "checks": {name: name in (c.validation or {}) for name in CHECKS},
         "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None,
         "secret_expires_at": c.secret_expires_at.isoformat() if c.secret_expires_at else None,
+        "previous_secret_until": (c.previous_secret_until.isoformat()
+                                  if c.previous_secret_enc and c.previous_secret_until else None),
         "subprocessors": list(c.subprocessors or []),
         "proposed_subprocessors": c.proposed_subprocessors, "held": is_held(c),
     }
@@ -147,9 +201,11 @@ def _clean_scopes(scopes: Any) -> list[str]:
 def create_client(
     *, label: str, allowed_types: Any, organization_ref: str | None, actor_public_id: str,
     decision: policy.Decision, scopes: Any = None, environment: Any = "live",
+    speaks_for: Any = "",
 ) -> dict[str, Any]:
     """Register a partner. It has NO secret yet (T-43): a Zoiko support person records the
-    identity, legal and security checks first, then `issue_client_secret` shows the secret once."""
+    identity, legal and security checks first, then `issue_client_secret` shows the secret once.
+    `speaks_for`: the partner organisation whose results it sends (T-27, DEV-604)."""
     _managed(decision, actor_public_id, organization_ref)
     name = " ".join((label or "").split())
     if not 2 <= len(name) <= 80 or any(ord(ch) < 32 for ch in name):
@@ -158,6 +214,9 @@ def create_client(
     granted = _clean_scopes(scopes)
     if environment not in ENVIRONMENTS:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["environment"])
+    source = speaks_for or ""
+    if source and not (isinstance(source, str) and PUBLIC_ID.match(source)):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["speaks_for"])
     ctx = require_context()
     tenant_public = trust.tenant_public_id(ctx.tenant_id)
     with transaction.atomic():
@@ -168,7 +227,7 @@ def create_client(
             raise ZoikoError(ErrorCode.RATE_LIMITED)
         row = PartnerClient(label=name, key_id=f"pc.{tenant_public}.{secrets.token_hex(4)}",
                             secret_enc="", allowed_types=chosen, created_by_ref=actor_public_id,
-                            scopes=granted, environment=str(environment),
+                            scopes=granted, environment=str(environment), speaks_for=source,
                             state=ClientState.PENDING, **_scope())
         row.save()
         record(actor_ref=actor_public_id, action="integration.partner_created",
@@ -195,8 +254,11 @@ def set_client_state(
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)     # only issuing the secret activates
         if row.state != targets[step]:
             row.state = targets[step]
+            if step != "resume":           # an overlap ends with the key's use (T-14, DEV-503)
+                row.previous_secret_enc, row.previous_secret_until = "", None
             row.entity_version += 1
-            row.save(update_fields=["state", "entity_version", "updated_at"])
+            row.save(update_fields=["state", "previous_secret_enc", "previous_secret_until",
+                                    "entity_version", "updated_at"])
             record(actor_ref=actor_public_id, action=f"integration.partner_{step}",
                    object_type="partner_client", object_ref=row.public_id,
                    outcome=AuditOutcome.ALLOWED)
@@ -224,26 +286,53 @@ def set_patient_id_authority(
         return client_dict(row)
 
 
+MAX_OVERLAP_HOURS = 72
+
+
 def rotate_client_secret(
     *, client_ref: str, actor_public_id: str, decision: policy.Decision,
-    organization_ref: str | None,
+    organization_ref: str | None, overlap_hours: Any = 0, clock: Clock | None = None,
 ) -> dict[str, Any]:
-    """A new secret, shown once; the old one stops working at once (no overlap window yet)."""
+    """A new secret, shown once. The old one stops working at once, or, when the administrator
+    approves an overlap (GHE-13 T-14, DEV-503: a whole number of hours, at most 72), keeps working
+    until the overlap ends, so the partner can switch without losing messages. Never longer."""
     _managed(decision, actor_public_id, organization_ref)
+    if (isinstance(overlap_hours, bool) or not isinstance(overlap_hours, int)
+            or not 0 <= overlap_hours <= MAX_OVERLAP_HOURS):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["overlap_hours"])
+    now = utc_now(clock)
     with transaction.atomic():
         row = _own(client_ref)
         if row.state in (ClientState.REVOKED, ClientState.PENDING):
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         secret = f"pcsec_{secrets.token_urlsafe(32)}"
+        row.previous_secret_enc = row.secret_enc if overlap_hours else ""
+        row.previous_secret_until = (now + dt.timedelta(hours=overlap_hours)
+                                     if overlap_hours else None)
         row.secret_enc = encrypt(secret, tenant_id=row.tenant_id,
                                  context=_secret_context(row.public_id))
         row.entity_version += 1
-        term = new_term(row, utc_now())                          # T-53: a fresh term
-        row.save(update_fields=["secret_enc", "entity_version", "updated_at", *term])
+        term = new_term(row, now)                                # T-53: a fresh term
+        row.save(update_fields=["secret_enc", "previous_secret_enc", "previous_secret_until",
+                                "entity_version", "updated_at", *term])
         record(actor_ref=actor_public_id, action="integration.partner_secret_rotated",
                object_type="partner_client", object_ref=row.public_id,
-               outcome=AuditOutcome.ALLOWED)
+               outcome=AuditOutcome.ALLOWED, details={"overlap_hours": overlap_hours})
         return {**client_dict(row), "secret": secret}
+
+
+def _signed_by_previous(client: PartnerClient, signed: Signed, delivery_id: str, raw_body: bytes,
+                        now: dt.datetime) -> bool:
+    """Within an approved overlap only: was it signed with the secret before the rotation?"""
+    if (not client.previous_secret_enc or client.previous_secret_until is None
+            or now >= client.previous_secret_until):
+        return False
+    try:
+        old = decrypt(client.previous_secret_enc, tenant_id=client.tenant_id,
+                      context=_secret_context(client.public_id))
+    except CryptoError:
+        return False
+    return signed.matches(old, delivery_id, raw_body)
 
 
 def record_check(
@@ -353,15 +442,10 @@ def receive(*, raw_body: bytes, signature: str, delivery_id: str, clock: Clock |
     now = utc_now(clock)
     if len(raw_body) > MAX_BODY:
         return _reply(413, error="body_too_large")
-    parsed = _SIGNATURE.match(signature or "")
-    key = _KEY.match(parsed.group(2)) if parsed else None
-    if not parsed or not key or not _DELIVERY.match(delivery_id or ""):
-        raise ZoikoError(ErrorCode.UNAUTHENTICATED)
-    stamp, key_id, given = int(parsed.group(1)), parsed.group(2), parsed.group(3)
-    if abs(now - dt.datetime.fromtimestamp(stamp, dt.timezone.utc)) > MAX_SKEW:
-        raise ZoikoError(ErrorCode.UNAUTHENTICATED)
+    signed = read_signature(signature, delivery_id, now)
+    key_id = signed.key_id
     try:
-        ctx = trust.context_for(key.group(1))
+        ctx = trust.context_for(signed.customer)
     except ZoikoError:
         raise ZoikoError(ErrorCode.UNAUTHENTICATED) from None
     with tenant_transaction(ctx):
@@ -374,15 +458,49 @@ def receive(*, raw_body: bytes, signature: str, delivery_id: str, clock: Clock |
                              context=_secret_context(client.public_id))
         except CryptoError:
             raise ZoikoError(ErrorCode.UNAUTHENTICATED) from None
-        if not hmac.compare_digest(sign(secret, stamp, delivery_id, raw_body), given):
-            raise ZoikoError(ErrorCode.UNAUTHENTICATED)
-        refuse_if_expired(client, now)                           # T-53 (DEV-457)
-        refuse_if_held(client)                                   # TC56 (DEV-459)
-        if getattr(client, "environment", "live") != "live":  # sandbox keys cannot hit live queues
-            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["environment"])
-        if "events:send" not in scopes_of(client):             # a read-only key (DEV-393)
-            raise ZoikoError(ErrorCode.POLICY_DENIED)
-        return _accept(client, raw_body, delivery_id, now)
+        forged = not (signed.matches(secret, delivery_id, raw_body)
+                      or _signed_by_previous(client, signed, delivery_id, raw_body, now))
+        if not forged:
+            return _checked(client, raw_body, delivery_id, now)
+    # A live key with a wrong signature: someone has the key id but not the secret. Refused as
+    # every identity failure is, and counted outside the refused request (T-52, DEV-502).
+    _note_forged(ctx, client.public_id, now)
+    raise ZoikoError(ErrorCode.UNAUTHENTICATED)
+
+
+FORGED_WINDOW = dt.timedelta(minutes=15)
+FORGED_ALERT_AT = 5
+FORGED_TITLE = "Partner messages with forged signatures"
+
+
+def _note_forged(ctx: Any, client_ref: str, now: dt.datetime) -> None:
+    """GHE-13 T-52 (DEV-502): each forged signature on a live key is audited; the fifth within 15
+    minutes for one key opens one platform security incident (counts only: no key, customer or
+    message) and tells the clinic's administrators on their audit trail."""
+    with tenant_transaction(ctx):
+        record(actor_ref="system", action="integration.partner_signature_forged",
+               object_type="partner_client", object_ref=client_ref,
+               outcome=AuditOutcome.DENIED)
+        recent = count_recent(action="integration.partner_signature_forged",
+                              object_ref=client_ref, since=now - FORGED_WINDOW)
+    if recent >= FORGED_ALERT_AT:
+        trust.open_platform_incident(
+            title=FORGED_TITLE,
+            details=(f"{recent} partner messages in 15 minutes carried a live key id with a wrong "
+                     "signature. They were all refused. Someone may hold a partner's key id "
+                     "without its secret: check the partner's audit trail and rotate the key."))
+
+
+def _checked(client: PartnerClient, raw_body: bytes, delivery_id: str, now: dt.datetime
+             ) -> Answer:
+    """The signature is right: the rest of the door, in order."""
+    refuse_if_expired(client, now)                               # T-53 (DEV-457)
+    refuse_if_held(client)                                       # TC56 (DEV-459)
+    if getattr(client, "environment", "live") != "live":      # sandbox keys cannot hit live queues
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["environment"])
+    if "events:send" not in scopes_of(client):                 # a read-only key (DEV-393)
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    return _accept(client, raw_body, delivery_id, now)
 
 
 def _accept(client: PartnerClient, raw_body: bytes, delivery_id: str, now: dt.datetime) -> Answer:
@@ -454,4 +572,4 @@ def hold_workflow_message(message_ref: str, reason: str) -> None:
     if held:
         record(actor_ref="system", action="integration.partner_message_held",
                object_type="inbound_event", object_ref=message_ref, outcome=AuditOutcome.DENIED,
-               details={"reason": reason[:32]})
+               details={"reason": reason[:32]}, source_ref=message_ref)

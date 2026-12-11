@@ -149,8 +149,8 @@ def test_settling_by_hand_is_recorded_and_never_counts_as_the_partners_word(c):
     c.work()
     bad = c.post(f"staff/connector/{lost['public_id']}/resolve", {"outcome": "maybe"})
     assert bad.status_code == 422
-    done = c.post(f"staff/connector/{lost['public_id']}/resolve", {"outcome": "confirmed"},
-                  subject="desk")
+    done = c.post(f"staff/connector/{lost['public_id']}/resolve",
+                  {"outcome": "confirmed", "note": "Phoned the partner desk"}, subject="desk")
     operation = c.json(done)["operation"]
     assert (operation["state"], operation["source_confirmed"]) == ("confirmed", False)
     history = c.json(c.get(f"staff/connector/{lost['public_id']}/history", "desk"))["history"]
@@ -175,7 +175,8 @@ def test_another_clinic_cannot_see_or_change_these_operations(c):
     for method, path, body in (
             ("get", f"staff/connector/{lost['public_id']}/history", None),
             ("post", f"staff/connector/{lost['public_id']}/redrive", {}),
-            ("post", f"staff/connector/{lost['public_id']}/resolve", {"outcome": "confirmed"})):
+            ("post", f"staff/connector/{lost['public_id']}/resolve",
+             {"outcome": "confirmed", "note": "Phoned the partner desk"})):
         response = (c.get(path, "rival") if method == "get" else c.post(path, body, "rival"))
         assert response.status_code == 404, path
     assert c.state(lost) == "unknown"                              # untouched
@@ -184,8 +185,9 @@ def test_another_clinic_cannot_see_or_change_these_operations(c):
 def test_a_patient_cannot_act_on_operations(c):
     lost = c.operation("timeout")
     c.work()
-    assert c.post(f"staff/connector/{lost['public_id']}/resolve", {"outcome": "rejected"},
-                  subject="pat").status_code == 403
+    refused = c.post(f"staff/connector/{lost['public_id']}/resolve",
+                     {"outcome": "rejected", "note": "Phoned the partner desk"}, subject="pat")
+    assert refused.status_code == 403
 
 
 # ------------------------------------------------------------------ exceptions: journeys

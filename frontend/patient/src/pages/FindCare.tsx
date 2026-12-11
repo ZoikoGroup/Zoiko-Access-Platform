@@ -55,13 +55,20 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
 
   const [applied, setApplied] = useState(initialQuery);        // the search text that was actually submitted
 
+  // Only the newest search may fill the list: an older, slower answer (the first load before the
+  // patient asked for their location, say) arriving last would otherwise replace it.
+  const latestRef = useRef(0);
   const loadServices = useCallback(async () => {
+    const mine = ++latestRef.current;
     try {
       const found = await searchServices({ q: applied, category, mode, available, sort, near, withinKm });
+      if (mine !== latestRef.current) return;
       setServices(found.services);
       setCategories(found.categories);
       setError("");
-    } catch (e) { setError(e instanceof Error ? e.message : t("find.couldNotLoadServices")); }
+    } catch (e) {
+      if (mine === latestRef.current) setError(e instanceof Error ? e.message : t("find.couldNotLoadServices"));
+    }
   }, [applied, category, mode, available, sort, near, withinKm]);
 
   function locate() {

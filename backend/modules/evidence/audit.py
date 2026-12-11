@@ -14,7 +14,7 @@ from django.db.models import QuerySet
 
 from foundation.cell_context import CellContext, require_context
 from foundation.payloads import check_reference_payload
-from foundation.request_context import get_audit_extra, get_request_id
+from foundation.request_context import get_audit_extra, get_origin, get_request_id
 from foundation.timeutil import UTC, Clock, utc_now
 
 from .models import GENESIS_HASH, AuditCheckpoint, AuditEvent, AuditOutcome
@@ -56,6 +56,8 @@ def compute_hash(event: AuditEvent) -> str:
             "source_service": event.source_service, "build_digest": event.build_digest,
             "policy_digest": event.policy_digest,
         })
+    if event.hash_version >= 3:
+        body.update({"origin": event.origin, "source_ref": event.source_ref})
     text = json.dumps(body, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -73,6 +75,7 @@ class Entry:
     details: dict[str, Any] | None = None
     purpose_code: str = ""
     policy_digest: str = ""
+    source_ref: str = ""
 
 
 def record(
@@ -86,14 +89,16 @@ def record(
     details: dict[str, Any] | None = None,
     purpose_code: str = "",
     policy_digest: str = "",
+    source_ref: str = "",
     clock: Clock | None = None,
 ) -> AuditEvent:
     """Append one event to the current tenant's chain. Call inside the business transaction.
     Who the signed-in person is (kind, session, stated purpose) comes from the request, and only
     for events that person caused; `purpose_code` and `policy_digest` are given by the policy
-    engine for its own decisions."""
+    engine for its own decisions. Where the call came from is taken from the request ("system"
+    outside one); `source_ref` names the evidence the decision rested on (DEV-506)."""
     entry = Entry(actor_ref, action, object_type, object_ref, outcome, reason_code, details,
-                  purpose_code, policy_digest)
+                  purpose_code, policy_digest, source_ref)
     return record_many([entry], clock=clock)[0]
 
 
@@ -110,10 +115,13 @@ def record_many(entries: list[Entry], *, clock: Clock | None = None) -> list[Aud
             raise AuditError("action must look like 'booking.confirm'")
         if entry.reason_code and not _NAME.match(entry.reason_code):
             raise AuditError("reason code must be a plain identifier")
+        if entry.source_ref and not _NAME.match(entry.source_ref):
+            raise AuditError("source evidence must be a reference")
     if not entries:
         return []
     ctx = require_context()
     who = get_audit_extra()
+    origin = get_origin()
 
     with transaction.atomic():
         # One writer per tenant at a time, or two events could claim the same position.
@@ -147,7 +155,9 @@ def record_many(entries: list[Entry], *, clock: Clock | None = None) -> list[Aud
                 source_service=str(settings.ZOIKO_SERVICE_NAME)[:32],
                 build_digest=str(settings.ZOIKO_BUILD)[:64],
                 policy_digest=entry.policy_digest,
-                hash_version=2,
+                origin=origin,
+                source_ref=entry.source_ref,
+                hash_version=3,
                 details=check_reference_payload(entry.details or {}),
                 prev_hash=prev,
             )
@@ -287,6 +297,13 @@ def recent_events(limit: int = 50) -> list[dict[str, Any]]:
     ]
 
 
+def count_recent(*, action: str, object_ref: str, since: dt.datetime) -> int:
+    """How many times this action was recorded on this object since then, in the current tenant
+    (for alerts that fire on repeats, e.g. forged partner signatures, DEV-502)."""
+    return _chain(require_context()).filter(
+        action=action, object_ref=object_ref, occurred_at__gte=since).count()
+
+
 def activity_summary(since: dt.datetime) -> dict[str, Any]:
     """Aggregate facts about this tenant's audit log (no rows): chain check, last entry, and
     the number of denied sign-ins since `since`."""
@@ -387,6 +404,7 @@ def event_detail(seq: int) -> dict[str, Any] | None:
         "details": event.details, "request_id": event.request_id,
         "session": event.session_ref, "source_service": event.source_service,
         "policy_digest": event.policy_digest[:12], "hash": event.event_hash,
+        "origin": event.origin, "source_ref": event.source_ref,
         "prev": event.prev_hash, "sealed_ok": compute_hash(event) == event.event_hash,
         "linked_ok": linked,
     }

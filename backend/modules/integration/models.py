@@ -40,6 +40,9 @@ class WebhookEndpoint(CellScopedModel):
     created_by_ref = models.CharField(max_length=22)
     verified_at = models.DateTimeField(null=True, blank=True)
     failure_streak = models.PositiveSmallIntegerField(default=0)   # dead letters in a row
+    # Who receives what is sent here (API trace T-61, DEV-592): the customer's own system, an
+    # employer or a payer. An employer or payer is sent only events that never concern a person.
+    receiver_kind = models.CharField(max_length=16, default="clinic_system")
 
     class Meta(CellScopedModel.Meta):
         indexes = [
@@ -109,6 +112,10 @@ class PartnerClient(CellScopedModel):
     scopes = models.JSONField(default=list, blank=True)
     environment = models.CharField(max_length=8, default="live")
     created_by_ref = models.CharField(max_length=22)
+    # GHE-13 T-27 (DEV-604): the partner organisation this sender speaks for. When set, a result it
+    # sends answers only an order that went to that organisation: a colliding or mistaken order
+    # reference from another source is held, never filed. Blank: a sender registered before this.
+    speaks_for = models.CharField(max_length=22, blank=True, default="")
     last_used_at = models.DateTimeField(null=True, blank=True)
     # Who issues the patient numbers this system sends (HL7 PID-3), when the clinic has agreed one.
     # A message naming another issuer is held (GHE-06 AT-11). The numbers are never kept.
@@ -124,6 +131,10 @@ class PartnerClient(CellScopedModel):
     subprocessors = models.JSONField(default=list, blank=True)
     proposed_subprocessors = models.JSONField(null=True, blank=True)
     subprocessors_proposed_at = models.DateTimeField(null=True, blank=True)
+    # GHE-13 T-14 (DEV-503): after a rotation the old secret may keep working until this time, an
+    # overlap the administrator chose when rotating (none by default). Sealed like the secret.
+    previous_secret_enc = models.TextField(blank=True, default="")
+    previous_secret_until = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         constraints = [models.UniqueConstraint(fields=["key_id"], name="partner_client_key_unique")]
@@ -179,6 +190,9 @@ class FhirQuarantine(CellScopedModel):
     body_digest = models.CharField(max_length=64)             # SHA-256 of the exact bytes received
     payload_enc = models.TextField()                          # encrypted raw JSON payload
     issues = models.JSONField(default=list)                   # Issue dicts (path, code, text)
+    # The pinned profile package the message failed (fhir.UK_CORE_PACKAGE), when it was held for
+    # its shape; blank when held for another reason (unreadable, wrong patient, no order). T-25.
+    profile = models.CharField(max_length=64, blank=True, default="")
     state = models.CharField(max_length=20, choices=FhirQuarantineState.choices,
                              default=FhirQuarantineState.HELD)
     decided_by_ref = models.CharField(max_length=64, blank=True, default="")
