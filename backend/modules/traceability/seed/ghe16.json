@@ -4,8 +4,8 @@
   "req_id": "TC01",
   "group": "Acceptance",
   "title": "Send patient content from a non-activated market",
-  "status": "partly",
-  "evidence": "A real text (Twilio) is sent, and a phone code is offered, only while a signed, current country pack for the customer's country switches messaging on; with no country, no pack, a pack without messaging, or a suspended pack, nothing goes out (test_text_market.py, DEV-228). Email still goes to the development inbox and is not checked yet."
+  "status": "met",
+  "evidence": "A patient's text, email and push through a real provider are queued only while a signed, current country pack for the customer's country switches messaging on; with no country, no pack, a pack without messaging or a suspended pack, none goes out, the patient is told emails are not on, and the clinic is asked to reach them another way (test_text_market.py, test_email_market.py, DEV-228, DEV-601). Account and security emails and staff messages are not patient content. The check is made when a message is queued, and plain SMTP is treated as the development mailbox."
  },
  {
   "source": "GHE-16",
@@ -60,8 +60,8 @@
   "req_id": "TC08",
   "group": "Acceptance",
   "title": "Unapproved overseas backup vendor failover",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "partly",
+  "evidence": "Zoiko runs in one region (DEV-418), so there is none of this machinery to fail over. What exists: an outgoing address nobody approved gets nothing (test_egress.py), an address cannot be approved for data kept outside the UK (test_residency.py), and a real server cannot be set to allow every country."
  },
  {
   "source": "GHE-16",
@@ -124,8 +124,8 @@
   "req_id": "TC16",
   "group": "Acceptance",
   "title": "Mass send with one unapproved recipient in batch",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "test_clinic_notices.py: each recipient is checked on its own; one who is not approved is held back with a reason and the rest still get the notice (DEV-433)."
  },
  {
   "source": "GHE-16",
@@ -252,8 +252,8 @@
   "req_id": "TC32",
   "group": "Acceptance",
   "title": "Safety plan absent/unapproved",
-  "status": "partly",
-  "evidence": "A discharge handoff is refused without a start day and a safeguarding contact (test_batch9_batch10.py, DEV-568). No separate safety plan is approved."
+  "status": "met",
+  "evidence": "A journey with a clinical review or handoff step needs a written safety plan approved by a second administrator; without one it cannot be published, started or moved on, and a new version needs approving again (test_safety_plan.py, DEV-438)."
  },
  {
   "source": "GHE-16",
@@ -308,8 +308,8 @@
   "req_id": "TC39",
   "group": "Acceptance",
   "title": "No usable digital channel / disability access needs",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "partly",
+  "evidence": "A clinic can contact a patient another way when no digital channel works, and the patient's access needs are recorded (test_contact_fallback.py, DEV-449). Printed letters, large-print, easy-read or braille output, interpreter booking and a real phone channel are not built."
  },
  {
   "source": "GHE-16",
@@ -332,24 +332,24 @@
   "req_id": "TC42",
   "group": "Acceptance",
   "title": "Vendor circuit breaker opens",
-  "status": "partly",
-  "evidence": "The text provider has a circuit breaker kept in the database: after 5 failures in a row it opens for 5 minutes, nothing is sent while it is open, texts already claimed when it opens go back without using a try, and the next success closes it; the platform Service levels page shows its state and the text counts (DEV-200, test_text_breaker.py). Only texts have a breaker; there is no second provider to fail over to, and no alert is sent when it opens."
+  "status": "met",
+  "evidence": "The text provider has a circuit breaker kept in the database: after 5 failures in a row it opens for 5 minutes, nothing is sent while it is open, the next success closes it, Service levels shows its state, and the worker raises one deduplicated platform incident with counts only and no phone numbers (test_text_breaker.py, DEV-200, DEV-434). Only texts have a breaker."
  },
  {
   "source": "GHE-16",
   "req_id": "TC43",
   "group": "Acceptance",
   "title": "Dead-letter queue exceeds threshold",
-  "status": "partly",
-  "evidence": "A webhook delivery that gave up stays visible, can be sent again, and is counted on the administrator's dashboard (test_webhooks.py). There is no threshold that raises an alert."
+  "status": "met",
+  "evidence": "A webhook delivery that gave up stays visible and can be redriven, is counted on the administrator's dashboard, and one deduplicated platform incident per clinic, counts only, is raised when dead-lettered deliveries reach WEBHOOK_DLQ_ALERT_THRESHOLD, 5 by default (test_webhooks.py, DEV-434)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC44",
   "group": "Acceptance",
   "title": "Regional KMS unavailable",
-  "status": "partly",
-  "evidence": "If a key is unavailable, decryption fails safely with no fallback. Nothing reports it as degraded."
+  "status": "met",
+  "evidence": "An unavailable key raises an error with no fallback (test_named_roles.py), and GET /readyz checks the key and answers 503 unavailable with no detail (test_health_db.py, DEV-433)."
  },
  {
   "source": "GHE-16",
@@ -380,8 +380,8 @@
   "req_id": "TC48",
   "group": "Acceptance",
   "title": "Failover proposed to unapproved geographic zone",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "partly",
+  "evidence": "Zoiko runs in one region (DEV-418), so there is none of this machinery to fail over. What exists: an outgoing address nobody approved gets nothing (test_egress.py), an address cannot be approved for data kept outside the UK (test_residency.py), and a real server cannot be set to allow every country."
  },
  {
   "source": "GHE-16",
@@ -404,8 +404,8 @@
   "req_id": "TC51",
   "group": "Acceptance",
   "title": "Patient withdraws optional marketing consent",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "test_clinic_notices.py: marketing reaches only patients who said yes; withdrawing stops what is waiting while care messages still go (DEV-435)."
  },
  {
   "source": "GHE-16",
@@ -444,32 +444,32 @@
   "req_id": "TC56",
   "group": "Acceptance",
   "title": "Partner vendor subprocessor changed unapproved",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "A partner that changes its list of subprocessors is held until the clinic approves the change; nothing it sends is accepted meanwhile (test_partner_subprocessors.py, DEV-459)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC57",
   "group": "Acceptance",
   "title": "Map FHIR CommunicationRequest to dispatched intent",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "partly",
+  "evidence": "A partner can ask Zoiko to tell a patient something about an order with a FHIR CommunicationRequest and a fixed notice code; Zoiko words it and sends it by the patient's own choices (test_partner_notices.py, DEV-450). Zoiko sending its own request to a partner is not built."
  },
  {
   "source": "GHE-16",
   "req_id": "TC58",
   "group": "Acceptance",
   "title": "Import partner Communication delivery fact",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "A partner's Communication message is kept as the delivery outcome (delivered, not delivered or in progress) on the notice it answers (test_partner_notices.py, DEV-450)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC59",
   "group": "Acceptance",
   "title": "Connector loses source event correlation",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "A message with no link, or an unknown link, to an order is held in the clinic's quarantine and nothing is sent or recorded (test_partner_notices.py, DEV-450)."
  },
  {
   "source": "GHE-16",

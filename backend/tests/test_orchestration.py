@@ -248,6 +248,31 @@ def test_a_retired_definition_starts_nothing_new_but_running_work_continues(p):
     assert go(p, running, "validated")["state"] == "validated"
 
 
+def test_a_definition_with_work_in_flight_cannot_be_removed_only_retired(p):
+    """GHE-12 WF-T05: the old deployment cannot be taken away under a running instance, by the
+    application or by the database itself; retiring it is the only way, and the work carries on."""
+    from django.db import connection
+    from django.db.models import ProtectedError
+
+    from modules.orchestration.models import WorkflowDefinition
+    d = define(p)
+    running = started(p)
+    with tenant_transaction(p.clinic.ctx):
+        with pytest.raises(ProtectedError), transaction.atomic():
+            WorkflowDefinition.objects.filter(public_id=d["public_id"]).delete()
+        with pytest.raises(DatabaseError), transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+                cursor.execute("DELETE FROM orchestration_workflowdefinition WHERE public_id = %s",
+                               [d["public_id"]])
+    assert post(p, f"staff/workflows/definitions/{d['public_id']}/retire", {}).status_code == 200
+    with tenant_transaction(p.clinic.ctx):
+        assert WorkflowDefinition.objects.filter(public_id=d["public_id"]).count() == 1
+    again = go(p, running, "validated")
+    assert again["state"] == "validated"
+    assert fetch(p, again)["steps"][-1]["definition_version"] == 1
+
+
 # ------------------------------------------------------------------ starting
 def test_a_workflow_starts_only_from_a_published_definition(p):
     define(p, key="draft-only", publish=False)

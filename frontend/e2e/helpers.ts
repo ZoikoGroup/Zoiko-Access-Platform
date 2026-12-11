@@ -106,10 +106,13 @@ export async function staffConfirms(request: APIRequestContext, bookingId: strin
 export const PLATFORM = { org: "Zoiko Platform", password: "Demo-Pass-2026!",
   asker: "vikram@zoiko.example", approver: "priya@zoiko.example" };
 
-/** Does the test clinic's admin get in right now? (used to see a suspension take effect) */
-export async function clinicAdminCanSignIn(request: APIRequestContext): Promise<boolean> {
+/** Can the test clinic's admin work right now? A suspended clinic's admin still signs in, but only
+ *  to answer data requests (DEV-603), which the session says. */
+export async function clinicAdminCanWork(request: APIRequestContext): Promise<boolean> {
   const r = await request.post(`${API}auth/login`, { data: { organization: ORG, login: LOGINS.admin, password: PASSWORD } });
-  return r.status() === 200;
+  if (r.status() !== 200) return false;
+  const me = await request.get(`${API}me`, { headers: bearer((await r.json()).token) });
+  return me.status() === 200 && !(await me.json()).suspended;
 }
 
 /** The test doctor chooses a display name (setup), the way the doctor app does it. */

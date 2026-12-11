@@ -253,6 +253,8 @@ def clinic_dict(r: ExchangeRequest) -> dict[str, Any]:
         "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
         "reviewed_version": r.reviewed_version,
         "reviewed_final": reviewed_final(r),                     # AT14 (DEV-493)
+        "critical_reminded_at": (
+            r.critical_reminded_at.isoformat() if r.critical_reminded_at else None),
         # The patient's dispute (DEV-385): "", open, confirmed or not_theirs, and why.
         "dispute": r.dispute_state or None,
         "dispute_reason": r.dispute_reason or None,
@@ -973,6 +975,38 @@ def erase_expired_identities(clock: Clock | None = None) -> int:
             _event(row, "identity_erased", "platform", "system")
             _audit("system", "exchange.identity_erased", row)
     return len(ids)
+
+
+CRITICAL_REMIND_AFTER = timedelta(hours=2)   # T-59: a critical result still unread after this
+
+
+def critical_unreviewed(clock: Clock | None = None) -> list[dict[str, str]]:
+    """Critical results that arrived at least CRITICAL_REMIND_AFTER ago, are still not reviewed and
+    have not been reminded about: the clinic and the person who ordered each (GHE-13 T-59). One that
+    is withdrawn, on hold or disputed by the patient cannot be reviewed, so it is left out. Call
+    with the platform tenant bound."""
+    cutoff = utc_now(clock) - CRITICAL_REMIND_AFTER
+    rows = ExchangeRequest.objects.filter(
+        result_flag=ResultFlag.CRITICAL, state=State.RESULT_AVAILABLE,
+        critical_reminded_at__isnull=True, withdrawn_at__isnull=True, on_hold_at__isnull=True,
+        result_received_at__lte=cutoff, **_scope()).exclude(dispute_state="open")
+    return [{"request": r.public_id, "clinic": r.from_tenant_ref, "orderer": r.created_by_ref,
+             "partner": r.to_tenant_ref} for r in rows.order_by("result_received_at")]
+
+
+def mark_critical_reminded(request_ref: str, clock: Clock | None = None) -> bool:
+    """Record that the reminder went out, once. Platform tenant bound."""
+    with transaction.atomic():
+        row = ExchangeRequest.objects.select_for_update().filter(
+            public_id=request_ref, critical_reminded_at__isnull=True, **_scope()).first()
+        if row is None:
+            return False
+        row.critical_reminded_at = utc_now(clock)
+        row.entity_version += 1
+        row.save(update_fields=["critical_reminded_at", "entity_version", "updated_at"])
+        _event(row, "critical_reminded", "platform", "system")
+        _audit("system", "exchange.critical_reminded", row)
+        return True
 
 
 def escalate_old_holds(clock: Clock | None = None) -> int:

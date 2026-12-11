@@ -85,6 +85,7 @@ export function Connectors() {
                 <>
                   <p>{cert ? <Pill kind={STAGE[cert.stage].kind}>{STAGE[cert.stage].text}</Pill> : <Pill kind="info">{t("plat.connectors.notEnrolled")}</Pill>}</p>
                   {cert && <small>Enrolled by {cert.enrolled_by}{cert.certified_by && `; certified by ${cert.certified_by}`}{cert.live_by && `; put live by ${cert.live_by}`}.{cert.note && t("plat.connectors.noteNote", { note: cert.note })}</small>}
+                  {cert && cert.stage !== "suspended" && <p><small>{t("plat.connectors.suspendEffect")}</small></p>}
                   <div className="form-row">
                     {!cert && data?.can_write && <button className="btn" onClick={() => void act(c.connector_key, "enrol")}>{t("plat.connectors.enrolInTheSandbox")}</button>}
                     {cert?.stage === "sandbox" && data?.can_attest && <button className="btn" onClick={() => void act(c.connector_key, "certify")}>{t("plat.connectors.certify")}</button>}

@@ -74,6 +74,7 @@ function EmailSwitch({ goToProfile }: { goToProfile: () => void }) {
             <input type="checkbox" checked={state.enabled} disabled={busy} onChange={(e) => void change(e.target.checked)} />
             {t("notices.sendEmails")}
           </label>
+          {state.market_open === false && <p className="sub" role="status">{t("notices.marketClosed")}</p>}
           {state.enabled && (
             <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
               <input type="checkbox" checked={state.texts} disabled={busy}

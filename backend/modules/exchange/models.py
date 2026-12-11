@@ -148,6 +148,8 @@ class ExchangeRequest(CellScopedModel):
     previous_reviewer_ref = models.CharField(max_length=22, blank=True, default="")
     # maruthi (merged): for a pharmacy request, what the pharmacy says it did.
     fulfilment = models.CharField(max_length=20, blank=True, default="")
+    # GHE-13 T-59: when the one reminder went out for a critical result still not reviewed.
+    critical_reminded_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         indexes = [

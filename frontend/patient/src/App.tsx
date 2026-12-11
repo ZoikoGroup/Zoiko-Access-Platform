@@ -1,7 +1,7 @@
 import { ReadOnlyBanner } from "@shared/readOnly";
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
-import { ApiError, resendVerification, getBookings, getCoverage, getMe, getAllProfiles, getActingFor, getProfiles, setActingFor, getReferrals, getWaitlist, getNotifications, loadSession, setSession, signOutEverywhere, type Booking, type Me, type Notice, type CoverageRow, type ProfileRow, type Referral, type Session, type WaitEntry } from "./api";
+import { ApiError, downloadMyData, resendVerification, getBookings, getCoverage, getMe, getAllProfiles, getActingFor, getProfiles, setActingFor, getReferrals, getWaitlist, getNotifications, loadSession, setSession, signOutEverywhere, type Booking, type Me, type Notice, type CoverageRow, type ProfileRow, type Referral, type Session, type WaitEntry } from "./api";
 import { displayName } from "./format";
 import { Appointments } from "./pages/Appointments";
 import { CareTeam } from "./pages/CareTeam";
@@ -25,6 +25,7 @@ import { MyProgramme } from "./pages/MyProgramme";
 import { Results } from "./pages/Results";
 import { MyRequests } from "./pages/MyRequests";
 import { SignIn } from "./pages/SignIn";
+import { RightsRequests } from "./pages/RightsRequests";
 import { QuickSearch } from "./QuickSearch";
 import { Doctors } from "./pages/Doctors";
 import { Icon, Logo } from "./ui";
@@ -124,6 +125,8 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     try {
+      const first = await getMe();
+      if (first.suspended) { setMe(first); setError(""); return; }   // nothing else may be asked for
       const [who, list, inbox, sent, queue, mine, cover, all] = await Promise.all([
         getMe(), getBookings(), getNotifications(), getReferrals(), getWaitlist(), getProfiles(),
         getCoverage(), getAllProfiles()]);
@@ -161,6 +164,10 @@ export default function App() {
 
   if (!session) {
     return <SignIn onSignedIn={(s) => { setSession(s); setSessionState(s); }} />;
+  }
+
+  if (me?.suspended) {
+    return <Suspended tenant={me.tenant} onSignOut={() => { void signOutEverywhere().then(forget); }} />;
   }
 
   const item = NAV.find((n) => n.id === page) ?? NAV[0];
@@ -262,6 +269,24 @@ export default function App() {
         <div key={acting || "everyone"}>{body}</div>
       </main>
     </div>
+  );
+}
+
+/** The clinic is suspended (AT-30, DEV-603): no care is offered, but a patient can still ask about
+ *  their data and download it. */
+function Suspended({ tenant, onSignOut }: { tenant: string; onSignOut: () => void }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <main className="content suspended-page" id="main" tabIndex={0}>
+      <div className="notice" role="status">
+        <b>{t("suspended.title", { tenant })}</b>
+        <p>{t("suspended.patient")}</p>
+        <button className="btn" onClick={() => { setFailed(false); downloadMyData().catch(() => setFailed(true)); }}>{t("suspended.download")}</button>{" "}
+        <button className="btn ghost" onClick={onSignOut}>{t("common.signOut")}</button>
+        {failed && <p role="alert">{t("common.didNotWork")}</p>}
+      </div>
+      <RightsRequests />
+    </main>
   );
 }
 

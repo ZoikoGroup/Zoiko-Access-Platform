@@ -50,6 +50,7 @@ from .auth import (
     LOCK_FOR,
     MAX_FAILURES,
     REMEMBER_LIFETIME,
+    SIGN_IN_WHILE_SUSPENDED,
     TOKEN_LIFETIME,
     LoginResult,
     carry_session,
@@ -57,6 +58,7 @@ from .auth import (
     is_staff_login,
     issue_token,
     login_of_deceased,
+    may_use_while_suspended,
     must_set_up_two_step,
     read_second_step_ticket,
     start_session,
@@ -355,7 +357,8 @@ def finish_sign_in(*, ticket: object, code: object, clock: Clock | None = None) 
     now = utc_now(clock)
     proof = read_second_step_ticket(ticket, now=now)
     tenant = Tenant.objects.filter(
-        public_id=proof.tenant, cell_id=settings.ZOIKO_CELL_ID, status=Status.ACTIVE).first()
+        public_id=proof.tenant, cell_id=settings.ZOIKO_CELL_ID,
+        status__in=SIGN_IN_WHILE_SUSPENDED).first()
     if tenant is None:
         raise ZoikoError(ErrorCode.UNAUTHENTICATED)
     ctx = build_context(tenant.id)
@@ -367,7 +370,9 @@ def finish_sign_in(*, ticket: object, code: object, clock: Clock | None = None) 
             raise ZoikoError(ErrorCode.UNAUTHENTICATED)
         actor = cred.actor
         usable = (cred.session_epoch == proof.epoch and actor.status == Status.ACTIVE
-                  and not login_of_deceased(actor) and cred.totp_enabled_at is not None)
+                  and not login_of_deceased(actor) and cred.totp_enabled_at is not None
+                  and (tenant.status != Status.SUSPENDED or may_use_while_suspended(
+                      actor.actor_type, [r for r, _ in active_roles(actor.public_id, at=now)])))
         if not usable or _locked(cred, now):
             _audit(actor.public_id, "auth.login_second_step", AuditOutcome.DENIED,
                    "locked" if usable else "inactive")

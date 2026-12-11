@@ -16,6 +16,7 @@ export interface Session {
 }
 
 export interface Me {
+  suspended?: boolean;   // the clinic is suspended: data requests only (DEV-603)
   email: { email: string; verified: boolean };
   actor: string;
   type: string;
@@ -724,7 +725,7 @@ export async function resendVerification(): Promise<"sent" | "wait"> {
 }
 
 export interface QuietHours { start: string; end: string; zone: string }
-export interface EmailNotices { enabled: boolean; can_email: boolean; quiet: QuietHours | null; texts: boolean; phone_verified: boolean }
+export interface EmailNotices { enabled: boolean; can_email: boolean; market_open?: boolean; quiet: QuietHours | null; texts: boolean; phone_verified: boolean }
 
 /** Does this patient get short emails about their care, and could one be sent (a confirmed address)? */
 export const getEmailNotices = async () => (await request<EmailNotices>("my/email-notices")).body;
