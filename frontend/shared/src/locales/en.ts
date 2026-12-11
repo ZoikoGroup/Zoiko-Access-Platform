@@ -179,6 +179,7 @@ export const en = {
   "common.couldNotChange": "Could not change it",
   "notices.emailTitle": "Email me about changes",
   "notices.emailSub": "A short email when an appointment is confirmed, cancelled, moved or coming up, or when your clinic writes to you. It never says which clinic, service or time: you sign in to see the details.",
+  "notices.marketClosed": "Emails about updates are not switched on in your country yet. You still see every update here.",
   "notices.sendEmails": "Send me these emails",
   "notices.alsoText": "Also send me a text message (it only says there is an update; your phone number must start with + and the country code)",
   "notices.phoneVerified": "Your phone number is verified for texts.",

@@ -6327,6 +6327,7 @@ def my_email_notices(request: HttpRequest, auth: trust.Authenticated) -> HttpRes
             {
                 "enabled": comms.email_notices_enabled(auth.actor_public_id),
                 "can_email": bool(own),
+                "market_open": comms.emails_allowed(),                       # TC01 (DEV-601)
                 "quiet": comms.quiet_hours_of(auth.actor_public_id),
                 "texts": comms.texts_enabled(auth.actor_public_id),
                 "phone_verified": comms.phone_verified(

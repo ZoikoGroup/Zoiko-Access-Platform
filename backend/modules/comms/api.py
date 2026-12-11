@@ -24,6 +24,7 @@ from .exchange_alerts import (
     resolve_urgent_failure,
     send_escalation_alerts,
 )
+from .market import emails_allowed
 from .phone import confirm_code, phone_verified, send_code
 from .report_email import send_weekly_reports
 from .services import (
@@ -44,6 +45,7 @@ from .subscribers import register_subscribers
 
 __all__ = [
     "push",
+    "emails_allowed",                                                     # TC01
     "alert_phone",
     "alert_critical_result", "alert_duty_doctors", "remind_unreviewed_critical",
     "check_report", "list_contact_problems", "report_contact_problem",   # TC15, TC46

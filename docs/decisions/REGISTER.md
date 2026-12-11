@@ -5030,3 +5030,12 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** two hours is my figure, not the document's. One reminder, not a repeating one. The reminder holds no result values.
 - **Not covered:** an approved list of urgent channels, and any text or phone alert.
 - **Checked:** `tests/test_critical_reminder.py`, robot 43. Migration `exchange/0018_critical_reminded`.
+
+### DEV-601: patient email and push wait for the market too (GHE-16 TC01, 10 December 2026)
+
+- **Why:** texts were held back in a market that was not switched on, but email and push still went.
+- **What:** with a real provider (SendGrid or SES for email, web push), a patient's or guardian's update is queued only while a signed, current country pack switches messaging on. The in-app notice is still written. A patient with no other route counts as unreachable, so the clinic's queue asks for another way. The patient's Notifications page says emails are not switched on in their country yet.
+- **Also fixed:** on a 320px screen, a patient who acts for family members had "Sign out" pushed off the page.
+- **Choices made:** the same `messaging` switch covers all three. Account and security emails and staff messages are not held.
+- **Not covered:** a message already waiting for quiet hours to end is not checked again if the pack is suspended meanwhile; plain SMTP is treated as the development mailbox.
+- **Checked:** `tests/test_email_market.py`, `tests/test_text_market.py`, robot 45.

@@ -8,7 +8,7 @@ What exists is in-app messaging between a patient and their clinic (with per-use
 
 | Case | What the specification tests | Status | Why, and where it is tested |
 |---|---|---|---|
-| TC01 | Send patient content from a non-activated market | Partly | A real text (Twilio) is sent, and a phone code is offered, only while a signed, current country pack for the customer's country switches messaging on; with no country, no pack, a pack without messaging, or a suspended pack, nothing goes out (test_text_market.py, DEV-228). Email still goes to the development inbox and is not checked yet. |
+| TC01 | Send patient content from a non-activated market | Met | A patient's text, email and push through a real provider are queued only while a signed, current country pack for the customer's country switches messaging on; with no country, no pack, a pack without messaging or a suspended pack, none goes out, the patient is told emails are not on, and the clinic is asked to reach them another way (test_text_market.py, test_email_market.py, DEV-228, DEV-601). Account and security emails and staff messages are not patient content. The check is made when a message is queued, and plain SMTP is treated as the development mailbox. |
 | TC02 | Submit intent without valid region binding | Partly | Every request needs a signed-in token that fixes the customer; no token, no request. Regions are not modelled. |
 | TC03 | Attempt a cross-cell thread lookup with valid tenant login | Partly | One customer can never read another's threads (test_rls.py, test_messaging.py). There is one cell. |
 | TC04 | Use provider credential for another patient relationship | Partly | A doctor reaches only the patients they have a care link with (test_clinician.py, test_site_patients.py). |
