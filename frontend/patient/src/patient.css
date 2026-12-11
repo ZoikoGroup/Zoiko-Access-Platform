@@ -116,3 +116,6 @@
   .topbar .brand { flex-shrink: 0; }
   .topbar .brand div { display: none; }
 }
+
+/* A suspended organization: one column, no menu (DEV-603). */
+.suspended-page { max-width: 900px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }

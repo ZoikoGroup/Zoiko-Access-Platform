@@ -41,13 +41,13 @@ def login_second_step(request: HttpRequest) -> HttpResponse:
     return _no_store(JsonResponse(_login_json(result)))
 
 
-@endpoint("GET", during_set_up=True)
+@endpoint("GET", during_set_up=True, while_suspended=True)
 def two_step(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     with tenant_transaction():
         return JsonResponse({"two_step": trust.two_step_status(auth.actor_public_id)})
 
 
-@endpoint("POST", during_set_up=True)
+@endpoint("POST", during_set_up=True, while_suspended=True)
 def two_step_set_up(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     body = json_body(request)
     with tenant_transaction():
@@ -57,7 +57,7 @@ def two_step_set_up(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     return _no_store(JsonResponse({"secret": made.secret, "link": made.link}))
 
 
-@endpoint("POST", during_set_up=True)
+@endpoint("POST", during_set_up=True, while_suspended=True)
 def two_step_confirm(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     body = json_body(request)
     with tenant_transaction():
@@ -89,7 +89,7 @@ def two_step_recovery_codes(request: HttpRequest, auth: trust.Authenticated) -> 
     return _no_store(JsonResponse({"recovery_codes": list(done.recovery_codes)}))
 
 
-@endpoint("POST")
+@endpoint("POST", while_suspended=True)
 def two_step_recheck(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     body = json_body(request)
     with tenant_transaction():

@@ -5047,3 +5047,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** it uses the existing "gave up" state, so no new state or migration. Queued work is handed over rather than held, because a suspended version is never resumed.
 - **Not covered:** a call already in progress at the moment of suspension is picked up on a later pass. Paused webhook addresses open no work.
 - **Checked:** `tests/test_connector_suspension.py`, robot 46.
+
+### DEV-603: a suspended clinic gives no care, and people keep their data rights (GHE-04 AT-30, 10 December 2026)
+
+- **Why:** suspending a customer shut everyone out, so its patients could not ask about their own data.
+- **What:** while suspended, patients may sign in to file and withdraw data requests and download their data; administrators may sign in to answer the requests. Every other screen and route refuses with `suspended`.
+- **Choices made:** deny by default: a view answers only if marked `while_suspended`. Administrators are let in, though they may be part of why the customer was suspended, because otherwise nobody can answer. Other staff stay shut out.
+- **Not covered:** password reset and outside (SSO) sign-in during a suspension, and emails telling the patient an answer is ready.
+- **Checked:** `tests/test_suspended_rights.py`, robot 47. No migration.

@@ -16,6 +16,7 @@ export interface Session {
 }
 
 export interface Me {
+  suspended?: boolean;   // the clinic is suspended: data requests only (DEV-603)
   email: { email: string; verified: boolean };
   actor: string;
   type: string;
