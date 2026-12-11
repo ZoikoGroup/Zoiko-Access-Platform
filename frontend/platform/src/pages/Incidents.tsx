@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { MessageKey } from "@shared/locales/en";
-import { ApiError, acknowledgeIncident, addIncident, assessIncident, assignIncident, getIncidentLog, getIncidentTimeline, getOnCallStaff, recordFollowup, recordHandoff, resolveIncident, type IncidentRow, type IncidentsAtOnce, type OnCallPerson, type TimelineEntry } from "../api";
+import { ApiError, acknowledgeIncident, addIncident, addShift, assessIncident, assignIncident, checkHandoff, endShift, flagSafety, getIncidentLog, getIncidentTimeline, getOnCallStaff, getRota, recordFollowup, recordHandoff, resolveIncident, type IncidentRow, type IncidentsAtOnce, type OnCallPerson, type OnCallRota, type TimelineEntry } from "../api";
 import { Card, Pill } from "../ui";
 import { IncidentReportingPanel, ReportingLimitsCard } from "./IncidentReporting";
 
@@ -19,6 +19,19 @@ const SEVERITY = translated({
   sev3: { text: "SEV-3", kind: "info", means: "plat.incidents.aMinorOperationalIssue" },
   unknown: { text: "plat.incidents.notYetAssessed", kind: "warn", means: "plat.incidents.staysOpenUntilA" },
 } as const);
+
+const STEP = translated({
+  recorded: "plat.incidents.stepRecorded", assigned: "plat.incidents.stepAssigned", acknowledged: "plat.incidents.stepAcknowledged",
+  escalated: "plat.incidents.stepEscalated", escalated_all: "plat.incidents.stepEscalatedAll", assessed: "plat.incidents.stepAssessed",
+  safety_flagged: "plat.incidents.stepSafetyFlagged", handoff: "plat.incidents.stepHandoff",
+  handoff_checked: "plat.incidents.stepHandoffChecked", handoff_refused: "plat.incidents.stepHandoffRefused",
+  resolved: "plat.incidents.stepResolved",
+} as const);
+
+// One fact or control per line: the rows hold too much to run on.
+const STACK = { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8, minWidth: 0 } as const;
+
+const EMPTY_SHIFT = { owner: "", deputy: "", from: "", until: "" };
 
 const EMPTY_FORM = () => ({ title: "", severity: "sev2", happened_on: today(), details: "", safety_impact: false, security: false });
 
@@ -43,12 +56,16 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
   const [assigning, setAssigning] = useState<{ id: string; owner: string; deputy: string } | null>(null);
   const [shown, setShown] = useState<{ id: string; entries: TimelineEntry[] } | null>(null);
   const [assessing, setAssessing] = useState<{ id: string; severity: string; note: string } | null>(null);
-  const [handing, setHanding] = useState<{ id: string; note: string } | null>(null);
+  const [handing, setHanding] = useState<{ id: string; note: string; evidence: string } | null>(null);
+  const [checking, setChecking] = useState<{ id: string; note: string } | null>(null);
+  const [rota, setRota] = useState<OnCallRota | null>(null);
+  const [shift, setShift] = useState(EMPTY_SHIFT);
   const [following, setFollowing] = useState<{ id: string; note: string } | null>(null);
 
   const load = useCallback(async () => {
     try { const log = await getIncidentLog(); setRows(log.incidents); setTogether(log.at_once); setError(""); }
     catch (e) { setError(friendly(e)); setRows([]); }
+    try { setRota(await getRota()); } catch { setRota(null); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { getOnCallStaff().then(setStaff).catch(() => setStaff([])); }, []);
@@ -73,6 +90,42 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
           <p>{t("plat.incidents.aLogWrittenBy")}</p>
         </div>
       </div>
+      {rota && (
+        <Card title={t("plat.incidents.onCallRota")} sub={t("plat.incidents.rotaExplains")}>
+          {!rota.covered_now && <div className="error" role="status">{t("plat.incidents.nobodyOnCallNow")}</div>}
+          {rota.shifts.map((s) => (
+            <div key={s.id} className="appt">
+              <div className="info" style={STACK}>
+                <b>{t("plat.incidents.onCall", { owner: s.owner, deputy: s.deputy })}</b>
+                <span className="sub">{t("plat.incidents.shiftFromUntil", { from: formatWhen(s.starts_at), until: formatWhen(s.ends_at) })}</span>
+                {canWrite && <span><button className="btn ghost" disabled={busy} onClick={() => void run(() => endShift(s.id), t("plat.incidents.shiftEnded"))}>{t("plat.incidents.endShift")}</button></span>}
+              </div>
+            </div>
+          ))}
+          {canWrite && (
+            <form className="form-row" onSubmit={(e) => {
+              e.preventDefault();
+              const iso = (v: string) => (v ? new Date(v).toISOString() : "");
+              void run(() => addShift({ owner: shift.owner, deputy: shift.deputy, starts_at: iso(shift.from), ends_at: iso(shift.until) }),
+                t("plat.incidents.shiftAdded"), () => setShift(EMPTY_SHIFT));
+            }}>
+              <label>{t("plat.incidents.shiftOwner")}<select value={shift.owner} onChange={(e) => setShift({ ...shift, owner: e.target.value })}>
+                  <option value="">{t("plat.incidents.owner")}</option>{staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </label>
+              <label>{t("plat.incidents.shiftDeputy")}<select value={shift.deputy} onChange={(e) => setShift({ ...shift, deputy: e.target.value })}>
+                  <option value="">{t("plat.incidents.deputy")}</option>{staff.filter((p) => p.id !== shift.owner).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </label>
+              <label>{t("plat.incidents.shiftFrom")}<input type="datetime-local" value={shift.from} onChange={(e) => setShift({ ...shift, from: e.target.value })} />
+              </label>
+              <label>{t("plat.incidents.shiftUntil")}<input type="datetime-local" value={shift.until} onChange={(e) => setShift({ ...shift, until: e.target.value })} required />
+              </label>
+              <button className="btn" type="submit" disabled={busy || !shift.owner || !shift.deputy || !shift.until}>{t("plat.incidents.addShift")}</button>
+            </form>
+          )}
+        </Card>
+      )}
       <div className="grid">
         {canWrite && (
           <Card title={t("plat.incidents.recordAnIncident")} sub={t("plat.incidents.needsSupportRightsEach")}>
@@ -121,7 +174,7 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
           )}
           {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.length === 0 ? <div className="empty">{t("plat.incidents.nothingRecordedYet")}</div> : rows.map((r) => (
             <div key={r.id} className="appt">
-              <div className="info">
+              <div className="info" style={STACK}>
                 <b>
                   {r.title} <Pill kind={SEVERITY[r.severity].kind}>{SEVERITY[r.severity].text}</Pill>{" "}
                   <Pill kind={r.status === "open" ? "warn" : "ok"}>{r.status === "open" ? t("messages.open") : t("messages.closed")}</Pill>
@@ -135,13 +188,14 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                 )}
                 {r.assessment_note && <span className="sub">Assessed by {r.assessed_by}: {r.assessment_note}</span>}
                 <span className="sub">
-                  {r.owner ? <>{t("plat.incidents.onCall", { owner: r.owner, deputy: r.deputy })}{" "}
+                  {r.status === "open" && r.all_paged_at && !r.acknowledged_at && <><Pill kind="bad">{t("plat.incidents.raisedToEveryone")}</Pill>{" "}</>}
+                  {r.owner ? <>{r.deputy ? t("plat.incidents.onCall", { owner: r.owner, deputy: r.deputy }) : t("plat.incidents.onCallNoDeputy", { owner: r.owner })}{" "}
                     {r.acknowledged_at ? <Pill kind="ok">{t("plat.incidents.ackPill")}</Pill> : r.escalated_at ? <Pill kind="bad">{t("plat.incidents.escalatedToTheDeputy")}</Pill> : <Pill kind="warn">{t("plat.incidents.notYetAcknowledged")}</Pill>}</>
                     : r.status === "open" ? t("plat.incidents.nobodyIsOnCall") : ""}
                   {" "}<button className="btn ghost" onClick={() => void toggleTimeline(r.id)}>{shown?.id === r.id ? t("plat.incidents.hideTimeline") : t("plat.incidents.timeline")}</button>
                 </span>
                 {shown?.id === r.id && (
-                  <ol className="sub">{shown.entries.map((e, i) => <li key={i}>{formatWhen(e.at)}: {e.kind} by {e.by}{e.note && ` (${e.note})`}</li>)}</ol>
+                  <ol className="sub">{shown.entries.map((e, i) => <li key={i}>{t("plat.incidents.timelineLine", { when: formatWhen(e.at), step: STEP[e.kind as keyof typeof STEP] ?? e.kind, who: e.by })}{e.note && ` (${e.note})`}</li>)}</ol>
                 )}
                 {r.joint && <span className="sub"><Pill kind="bad">{t("plat.incidents.joint")}</Pill>{" "}{r.co_acknowledged_at ? t("plat.incidents.bothHaveIt", { who: r.co_acknowledged_by }) : t("plat.incidents.jointNote")}</span>}
                 {r.status === "open" && r.joint && r.acknowledged_at && !r.co_acknowledged_at && (
@@ -151,7 +205,7 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                   <span><button className="btn" disabled={busy} onClick={() => void run(() => acknowledgeIncident(r.id), t("plat.incidents.acknowledged"))}>{t("plat.incidents.iHaveIt")}</button></span>
                 )}
                 {canWrite && r.status === "open" && (assigning?.id === r.id ? (
-                  <span className="form-row">
+                  <span className="form-row" style={{ alignSelf: "stretch" }}>
                     <select aria-label={t("plat.incidents.ownerForTitle", { title: r.title })} value={assigning.owner} onChange={(e) => setAssigning({ ...assigning, owner: e.target.value })}>
                       <option value="">{t("plat.incidents.owner")}</option>{staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
@@ -167,16 +221,38 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                 ))}
                 {r.partner_ref && <span className="sub"><Pill kind="warn">{t("plat.incidents.partner")}</Pill>{" "}{t("plat.incidents.partnerNote", { ref: r.partner_ref })}</span>}
                 {r.safety_impact && <span className="sub"><Pill kind="bad">{t("plat.incidents.safetyImpact")}</Pill>{" "}{r.handoff_note ? t("plat.incidents.handOffRecordedBy", { handoff_by: r.handoff_by, handoff_note: r.handoff_note }) : t("plat.incidents.itCanBeClosed2")}</span>}
+                {r.handoff_evidence && <span className="sub">{t("plat.incidents.evidenceIs", { evidence: r.handoff_evidence })}</span>}
+                {r.handoff_checked_by && <span className="sub">{t("plat.incidents.checkedBy", { who: r.handoff_checked_by })}</span>}
+                {r.status === "open" && !r.safety_impact && (canWrite || canAssess) && (
+                  <span><button className="btn ghost" disabled={busy} onClick={() => void run(() => flagSafety(r.id), t("plat.incidents.markedSafety"))}>{t("plat.incidents.markSafety")}</button></span>
+                )}
+                {r.status === "open" && r.handoff_note && !r.handoff_checked_at && (!(canWrite || canAssess) || r.handoff_by_ref === rota?.me
+                  ? <span className="sub">{t("plat.incidents.waitingForSecondPerson")}</span>
+                  : checking?.id === r.id ? (
+                    <span className="form-row" style={{ alignSelf: "stretch" }}>
+                      <input aria-label={t("plat.incidents.checkForTitle", { title: r.title })} placeholder={t("plat.incidents.whatDidYouFind")} maxLength={300}
+                        value={checking.note} onChange={(e) => setChecking({ id: r.id, note: e.target.value })} />
+                      <button className="btn" disabled={busy || checking.note.trim().length < 3}
+                        onClick={() => void run(() => checkHandoff(r.id, true, checking.note), t("plat.incidents.handOffChecked"), () => setChecking(null))}>{t("plat.incidents.itIsInPlace")}</button>
+                      <button className="btn ghost" disabled={busy || checking.note.trim().length < 3}
+                        onClick={() => void run(() => checkHandoff(r.id, false, checking.note), t("plat.incidents.handOffRefused"), () => setChecking(null))}>{t("plat.incidents.itIsNotInPlace")}</button>
+                      <button className="btn ghost" onClick={() => setChecking(null)}>{t("appts.cancel")}</button>
+                    </span>
+                  ) : (
+                    <span><button className="btn" onClick={() => setChecking({ id: r.id, note: "" })}>{t("plat.incidents.checkTheHandOff")}</button></span>
+                  ))}
                 {canAssess && r.status === "open" && r.safety_impact && !r.handoff_note && (handing?.id === r.id ? (
-                  <span className="form-row">
+                  <span className="form-row" style={{ alignSelf: "stretch" }}>
                     <input aria-label={t("plat.incidents.handOffForTitle", { title: r.title })} placeholder={t("plat.incidents.whatCoversThisMeanwhile")} maxLength={300}
-                      value={handing.note} onChange={(e) => setHanding({ id: r.id, note: e.target.value })} />
-                    <button className="btn" disabled={busy || handing.note.trim().length < 3}
-                      onClick={() => void run(() => recordHandoff(r.id, handing.note), t("plat.incidents.handOffRecorded"), () => setHanding(null))}>{t("plat.incidents.recordHandOff")}</button>
+                      value={handing.note} onChange={(e) => setHanding({ ...handing, note: e.target.value })} />
+                    <input aria-label={t("plat.incidents.evidenceForTitle", { title: r.title })} placeholder={t("plat.incidents.whatShowsIt")} maxLength={300}
+                      value={handing.evidence} onChange={(e) => setHanding({ ...handing, evidence: e.target.value })} />
+                    <button className="btn" disabled={busy || handing.note.trim().length < 3 || handing.evidence.trim().length < 3}
+                      onClick={() => void run(() => recordHandoff(r.id, handing.note, handing.evidence), t("plat.incidents.handOffRecorded"), () => setHanding(null))}>{t("plat.incidents.recordHandOff")}</button>
                     <button className="btn ghost" onClick={() => setHanding(null)}>{t("appts.cancel")}</button>
                   </span>
                 ) : (
-                  <span><button className="btn" onClick={() => setHanding({ id: r.id, note: "" })}>{t("plat.incidents.recordTheHandOff")}</button></span>
+                  <span><button className="btn" onClick={() => setHanding({ id: r.id, note: "", evidence: "" })}>{t("plat.incidents.recordTheHandOff")}</button></span>
                 ))}
                 {r.followup_due_on && (r.followup_at ? (
                   <span className="sub">{t("plat.incidents.followupRecordedBy", { by: r.followup_by, note: r.followup_note })}</span>
@@ -199,7 +275,7 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                   <span className="sub">{r.assessment_overdue && <><Pill kind="bad">{t("plat.incidents.assessmentLate")}</Pill>{" "}</>}{t("plat.incidents.itCanBeClosed")}</span>
                 )}
                 {canAssess && r.status === "open" && r.severity === "unknown" && (assessing?.id === r.id ? (
-                  <span className="form-row">
+                  <span className="form-row" style={{ alignSelf: "stretch" }}>
                     <select aria-label={t("plat.incidents.levelForTitle", { title: r.title })} value={assessing.severity}
                       onChange={(e) => setAssessing({ ...assessing, severity: e.target.value })}>
                       {(["sev0", "sev1", "sev2", "sev3"] as const).map((k) => <option key={k} value={k}>{SEVERITY[k].text}: {SEVERITY[k].means}</option>)}
@@ -213,8 +289,8 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                 ) : (
                   <span><button className="btn" onClick={() => setAssessing({ id: r.id, severity: "sev2", note: "" })}>{t("plat.incidents.assessThisIncident")}</button></span>
                 ))}
-                {canWrite && r.status === "open" && r.severity !== "unknown" && !(r.safety_impact && !r.handoff_note) && (closing?.id === r.id ? (
-                  <span className="form-row">
+                {canWrite && r.status === "open" && r.severity !== "unknown" && !(r.safety_impact && !r.handoff_checked_at) && (closing?.id === r.id ? (
+                  <span className="form-row" style={{ alignSelf: "stretch" }}>
                     <textarea aria-label={t("plat.incidents.howItEnded")} placeholder={t("plat.incidents.howDidItEnd")} rows={2} maxLength={1000}
                       value={closing.note} onChange={(e) => setClosing({ ...closing, note: e.target.value })} />
                     {(r.severity === "sev0" || r.severity === "sev1") && (

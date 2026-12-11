@@ -8,6 +8,7 @@ from .services import (
     decide,
     get_referral,
     inbox_dict,
+    inbox_member_left,
     issue,
     list_for_answerer,
     list_referrals,
@@ -17,6 +18,7 @@ from .services import (
 )
 
 __all__ = [
-    "acknowledge", "decide", "get_referral", "inbox_dict", "issue", "list_for_answerer",
+    "acknowledge", "decide", "get_referral", "inbox_dict", "inbox_member_left", "issue",
+    "list_for_answerer",
     "list_referrals", "referral_counts", "report", "set_inbox",
 ]

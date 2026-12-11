@@ -18,6 +18,7 @@ const STATE: Record<OperationState, { word: MessageKey; kind: PillKind }> = {
   unknown: { word: "ops.exc.unknown", kind: "warn" },
   dead: { word: "ops.exc.dead", kind: "bad" },
   cancelled: { word: "ops.exc.cancelledState", kind: "info" },
+  withdrawn: { word: "ops.exc.withdrawn", kind: "info" },
 };
 
 const EVENT: Record<string, MessageKey> = {
@@ -25,6 +26,7 @@ const EVENT: Record<string, MessageKey> = {
   confirmed: "ops.exc.confirmed", rejected: "ops.exc.rejected", unknown: "ops.exc.unknown", retry: "ops.exc.evRetry",
   dead: "ops.exc.evDead", redriven: "ops.exc.evRedriven", resolved: "ops.exc.evResolved",
   held: "ops.exc.evHeld", cancelled: "ops.exc.cancelledState",
+  withdrawn: "ops.exc.withdrawn",
 };
 const DOUBT: Record<string, MessageKey> = {
   unknown: "ops.exc.fromUnknown", dead: "ops.exc.fromDead", held: "ops.exc.fromHeld",

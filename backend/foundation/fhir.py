@@ -706,6 +706,70 @@ INTERPRETATION_FLAG = {
 }
 
 
+# An HL7 v2 abnormal flag this system does not know, carried through so that it is not lost.
+HL7_FLAG_SYSTEM = "urn:hl7v2:local:flag"
+_RATINGS = {
+    **dict.fromkeys(("aa", "hh", "ll", "crit", "critical"), "critical"),
+    **dict.fromkeys(("a", "h", "l", "abnormal", "pos", "positive", "high", "low"), "abnormal"),
+    **dict.fromkeys(("n", "normal", "neg", "negative"), "normal"),
+}
+
+
+def rating_of(resource: dict[str, Any]) -> str | None:
+    """How the sender rates a result: "critical", "abnormal", "normal", or "unrated" when they said
+    nothing. The worst of the report's conclusion and of every measured value counts. None means
+    they said something this system does not understand and nothing says critical, so a person has
+    to read it: no priority is worked out from what cannot be parsed (GHE-08 AT23)."""
+    entries = resource.get("entry") if resource.get("resourceType") == "Bundle" else None
+    resources = [e["resource"] for e in entries] if entries else [resource]
+    found: set[str] = set()
+    unknown = False
+    for r in resources:
+        concepts = [("conclusionCode", c) for c in r.get("conclusionCode") or []]
+        concepts += [("interpretation", c) for c in r.get("interpretation") or []]
+        for where, concept in concepts:
+            codings = [c for c in _codings(concept) if str(c.get("code") or "").strip()]
+            known = [_RATINGS[code] for c in codings
+                     if (code := str(c["code"]).strip().lower()) in _RATINGS]
+            found.update(known)
+            # A conclusion may also carry a diagnosis code, which is no rating at all.
+            if codings and not known and (where == "interpretation" or any(
+                    c.get("system") in (None, "", INTERPRETATION_SYSTEM, HL7_FLAG_SYSTEM)
+                    for c in codings)):
+                unknown = True
+    if "critical" in found:
+        return "critical"                # never held back: the alert must go at once
+    if unknown:
+        return None
+    return "abnormal" if "abnormal" in found else "normal" if found else "unrated"
+
+
+def _unit_names(q: Any) -> set[str]:
+    return {q[k] for k in ("unit", "code") if isinstance(q, dict) and isinstance(q.get(k), str)}
+
+
+def _other_unit(a: Any, b: Any) -> bool:
+    """Are two quantities stated in different units? Nothing is converted, so they must agree."""
+    if isinstance(a, dict) and isinstance(b, dict) and a.get("code") and b.get("code"):
+        return bool(a["code"] != b["code"])
+    one, two = _unit_names(a), _unit_names(b)
+    return bool(one and two and not one & two)
+
+
+def _comparable(out: list[Issue], where: str, value: Any, rr: dict[str, Any]) -> None:
+    """A normal range that cannot be compared with its value must not be shown beside it
+    (GHE-08 AT44)."""
+    low, high = rr.get("low"), rr.get("high")
+    if _other_unit(value, low) or _other_unit(value, high) or _other_unit(low, high):
+        _issue(out, where, "business-rule",
+               "the normal range is in a different unit from the value: they cannot be compared")
+        return
+    ends = [e["value"] for e in (low, high)
+            if isinstance(e, dict) and isinstance(e.get("value"), _NUMBER)]
+    if len(ends) == 2 and ends[0] > ends[1]:
+        _issue(out, where, "business-rule", "the normal range starts above where it ends")
+
+
 def _quantity(out: list[Issue], path: str, q: Any, *, needs_value: bool) -> None:
     if not isinstance(q, dict) or not set(q) <= {"value", "unit", "system", "code"}:
         _issue(out, path, "format", "a quantity holds value, unit, system and code only")
@@ -745,6 +809,7 @@ def _observation(out: list[Issue], r: dict[str, Any]) -> None:
                 for end in ("low", "high"):
                     if end in rr:
                         _quantity(out, f"{where}.{end}", rr[end], needs_value=True)
+                _comparable(out, where, r.get("valueQuantity"), rr)
     if "interpretation" in r:
         codes = r["interpretation"]
         if not isinstance(codes, list) or len(codes) > 3:

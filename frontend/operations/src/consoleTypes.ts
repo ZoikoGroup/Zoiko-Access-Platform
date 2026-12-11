@@ -2,7 +2,7 @@
 // (backend/api/console.py). References, states and codes only: no patient names or details.
 
 export type OperationState =
-  | "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead" | "cancelled";
+  | "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead" | "cancelled" | "withdrawn";
 
 export interface ConnectorOp {
   public_id: string;

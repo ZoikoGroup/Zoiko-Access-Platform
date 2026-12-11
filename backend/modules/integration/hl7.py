@@ -106,6 +106,30 @@ def birth_date(text: str) -> str:
         return ""
 
 
+def patient_id_authorities(text: str) -> set[str]:
+    """Who issued the patient numbers in PID-3 (the assigning authority of each), lower case. Only
+    used to compare with the authority agreed for the connection (GHE-06 AT-11): the numbers
+    themselves are never read out."""
+    try:
+        segments = parse(text)
+    except Hl7Error:
+        return set()
+    enc = _field(segments[0], 2) or "^~\\&"
+    part, repeat, sub = enc[0], enc[1:2] or "~", enc[3:4] or "&"
+    found = ""
+    for segment in segments:
+        if segment[0] == "OBR":
+            break
+        if segment[0] == "PID":
+            found = _field(segment, 3)
+    names: set[str] = set()
+    for number in found.split(repeat):
+        pieces = number.split(part)
+        if len(pieces) > 3:
+            names.update(p.strip().lower() for p in pieces[3].split(sub)[:2] if p.strip())
+    return names
+
+
 def _concept(raw: str, enc: str) -> dict[str, Any] | None:
     """CE/CWE "code^text^system" -> a FHIR CodeableConcept, or None when there is no code."""
     parts = [_unescape(p, enc) for p in raw.split(enc[0])] if raw else []
@@ -167,7 +191,7 @@ def to_fhir(text: str) -> dict[str, Any]:
     if notes:
         report["conclusion"] = " ".join(notes)[:2000]
     observations = []
-    worst = 0  # the report's overall rating: 0 normal, 1 abnormal, 2 critical
+    worst = -1  # the report's overall rating: -1 not stated, 0 normal, 1 abnormal, 2 critical
     forms = []
     plain = []
     for obx in (s for s in after_obr if s[0] == "OBX"):
@@ -209,17 +233,28 @@ def to_fhir(text: str) -> dict[str, Any]:
         if rng:
             low, high = _number(rng.group(1)), _number(rng.group(2))
             obs["referenceRange"] = [{"low": {"value": low}, "high": {"value": high}}]
-        flag = FLAGS.get(_field(obx, 8).split(enc[1])[0].strip().upper())
-        if flag:
-            obs["interpretation"] = [{"coding": [{
-                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
-                "code": flag}]}]
+        codings = []
+        for raw_flag in _field(obx, 8).split(enc[1]):
+            sent = raw_flag.split(enc[0])[0].strip()
+            if not sent:
+                continue
+            flag = FLAGS.get(sent.upper())
+            if flag is None:
+                # Not one we know: carried through, so the message is held rather than "normal".
+                codings.append((1, {"system": fhir.HL7_FLAG_SYSTEM, "code": sent[:20]}))
+                continue
             rank = 2 if flag in ("HH", "LL", "AA") else (0 if flag == "N" else 1)
             worst = max(worst, rank)
+            codings.append((0 if rank == 2 else 2, {"system": fhir.INTERPRETATION_SYSTEM,
+                                                    "code": flag}))
+        if codings:                      # critical first, then unknown, so neither is cut off
+            obs["interpretation"] = [{"coding": [c]} for _, c in
+                                     sorted(codings, key=lambda pair: pair[0])[:3]]
         observations.append(obs)
-    report["conclusionCode"] = [{"coding": [{
-        "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
-        "code": ("N", "A", "AA")[worst]}]}]           # AA: critical (CRIT is no code, DEV-424)
+    if worst >= 0:      # a message that flags nothing is "not rated", never "normal"
+        report["conclusionCode"] = [{"coding": [{
+            "system": fhir.INTERPRETATION_SYSTEM,
+            "code": ("N", "A", "AA")[worst]}]}]       # AA: critical (CRIT is no code, DEV-424)
     if not observations:
         return report
     report["result"] = [{"reference": f"Observation/{o['id']}"} for o in observations]

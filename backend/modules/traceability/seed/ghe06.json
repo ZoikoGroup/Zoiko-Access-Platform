@@ -76,16 +76,16 @@
   "req_id": "AT-10",
   "group": "Acceptance",
   "title": "High probabilistic score but source rejects assignment",
-  "status": "not_built",
-  "evidence": "No test found for this case. (Patient matching, emergency access and single sign-on have since been built.)"
+  "status": "met",
+  "evidence": "A strong match (birth date, surname and phone) is closed for good when either side says it is not the same person, and is not raised again; nothing links on a score alone (test_incoming_checks.py, test_cross_matching.py)."
  },
  {
   "source": "GHE-06",
   "req_id": "AT-11",
   "group": "Acceptance",
   "title": "Patient ID from incorrect assigning authority",
-  "status": "not_built",
-  "evidence": "No test found for this case. (Patient matching, emergency access and single sign-on have since been built.)"
+  "status": "met",
+  "evidence": "A clinic can record who issues the patient numbers a connected system sends; an HL7 result naming another issuer is held and files nothing. The check applies only once an issuer is recorded; no patient number is stored or used for matching (test_incoming_checks.py, DEV-592)."
  },
  {
   "source": "GHE-06",
@@ -124,8 +124,8 @@
   "req_id": "AT-16",
   "group": "Acceptance",
   "title": "Minor age threshold changes under market rule",
-  "status": "not_built",
-  "evidence": "No test found for this case. (Patient matching, emergency access and single sign-on have since been built.)"
+  "status": "met",
+  "evidence": "The age of majority is set per country and the clinic's country decides it; a child who comes of age has a parent's or guardian's access suspended (test_family_access.py)."
  },
  {
   "source": "GHE-06",

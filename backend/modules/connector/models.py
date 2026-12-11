@@ -31,6 +31,7 @@ class OperationState(models.TextChoices):
     # T-35 (DEV-609): withdrawn on our side before it was ever sent (the patient withdrew, the
     # clinic cancelled). Only a `pending` one: anything that may have arrived is never "taken back".
     CANCELLED = "cancelled", "Cancelled before it was sent"
+    WITHDRAWN = "withdrawn", "Withdrawn before it was sent"      # DEV-589
 
 
 # States from which nothing more happens by itself.
@@ -57,6 +58,8 @@ class ExternalOperation(CellScopedModel):
     next_attempt_at = models.DateTimeField(default=utc_now)
     sent_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    # Set when what was asked is no longer wanted (DEV-589): it is never sent (again).
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
     partner_ref = models.CharField(max_length=128, blank=True, default="")
     last_error = models.CharField(max_length=64, blank=True, default="")   # exception CLASS only
     last_code = models.CharField(max_length=64, blank=True, default="")    # partner reason code
@@ -97,6 +100,7 @@ class OperationEventType(models.TextChoices):
     RESOLVED = "resolved", "Settled by a person"
     HELD = "held", "Held: the partner was switched off"           # T-55 (DEV-607)
     CANCELLED = "cancelled", "Cancelled before it was sent"        # T-35 (DEV-609)
+    WITHDRAWN = "withdrawn", "No longer wanted"
 
 
 class OperationEvent(CellScopedModel):

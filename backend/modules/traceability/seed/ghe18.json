@@ -100,8 +100,8 @@
   "req_id": "B-03",
   "group": "Keys, access and release supply chain",
   "title": "Signed binary but absent SBOM -> Mandatory artifact attestation gate blocks promotion.",
-  "status": "not_built",
-  "evidence": "There is no build pipeline, artefact signing or key service in this project yet."
+  "status": "partly",
+  "evidence": "The build produces a software bill of materials for every run (CI). Nothing blocks a deployment that lacks one."
  },
  {
   "source": "GHE-18",
@@ -132,8 +132,8 @@
   "req_id": "B-07",
   "group": "Keys, access and release supply chain",
   "title": "Regional support session exceeds TTL -> Session revoked and logged locally.",
-  "status": "not_built",
-  "evidence": "There is no build pipeline, artefact signing or key service in this project yet."
+  "status": "met",
+  "evidence": "Zoiko support access is granted for a few minutes with the customer's approval, ends by itself, later looks are refused, and every look is on the customer's own audit record (test_support_access.py, DEV-381)."
  },
  {
   "source": "GHE-18",
@@ -196,8 +196,8 @@
   "req_id": "C-05",
   "group": "Durable operations and clinical integrity",
   "title": "Patient wrong-recipient event observed -> Containment and CSO escalation; do not deliver/release.",
-  "status": "not_built",
-  "evidence": "Nothing models this resilience behaviour yet."
+  "status": "partly",
+  "evidence": "A reported wrong recipient cancels what is waiting, withdraws the address and opens a safety incident (test_contact_problems.py), which goes to whoever is on call. It is not sent to a named clinical safety officer."
  },
  {
   "source": "GHE-18",
@@ -252,8 +252,8 @@
   "req_id": "D-02",
   "group": "Backups, DR and lawful failover",
   "title": "Restore copy lacks decryption key -> Exercise fails rather than claiming recoverability.",
-  "status": "not_built",
-  "evidence": "There are no backups, restores or disaster-recovery targets in this project yet."
+  "status": "partly",
+  "evidence": "The recovery drill script fails if encrypted names do not decrypt after a restore (scripts/recovery_drill.py). It is run by hand on one machine."
  },
  {
   "source": "GHE-18",
@@ -308,8 +308,8 @@
   "req_id": "D-09",
   "group": "Backups, DR and lawful failover",
   "title": "DR restore drill passes infrastructure but queue state missing -> Exercise fails clinical/workflow readiness.",
-  "status": "not_built",
-  "evidence": "There are no backups, restores or disaster-recovery targets in this project yet."
+  "status": "partly",
+  "evidence": "The recovery drill script compares every table's row count, queues included (scripts/recovery_drill.py). It does not check that waiting work can resume."
  },
  {
   "source": "GHE-18",
@@ -340,8 +340,8 @@
   "req_id": "E-03",
   "group": "E",
   "title": "30-day error budget exhausted -> Risky releases paused under approved policy.",
-  "status": "not_built",
-  "evidence": "There is no monitoring stack beyond request counts and two indicators (DEV-130)."
+  "status": "met",
+  "evidence": "A used-up 30-day error budget holds every release until it recovers; a safety officer may override it for one release with a reason (test_error_budget.py, DEV-388)."
  },
  {
   "source": "GHE-18",
@@ -380,8 +380,8 @@
   "req_id": "E-08",
   "group": "E",
   "title": "Alert storm repeats identical pages -> Dedup and escalation still preserve safety signal.",
-  "status": "not_built",
-  "evidence": "There is no monitoring stack beyond request counts and two indicators (DEV-130)."
+  "status": "partly",
+  "evidence": "An error-budget alert pages once a day and resolves when it clears (test_providers.py). Other alerts are not grouped."
  },
  {
   "source": "GHE-18",
@@ -452,8 +452,8 @@
   "req_id": "F-07",
   "group": "F",
   "title": "Feature flag enabled in unlicensed market -> Regional policy overrides flag and blocks feature.",
-  "status": "not_built",
-  "evidence": "There is no release pipeline, canary or rollout control in this project yet."
+  "status": "partly",
+  "evidence": "What a customer's market has not switched on is refused whatever the app asks, and a real server must enforce it (test_capability_gate.py). There are no separate feature flags."
  },
  {
   "source": "GHE-18",
@@ -484,8 +484,8 @@
   "req_id": "G-01",
   "group": "G",
   "title": "Regional on-call fails acknowledgment -> Deputy escalation and traceable incident timeline.",
-  "status": "partly",
-  "evidence": "An incident gets an owner and a deputy (two different support or safety staff); the owner or deputy acknowledges it; a serious one (SEV-0, SEV-1, unknown, or touching safety) nobody acknowledges within 15 minutes is escalated to the deputy once, by timeline entry and a detail-free email to a verified address. Every step is on an append-only timeline (test_incident_oncall.py, DEV-202). No on-call roster or rota, no paging service, and the 15 minutes is the developer's number."
+  "status": "met",
+  "evidence": "A support officer keeps an on-call rota; a serious incident with nobody named goes to the shift running then, including one the system opens itself. Not acknowledged within 15 minutes it goes to the deputy; not answered then either, or with nobody on call, everyone who can be on call is emailed and paged. Every step is on an append-only timeline (test_incident_cover.py, test_incident_oncall.py, DEV-202, DEV-590). The 15 minutes is the developer's number, and pages go out only where the paging service is configured."
  },
  {
   "source": "GHE-18",
@@ -500,8 +500,8 @@
   "req_id": "G-03",
   "group": "G",
   "title": "PSP callback state unknown -> No duplicate capture, separate Finance reconciliation.",
-  "status": "not_built",
-  "evidence": "There is no on-call, incident-response tooling or status communication in this project yet."
+  "status": "partly",
+  "evidence": "An unknown payment answer leaves the bill open and asking again uses the same key, so nothing is charged twice (test_payments.py). There is no separate finance reconciliation."
  },
  {
   "source": "GHE-18",
@@ -516,8 +516,8 @@
   "req_id": "G-05",
   "group": "G",
   "title": "Cloud console outage prevents admin access -> Offline local runbook and contacts accessible.",
-  "status": "not_built",
-  "evidence": "There is no on-call, incident-response tooling or status communication in this project yet."
+  "status": "partly",
+  "evidence": "Runbooks are files in the repository (docs/runbooks). There is no offline copy of contacts."
  },
  {
   "source": "GHE-18",
@@ -540,8 +540,8 @@
   "req_id": "G-08",
   "group": "G",
   "title": "Incident closure with unresolved safety item -> Close denied until handoff/fallback evidence resolved.",
-  "status": "partly",
-  "evidence": "An incident flagged as touching patient safety cannot be closed until a safety officer records the hand-off or fallback that covers it, and while it is open it also holds a release back (DEV-191, test_incidents.py, test_readiness.py). The flag is set by a person when logging, there is no on-call tooling, and the hand-off is a written note, not checked evidence."
+  "status": "met",
+  "evidence": "An incident touching patient safety, marked when logged or later, cannot be closed until a safety officer records the hand-off or fallback with what shows it is in place, and a second person confirms it; one found not in place is sent back. While open it also holds a release back (test_incident_cover.py, test_incidents.py, test_readiness.py, DEV-191, DEV-590). The evidence is a written reference a person checks; the system cannot verify it."
  },
  {
   "source": "GHE-18",

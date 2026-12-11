@@ -33,6 +33,8 @@ _SLUG = re.compile(r"^[a-z][a-z0-9-]{2,60}$")
 _SERVICE = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
 _NUMBER = re.compile(r"^\+?[0-9]{2,15}$")
 _LANGUAGE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2})?$")
+_BASE_LANGUAGE = re.compile(r"^[a-z]{2,3}$")
+MAX_WORDINGS, WORDING_LENGTH = 20, (10, 600)
 
 
 def _bad(field: str) -> ZoikoError:
@@ -48,13 +50,31 @@ def check_identity(pack_ref: str, country: str, service: str) -> None:
         raise _bad("service")
 
 
+def _wordings(given: Any) -> dict[str, str]:
+    """Emergency wording per language (GHE-12 WF-T57, DEV-591): plain sentences a qualified person
+    wrote or approved. The system never translates them."""
+    if not isinstance(given, dict) or len(given) > MAX_WORDINGS:
+        raise _bad("settings.emergency_text")
+    out = {}
+    for language, wording in given.items():
+        if not _BASE_LANGUAGE.match(str(language)) or not isinstance(wording, str):
+            raise _bad("settings.emergency_text")
+        clean = " ".join(wording.split())
+        if (not WORDING_LENGTH[0] <= len(clean) <= WORDING_LENGTH[1]
+                or any(ch in "<>{}" or not ch.isprintable() and ch not in "\u200c\u200d\u200e\u200f"
+                       for ch in clean)):
+            raise _bad("settings.emergency_text")
+        out[str(language)] = clean
+    return out
+
+
 def normalize(raw: Any) -> dict[str, Any]:
     """Return the manifest in one canonical shape, or refuse it. Unknown keys are refused."""
     if not isinstance(raw, dict) or set(raw) - {"settings", "capabilities", "evidence", "validity"}:
         raise _bad("manifest")
     settings = raw.get("settings") or {}
     if not isinstance(settings, dict) or set(settings) - {
-        "data_request_days", "emergency_number", "default_language", "time_zone"
+        "data_request_days", "emergency_number", "default_language", "time_zone", "emergency_text"
     }:
         raise _bad("settings")
     days = settings.get("data_request_days")
@@ -67,6 +87,7 @@ def normalize(raw: Any) -> dict[str, Any]:
     language = settings.get("default_language") or ""
     if language and not _LANGUAGE.match(str(language)):
         raise _bad("settings.default_language")
+    wordings = _wordings(settings.get("emergency_text") or {})
     zone = settings.get("time_zone") or ""
     if zone:
         try:
@@ -104,9 +125,12 @@ def normalize(raw: Any) -> dict[str, Any]:
         except ValueError:
             raise _bad("validity.expires_on") from None
         expires = str(expires)
+    kept: dict[str, Any] = {"data_request_days": days, "emergency_number": str(number),
+                            "default_language": str(language), "time_zone": str(zone)}
+    if wordings:        # left out when empty, so packs signed before keep their fingerprint
+        kept["emergency_text"] = wordings
     return {
-        "settings": {"data_request_days": days, "emergency_number": str(number),
-                     "default_language": str(language), "time_zone": str(zone)},
+        "settings": kept,
         "capabilities": capabilities, "evidence": evidence, "validity": {"expires_on": expires},
     }
 
@@ -118,6 +142,14 @@ def ready_to_sign(manifest: dict[str, Any]) -> list[str]:
         missing.append("evidence.clinical")
     if not manifest["validity"]["expires_on"]:
         missing.append("validity.expires_on")       # expiry must be machine-enforced
+    settings = manifest["settings"]
+    wordings = settings.get("emergency_text") or {}
+    own = (settings.get("default_language") or "").split("-")[0]
+    if own and own != "en" and own not in wordings:
+        missing.append("settings.emergency_text")   # DEV-591: not live without it in its language
+    if wordings and manifest["evidence"]["clinical"] != "PROVIDED":
+        if "evidence.clinical" not in missing:
+            missing.append("evidence.clinical")     # health wording needs a qualified approval
     return missing
 
 

@@ -234,7 +234,7 @@ export interface Reports {
 
 export interface WorkItem {
   id: string;
-  kind: "confirm_booking" | "decide_referral" | "answer_message" | "answer_data_request" | "settle_partner_op" | "contact_patient";
+  kind: "confirm_booking" | "decide_referral" | "answer_message" | "answer_data_request" | "settle_partner_op" | "tell_cancelled" | "contact_patient";
   label: string;
   subject: string;
   created_at: string;
@@ -244,6 +244,8 @@ export interface WorkItem {
   assigned_to_name: string;
   status: "open" | "done" | "cancelled";
   closed_at: string | null;
+  /** Which appointment to cancel in the booking system (kind "tell_cancelled" only). */
+  appointment?: { when: string; zone: string; service: string; partner_ref: string };
 }
 
 export interface ClinicSettings {
@@ -473,6 +475,7 @@ export interface PartnerClient {
   allowed_types: string[];
   state: "pending" | "active" | "suspended" | "revoked";
   rate_per_minute: number;
+  patient_id_authority: string;
   created_at: string;
   checks: { identity: boolean; legal: boolean; security: boolean; sandbox_test?: boolean };    // what Zoiko has recorded so far
   last_used_at: string | null;

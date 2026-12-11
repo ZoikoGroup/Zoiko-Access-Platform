@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { BookingHistory } from "@shared/BookingHistory";
-import { CLOSED_DAYS, claimWork, getWorkHistory, listWork, releaseWork, type Staff } from "../api";
+import { CLOSED_DAYS, claimWork, getWorkHistory, listWork, partnerTold, releaseWork, type Staff } from "../api";
 import type { WorkItem } from "../types";
 import type { PageId } from "../nav";
 import { Card, Pill, Table } from "../ui";
@@ -16,7 +16,24 @@ const WHERE: Partial<Record<WorkItem["kind"], { page: PageId; textKey: MessageKe
   answer_message: { page: "messages", textKey: "ops.work.openMessages" },
   answer_data_request: { page: "rights", textKey: "ops.work.openDataRequests" },
   settle_partner_op: { page: "partner-systems", textKey: "ops.work.openPartnerSystems" },
+  tell_cancelled: { page: "partner-systems", textKey: "ops.work.openPartnerSystems" },
 };
+
+// On a narrow screen the table scrolls; a button's words never break into letters.
+const NOWRAP = { whiteSpace: "nowrap" } as const;
+
+/** The work, and for "cancel it in the booking system" which appointment (never whose). */
+function workName(item: WorkItem) {
+  const a = item.appointment;
+  if (!a) return item.label;
+  return (
+    <span>
+      {item.label}<br />
+      <small>{t("ops.work.cancelledAppointment", { service: a.service, when: a.when.replace("T", " ").slice(0, 16), zone: a.zone })}</small>
+      {a.partner_ref && <><br /><small>{t("ops.work.systemRef", { ref: a.partner_ref })}</small></>}
+    </span>
+  );
+}
 
 /** "overdue by 3 h" / "due in 20 min": the time left against the clinic's response target. */
 function dueText(item: WorkItem): string {
@@ -101,16 +118,17 @@ export function WorkQueue({ staff, onGo }: { staff: Staff | null; onGo: (page: P
           ) : (
             <Table headers={[t("ops.work.colWork"), t("ops.work.colDue"), t("ops.work.colTakenBy"), t("ops.services.colActions")]} empty={t("ops.work.openEmpty")}
               rows={items.map((i) => [
-                i.label,
+                <span key="w">{workName(i)}</span>,
                 i.overdue ? <Pill key="d" kind="bad">{dueText(i)}</Pill> : dueText(i),
                 i.assigned_to ? (i.assigned_to === data.me ? <Pill key="m" kind="info">{t("ops.work.youPill")}</Pill> : i.assigned_to_name || t("ops.work.aColleague")) : <Pill key="u" kind="warn">{t("ops.work.notTaken")}</Pill>,
                 <span key="a">
-                  {i.assigned_to === "" && <button className="btn" disabled={busy === i.id} onClick={() => void act(i.id, claimWork)}>{t("ops.work.takeIt")}</button>}
-                  {i.assigned_to === data.me && <button className="btn ghost" disabled={busy === i.id} onClick={() => void act(i.id, releaseWork)}>{t("ops.work.giveBack")}</button>}{" "}
+                  {i.assigned_to === "" && <button className="btn" style={NOWRAP} disabled={busy === i.id} onClick={() => void act(i.id, claimWork)}>{t("ops.work.takeIt")}</button>}
+                  {i.assigned_to === data.me && <button className="btn ghost" style={NOWRAP} disabled={busy === i.id} onClick={() => void act(i.id, releaseWork)}>{t("ops.work.giveBack")}</button>}{" "}
+                  {i.kind === "tell_cancelled" && <><button className="btn" style={NOWRAP} disabled={busy === i.id} onClick={() => void act(i.id, partnerTold)}>{t("ops.work.haveTold")}</button>{" "}</>}
                   {i.kind === "contact_patient"
-                    ? <button className="btn" onClick={() => setContactFor(contactFor === i.subject ? "" : i.subject)}>{t("ops.work.recordContact")}</button>
-                    : WHERE[i.kind] && <button className="btn ghost" onClick={() => onGo(WHERE[i.kind]!.page)}>{t(WHERE[i.kind]!.textKey)}</button>}{" "}
-                  <button className="btn ghost" onClick={() => setHistoryFor(historyFor === i.id ? "" : i.id)}>{historyFor === i.id ? t("ops.appts.hideHistory") : t("ops.appts.history")}</button>
+                    ? <button className="btn" style={NOWRAP} onClick={() => setContactFor(contactFor === i.subject ? "" : i.subject)}>{t("ops.work.recordContact")}</button>
+                    : WHERE[i.kind] && <button className="btn ghost" style={NOWRAP} onClick={() => onGo(WHERE[i.kind]!.page)}>{t(WHERE[i.kind]!.textKey)}</button>}{" "}
+                  <button className="btn ghost" style={NOWRAP} onClick={() => setHistoryFor(historyFor === i.id ? "" : i.id)}>{historyFor === i.id ? t("ops.appts.hideHistory") : t("ops.appts.history")}</button>
                 </span>,
               ])} />
           )}

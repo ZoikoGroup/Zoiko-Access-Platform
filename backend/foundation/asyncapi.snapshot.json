@@ -778,7 +778,8 @@
         "pending",
         "rejected",
         "sent",
-        "unknown"
+        "unknown",
+        "withdrawn"
        ],
        "type": "string"
       },
@@ -796,7 +797,7 @@
      "type": "object",
      "x-aggregate": "external_operation"
     },
-    "x-schema-hash": "422c8744378f90d6"
+    "x-schema-hash": "95e044c5397af4fa"
    },
    "connector_operation_cancelled_v1": {
     "contentType": "application/json",
@@ -821,7 +822,8 @@
         "pending",
         "rejected",
         "sent",
-        "unknown"
+        "unknown",
+        "withdrawn"
        ],
        "type": "string"
       },
@@ -839,7 +841,7 @@
      "type": "object",
      "x-aggregate": "external_operation"
     },
-    "x-schema-hash": "422c8744378f90d6"
+    "x-schema-hash": "95e044c5397af4fa"
    },
    "connector_operation_confirmed_v1": {
     "contentType": "application/json",
@@ -864,7 +866,8 @@
         "pending",
         "rejected",
         "sent",
-        "unknown"
+        "unknown",
+        "withdrawn"
        ],
        "type": "string"
       },
@@ -882,7 +885,7 @@
      "type": "object",
      "x-aggregate": "external_operation"
     },
-    "x-schema-hash": "422c8744378f90d6"
+    "x-schema-hash": "95e044c5397af4fa"
    },
    "connector_operation_dead_v1": {
     "contentType": "application/json",
@@ -907,7 +910,8 @@
         "pending",
         "rejected",
         "sent",
-        "unknown"
+        "unknown",
+        "withdrawn"
        ],
        "type": "string"
       },
@@ -925,7 +929,7 @@
      "type": "object",
      "x-aggregate": "external_operation"
     },
-    "x-schema-hash": "422c8744378f90d6"
+    "x-schema-hash": "95e044c5397af4fa"
    },
    "connector_operation_held_v1": {
     "contentType": "application/json",
@@ -950,7 +954,8 @@
         "pending",
         "rejected",
         "sent",
-        "unknown"
+        "unknown",
+        "withdrawn"
        ],
        "type": "string"
       },
@@ -968,7 +973,7 @@
      "type": "object",
      "x-aggregate": "external_operation"
     },
-    "x-schema-hash": "422c8744378f90d6"
+    "x-schema-hash": "95e044c5397af4fa"
    },
    "connector_operation_rejected_v1": {
     "contentType": "application/json",
@@ -993,7 +998,8 @@
         "pending",
         "rejected",
         "sent",
-        "unknown"
+        "unknown",
+        "withdrawn"
        ],
        "type": "string"
       },
@@ -1011,7 +1017,7 @@
      "type": "object",
      "x-aggregate": "external_operation"
     },
-    "x-schema-hash": "422c8744378f90d6"
+    "x-schema-hash": "95e044c5397af4fa"
    },
    "connector_operation_unknown_v1": {
     "contentType": "application/json",
@@ -1036,7 +1042,8 @@
         "pending",
         "rejected",
         "sent",
-        "unknown"
+        "unknown",
+        "withdrawn"
        ],
        "type": "string"
       },
@@ -1054,7 +1061,7 @@
      "type": "object",
      "x-aggregate": "external_operation"
     },
-    "x-schema-hash": "422c8744378f90d6"
+    "x-schema-hash": "95e044c5397af4fa"
    },
    "consent_changed_v1": {
     "contentType": "application/json",

@@ -42,20 +42,20 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
-        <b>{r.label} <Pill kind={state.kind}>{t(state.text)}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">{t("clin.res.urgent")}</Pill></>}{r.result_flag === "critical" && <> <Pill kind="bad">{t("clin.res.critical")}</Pill></>}{r.critical_overdue && <> <Pill kind="bad">{t("clin.res.criticalOverdue")}</Pill></>}{r.result_flag === "abnormal" && <> <Pill kind="warn">{t("clin.res.abnormal")}</Pill></>}{(r.result_version ?? 0) > 1 && <> <Pill kind="warn">{t("clin.res.version", { what: r.result_correction ?? t("clin.res.corrected"), n: r.result_version ?? 0 })}</Pill></>}{r.result_preliminary && <> <Pill kind="warn">{t("clin.res.preliminary")}</Pill></>}</b>
+        <b>{r.label} <Pill kind={state.kind}>{t(state.text)}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">{t("clin.res.urgent")}</Pill></>}{r.result_flag === "critical" && <> <Pill kind="bad">{t("clin.res.critical")}</Pill></>}{r.critical_overdue && <> <Pill kind="bad">{t("clin.res.criticalOverdue")}</Pill></>}{r.result_flag === "abnormal" && <> <Pill kind="warn">{t("clin.res.abnormal")}</Pill></>}{r.result_flag === "unrated" && <> <Pill kind="warn">{t("clin.res.unrated")}</Pill></>}{(r.result_version ?? 0) > 1 && <> <Pill kind="warn">{t("clin.res.version", { what: r.result_correction ?? t("clin.res.corrected"), n: r.result_version ?? 0 })}</Pill></>}{r.result_preliminary && <> <Pill kind="warn">{t("clin.res.preliminary")}</Pill></>}</b>
         {r.withdrawn && r.withdrawn_reason && <small>{t("clin.res.withdrawnReason", { reason: r.withdrawn_reason })}</small>}
         <small>{t("clin.res.meta", { kind: KIND[r.kind] ? t(KIND[r.kind]) : r.kind, partner: r.partner, patient: r.patient_name || r.patient, token: r.token })}</small>
         {r.result_ref && <small>{t("clin.res.partnerHolds", { ref: r.result_ref })}</small>}
         {r.state === "declined" && r.decision_note && <small>{t("clin.res.reasonGiven", { note: r.decision_note })}</small>}
         {summary && (
           <div role="region" aria-label={t("clin.res.summary")}>
-            <b>{t("clin.res.labSummary", { flag: summary.flag })}{(summary.version ?? 0) > 1 ? t("clin.res.versionOf", { n: summary.version ?? 0, what: summary.correction ?? "" }) : ""}:</b>
+            <b>{t("clin.res.labSummary", { flag: flagWords(summary.flag) })}{(summary.version ?? 0) > 1 ? t("clin.res.versionOf", { n: summary.version ?? 0, what: summary.correction ?? "" }) : ""}:</b>
             {summary.summary && <pre style={{ whiteSpace: "pre-wrap", margin: "4px 0 0", fontFamily: "inherit" }}>{summary.summary}</pre>}
             <Values values={summary.values} requestId={r.id} />
             <ReportFiles requestId={r.id} />
             {(summary.earlier ?? []).map((v) => (
               <details key={v.version} style={{ marginTop: 6 }}>
-                <summary>{t("clin.res.earlier", { n: v.version, flag: v.flag })}{v.preliminary ? t("clin.res.earlierPrelim") : ""}{t("clin.res.replaced", { date: v.replaced_at.slice(0, 10) })}{v.reviewed ? t("clin.res.hadBeenReviewed") : ""}</summary>
+                <summary>{t("clin.res.earlier", { n: v.version, flag: flagWords(v.flag) })}{v.preliminary ? t("clin.res.earlierPrelim") : ""}{t("clin.res.replaced", { date: v.replaced_at.slice(0, 10) })}{v.reviewed ? t("clin.res.hadBeenReviewed") : ""}</summary>
                 <pre style={{ whiteSpace: "pre-wrap", margin: "4px 0 0", fontFamily: "inherit" }}>{v.summary}</pre>
                 <Values values={v.values} />
               </details>
@@ -226,6 +226,9 @@ function PartnerResultsInner({ onChanged, onOrdered, notice }: { onChanged: () =
   );
 }
 
+
+/** "unrated": the lab said nothing about it, which is not the same as normal. */
+const flagWords = (flag: string) => flag === "unrated" ? t("clin.res.unrated") : flag;
 
 const FLAG_KIND: Record<string, "ok" | "warn" | "bad"> = { normal: "ok", high: "warn", low: "warn", abnormal: "warn", critical: "bad" };
 

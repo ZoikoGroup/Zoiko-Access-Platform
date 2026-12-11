@@ -156,8 +156,8 @@
   "req_id": "AT20",
   "group": "Acceptance",
   "title": "Critical event routing without active partner protocol blocked.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "partly",
+  "evidence": "A critical result reaches a duty doctor only for a partner with an agreed procedure in force (test_clinical_duty.py, DEV-593). The person who ordered the test is deliberately alerted with or without one: nothing blocks that alert."
  },
  {
   "source": "GHE-08",
@@ -172,16 +172,16 @@
   "req_id": "AT22",
   "group": "Acceptance",
   "title": "Provider duty roster absent blocks clinical-critical configuration.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "A procedure for critical results cannot be switched on while no doctor is on the clinic's duty rota (test_clinical_duty.py, DEV-593)."
  },
  {
   "source": "GHE-08",
   "req_id": "AT23",
   "group": "Acceptance",
   "title": "Unsupported critical-result parsing disables content-based priority.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "A rating a partner system sends that is not understood holds the message for a person, unless something in it says critical; a result with no rating is shown as not rated, never as normal (test_incoming_checks.py, DEV-592)."
  },
  {
   "source": "GHE-08",
@@ -220,8 +220,8 @@
   "req_id": "AT28",
   "group": "Acceptance",
   "title": "Patient release forbidden before applicable provider review policy.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "A patient cannot read a partner's result values until a doctor has reviewed that version, and a correction waits for review again (test_exchange.py)."
  },
  {
   "source": "GHE-08",
@@ -284,8 +284,8 @@
   "req_id": "AT36",
   "group": "Acceptance",
   "title": "Unsigned/modified manifest rejected on regional startup.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "partly",
+  "evidence": "A pack marked signed or edited by hand switches nothing on (test_pack_signing.py). Packs are checked when read, not at a regional start-up."
  },
  {
   "source": "GHE-08",
@@ -348,8 +348,8 @@
   "req_id": "AT44",
   "group": "Acceptance",
   "title": "Invalid terminology/unit conversion blocks downstream clinical use.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "met",
+  "evidence": "Nothing is converted: a result whose normal range is in a different unit from its value, or starts above its end, is held and not shown; an invalid SNOMED CT code is held (test_incoming_checks.py, test_fhir_validator.py)."
  },
  {
   "source": "GHE-08",
@@ -364,8 +364,8 @@
   "req_id": "AT46",
   "group": "Acceptance",
   "title": "Local language warning validated for approved deployment language.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "partly",
+  "evidence": "A pack whose default language is not English cannot be signed without emergency wording in it and the clinical evidence (test_emergency_wording.py, DEV-591). Other warnings are not covered."
  },
  {
   "source": "GHE-08",
@@ -428,7 +428,7 @@
   "req_id": "AT54",
   "group": "Acceptance",
   "title": "Incident/requalification triggers required postmarket follow-up.",
-  "status": "not_built",
-  "evidence": "The clinical safety machinery of this specification (intended purpose, regulated-activity controls, result review, incident handling) is not built, and no clinical pathway is enabled."
+  "status": "partly",
+  "evidence": "Closing an incident that touched patient safety starts a post-market follow-up due in 30 days; only a safety officer records it, once; a late one holds every release (test_incident_followup.py, DEV-484). No requalification event exists to start one."
  }
 ]

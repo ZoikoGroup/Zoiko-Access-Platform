@@ -117,6 +117,9 @@ class PartnerClient(CellScopedModel):
     # reference from another source is held, never filed. Blank: a sender registered before this.
     speaks_for = models.CharField(max_length=22, blank=True, default="")
     last_used_at = models.DateTimeField(null=True, blank=True)
+    # Who issues the patient numbers this system sends (HL7 PID-3), when the clinic has agreed one.
+    # A message naming another issuer is held (GHE-06 AT-11). The numbers are never kept.
+    patient_id_authority = models.CharField(max_length=60, blank=True, default="")
     # GHE-13 T-53 (DEV-457): a secret lasts a set time. Past it the key is refused with a stable
     # reason until rotated; the clinic's administrators are told before and when it runs out.
     # Keys issued before this have no end (None).

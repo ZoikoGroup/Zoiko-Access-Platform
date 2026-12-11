@@ -32,6 +32,7 @@ from .services import (
     request_operation,
     resolve_by_hand,
     send_due,
+    withdraw,
 )
 
 __all__ = [
@@ -40,6 +41,6 @@ __all__ = [
     "reset_circuit",
     "PartnerResult", "get_operation", "is_source_confirmed", "list_operations",
     "operation_history", "reconcile_due", "recover_stuck", "hold_switched_off", "redrive",
-    "register", "registered", "cancel_unsent",
+    "register", "registered", "cancel_unsent", "withdraw",
     "request_operation", "resolve_by_hand", "send_due",
 ]

@@ -34,7 +34,7 @@ const DIR_KEY = "zoiko.dir";
  *  before any right-to-left language exists) `localStorage["zoiko.dir"] = "rtl"`. */
 export function direction(): "rtl" | "ltr" {
   if (import.meta.env?.DEV) {
-    try { if (localStorage.getItem(DIR_KEY) === "rtl") return "rtl"; } catch { /* blocked */ }
+    try { if (localStorage.getItem(DIR_KEY) === "rtl" || localStorage.getItem("zoiko.direction") === "rtl") return "rtl"; } catch { /* blocked */ }
   }
   return directionOf(current);
 }

@@ -1436,7 +1436,44 @@ def staff_work(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
             unassigned=bool(request.GET.get("unassigned")),
         )
         labels = trust.actor_labels()
-    return JsonResponse({"me": auth.actor_public_id, "items": _work_json(rows, labels)})
+        appointments = _appointments_to_tell(rows)
+    items = _work_json(rows, labels)
+    for item in items:
+        if item["id"] in appointments:
+            item["appointment"] = appointments[item["id"]]
+    return JsonResponse({"me": auth.actor_public_id, "items": items})
+
+
+def _appointments_to_tell(rows: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
+    """For "cancel it in the booking system" work: which appointment, by time, service and the
+    system's own reference. Never who it was for. Call inside the tenant's transaction."""
+    from modules.connector import api as connector
+
+    out: dict[str, dict[str, str]] = {}
+    for r in rows:
+        if r["kind"] != "tell_cancelled":
+            continue
+        op = connector.get_operation(r["subject_ref"])
+        slot = scheduling.get_booking(op["subject_ref"])["slot"]
+        out[r["public_id"]] = {
+            "when": slot["local_start"], "zone": slot["local_zone"],
+            "service": catalog.get_service(slot["service_ref"])["name"],
+            "partner_ref": op["partner_ref"]}
+    return out
+
+
+@endpoint("POST")
+def staff_work_partner_told(request: HttpRequest, auth: trust.Authenticated, item_id: str
+                            ) -> HttpResponse:
+    """Reception or an administrator has cancelled the appointment in the booking system."""
+    org = _staff_only(auth)
+    if org is None or not set(auth.roles) & {"R04", "R13"}:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "read:analytics", organization_public_id=org)
+    with tenant_transaction():
+        done = workflow.partner_told(item_id, org, auth.actor_public_id)
+        labels = trust.actor_labels()
+    return JsonResponse({"item": _work_json([done], labels)[0]})
 
 
 def _work_action(auth: trust.Authenticated, item_id: str, verb: str) -> HttpResponse:
@@ -2812,6 +2849,10 @@ def _incident_json(r: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
         "safety_impact": r["safety_impact"],
         "handoff_note": r["handoff_note"],
         "handoff_by": labels.get(r["handoff_by_ref"], "Zoiko staff") if r["handoff_by_ref"] else "",
+        "handoff_by_ref": r["handoff_by_ref"], "handoff_evidence": r["handoff_evidence"],
+        "handoff_checked_by": (labels.get(r["handoff_checked_by_ref"], "Zoiko staff")
+                               if r["handoff_checked_by_ref"] else ""),
+        "handoff_checked_at": r["handoff_checked_at"], "all_paged_at": r["all_paged_at"],
         # DEV-202: who is on call for it, and whether anyone has said "I have it".
         "owner": labels.get(r["owner_ref"], "Zoiko staff") if r["owner_ref"] else "",
         "deputy": labels.get(r["deputy_ref"], "Zoiko staff") if r["deputy_ref"] else "",
@@ -3073,13 +3114,51 @@ def platform_incident_handoff(
     request: HttpRequest, auth: trust.Authenticated, incident_id: str
 ) -> HttpResponse:
     """TEMPORARY RULE (DEV-191): an incident that touches patient safety cannot be closed until a
-    safety officer (R12) records the hand-off or fallback that covers it (G-08)."""
+    safety officer (R12) records the hand-off or fallback that covers it, with what shows it is in
+    place (G-08). A second person then checks it (DEV-590)."""
     _safety_officer(auth)
     body = json_body(request)
     with tenant_transaction():
         made = trust.record_handoff(
-            incident_ref=incident_id, note=body.get("note"), actor_public_id=auth.actor_public_id
+            incident_ref=incident_id, note=body.get("note"), evidence=body.get("evidence"),
+            actor_public_id=auth.actor_public_id,
         )
+        labels = trust.actor_labels()
+    return JsonResponse({"incident": _incident_json(made, labels)})
+
+
+def _support_or_safety(auth: trust.Authenticated) -> str | None:
+    org = _platform_only(auth)
+    if not {"R11", "R12"} & set(auth.roles):
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    return org
+
+
+@endpoint("POST")
+def platform_incident_handoff_check(
+    request: HttpRequest, auth: trust.Authenticated, incident_id: str
+) -> HttpResponse:
+    """{in_place, note}: someone other than whoever recorded the hand-off says whether it really is
+    in place (DEV-590)."""
+    _support_or_safety(auth)
+    body = json_body(request)
+    with tenant_transaction():
+        made = trust.check_handoff(
+            incident_ref=incident_id, in_place=body.get("in_place"), note=body.get("note"),
+            actor_public_id=auth.actor_public_id,
+        )
+        labels = trust.actor_labels()
+    return JsonResponse({"incident": _incident_json(made, labels)})
+
+
+@endpoint("POST")
+def platform_incident_safety(
+    request: HttpRequest, auth: trust.Authenticated, incident_id: str
+) -> HttpResponse:
+    """Mark an open incident as touching patient safety (DEV-590)."""
+    _support_or_safety(auth)
+    with tenant_transaction():
+        made = trust.flag_safety(incident_ref=incident_id, actor_public_id=auth.actor_public_id)
         labels = trust.actor_labels()
     return JsonResponse({"incident": _incident_json(made, labels)})
 
@@ -3098,6 +3177,54 @@ def platform_incident_followup(
         )
         labels = trust.actor_labels()
     return JsonResponse({"incident": _incident_json(made, labels)})
+
+
+def _shift_json(shift: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
+    return {
+        "id": shift["public_id"],
+        "owner": labels.get(shift["owner_ref"], "Zoiko staff"),
+        "deputy": labels.get(shift["deputy_ref"], "Zoiko staff"),
+        "starts_at": shift["starts_at"], "ends_at": shift["ends_at"],
+    }
+
+
+@endpoint("GET", "POST")
+def platform_on_call(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: the on-call rota. POST {owner, deputy, starts_at?, ends_at}: add a shift (support).
+    DEV-590."""
+    org = _platform_only(auth)
+    if request.method == "POST":
+        _authorize(auth, "write:platform", organization_public_id=org)
+        body = json_body(request)
+        with tenant_transaction():
+            shift = trust.add_on_call_shift(
+                owner_ref=text(body, "owner"), deputy_ref=text(body, "deputy"),
+                starts_at=body.get("starts_at"), ends_at=body.get("ends_at"),
+                actor_ref=auth.actor_public_id,
+            )
+            labels = trust.actor_labels()
+        return JsonResponse({"shift": _shift_json(shift, labels)}, status=201)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    with tenant_transaction():
+        rota = trust.on_call_rota()
+        labels = trust.actor_labels()
+    return JsonResponse({
+        "covered_now": rota["covered_now"], "me": auth.actor_public_id,
+        "shifts": [_shift_json(s, labels) for s in rota["shifts"]],
+    })
+
+
+@endpoint("POST")
+def platform_on_call_end(
+    request: HttpRequest, auth: trust.Authenticated, shift_id: str
+) -> HttpResponse:
+    """End a shift early, or take a coming one off the rota (support). DEV-590."""
+    org = _platform_only(auth)
+    _authorize(auth, "write:platform", organization_public_id=org)
+    with tenant_transaction():
+        shift = trust.end_on_call_shift(shift_ref=shift_id, actor_ref=auth.actor_public_id)
+        labels = trust.actor_labels()
+    return JsonResponse({"shift": _shift_json(shift, labels)})
 
 
 @endpoint("GET")
@@ -3125,8 +3252,10 @@ def platform_incident_timeline(
     _authorize(auth, "read:platform", organization_public_id=org)
     with tenant_transaction():
         entries = trust.incident_timeline(incident_id)
+        labels = {**trust.actor_labels(), "system": "Zoiko system"}
     return JsonResponse({"timeline": [
-        {"kind": e["kind"], "by": e["actor_ref"], "note": e["note"], "at": e["at"]}
+        {"kind": e["kind"], "by": labels.get(e["actor_ref"], "Zoiko staff"), "note": e["note"],
+         "at": e["at"]}
         for e in entries
     ]})
 
@@ -4554,6 +4683,25 @@ def care_task_step(request: HttpRequest, auth: trust.Authenticated, task_id: str
     return JsonResponse({"task": done})
 
 
+@endpoint("POST")
+def care_task_owner(request: HttpRequest, auth: trust.Authenticated, task_id: str
+                    ) -> HttpResponse:
+    """{owner}: give an open staff task to a colleague at this clinic (DEV-588)."""
+    from modules.careplan import api as careplan
+
+    with tenant_transaction():
+        person = careplan.task_person(task_id)
+    org = _clinic_org(auth)
+    _authorize(auth, "write:note" if "R03" in auth.roles else "write:person",
+               organization_public_id=org, subject_ref=person)
+    body = json_body(request)
+    with tenant_transaction():
+        done = careplan.assign_task(
+            task_ref=task_id, owner_ref=body.get("owner"),
+            allowed=workflow.handoffs.recipients(org or ""), by=auth.actor_public_id)
+    return JsonResponse({"task": done})
+
+
 @endpoint("GET")
 def my_care_plans(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """The patient's own active care plans: goals as the clinic wrote them, and the tasks."""
@@ -5659,6 +5807,7 @@ def _alert_critical(request_id: str, partner_ref: str) -> None:
         if target is not None:
             with tenant_transaction(trust.context_for(target["clinic"])):
                 comms.alert_critical_result(target["orderer"], request_ref=request_id)
+                comms.alert_duty_doctors(target["partner"], target["orderer"])
     except Exception as exc:  # noqa: BLE001 - never let an alert undo a delivery
         logging.getLogger("zoiko.alerts").warning("critical alert failed: %s", type(exc).__name__)
 
@@ -5921,6 +6070,7 @@ def staff_member_status(
     org = _staff_only(auth)
     decision = _authorize(auth, "write:staff", organization_public_id=org)
     require_recent_second_step(auth)
+    moved: dict[str, int] = {}
     with tenant_transaction():
         done = trust.set_member_status(
             member_id,
@@ -5929,14 +6079,114 @@ def staff_member_status(
             actor_public_id=auth.actor_public_id,
             decision=decision,
         )
-        # GHE-16 TC11 (DEV-436): someone who left holds nothing. In the same transaction, their
-        # open work goes back to the clinic's queue and care offered to them moves on.
         if done["status"] == "suspended":
-            done["released"] = workflow.release_all_held_by(
-                done["id"], str(org), by=auth.actor_public_id)
-            done["rerouted"] = workflow.handoffs.reroute_from(
-                done["id"], str(org), by=auth.actor_public_id)
-    return JsonResponse({"member": done})
+            # GHE-16 TC11 (DEV-436): open work back to the shared queue, a handoff offered to them
+            # on to its fallback or back to the sender, each recorded as "member_left"
+            released = workflow.release_all_held_by(done["id"], str(org), by=auth.actor_public_id)
+            rerouted = workflow.handoffs.reroute_from(done["id"], str(org), by=auth.actor_public_id)
+            moved = workflow.departures.release()      # and the rest: care tasks, inboxes (DEV-588)
+            moved["work_items"] += released
+            moved["handoffs"] += rerouted
+            done["released"], done["rerouted"] = released, rerouted
+    return JsonResponse({"member": done, "moved": moved})
+
+
+def _cover_admin(auth: trust.Authenticated) -> str:
+    """The clinic's administrator, for its own organization."""
+    org = _staff_only(auth)
+    if org is None or "R13" not in auth.roles:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "write:staff", organization_public_id=org)
+    return org
+
+
+@endpoint("GET")
+def staff_critical_cover(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The duty rota for critical results and the procedures agreed with partners (DEV-593)."""
+    org = _cover_admin(auth)
+    partners = [{"id": t["public_id"], "name": t["name"]} for t in _partner_tenants()]
+    with tenant_transaction():
+        found = workflow.critical_cover.overview(org)
+        labels = trust.actor_labels()
+    for shift in found["shifts"]:
+        shift["doctor"] = labels.get(shift.pop("actor_ref"), "A doctor")
+    found["doctors"] = [{"id": d, "name": labels.get(d, "A doctor")} for d in found["doctors"]]
+    return JsonResponse({**found, "partners": partners})
+
+
+@endpoint("POST")
+def staff_critical_cover_shifts(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """{doctor, starts_at?, ends_at}: put a doctor on duty."""
+    org = _cover_admin(auth)
+    body = json_body(request)
+    with tenant_transaction():
+        made = workflow.critical_cover.add_shift(
+            organization_ref=org, doctor_ref=text(body, "doctor"),
+            starts_at=body.get("starts_at"), ends_at=body.get("ends_at"),
+            actor_ref=auth.actor_public_id)
+    return JsonResponse({"shift": made["id"]}, status=201)
+
+
+@endpoint("POST")
+def staff_critical_cover_shift_end(
+    request: HttpRequest, auth: trust.Authenticated, shift_id: str
+) -> HttpResponse:
+    org = _cover_admin(auth)
+    with tenant_transaction():
+        workflow.critical_cover.end_shift(
+            organization_ref=org, shift_ref=shift_id, actor_ref=auth.actor_public_id)
+    return JsonResponse({"ended": True})
+
+
+@endpoint("POST")
+def staff_critical_cover_protocols(
+    request: HttpRequest, auth: trust.Authenticated
+) -> HttpResponse:
+    """{partner, agreement, review_on}: record what was agreed. Refused with nobody on duty."""
+    org = _cover_admin(auth)
+    body = json_body(request)
+    partner = next(
+        (t for t in _partner_tenants() if t["public_id"] == body.get("partner")), None)
+    if partner is None:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["partner"])
+    with tenant_transaction():
+        made = workflow.critical_cover.add_protocol(
+            organization_ref=org, partner_ref=partner["public_id"], partner_name=partner["name"],
+            agreement=body.get("agreement"), review_on=body.get("review_on"),
+            actor_ref=auth.actor_public_id)
+    return JsonResponse({"protocol": made}, status=201)
+
+
+@endpoint("POST")
+def staff_critical_cover_protocol_end(
+    request: HttpRequest, auth: trust.Authenticated, protocol_id: str
+) -> HttpResponse:
+    org = _cover_admin(auth)
+    with tenant_transaction():
+        workflow.critical_cover.end_protocol(
+            organization_ref=org, protocol_ref=protocol_id, actor_ref=auth.actor_public_id)
+    return JsonResponse({"ended": True})
+
+
+@endpoint("GET")
+def staff_departed_work(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """What still needs a person because somebody left or was switched off (DEV-588). For the people
+    who manage the team; no patient is named."""
+    org = _staff_only(auth)
+    _authorize(auth, "write:staff", organization_public_id=org)
+    results: list[tuple[str, str]] = []
+    if org is not None and any(
+            t["type"] == "platform" and t["status"] == "active" for t in trust.list_tenants()):
+        with tenant_transaction(_platform_context()):        # partner requests live there
+            results = exchange.unreviewed(_my_customer(auth))
+    with tenant_transaction():
+        found = workflow.departures.waiting(str(org), results)
+        labels = trust.actor_labels()
+    for rows in found.values():
+        for row in rows:
+            if row.get("who"):
+                row["who"] = labels.get(row["who"], "")
+    return JsonResponse(found)
 
 
 @endpoint("POST")
@@ -7798,7 +8048,10 @@ def _data_request_deadline(auth: trust.Authenticated) -> tuple[int, str] | None:
 def my_emergency(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """The local emergency number for this patient's country, only when a signed, current country
     pack states one (DEV-185). Otherwise `number` is null and the app says nothing more than its
-    general wording: a number is never invented or guessed. Patients only."""
+    general wording: a number is never invented or guessed. `?language=` takes the person's
+    languages, best first; `text` is the pack's approved emergency wording in one of them
+    (`{"language", "wording"}`) or null: nothing is ever translated here (DEV-591). Patients
+    only."""
     if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) != "patient":
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     country = trust.tenant_country(auth.context.tenant_id)
@@ -7806,11 +8059,17 @@ def my_emergency(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
         (t for t in trust.list_tenants() if t["type"] == "platform" and t["status"] == "active"),
         None,
     )
-    found = None
+    wanted = [tag.strip().lower().split("-")[0]
+              for tag in request.GET.get("language", "")[:200].split(",") if tag.strip()]
+    found, wording = None, None
     if country and platform is not None:
         with tenant_transaction(trust.context_for(platform["public_id"])):
             found = jurisdiction.emergency_number(country)
-    return JsonResponse({"number": found[0] if found else None})
+            wording = jurisdiction.emergency_text(country, wanted)
+    return JsonResponse({
+        "number": found[0] if found else None,
+        "text": {"language": wording[0], "wording": wording[1]} if wording else None,
+    })
 
 
 @endpoint("GET", "POST")
@@ -8363,10 +8622,11 @@ def staff_integrations_offboard(request: HttpRequest, auth: trust.Authenticated)
 def staff_partner_step(
     request: HttpRequest, auth: trust.Authenticated, client_id: str, step: str
 ) -> HttpResponse:
-    """suspend | resume | revoke | rotate-secret | issue-secret (after Zoiko's three checks)."""
+    """suspend | resume | revoke | rotate-secret | issue-secret (after Zoiko's three checks) |
+    patient-authority {authority}: who issues the patient numbers it sends."""
     org = _manager(auth)
     if step not in ("suspend", "resume", "revoke", "rotate-secret", "issue-secret",
-                    "approve-subprocessors"):
+                    "patient-authority", "approve-subprocessors"):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     decision = _authorize(auth, "write:integration", organization_public_id=org)
     me = auth.actor_public_id
@@ -8379,6 +8639,11 @@ def staff_partner_step(
         elif step == "issue-secret":
             done = integration.issue_client_secret(
                 client_ref=client_id, actor_public_id=me, decision=decision, organization_ref=org
+            )
+        elif step == "patient-authority":
+            done = integration.set_patient_id_authority(
+                client_ref=client_id, authority=json_body(request).get("authority"),
+                actor_public_id=me, decision=decision, organization_ref=org
             )
         elif step == "approve-subprocessors":                 # TC56 (DEV-459)
             done = integration.subprocessors.approve(

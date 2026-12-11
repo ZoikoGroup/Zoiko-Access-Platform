@@ -127,6 +127,20 @@ def claim(item_ref: str, organization_ref: str, actor_public_id: str) -> dict[st
         return item_dict(item)
 
 
+def partner_told(item_ref: str, organization_ref: str, actor_public_id: str) -> dict[str, Any]:
+    """A person has cancelled the appointment in the booking system themselves (DEV-589). Only
+    their word closes it: the system is not asked."""
+    with transaction.atomic():
+        item = _own(item_ref, organization_ref)
+        if item.kind != Kind.TELL_CANCELLED or item.status != Status.OPEN:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        close_item(kind=item.kind, subject_ref=item.subject_ref, actor_ref=actor_public_id)
+        record(actor_ref=actor_public_id, action="workitem.partner_told", object_type="workitem",
+               object_ref=item.public_id, outcome=AuditOutcome.ALLOWED)
+        item.refresh_from_db()
+        return item_dict(item)
+
+
 def release(item_ref: str, organization_ref: str, actor_public_id: str) -> dict[str, Any]:
     """Give an item back. Only the person holding it can."""
     with transaction.atomic():

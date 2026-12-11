@@ -84,8 +84,8 @@
   "req_id": "TC11",
   "group": "Acceptance",
   "title": "Change clinician team membership during work item pending",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "met",
+  "evidence": "Switching somebody off or ending their role releases the work they had taken, moves handoffs and their referral inbox on, removes their name from care tasks and never sends them a critical result; what a rule cannot move is listed for the administrator (test_departures.py, DEV-588)."
  },
  {
   "source": "GHE-16",
@@ -276,8 +276,8 @@
   "req_id": "TC35",
   "group": "Acceptance",
   "title": "User selects right-to-left locale",
-  "status": "not_built",
-  "evidence": "No test found for this case. (An earlier note here said there was no messaging channel; email, text and push now exist.)"
+  "status": "partly",
+  "evidence": "All five apps set the writing direction from the language and mirror their layout, checked at wide and 320px widths with a preview switch (browser test 38-emergency-wording-and-rtl.spec.ts, DEV-591); approved emergency wording in a right-to-left language displays right to left. No right-to-left language is offered yet, so a user cannot select one, and messages have no right-to-left translation."
  },
  {
   "source": "GHE-16",

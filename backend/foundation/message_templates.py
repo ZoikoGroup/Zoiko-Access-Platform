@@ -129,6 +129,12 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "Open the doctor app: {doctor_app_url}\n(or the staff app: {staff_app_url})\n",
         {"doctor_app_url": _URL, "staff_app_url": _URL}),
     EmailTemplate(
+        "critical_result_duty", CLINICAL_ALERT, "staff",
+        "A critical result is waiting and you are on duty",
+        "A result has come back rated critical, and you are on duty for it.\n\n"
+        "Open the doctor app: {doctor_app_url}\n(or the staff app: {staff_app_url})\n",
+        {"doctor_app_url": _URL, "staff_app_url": _URL}),
+    EmailTemplate(
         "late_digest", ADMIN, "staff", "Running late at {name}: {day}",
         "{name} has work waiting longer than {hours} hours:\n\n{items}"
         "\n\nOpen the staff app: {app_url}\n",
@@ -143,6 +149,11 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "incident_escalation", ADMIN, "staff", "A Zoiko incident needs you",
         "Hello,\n\nAn incident you are deputy for was not acknowledged in time. "
         "Sign in to see it: {app_url}/?page=incidents" + _SIGN,
+        {"app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
+    EmailTemplate(
+        "incident_unattended", ADMIN, "staff", "A Zoiko incident has nobody answering for it",
+        "Hello,\n\nA serious incident has not been acknowledged by anyone. "
+        "Sign in and take it: {app_url}/?page=incidents" + _SIGN,
         {"app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
     EmailTemplate(
         "partner_key_expiry", ADMIN, "staff", "A partner's key at {name} {state} on {day}",
