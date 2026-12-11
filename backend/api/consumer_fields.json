@@ -1,0 +1,658 @@
+{
+ "clinician": {
+  "GET /clinician/handoffs": [
+   "colleagues",
+   "incoming",
+   "sent"
+  ],
+  "GET /clinician/messages": [
+   "threads"
+  ],
+  "GET /clinician/notes": [
+   "notes"
+  ],
+  "GET /clinician/patients": [
+   "patients"
+  ],
+  "GET /clinician/qualifications": [
+   "privileges",
+   "qualifications"
+  ],
+  "GET /clinician/referral-inbox": [
+   "referrals"
+  ],
+  "GET /clinician/referrals": [
+   "referrals"
+  ],
+  "GET /clinician/schedule": [
+   "appointments"
+  ],
+  "GET /exchange/partners": [
+   "partners"
+  ],
+  "GET /exchange/requests": [
+   "requests"
+  ],
+  "GET /me": [
+   "cell",
+   "display_name",
+   "email",
+   "name_check",
+   "tenant"
+  ],
+  "GET /my/push": [
+   "available",
+   "devices",
+   "public_key"
+  ],
+  "GET /services": [
+   "services"
+  ],
+  "GET /staff/alert-phone": [
+   "alert_phone"
+  ]
+ },
+ "operations": {
+  "GET /bookings": [
+   "bookings"
+  ],
+  "GET /claims/authorizations": [
+   "authorizations"
+  ],
+  "GET /claims/payers": [
+   "payers"
+  ],
+  "GET /claims/sent": [
+   "claims"
+  ],
+  "GET /exchange/held": [
+   "held"
+  ],
+  "GET /exchange/partners": [
+   "can_disconnect",
+   "partners"
+  ],
+  "GET /exchange/requests": [
+   "requests"
+  ],
+  "GET /locations": [
+   "locations"
+  ],
+  "GET /me": [
+   "actor",
+   "cell",
+   "display_name",
+   "email",
+   "home",
+   "tenant",
+   "type"
+  ],
+  "GET /messages/threads": [
+   "threads"
+  ],
+  "GET /my/push": [
+   "available",
+   "devices",
+   "public_key"
+  ],
+  "GET /referrals/incoming": [
+   "referrals"
+  ],
+  "GET /services?all=1": [
+   "services"
+  ],
+  "GET /staff/ai/permits": [
+   "me",
+   "permits"
+  ],
+  "GET /staff/alert-phone": [
+   "alert_phone"
+  ],
+  "GET /staff/audit": [
+   "events",
+   "families",
+   "next"
+  ],
+  "GET /staff/billing": [
+   "attention",
+   "counts",
+   "ending_soon_days",
+   "patients"
+  ],
+  "GET /staff/billing/fees": [
+   "can_set",
+   "fees"
+  ],
+  "GET /staff/billing/invoices": [
+   "can_admin",
+   "invoices"
+  ],
+  "GET /staff/billing/ledger": [
+   "balances",
+   "can_post_history",
+   "checks",
+   "insurers",
+   "trial_balance"
+  ],
+  "GET /staff/billing/ledger/journal": [
+   "entries",
+   "next_before"
+  ],
+  "GET /staff/billing/money": [
+   "bill_ages",
+   "checks_to_look_at",
+   "claim_ages",
+   "late_bills",
+   "late_bills_total",
+   "today",
+   "totals",
+   "waiting_claims",
+   "waiting_claims_total"
+  ],
+  "GET /staff/billing/money/statement": [
+   "currencies",
+   "from",
+   "month",
+   "to"
+  ],
+  "GET /staff/billing/payments": [
+   "payments"
+  ],
+  "GET /staff/booking-system": [
+   "can_set",
+   "options",
+   "system"
+  ],
+  "GET /staff/business-hours": [
+   "business_hours",
+   "can_set",
+   "zone",
+   "zone_source"
+  ],
+  "GET /staff/clinic-notices": [
+   "batches",
+   "notices"
+  ],
+  "GET /staff/compliance": [
+   "refused"
+  ],
+  "GET /staff/connector": [
+   "attention",
+   "can_act",
+   "recent",
+   "waiting"
+  ],
+  "GET /staff/connector/circuits": [
+   "can_act",
+   "circuits"
+  ],
+  "GET /staff/cross-matching": [
+   "active",
+   "can_set",
+   "cases"
+  ],
+  "GET /staff/dashboard": [
+   "attention",
+   "claims",
+   "counts",
+   "late",
+   "tenant",
+   "today"
+  ],
+  "GET /staff/directory": [
+   "can_manage",
+   "grantable_roles",
+   "me",
+   "organizations",
+   "staff"
+  ],
+  "GET /staff/disclosures": [
+   "entries"
+  ],
+  "GET /staff/emergency-access": [
+   "uses"
+  ],
+  "GET /staff/exceptions": [
+   "can_act",
+   "connector"
+  ],
+  "GET /staff/family-requests": [
+   "approved",
+   "requests"
+  ],
+  "GET /staff/fhir/partner-notices": [
+   "items"
+  ],
+  "GET /staff/fhir/quarantine": [
+   "items"
+  ],
+  "GET /staff/forecast": [
+   "ahead",
+   "method",
+   "missed",
+   "waitlist"
+  ],
+  "GET /staff/incident-notices": [
+   "notices"
+  ],
+  "GET /staff/insurance-status": [
+   "attention",
+   "counts",
+   "ending_soon_days",
+   "patients"
+  ],
+  "GET /staff/integrations/deliveries": [
+   "deliveries"
+  ],
+  "GET /staff/integrations/inbound": [
+   "events"
+  ],
+  "GET /staff/integrations/partners": [
+   "clients"
+  ],
+  "GET /staff/integrations/webhooks": [
+   "endpoints"
+  ],
+  "GET /staff/matches": [
+   "can_decide",
+   "cases"
+  ],
+  "GET /staff/patients": [
+   "patients"
+  ],
+  "GET /staff/providers": [
+   "bases",
+   "can_manage",
+   "days",
+   "providers"
+  ],
+  "GET /staff/referral-inbox": [
+   "can_manage",
+   "doctors",
+   "fallback",
+   "owner"
+  ],
+  "GET /staff/reports": [
+   "bookings",
+   "days",
+   "from",
+   "messages",
+   "referrals",
+   "to",
+   "waiting_list",
+   "zone",
+   "zone_source"
+  ],
+  "GET /staff/retention": [
+   "batches",
+   "can_set",
+   "classes",
+   "deletes_anything",
+   "patients_on_hold"
+  ],
+  "GET /staff/rights": [
+   "can_close",
+   "requests"
+  ],
+  "GET /staff/settings": [
+   "late_email_recipients",
+   "reminder_lead_hours",
+   "response_target_hours",
+   "waitlist_offer_hours"
+  ],
+  "GET /staff/support-access": [
+   "access",
+   "can_decide",
+   "scopes"
+  ],
+  "GET /staff/two-step-rule": [
+   "can_set",
+   "mine_on",
+   "required",
+   "staff_without_two_step"
+  ],
+  "GET /staff/waitlist": [
+   "entries"
+  ],
+  "GET /staff/waitlist-rules": [
+   "can_set",
+   "clinic_hours",
+   "services"
+  ],
+  "GET /staff/workflows/definitions": [
+   "can_write",
+   "definitions",
+   "templates"
+  ],
+  "GET /staff/workflows/escalations": [
+   "escalations"
+  ]
+ },
+ "partners": {
+  "GET /claims/incoming": [
+   "claims"
+  ],
+  "GET /claims/payer-authorizations": [
+   "authorizations",
+   "decline_reasons",
+   "info_needed"
+  ],
+  "GET /exchange/incoming": [
+   "requests"
+  ],
+  "GET /me": [
+   "cell",
+   "display_name",
+   "email",
+   "name_check",
+   "tenant"
+  ],
+  "GET /portal/certification": [
+   "applications"
+  ],
+  "GET /portal/dashboard": [
+   "area",
+   "team"
+  ],
+  "GET /portal/members": [
+   "members"
+  ],
+  "GET /portal/order-system": [
+   "choices",
+   "system"
+  ],
+  "GET /portal/overview": [
+   "area",
+   "connected",
+   "roles",
+   "tenant",
+   "waiting"
+  ],
+  "GET /portal/plans": [
+   "plans"
+  ],
+  "GET /portal/program": [
+   "enrolled",
+   "min_group",
+   "withdrawn"
+  ],
+  "GET /portal/sandbox": [
+   "patients"
+  ],
+  "GET /portal/sandbox/orders": [
+   "orders"
+  ],
+  "GET /portal/team": [
+   "team"
+  ],
+  "GET /programme/activity": [
+   "linked",
+   "linked_hidden",
+   "min_group",
+   "months"
+  ],
+  "GET /programme/codes": [
+   "codes"
+  ],
+  "GET /services?all=1": [
+   "services"
+  ],
+  "GET /staff/integrations/deliveries": [
+   "deliveries"
+  ],
+  "GET /staff/integrations/partners": [
+   "clients"
+  ],
+  "GET /staff/integrations/webhooks": [
+   "endpoints"
+  ]
+ },
+ "patient": {
+  "GET /access": [
+   "age_of_majority",
+   "consents",
+   "delegates",
+   "person"
+  ],
+  "GET /access-log": [
+   "entries"
+  ],
+  "GET /billing/invoices": [
+   "invoices"
+  ],
+  "GET /bookings": [
+   "bookings"
+  ],
+  "GET /care-team": [
+   "people"
+  ],
+  "GET /claims/authorizations/mine": [
+   "authorizations"
+  ],
+  "GET /claims/mine": [
+   "claims"
+  ],
+  "GET /coverage": [
+   "coverage"
+  ],
+  "GET /coverage/sharing": [
+   "sharing"
+  ],
+  "GET /disclosures": [
+   "entries"
+  ],
+  "GET /exchange/mine": [
+   "requests"
+  ],
+  "GET /family": [
+   "family"
+  ],
+  "GET /me": [
+   "actor",
+   "cell",
+   "email",
+   "persons",
+   "purpose",
+   "roles",
+   "tenant",
+   "type"
+  ],
+  "GET /messages/threads": [
+   "threads"
+  ],
+  "GET /my/care-handoffs": [
+   "handoffs"
+  ],
+  "GET /my/care-plans": [
+   "plans"
+  ],
+  "GET /my/email-notices": [
+   "can_email",
+   "enabled",
+   "phone_verified",
+   "quiet",
+   "texts"
+  ],
+  "GET /my/emergency": [
+   "number"
+  ],
+  "GET /my/emergency-access": [
+   "uses"
+  ],
+  "GET /my/health": [
+   "counts",
+   "notes",
+   "notes_enabled",
+   "references",
+   "results"
+  ],
+  "GET /my/language": [
+   "available",
+   "language"
+  ],
+  "GET /my/notes": [
+   "notes"
+  ],
+  "GET /my/prescriptions": [
+   "prescriptions"
+  ],
+  "GET /my/push": [
+   "available",
+   "devices",
+   "public_key"
+  ],
+  "GET /my/references": [
+   "references"
+  ],
+  "GET /notifications": [
+   "notifications",
+   "unread"
+  ],
+  "GET /profile": [
+   "profiles"
+  ],
+  "GET /programme/mine": [
+   "programmes"
+  ],
+  "GET /referrals": [
+   "referrals"
+  ],
+  "GET /rights": [
+   "requests"
+  ],
+  "GET /waitlist": [
+   "entries"
+  ]
+ },
+ "platform": {
+  "GET /me": [
+   "display_name",
+   "email"
+  ],
+  "GET /platform/ai-permits": [
+   "permits"
+  ],
+  "GET /platform/codemaps": [
+   "can_decide",
+   "can_propose",
+   "mappings",
+   "me"
+  ],
+  "GET /platform/completeness": [
+   "complete",
+   "customers"
+  ],
+  "GET /platform/connectors": [
+   "can_attest",
+   "can_write",
+   "connectors"
+  ],
+  "GET /platform/delivery-attempts": [
+   "customers"
+  ],
+  "GET /platform/egress": [
+   "can_decide",
+   "customers",
+   "mode",
+   "permits"
+  ],
+  "GET /platform/error-budget": [
+   "alerts",
+   "budgets",
+   "burn",
+   "exhausted",
+   "recording",
+   "runbooks",
+   "window_days"
+  ],
+  "GET /platform/forecast": [
+   "ahead",
+   "method",
+   "missed",
+   "waiting_now"
+  ],
+  "GET /platform/hazard-trace": [
+   "can_decide",
+   "gaps",
+   "hazards"
+  ],
+  "GET /platform/hazards": [
+   "can_decide",
+   "hazards",
+   "me"
+  ],
+  "GET /platform/incidents": [
+   "at_once",
+   "incidents"
+  ],
+  "GET /platform/incidents/on-call-staff": [
+   "staff"
+  ],
+  "GET /platform/named-roles": [
+   "can_name",
+   "key_holders_confirmed",
+   "key_holders_needed",
+   "me",
+   "named"
+  ],
+  "GET /platform/overview": [
+   "cell",
+   "generated_at",
+   "mail",
+   "outbox",
+   "tenants",
+   "work"
+  ],
+  "GET /platform/packs": [
+   "countries",
+   "enforced",
+   "packs"
+  ],
+  "GET /platform/partner-checks": [
+   "partners"
+  ],
+  "GET /platform/purposes": [
+   "capabilities",
+   "purposes"
+  ],
+  "GET /platform/readiness": [
+   "releases"
+  ],
+  "GET /platform/releases": [
+   "releases"
+  ],
+  "GET /platform/reporting-limits": [
+   "limits"
+  ],
+  "GET /platform/responsibilities": [
+   "hospitals",
+   "zoiko"
+  ],
+  "GET /platform/slo": [
+   "limits",
+   "routes",
+   "targets",
+   "texts",
+   "windows"
+  ],
+  "GET /platform/support-access": [
+   "access",
+   "customers",
+   "minutes",
+   "scopes"
+  ],
+  "GET /platform/suspensions": [
+   "suspensions"
+  ],
+  "GET /platform/templates": [
+   "may_sign_as",
+   "mode",
+   "templates"
+  ],
+  "GET /platform/traceability": [
+   "can_write",
+   "requirements",
+   "summary"
+  ]
+ }
+}

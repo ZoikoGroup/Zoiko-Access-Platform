@@ -4385,6 +4385,235 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **When a release goes out:** run `freeze_api_contract` next to `freeze_event_contract`, with the same release name.
 - **Trace:** T-04 Partly to Met. API 32 met, 28 partly, 4 not built.
 
+### DEV-598: an app's contract covers the fields it reads, not only its routes (GHE-13 T-03, 10 December 2026)
+
+- **Why:** T-03: a backward-compatible change must pass consumer-driven contract tests. The contract listed each app's routes and methods, so a renamed or dropped response field broke an app without any test failing.
+- **What:**
+  - `scripts/consumer_contract.py` also reads the type each app gives a GET answer (`v1<T>(...)`, `request<T>(...)`), finds that type in the app's or the shared source, and writes its always-present top-level fields (those without `?`) to `api/consumer_fields.json`: 152 routes across the five apps. `--check` covers both files.
+  - `test_consumer_contract.py` builds a clinic with a booking, partner, payer and employer logins and Zoiko's own staff, reads each route as the logins its app is for, and fails if a field is missing. It reads 146 of the 152; the other six need a person, a cursor or a grant, and the test fails if more than ten go unread.
+  - An added field or route passes; a dropped one fails.
+- **Not covered:** nested fields, and routes with an id in the path. No outside partner has published a contract, so none is included.
+- **After changing an app's types:** run `python scripts/consumer_contract.py` and commit both files.
+- **Trace:** T-03 Partly to Met. API 33 met, 27 partly, 4 not built.
+
+### DEV-599: the OpenAPI document describes request and answer fields, and passes an outside validator (GHE-13 T-01, 10 December 2026)
+
+- **Why:** T-01: the OpenAPI 3.1 document must validate and include the schemas and examples. It listed every route, but every body was a loose object, and nothing outside our own test checked it.
+- **What:**
+  - `api/openapi_schemas.py` reads each view's source (never runs it), following the request or its body into helpers in the same file:
+    - Request fields: `text(body, "x")` is a required string, `text(body, "x", False)` an optional one; `body.get("x")`, `body["x"]` and `"x" in body` are optional.
+    - Answer fields: the keys of each `JsonResponse({...})` returned with a success status; a key in every answer is required. `_with_cursor` adds an optional `next_cursor`; `status=200 if replayed else 201` gives both. A file download is described as a file.
+    - Branches under `if request.method == "POST":` belong to that method only.
+    - An answer built elsewhere (a variable or a `**spread`) keeps its schema open and says it can carry other fields.
+  - Coverage on 10 December: 416 of 455 operations describe their answer, 186 of 248 writes their body. Most writes without fields take no body; the others are signed raw bodies (FHIR, HL7, provider webhooks).
+  - Every operation keeps its "200" answer (the frozen release lists it) and adds its real 201 or 202.
+  - The only example is an invented error, checked against the error schema (T-08).
+  - `openapi-spec-validator` is added to `requirements/dev.txt`; `test_openapi.py` validates the document with it.
+  - The fields each app relies on (DEV-598) must be documented wherever an answer is fully known.
+- **T-04 too:** `api_surface` now records required body fields and always-present answer fields; a newly required body field, or an answer field no longer always present, is a break. The baseline `2026.12.10-baseline` was frozen again with these lists (no release had used it).
+- **Not covered:** field types other than text, nested objects, and answers built in other files.
+- **Trace:** T-01 Partly to Met. API 34 met, 26 partly, 4 not built.
+
+### DEV-600: every event field is typed, checked when published, and the document passes the official AsyncAPI schema (GHE-13 T-02, 10 December 2026)
+
+- **Why:** T-02: the AsyncAPI document must validate and match the approved catalogue and schema hashes. Every payload field was just "string", nothing checked a published value against it, and no outside schema checked the document.
+- **What:**
+  - `foundation/event_catalog.py`:
+    - a `*_ref` field follows the outbox's identifier rule;
+    - a state, status, attendance or overlay lists the values its model field allows (`CHOICES`, read from the model by name so foundation imports no module);
+    - anything else is text of at most 128 characters.
+  - The `Envelope` schema describes what a receiver actually gets around the data (`id`, `type`, `occurred_at`, `aggregate`, `data`); a test checks a real webhook body against it.
+  - `outbox._check_against_catalogue` checks every published value. `ZOIKO_STRICT_EVENTS` is on in tests and development, so every test that publishes checks the catalogue; production logs the field name (never the value) and still publishes, so no booking fails on it.
+  - `foundation/schemas/asyncapi-3.0.0.json` is the official AsyncAPI 3.0.0 JSON Schema (Apache 2.0, licence alongside); `test_event_catalog.py` validates the document with `jsonschema` (added to `requirements/dev.txt`).
+  - `contracts.event_breaking_changes`: narrowing a field (a list of values, a pattern or a limit where there was none) is safe; widening it (a new value, a dropped list or pattern, a longer limit) is a break. The release frozen on 16 November still passes.
+- **Not done:** an approved review of the topic catalogue. Who approves a new or changed event is a business decision (HANDOVER, open questions).
+- **Trace:** T-02 stays Partly (the approval part).
+
+### DEV-601: API versions have a table, and an old or unknown version gets upgrade guidance (GHE-13 T-05, 11 December 2026)
+
+- **Why:** T-05: an unsupported major version must get a documented, safe answer with deprecation guidance. An unknown version got the plain not-found body; nothing could say a version was on its way out.
+- **What:**
+  - `foundation/api_versions.py` lists every version of `/api/` and `/api/public/` as current, deprecated or retired, with its release, deprecation and sunset dates and successor.
+  - A version that never existed: 404 `API_VERSION_UNSUPPORTED`. A retired version: 410 `API_VERSION_RETIRED` with `sunset`, `successor_version`, `Sunset` and `Deprecation` headers. Both carry `supported_versions`, `latest_version`, `versions_url` and a successor-version Link. Only table values; nothing the request sent is echoed, and there is no redirect that could repeat a write.
+  - `ApiVersionMiddleware`: every answer from a deprecated version carries Deprecation (RFC 9745), Sunset (RFC 8594) and links to the successor and to `GET /api/versions`, which lists the table without sign-in.
+  - The OpenAPI document describes the versions (`info.x-api-versions`) and the extra problem fields.
+  - `api_versions.problems()` (tested): a deprecated or retired version needs a deprecation date, a later sunset and a successor still served; a current version has none; each family has a current version.
+- **Not decided:** how much notice a deprecation must give before its sunset. The table only requires the sunset to come later. Only v1 exists today, so nothing is deprecated yet.
+- **Trace:** T-05 Met.
+
+### DEV-602: Zoiko's FHIR checker and the official UK Core validator agree on what is refused; a held message names its profile (GHE-13 T-25, 11 December 2026)
+
+- **Why:** T-25: a FHIR resource failing its pinned profile must be held without creating clinical state. The hold and "no clinical state" were built (DEV-315). But the official validator (DEV-422) only proved that what Zoiko *accepts* is real UK Core, not that Zoiko *refuses* what the profile refuses. A held row also did not say which profile it failed.
+- **What:**
+  - `synthetic.nonconformance_samples()`: 15 broken examples (orders, lab reports, lab values, a Bundle). Each breaks one rule the published profile enforces: a required element, a required value set, the lab category slice, an interpretation code, a Bundle entry's fullUrl.
+  - `test_ukcore_conformance.py`: Zoiko's checker holds each one, at exactly that element.
+  - `scripts/ukcore_conformance.py`: the CI job `ukcore` fails if the official HL7 validator accepts any broken example, as well as if it errors on a good one. Run on 11 December (validator 6.3.4 in a Java 21 container): 12 good examples with 0 errors, 15 of 15 broken refused, each for the same rule.
+  - `FhirQuarantine.profile` (migration `integration 0015`) and the intake answer name the package the message failed (`fhir.r4.ukcore.stu2#2.0.2`). A retry records the pin in force at the time. The field is blank when a message is held for another reason (unreadable, wrong patient, no order).
+  - `test_fhir_profile_hold.py`, through the real door with an order waiting: five reports, each failing the profile a different way, are held. There is no result, the order does not move, there is no critical-result email and no outbox event. The same report put right is filed.
+- **Not covered:** terminology (SNOMED CT UK codes need the NHS terminology server). At run time Zoiko still uses its own checker, not the full StructureDefinitions (DEV-355): the broken examples show they agree on the rules that refuse a message.
+- **Trace:** T-25 Met.
+
+### DEV-603: HL7 v2 acknowledgements are transport receipts only (GHE-13 T-26, 11 December 2026)
+
+- **Why:** T-26: an HL7 v2 ACK updates transport receipt only, not clinical acceptance. Zoiko answered HL7 messages with the FHIR JSON receipt only (DEV-340 left out HL7 acknowledgements). An acknowledgement a lab sent Zoiko was read as an unreadable result and held, with nothing to say it could never count as acceptance.
+- **What:**
+  - **Zoiko's acknowledgement:** a partner that asks with `Accept: x-application/hl7-v2+er7` gets an HL7 v2 ACK in enhanced mode.
+    - The codes: **CA** means received and stored (the text says "not reviewed by a clinician"). **CE** means not stored, send again (429 or 5xx). **CR** means refused, do not repeat unchanged (other 4xx).
+    - Zoiko never sends AA (application accept): `hl7.ack` refuses any code but CA, CE and CR.
+    - A message held for a person is still CA: it was received.
+    - A forged message (signature fails) gets no acknowledgement.
+    - Sender and receiver swap places. Only the message's own control id comes back, cleaned; nothing from PID.
+    - JSON stays the default answer.
+  - **A lab's acknowledgement:** a message whose MSH-9 is ACK, with any MSA code including AA, is recorded as `integration.hl7_ack_received` (reason `transport_receipt_only`). It changes no order, result, review or outbox event, and is not held as an unreadable result.
+  - `test_hl7_ack.py` (11 tests):
+    - after a CA the result stays `result_available`, with no review, until a doctor reviews it;
+    - a repeat delivery is CA again and nothing new;
+    - a lab's AA, CA, AE or AR changes nothing.
+- **Not built:** MLLP transport. Messages still come over HTTPS, signed like FHIR.
+- **Trace:** T-26 Met.
+
+### DEV-604: identifier collisions cannot cross-link two patients; a sender can be tied to the partner it speaks for (GHE-13 T-27, 11 December 2026)
+
+- **Why:** T-27: FHIR and source identifier collisions must not cross-link two patients. Most defences existed:
+  - filing only by Zoiko's own order reference;
+  - outside patient identifiers held (DEV-455);
+  - another order's patient reference held (DEV-582);
+  - a differing date of birth held (DEV-583);
+  - Bundle values bound to the report's subject (DEV-330).
+  Two things were still open:
+  - nothing tested a source reusing ids across orders;
+  - any sender a clinic registered could file a result on any of the clinic's orders, including one that went to a different partner.
+- **What:**
+  - `PartnerClient.speaks_for` (migration `integration 0016`): the partner organisation whose results a sender sends.
+    - It is set when the sender is registered (`POST staff/integrations/partners`, a public id, else 422).
+    - The staff Partners page offers it as "Results come from".
+    - When it is set, a report for an order that went to another organisation is held as `wrong_source` (path `basedOn[0]`): nothing is filed, nobody is alerted, and a retry holds it again.
+  - `test_fhir_collisions.py`:
+    - two orders given the same report id and the same lab patient number each keep their own result;
+    - a correction with the colliding id changes only its own order;
+    - a sender tied to one lab cannot file on another lab's order, and can on its own;
+    - `speaks_for` must be a reference;
+    - an outside patient identifier is refused.
+- **Not decided:** whether `speaks_for` should be required for every new sender. A sender registered without it is not checked against the order's partner, and some partners send on behalf of several labs (HANDOVER, open questions).
+- **Trace:** T-27 Met.
+
+### DEV-605: every result version keeps its source message, and the chain is FHIR Provenance (GHE-13 T-30, 11 December 2026)
+
+- **Why:** T-30: a source's amendment or correction supersedes with provenance, and the original evidence stays traceable. Corrections already made new versions and kept the old ones read-only (DEV-325, DEV-373). But nothing recorded *which message* a version came from, and there was no provenance in FHIR form.
+- **What:**
+  - `ExchangeRequest.result_source` and `ExchangeResultVersion.source` (with `received_at`), migration `exchange 0018`.
+    - Each records `{via: fhir | hl7v2 | partner_app, sender, delivery_id, digest}`. The digest is the SHA-256 of the exact bytes received.
+    - A correction copies the replaced version's source to its history row. A held result keeps its source in the held payload and files it on release.
+    - A repeat of the same held result in another message still counts as the same (its source is not compared).
+  - The FHIR door fills the source. A version typed into the partner app is `partner_app`, with no delivery id or digest: none is invented.
+  - `fhir.provenance()`: a FHIR R4 Provenance for each version:
+    - its target is `DiagnosticReport/<request>-v<n>`, and `recorded` is when it reached Zoiko;
+    - the activity is CREATE for the first version and UPDATE for a correction;
+    - the partner is the author agent;
+    - the source message is an entity (its delivery id, with the digest);
+    - a correction also has a `revision` entity naming the version it replaces.
+  - The doctor's result answer carries `source`, `received_at` and `provenance` (oldest first), and each earlier version its `source`.
+  - A Provenance sample joins the UK Core conformance examples (checked against base R4; Zoiko builds these and never takes them in, `SENT_ONLY`). The official validator run on 11 December found 0 errors (only the usual "no narrative" warning).
+- **Checked:** `test_result_provenance.py`:
+  - a FHIR result corrected by FHIR keeps both messages and digests, with a CREATE then UPDATE chain;
+  - an HL7 correction names its HL7 message;
+  - a typed-in result claims no message.
+  - The exchange and conformance tests pass too (136 passed).
+- **Trace:** T-30 Met.
+
+### DEV-606: an unreviewed critical result is chased after an hour (GHE-13 T-59, 11 December 2026)
+
+- **Why:** T-59: a partner's critical-result message must never stand in for our own urgent channel. The first alert already went through our own email, text and push (DEV-310, DEV-334), with a fallback to clinic staff when no route works (DEV-381). But nothing happened if the result then sat unreviewed.
+- **What:**
+  - `ExchangeRequest.critical_reminded_at`, migration `exchange 0019`. `CRITICAL_REMIND_MINUTES = 60`.
+  - `chase_unreviewed_critical()`: a CRITICAL result still in `result_available` an hour after it arrived (not on hold) is marked once, with a `critical_reminder` event and an `exchange.critical_reminder` audit row.
+  - The worker job `exchange.chase_critical` (every 5 minutes) then alerts the orderer again through `comms.alert_critical_result`, in the clinic's space. A failed alert is logged by class only; the mark stays, so staff still see it.
+  - A correction clears the mark: the new version starts its own hour.
+  - `critical_overdue` on each request; `partner_critical_overdue` on the staff home screen for every member of staff (not only the administrator), until a doctor reviews it.
+  - Staff console: a red "critical, not reviewed for over an hour" mark and a home-screen line. Doctor app: a red "not reviewed for over an hour" mark on the result.
+- **Tests:** `test_critical_reminder.py` (chased once after an hour and cleared by review; never for a reviewed or non-critical result; a correction restarts the clock; a failed alert still shows overdue).
+
+### DEV-607: work in flight when a partner is switched off goes to the clinic (GHE-13 T-55, 11 December 2026)
+
+- **Why:** T-55: on connector suspension, in-flight healthcare obligations remain tracked and assigned. An operation that gave up already became work (DEV-226), and a suspended partner's queue was already held (DEV-482). But a held operation was assigned to nobody, and could not be settled by hand unless it was `unknown` or `dead`.
+- **What:**
+  - `ExternalOperation.held_at` and the operation step `held`, migration `connector 0005`.
+  - `hold_switched_off()`, run in each customer's space by the connector worker pass: an operation not yet final whose partner's version is suspended is marked once, with a `held` step in its chained history, and announced as `connector.operation.held.v1` (added to the event catalogue and AsyncAPI).
+  - The work queue opens "Settle a partner operation" for it, due within the clinic's response target. Opening is once only, so a later `dead` event does not add a second item.
+  - `resolve_by_hand` now also takes a held operation that is still queued or received. It stays a person's word (`source_confirmed` false), and as a final state it is never sent if the partner is put back.
+  - `held` on each operation.
+- **Tests:** `test_switched_off_partner_work.py` (held once, work opened once, nothing sent; settled by hand closes the work and is never sent; a live partner holds nothing).
+
+### DEV-608: settling by hand keeps how it was checked and what was uncertain (GHE-13 T-63, 11 December 2026)
+
+- **Why:** T-63: a manual reconciliation screen must not fabricate a clinical attestation or erase the source's ambiguity. The settle screens existed (DEV-217, DEV-223) and never showed a person's word as the partner's. But a person could settle with one click, saying nothing about how they checked, and the settled row no longer showed that its outcome had been unknown. Operations held by DEV-607 did not appear in the "needs a person" list.
+- **What:**
+  - `ExternalOperation.resolution_note` and `settled_from`, migration `connector 0006`.
+  - `POST staff/connector/{id}/resolve` now needs `note`: how it was checked, 5 to 200 characters, refused if it holds an NHS number. `resolve_by_hand(note=)` keeps it and records the state it came from (`unknown`, `dead` or `held`).
+  - Each operation shows `settled_by_person`, `settled_from` and `resolution_note`. A partner's own answer has none of them.
+  - The "needs a person" list now includes held operations, and they leave the in-flight list.
+  - Staff console: Exceptions and Partner systems ask "How did you check with the partner?" before the settle buttons work. Settled rows say what was uncertain before and how it was checked. Held operations are marked "partner switched off".
+- **Tests:** `test_manual_reconciliation.py` (a note is needed; an NHS number in it is refused; the doubt and the note are kept and never read as the partner's word; a partner's own answer is not marked as a person's; no second settlement). `test_console.py` and `test_bookingflow.py` now send a note.
+
+### DEV-609: a lab order is never sent twice by accident, and a withdrawn one never goes (GHE-13 T-35, T-36, 11 December 2026)
+
+- **Why:** T-35 and T-36 said lab orders did not go through a connector. They have since DEV-323: the patient's agreement queues an `exchange.order` operation to the lab's own system. So the connector's rules already applied: a lost answer becomes `unknown` and is asked about, and a resend happens only with our key. But nothing proved it for orders. And an order still queued (its system down, paused or suspended) would still be sent after the patient withdrew or the clinic cancelled.
+- **What:**
+  - A new final operation state, `cancelled` ("Cancelled before it was sent"), and step `cancelled`, migration `connector 0007`. It is in `FINAL_STATES`.
+  - `connector.cancel_unsent(subject_ref, operation_type, reason, actor_ref)` cancels only `pending` operations: queued, held, or waiting to retry after a call that certainly did not arrive. Each one gets a chained step, an audit row and the event `connector.operation.cancelled.v1` (catalogue and AsyncAPI). The event closes any "Settle a partner operation" work for it.
+  - The patient's `withdraw` (reason `consent_withdrawn`) and the clinic's `cancel` (reason `request_cancelled`) cancel the unsent order. One that was sent, received or is unknown is left to reconciliation: it may have arrived and is never "taken back". The lab sees the withdrawal in its app.
+  - The staff console shows "Cancelled before it was sent" among finished operations.
+- **Tests:** `test_order_reconciliation.py` (a lost answer is asked about, one order at the lab; a lost order goes again only with the same key; withdrawing or cancelling before sending cancels it; one that may have arrived is not cancelled).
+
+### DEV-610: a clinic can end one partner connection without losing what is open (GHE-13 T-39, 11 December 2026)
+
+- **Why:** T-39: a disconnect with a pending pathway must create an assigned human reconciliation task. Suspending a whole customer already held its open requests and assigned them (DEV-169, DEV-170), with a 3-day escalation (DEV-303). But a clinic could not end a single connection: every clinic could send to every partner.
+- **What:**
+  - `ExchangeDisconnection` (clinic_tenant_ref, partner_tenant_ref, reason, disconnected_by_ref, reconnected_at, reconnected_by_ref), migration `exchange 0020`. At most one open row per pair. It is kept after reconnection as the record.
+  - `POST exchange/partners/{partner}/disconnect {reason}` and `.../reconnect`, for a clinic administrator (R13) only, each audited.
+    - The reason is 5 to 200 characters and never an NHS number.
+    - Disconnecting holds every request still open with that partner and assigns it to its sender (`on_hold_owner_ref`), with an `on_hold` step. The 3-day escalation to the administrator applies.
+    - New requests to that partner are refused (403).
+    - Reconnecting releases them, unless the partner is itself suspended.
+    - A partner's reinstatement no longer releases requests from a clinic that has disconnected it.
+  - `GET exchange/partners` says `disconnected` for each partner, and `can_disconnect`.
+  - Staff console (Partner requests): a "Partners you work with" card with Disconnect (and a reason) or Reconnect. Disconnected partners are left out of the send forms in the console and the doctor app.
+  - Registries: `partner_tenant_ref`, `disconnected_by_ref` and `reconnected_by_ref` in identifiers; the route in the capability gate; the consumer contract regenerated.
+- **Tests:** `test_partner_disconnect.py` (held and assigned to the sender, new requests refused, the lab cannot move them, the sender may cancel; escalated after 3 days; reconnecting releases them; a suspension and a disconnection never undo each other; administrator only, with a clean reason).
+
+### DEV-611: a certification binds countries, use cases and the approved contract (GHE-13 T-44, 11 December 2026)
+
+- **Why:** T-44: the certification matrix binds partner, region, use case, version and approved contract. A certification was tied to the partner and its interface version only (DEV-230). A partner certified for one thing in one country was live for everything everywhere.
+- **What:**
+  - `ConnectorCertification.regions`, `use_cases` and `contract_ref`, migration `connector 0008`.
+    - Use cases: booking, lab_order, pharmacy_request, homecare_referral.
+    - Regions: ISO 3166 alpha-2 codes, 1 to 30 of them.
+    - The contract reference is 3 to 40 characters.
+  - Support sets the scope when enrolling (`enrol` with a body) or later with the new step `POST platform/connectors/{key}/scope`, only while in the sandbox. Accepting a developer's application still enrols without a scope.
+  - `certify` and `live` are refused (422, field `scope`) without all three. Once certified the scope cannot change (409): a wider use needs a new certification.
+  - `is_live(key, region=, use_case=)` is true only for a covered country and use case. An unknown country is never covered. The booking flow checks bookings in the customer's country, and a lab's order system is checked for the order's kind in the clinic's country.
+  - Platform console (Partner systems): each certification shows what it covers, or that it has none yet, and a sandbox certification has a scope form.
+  - `contract_ref` is in the identifiers catalogue.
+- **Note:** a certification that went live before DEV-611 has no scope, so it is no longer live for bookings or orders until it is certified again with one. The development database had none.
+- **Tests:** `test_certification_scope.py` (nothing certified or live without a scope; the scope is checked, set by support, frozen once certified; live only for a covered country and use case; a clinic cannot book through a partner certified only for lab orders; the overview shows the scope). The certification test helpers enrol with a default scope (GB; bookings and lab orders).
+
+### DEV-612: a change of authentication or interface is checked and recertified by risk (GHE-13 T-48, 11 December 2026)
+
+- **Why:** T-48: a material profile or authentication change requires a compatibility check and risk-based recertification. A new profile version already started again in the sandbox (DEV-230). But a change of authentication was not detected, there was no automated compatibility check, and every change took the same full path whatever its risk.
+- **What:**
+  - Adapters may declare `auth_scheme`: `hmac_sha256` (every HTTP partner adapter, which signs its calls), `oauth2_client_credentials`, `mtls` or `api_key`. "" means not declared.
+  - `ConnectorCertification` gains `auth_scheme`, `idempotent`, `compatibility` and `carried_from_version`, migration `connector 0009`. Uniqueness is now per key, version AND auth scheme, so a change of either is a new certification and the partner is not live until it is certified.
+  - `compatibility(key)`:
+    - Checks that the adapter can submit and query, states its idempotence, uses a known auth scheme and has a well-formed version.
+    - Compares it with the last LIVE certification. Risk is `new`, `high` (auth changed, major version changed, idempotence lost) or `low`.
+    - It runs at enrolment and is stored with the certification. `certify` needs one that passed (422, field `compatibility`).
+    - `GET platform/connectors/{key}/compatibility` reports it and changes nothing. It is a separate route so the step route's answer stays as released.
+  - `POST platform/connectors/{key}/carry_over`: a safety officer (R12) certifies a LOW-risk change on the strength of the live version before it, copying its scope. A support officer who did not carry it over puts it live. Any other risk gets 409: the sandbox again.
+  - The overview shows each adapter's auth scheme and, for a version not yet enrolled, what its change means.
+  - Platform console: the risk and its reasons, a failed check, a "carried over from" line, and a Carry over button for a safety officer.
+- **Note:** an HTTP partner certified before DEV-612 was certified with no auth scheme. Its adapter now declares `hmac_sha256`, so it needs certifying again. The development database had none.
+- **Tests:** `test_recertification.py` (a change of authentication is not live until certified from the sandbox and cannot be carried over; a minor version is carried over by a safety officer and put live by someone else; a major version or lost idempotence is high risk; a failed check blocks certification; the overview explains a change before enrolment).
+
 ### Note: trace documents refreshed against the code (8 December 2026)
 
 - The API, identity, packs, safety and workflow traces were checked row by row against the tests. Rows that changed say "(updated 2026-12-08)". Totals now: API 16 met, 42 partly, 5 not built; identity 12 / 24 / 4; packs 7 / 25 / 4; safety 13 / 39 / 2; workflow 33 / 24 / 3.

@@ -12,8 +12,9 @@ Breaking, for an event that exists in the frozen release:
 * a field is gone, or a field that was always present becomes optional;
 * a field is added (every schema says `additionalProperties: false`, so an old reader that checks
   the schema would refuse the new field);
-* a field's type changes, or the event's subject (`x-aggregate`) changes.
-Adding a whole new event is never breaking.
+* a field's type changes, or the event's subject (`x-aggregate`) changes;
+* a field widens: a value its list did not allow, its list or pattern dropped, a longer limit.
+Adding a whole new event is never breaking, nor is narrowing a field (DEV-600).
 """
 from __future__ import annotations
 
@@ -23,6 +24,24 @@ from typing import Any
 def _events(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
     messages = (doc.get("components") or {}).get("messages") or {}
     return {m["name"]: m["payload"] for m in messages.values()}
+
+
+def _widened(before: dict[str, Any], after: dict[str, Any]) -> str | None:
+    """How a field now carries more than an old reader accepts, or None. Narrowing is safe: a
+    list of allowed values, a pattern or a length limit where there was none (DEV-600)."""
+    if before.get("type") != after.get("type"):
+        return "changed type"
+    if "enum" in before:
+        if "enum" not in after:
+            return "may now carry any value"
+        extra = sorted(set(after["enum"]) - set(before["enum"]))
+        if extra:
+            return f"may now carry {', '.join(extra)}"
+    if "pattern" in before and after.get("pattern") != before["pattern"]:
+        return "changed its pattern"
+    if "maxLength" in before and after.get("maxLength", float("inf")) > before["maxLength"]:
+        return "may now be longer"
+    return None
 
 
 def event_breaking_changes(released: dict[str, Any], current: dict[str, Any]) -> list[str]:
@@ -43,8 +62,9 @@ def event_breaking_changes(released: dict[str, Any], current: dict[str, Any]) ->
             problems.append(
                 f"{name}: field '{field}' was added (old readers refuse unknown fields)")
         for field in sorted(set(old_props) & set(new_props)):
-            if old_props[field] != new_props[field]:
-                problems.append(f"{name}: field '{field}' changed type")
+            widened = _widened(old_props[field], new_props[field])
+            if widened:
+                problems.append(f"{name}: field '{field}' {widened}")
         for field in sorted(set(before.get("required", [])) - set(after.get("required", []))):
             if field in new_props:
                 problems.append(f"{name}: field '{field}' is no longer always present")
@@ -79,11 +99,18 @@ def api_surface(spec: dict[str, Any]) -> dict[str, Any]:
             op = item.get(method)
             if op is None:
                 continue
+            responses = op.get("responses") or {}
+            body = _json_schema(op.get("requestBody") or {})
             operations[f"{method.upper()} {path}"] = {
                 "login": bool(op.get("security")),
                 "required": sorted(f"{p['in']}:{p['name']}" for p in op.get("parameters", [])
                                    if p.get("required")),
-                "success": sorted(c for c in (op.get("responses") or {}) if c.startswith("2")),
+                "success": sorted(c for c in responses if c.startswith("2")),
+                # DEV-599: body fields a client must send, and answer fields it may count on.
+                "body_required": sorted(body.get("required") or []),
+                "returns": {c: sorted(_json_schema(r).get("required") or [])
+                            for c, r in sorted(responses.items()) if c.startswith("2")
+                            and _json_schema(r).get("required")},
             }
     problem = ((spec.get("components") or {}).get("schemas") or {}).get("Problem") or {}
     props = problem.get("properties") or {}
@@ -93,6 +120,10 @@ def api_surface(spec: dict[str, Any]) -> dict[str, Any]:
         "problem_fields": sorted(props),
         "error_codes": sorted((props.get("code") or {}).get("enum") or []),
     }
+
+
+def _json_schema(part: dict[str, Any]) -> dict[str, Any]:
+    return ((part.get("content") or {}).get("application/json") or {}).get("schema") or {}
 
 
 def _major(version: str) -> int:
@@ -118,6 +149,15 @@ def api_breaking_changes(released: dict[str, Any], current: dict[str, Any]) -> l
             problems.append(f"{name}: '{param}' is now required")
         for code in sorted(set(before["success"]) - set(after["success"])):
             problems.append(f"{name}: it no longer answers {code}")
+        # A release frozen before DEV-599 has no body or answer fields: nothing to compare.
+        for field in sorted(set(after.get("body_required", []))
+                            - set(before.get("body_required", after.get("body_required", [])))):
+            problems.append(f"{name}: body field '{field}' is now required")
+        for code, fields in sorted((before.get("returns") or {}).items()):
+            if code not in after["success"]:
+                continue                                  # already named as gone above
+            for field in sorted(set(fields) - set((after.get("returns") or {}).get(code, []))):
+                problems.append(f"{name}: the {code} answer no longer always has '{field}'")
     for field in sorted(set(released.get("problem_fields", [])) - set(current.get("problem_fields",
                                                                                   []))):
         problems.append(f"error shape: field '{field}' is gone")

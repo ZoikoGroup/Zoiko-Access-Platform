@@ -17,6 +17,7 @@ const STATE: Record<PartnerOperation["state"], { textKey: MessageKey; kind: "ok"
   rejected: { textKey: "ops.psys.stateRejected", kind: "bad" },
   unknown: { textKey: "ops.psys.stateUnknown", kind: "warn" },
   dead: { textKey: "ops.psys.stateDead", kind: "bad" },
+  cancelled: { textKey: "ops.exc.cancelledState", kind: "info" },
 };
 
 function when(iso: string | null) {
@@ -90,6 +91,8 @@ function Circuits() {
 function Actions({ op, onDone }: { op: PartnerOperation; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [how, setHow] = useState("");
+  const ready = how.trim().length >= 5;          // T-63: say how you checked before settling
   async function run(work: () => Promise<unknown>) {
     setBusy(true); setError("");
     try { await work(); onDone(); }
@@ -99,9 +102,11 @@ function Actions({ op, onDone }: { op: PartnerOperation; onDone: () => void }) {
   return (
     <span>
       {op.state === "dead" && <button className="btn" disabled={busy} onClick={() => void run(() => redriveOperation(op.public_id))}>{t("ops.integ.tryAgain")}</button>}{" "}
-      <button className="btn ghost" disabled={busy} title={t("ops.psys.resolveTitle")}
-        onClick={() => void run(() => resolveOperation(op.public_id, "confirmed"))}>{t("ops.psys.partnerSaysDone")}</button>{" "}
-      <button className="btn ghost" disabled={busy} onClick={() => void run(() => resolveOperation(op.public_id, "rejected"))}>{t("ops.psys.partnerSaysNo")}</button>
+      <input value={how} maxLength={200} aria-label={t("ops.exc.howLabel")} placeholder={t("ops.exc.howPlaceholder")}
+        onChange={(e) => setHow(e.target.value)} />{" "}
+      <button className="btn ghost" disabled={busy || !ready} title={t("ops.psys.resolveTitle")}
+        onClick={() => void run(() => resolveOperation(op.public_id, "confirmed", how.trim()))}>{t("ops.psys.partnerSaysDone")}</button>{" "}
+      <button className="btn ghost" disabled={busy || !ready} onClick={() => void run(() => resolveOperation(op.public_id, "rejected", how.trim()))}>{t("ops.psys.partnerSaysNo")}</button>
       {error && <span className="error" role="alert"> {error}</span>}
     </span>
   );

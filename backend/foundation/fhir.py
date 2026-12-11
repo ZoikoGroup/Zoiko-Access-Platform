@@ -864,3 +864,42 @@ def values_of(resource: dict[str, Any]) -> list[dict[str, Any]]:
             "flag": flag,
         })
     return out
+
+
+# ------------------------------------------------------------------ provenance (T-30, DEV-605)
+DATA_OPERATION = "http://terminology.hl7.org/CodeSystem/v3-DataOperation"
+PARTICIPANT_TYPE = "http://terminology.hl7.org/CodeSystem/provenance-participant-type"
+DELIVERY_ID_SYSTEM = FULL_URL_BASE + "/sid/delivery-id"
+
+
+def provenance(report_id: str, version: int, *, recorded: str, source_name: str,
+               via: str = "", delivery_id: str = "", digest: str = "",
+               issued: str = "") -> dict[str, Any]:
+    """A FHIR R4 Provenance for one version of a delivered report (GHE-13 T-30, DEV-605): when it
+    reached Zoiko, which partner was its author, the source message it came in (delivery id and
+    SHA-256 of the exact bytes) and, for a correction, the version it revises. `report_id` is the
+    request's FHIR id; version n of the report is DiagnosticReport/<id>-v<n>. No patient data."""
+    target = f"DiagnosticReport/{report_id}-v{version}"
+    out: dict[str, Any] = {
+        "resourceType": "Provenance",
+        "id": f"{report_id}-v{version}-prov",
+        "target": [{"reference": target}],
+        "recorded": recorded,
+        "activity": {"coding": [{"system": DATA_OPERATION,
+                                 "code": "CREATE" if version == 1 else "UPDATE"}]},
+        "agent": [{"type": {"coding": [{"system": PARTICIPANT_TYPE, "code": "author"}]},
+                   "who": {"display": source_name or "Partner"}}],
+    }
+    if issued:
+        out["occurredDateTime"] = issued
+    entities: list[dict[str, Any]] = []
+    if delivery_id:
+        what: dict[str, Any] = {"identifier": {"system": DELIVERY_ID_SYSTEM, "value": delivery_id}}
+        what["display"] = f"{via or 'message'} sha256:{digest}" if digest else (via or "message")
+        entities.append({"role": "source", "what": what})
+    if version > 1:
+        entities.append({"role": "revision",
+                         "what": {"reference": f"DiagnosticReport/{report_id}-v{version - 1}"}})
+    if entities:
+        out["entity"] = entities
+    return out

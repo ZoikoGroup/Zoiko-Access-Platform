@@ -84,6 +84,7 @@ def quarantine_dict(q: FhirQuarantine) -> dict[str, Any]:
         "partner_ref": q.partner_ref,
         "body_digest": q.body_digest,
         "issues": list(q.issues),
+        "profile": q.profile,
         "state": q.state,
         "created_at": q.created_at.isoformat(),
         "decided_at": q.decided_at.isoformat() if q.decided_at else None,
@@ -196,6 +197,7 @@ def _quarantine(
     digest: str,
     raw_body: bytes,
     issues: list[dict[str, str]],
+    profile: str = "",
 ) -> FhirQuarantine:
     try:
         with transaction.atomic():
@@ -211,6 +213,7 @@ def _quarantine(
                     context=_quarantine_context(delivery_id),
                 ),
                 issues=issues,
+                profile=profile[:64],
                 state=FhirQuarantineState.HELD,
                 **_scope(),
             )
@@ -324,6 +327,19 @@ def _accept_fhir(
     client.last_used_at = now
     client.save(update_fields=["last_used_at", "updated_at"])
 
+    # 0. An HL7 v2 acknowledgement from the partner (T-26, DEV-603) is a transport receipt and
+    # nothing more: it is recorded, and no order, result or review changes, whatever its code.
+    if fmt == "hl7v2":
+        from .hl7 import is_ack
+
+        text = raw_body.decode("utf-8", "replace")
+        if is_ack(text):
+            record(actor_ref=client.public_id, action="integration.hl7_ack_received",
+                   object_type="hl7_message", object_ref=delivery_id,
+                   outcome=AuditOutcome.ALLOWED, reason_code="transport_receipt_only")
+            return _reply(202, received=True, quarantined=False, acknowledgement=True,
+                          clinical_effect="none")
+
     # 1. Parse: FHIR JSON, or an HL7 v2 message read into the same FHIR shape (DEV-340)
     try:
         text = raw_body.decode("utf-8")
@@ -363,12 +379,14 @@ def _accept_fhir(
             digest=digest,
             raw_body=raw_body,
             issues=[{"path": i.path, "code": i.code, "text": i.text} for i in issues],
+            profile=fhir_validator.UK_CORE_PACKAGE,
         )
         return _reply(
             202,
             received=True,
             quarantined=True,
             id=q.public_id,
+            profile=fhir_validator.UK_CORE_PACKAGE,
             issues=[{"path": i.path, "code": i.code, "text": i.text} for i in issues],
         )
 
@@ -537,6 +555,12 @@ def _handle_diagnostic_report(
     if req is None or req["from_tenant_ref"] != clinic_tenant_public:
         problem = ("basedOn[0]", "not_found",
                    "referenced ServiceRequest not found for this clinic", "request_not_found")
+    elif client.speaks_for and req["to_tenant_ref"] != client.speaks_for:
+        # T-27 (DEV-604): this sender speaks for one partner, and the order went to another. A
+        # colliding or mistaken order reference from another source is never filed.
+        problem = ("basedOn[0]", "business-rule",
+                   "the order answered was sent to a different partner than this sender's",
+                   "wrong_source")
     elif crossed:
         # DEV-582: it answers one order but names the patient reference of another: never filed.
         problem = ("subject", "business-rule",
@@ -558,10 +582,13 @@ def _handle_diagnostic_report(
     else:
         with tenant_transaction(_platform_ctx()):
             try:
+                source = {"via": "hl7v2" if raw_body.startswith(b"MSH") else "fhir",
+                          "sender": client.public_id, "delivery_id": delivery_id,
+                          "digest": digest}                       # T-30 (DEV-605)
                 done = _apply_report(req, request_public_id, client.public_id, result_ref,
                                      summary, flag, correction, clock, values or [],
                                      preliminary=preliminary, received_at=received_at,
-                                     issued_at=issued_at)
+                                     issued_at=issued_at, source=source)
             except ZoikoError as ze:
                 reason_text = "cannot deliver result: patient agreement missing or invalid state"
                 if ze.code == ErrorCode.NOT_FOUND:
@@ -675,6 +702,7 @@ def _apply_report(
     preliminary: bool = False,
     received_at: dt.datetime | None = None,
     issued_at: dt.datetime | None = None,
+    source: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Deliver the result, or a new version of one already delivered (DEV-325), with its measured
     values (DEV-330). Call with the platform tenant bound. A result already delivered as
@@ -696,6 +724,7 @@ def _apply_report(
             preliminary=preliminary,
             received_at=received_at,
             issued_at=issued_at,
+            source=source,
         )
     if req["state"] == "accepted":
         exchange.partner_step(
@@ -718,6 +747,7 @@ def _apply_report(
         preliminary=preliminary,
         received_at=received_at,
         issued_at=issued_at,
+        source=source,
     )
 
 
@@ -865,8 +895,9 @@ def _retry_row(row: FhirQuarantine, actor_ref: str, clock: Clock | None) -> dict
     issues = fhir_validator.validate(data, profile=fhir_validator.UK_CORE)
     if issues:
         row.issues = [{"path": i.path, "code": i.code, "text": i.text} for i in issues]
+        row.profile = fhir_validator.UK_CORE_PACKAGE          # checked against today's pin
         row.entity_version += 1
-        row.save(update_fields=["issues", "entity_version", "updated_at"])
+        row.save(update_fields=["issues", "profile", "entity_version", "updated_at"])
         return quarantine_dict(row)
     answer: Answer = _reply(202, quarantined=False)
     if data.get("resourceType") in ("CommunicationRequest", "Communication"):   # TC59

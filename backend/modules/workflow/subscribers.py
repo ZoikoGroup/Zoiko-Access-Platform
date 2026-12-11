@@ -122,9 +122,10 @@ def on_rights_event(event: PublishedEvent) -> None:
 
 
 def on_partner_event(event: PublishedEvent) -> None:
-    """A partner operation that gave up becomes work for the clinic that asked (GHE-13 T-55,
-    DEV-226), so it is tracked and someone can claim it; a final answer, from the partner or
-    settled by a person, closes it."""
+    """A partner operation that gave up (DEV-226), or was still in flight when a person switched
+    its partner off (DEV-607), becomes work for the clinic that asked (GHE-13 T-55), so it is
+    tracked and someone can claim it; a final answer, from the partner or settled by a person,
+    closes it."""
     ref = str(event.payload.get("operation_ref", ""))
     try:
         if event.event_type == "connector.operation.dead.v1":
@@ -133,8 +134,15 @@ def on_partner_event(event: PublishedEvent) -> None:
                 open_item(organization_ref=op["organization_ref"],
                           kind=Kind.SETTLE_PARTNER_OPERATION, subject_ref=op["public_id"],
                           due_at=_due(op["organization_ref"]))
+        elif event.event_type == "connector.operation.held.v1":
+            op = connector.get_operation(ref)
+            if op["state"] not in ("confirmed", "rejected"):
+                open_item(organization_ref=op["organization_ref"],
+                          kind=Kind.SETTLE_PARTNER_OPERATION, subject_ref=op["public_id"],
+                          due_at=_due(op["organization_ref"]))
         elif event.event_type in ("connector.operation.confirmed.v1",
-                                  "connector.operation.rejected.v1"):
+                                  "connector.operation.rejected.v1",
+                                  "connector.operation.cancelled.v1"):
             close_item(kind=Kind.SETTLE_PARTNER_OPERATION, subject_ref=ref)
     except ZoikoError as exc:
         _gone(exc)

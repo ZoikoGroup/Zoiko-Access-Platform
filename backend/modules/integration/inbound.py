@@ -38,6 +38,7 @@ from foundation import pagination
 from foundation.cell_context import require_context, tenant_transaction
 from foundation.crypto import CryptoError, decrypt, encrypt
 from foundation.errors import ErrorCode, ZoikoError
+from foundation.identifiers import PUBLIC_ID
 from foundation.outbox import emit
 from foundation.payloads import PayloadError, check_reference_payload
 from foundation.timeutil import Clock, utc_now
@@ -134,7 +135,7 @@ def client_dict(c: PartnerClient) -> dict[str, Any]:
         "public_id": c.public_id, "label": c.label, "key_id": c.key_id,
         "allowed_types": list(c.allowed_types), "state": c.state,
         "rate_per_minute": c.rate_per_minute, "created_at": c.created_at.isoformat(),
-        "scopes": scopes_of(c), "environment": c.environment,
+        "scopes": scopes_of(c), "environment": c.environment, "speaks_for": c.speaks_for,
         "checks": {name: name in (c.validation or {}) for name in CHECKS},
         "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None,
         "secret_expires_at": c.secret_expires_at.isoformat() if c.secret_expires_at else None,
@@ -198,9 +199,11 @@ def _clean_scopes(scopes: Any) -> list[str]:
 def create_client(
     *, label: str, allowed_types: Any, organization_ref: str | None, actor_public_id: str,
     decision: policy.Decision, scopes: Any = None, environment: Any = "live",
+    speaks_for: Any = "",
 ) -> dict[str, Any]:
     """Register a partner. It has NO secret yet (T-43): a Zoiko support person records the
-    identity, legal and security checks first, then `issue_client_secret` shows the secret once."""
+    identity, legal and security checks first, then `issue_client_secret` shows the secret once.
+    `speaks_for`: the partner organisation whose results it sends (T-27, DEV-604)."""
     _managed(decision, actor_public_id, organization_ref)
     name = " ".join((label or "").split())
     if not 2 <= len(name) <= 80 or any(ord(ch) < 32 for ch in name):
@@ -209,6 +212,9 @@ def create_client(
     granted = _clean_scopes(scopes)
     if environment not in ENVIRONMENTS:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["environment"])
+    source = speaks_for or ""
+    if source and not (isinstance(source, str) and PUBLIC_ID.match(source)):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["speaks_for"])
     ctx = require_context()
     tenant_public = trust.tenant_public_id(ctx.tenant_id)
     with transaction.atomic():
@@ -219,7 +225,7 @@ def create_client(
             raise ZoikoError(ErrorCode.RATE_LIMITED)
         row = PartnerClient(label=name, key_id=f"pc.{tenant_public}.{secrets.token_hex(4)}",
                             secret_enc="", allowed_types=chosen, created_by_ref=actor_public_id,
-                            scopes=granted, environment=str(environment),
+                            scopes=granted, environment=str(environment), speaks_for=source,
                             state=ClientState.PENDING, **_scope())
         row.save()
         record(actor_ref=actor_public_id, action="integration.partner_created",

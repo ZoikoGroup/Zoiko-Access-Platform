@@ -28,10 +28,13 @@ class OperationState(models.TextChoices):
     REJECTED = "rejected", "Refused by the partner"
     UNKNOWN = "unknown", "Outcome unknown"
     DEAD = "dead", "Needs a person"
+    # T-35 (DEV-609): withdrawn on our side before it was ever sent (the patient withdrew, the
+    # clinic cancelled). Only a `pending` one: anything that may have arrived is never "taken back".
+    CANCELLED = "cancelled", "Cancelled before it was sent"
 
 
 # States from which nothing more happens by itself.
-FINAL_STATES = (OperationState.CONFIRMED, OperationState.REJECTED)
+FINAL_STATES = (OperationState.CONFIRMED, OperationState.REJECTED, OperationState.CANCELLED)
 # States a worker still has to move along: waiting to be sent, or waiting for the partner's answer.
 WORK_STATES = (OperationState.PENDING, OperationState.ACCEPTED, OperationState.UNKNOWN)
 
@@ -57,6 +60,13 @@ class ExternalOperation(CellScopedModel):
     partner_ref = models.CharField(max_length=128, blank=True, default="")
     last_error = models.CharField(max_length=64, blank=True, default="")   # exception CLASS only
     last_code = models.CharField(max_length=64, blank=True, default="")    # partner reason code
+    # When a person switched the partner off (its version suspended) while this was still in
+    # flight: it is held, and the clinic is given it as work to settle (T-55, DEV-607).
+    held_at = models.DateTimeField(null=True, blank=True)
+    # T-63 (DEV-608): when a PERSON settled it, how they checked (their own words, no patient
+    # identifiers) and the state it was in before, so the uncertainty is never erased.
+    resolution_note = models.CharField(max_length=200, blank=True, default="")
+    settled_from = models.CharField(max_length=10, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [
@@ -85,6 +95,8 @@ class OperationEventType(models.TextChoices):
     DEAD = "dead", "Gave up"
     REDRIVEN = "redriven", "Put back in the queue by a person"
     RESOLVED = "resolved", "Settled by a person"
+    HELD = "held", "Held: the partner was switched off"           # T-55 (DEV-607)
+    CANCELLED = "cancelled", "Cancelled before it was sent"        # T-35 (DEV-609)
 
 
 class OperationEvent(CellScopedModel):
@@ -151,11 +163,27 @@ class ConnectorCertification(CellScopedModel):
     certified_by_ref = models.CharField(max_length=22, blank=True, default="")
     live_by_ref = models.CharField(max_length=22, blank=True, default="")
     note = models.CharField(max_length=300, blank=True, default="")
+    # T-44 (DEV-611): what the certification covers. Set in the sandbox, certified as a whole, and
+    # never changed after: the countries (ISO 3166 alpha-2) and use cases it may be used for, and
+    # the reference of the approved contract with the partner. Nothing goes live without all three.
+    regions = models.JSONField(default=list, blank=True)
+    use_cases = models.JSONField(default=list, blank=True)
+    contract_ref = models.CharField(max_length=40, blank=True, default="")
+    # T-48 (DEV-612): how the partner authenticates, as its adapter declares it ("" when it does
+    # not). A certification belongs to one version AND one way of authenticating: a change of
+    # either is a new certification, so it is no longer live until recertified.
+    auth_scheme = models.CharField(max_length=40, blank=True, default="")
+    idempotent = models.BooleanField(null=True, blank=True)       # as declared when enrolled
+    # The automated compatibility check run for this version: {ok, problems, risk, reasons,
+    # against, checked_at}. Certifying needs one that passed.
+    compatibility = models.JSONField(default=dict, blank=True)
+    # A low-risk change carried over from this earlier LIVE version instead of a new sandbox run.
+    carried_from_version = models.CharField(max_length=32, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         constraints = [models.UniqueConstraint(
-            fields=["tenant_id", "connector_key", "profile_version"],
-            name="connector_one_certification_per_version")]
+            fields=["tenant_id", "connector_key", "profile_version", "auth_scheme"],
+            name="connector_one_certification_per_version_auth")]
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="cert_scope_idx")]
 
 

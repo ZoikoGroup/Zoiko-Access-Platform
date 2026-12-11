@@ -22,3652 +22,6634 @@
   ],
   "operations": {
    "DELETE /auth/display-name": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "name"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "DELETE /claims/sent/{claim_id}/attachments/{attachment_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:attachment_id",
      "path:claim_id"
     ],
+    "returns": {
+     "200": [
+      "deleted"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "DELETE /clinician/notes/{note_id}/attachments/{attachment_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:attachment_id",
      "path:note_id"
     ],
+    "returns": {
+     "200": [
+      "deleted"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /access": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /access-log": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "entries"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /asyncapi.json": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /auth/identities": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "identities"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /auth/providers": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {
+     "200": [
+      "google",
+      "sso"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /auth/sessions": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "sessions"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /auth/two-step": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "two_step"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /billing/invoices": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "invoices",
+      "online_payment"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /billing/invoices/{invoice_id}/payments": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:invoice_id"
     ],
+    "returns": {
+     "200": [
+      "payments"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /bookings": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "bookings"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /bookings/{booking_id}/calendar": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:booking_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /bookings/{booking_id}/history": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:booking_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /bookings/{booking_id}/intent": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:booking_id"
     ],
+    "returns": {
+     "200": [
+      "final",
+      "intent_id",
+      "label",
+      "next",
+      "source_confirmation",
+      "status"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /bookings/{booking_id}/provider-stage": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:booking_id"
     ],
+    "returns": {
+     "200": [
+      "booking",
+      "provider_stage"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /bookings/{booking_id}/stages": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:booking_id"
     ],
+    "returns": {
+     "200": [
+      "stages"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /care-team": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "people"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /claims/authorizations": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "authorizations"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /claims/authorizations/mine": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "authorizations"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /claims/authorizations/mine/{auth_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:auth_id"
     ],
+    "returns": {
+     "200": [
+      "authorization"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /claims/incoming": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /claims/incoming/{claim_id}/attachments/{attachment_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:attachment_id",
      "path:claim_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /claims/incoming/{claim_id}/check": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:claim_id"
     ],
+    "returns": {
+     "200": [
+      "check"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /claims/mine": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "claims"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /claims/payer-authorizations": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "authorizations",
+      "decline_reasons",
+      "info_needed"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /claims/payers": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "payers"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /claims/sent": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /claims/sent/{claim_id}/attachments/{attachment_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:attachment_id",
      "path:claim_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /claims/{claim_id}/history": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:claim_id"
     ],
+    "returns": {
+     "200": [
+      "history"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /clinician/handoffs": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /clinician/messages": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "threads"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /clinician/notes": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /clinician/notes/{note_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:note_id"
     ],
+    "returns": {
+     "200": [
+      "note"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /clinician/notes/{note_id}/attachments/{attachment_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:attachment_id",
      "path:note_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /clinician/patients": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "patients"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /clinician/patients/{person_id}/care-plans": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "plans",
+      "staff"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /clinician/patients/{person_id}/prescriptions": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "prescriptions"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /clinician/patients/{person_id}/references": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "references"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /clinician/qualifications": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /clinician/referral-inbox": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "referrals"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /clinician/referrals": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "referrals"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /clinician/schedule": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "appointments"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /coverage": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "coverage"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /coverage/sharing": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "sharing"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /coverage/{coverage_id}/checks": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:coverage_id"
     ],
+    "returns": {
+     "200": [
+      "checks"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /directory/doctors": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "availability",
+      "disclaimer",
+      "doctors"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /disclosures": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "entries"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /exchange/held": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "closed",
+      "held"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /exchange/incoming": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /exchange/mine": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "requests"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /exchange/mine/{request_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id"
     ],
+    "returns": {
+     "200": [
+      "result"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /exchange/mine/{request_id}/trend": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id"
     ],
+    "returns": {
+     "200": [
+      "points"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /exchange/mine/{request_id}/values": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id"
     ],
+    "returns": {
+     "200": [
+      "result"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /exchange/partners": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "partners"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /exchange/requests": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /exchange/requests/{request_id}/attachments": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id"
     ],
+    "returns": {
+     "200": [
+      "attachments"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /exchange/requests/{request_id}/attachments/{attachment_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:attachment_id",
      "path:request_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /exchange/requests/{request_id}/history": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id"
     ],
+    "returns": {
+     "200": [
+      "history"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /exchange/requests/{request_id}/result": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id"
     ],
+    "returns": {
+     "200": [
+      "result"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /exchange/requests/{request_id}/trend": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id"
     ],
+    "returns": {
+     "200": [
+      "points"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /family": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "family"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /locations": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "locations"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /me": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "actor",
+      "cell",
+      "display_name",
+      "email",
+      "home",
+      "name_check",
+      "persons",
+      "purpose",
+      "roles",
+      "switched_off",
+      "tenant",
+      "type"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /messages/attachments/{attachment_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:attachment_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /messages/threads": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "threads"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /messages/threads/{thread_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:thread_id"
     ],
+    "returns": {
+     "200": [
+      "thread"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /my/care-handoffs": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "handoffs"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /my/care-plans": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "plans"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /my/email-notices": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_email",
+      "enabled",
+      "phone_verified",
+      "quiet",
+      "texts"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /my/emergency": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "number"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /my/emergency-access": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "uses"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /my/export": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /my/health": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "counts",
+      "notes",
+      "notes_enabled",
+      "references",
+      "results"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /my/language": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "available",
+      "language"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /my/notes": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "notes"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /my/notes/{note_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:note_id"
     ],
+    "returns": {
+     "200": [
+      "note"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /my/notes/{note_id}/attachments/{attachment_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:attachment_id",
      "path:note_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /my/prescriptions": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "prescriptions"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /my/push": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /my/references": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "references"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /notifications": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "notifications",
+      "unread"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /openapi.json": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /people/{person_id}/contact-needs": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /people/{person_id}/contact-problems": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "problems"
+     ],
+     "201": [
+      "problem"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "GET /people/{person_id}/coverage": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "coverage",
+      "shared"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /people/{person_id}/death": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "bookings_cancelled",
+      "death",
+      "requests_cancelled",
+      "waitlist_closed"
+     ],
+     "201": [
+      "bookings_cancelled",
+      "death",
+      "requests_cancelled",
+      "waitlist_closed"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "GET /people/{person_id}/identity": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /people/{person_id}/legal-hold": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "holds"
+     ],
+     "201": [
+      "hold"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "GET /people/{person_id}/profile": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "profile"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/ai-permits": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "me",
+      "permits"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/codemaps": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_decide",
+      "can_propose",
+      "mappings",
+      "me"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/completeness": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "complete",
+      "customers"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/connectors": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "applications",
+      "can_attest",
+      "can_write",
+      "connectors",
+      "not_loaded"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/decommission-check": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /platform/delivery-attempts": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "customers"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/egress": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_decide",
+      "customers",
+      "mode",
+      "permits"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/error-budget": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /platform/forecast": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "ahead",
+      "method",
+      "missed",
+      "waiting_now"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/hazard-trace": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /platform/hazards": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_decide",
+      "hazards",
+      "me"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/hazards/{hazard_id}/controls": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:hazard_id"
     ],
+    "returns": {
+     "200": [
+      "can_decide",
+      "controls"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/hazards/{hazard_id}/history": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:hazard_id"
     ],
+    "returns": {
+     "200": [
+      "steps"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/incidents": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "at_once",
+      "incidents"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/incidents/on-call-staff": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "staff"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/incidents/{incident_id}/notices": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:incident_id"
     ],
+    "returns": {
+     "200": [
+      "notices"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/incidents/{incident_id}/timeline": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:incident_id"
     ],
+    "returns": {
+     "200": [
+      "timeline"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/inquiries": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "items",
+      "kinds"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/named-roles": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_name",
+      "key_holders_confirmed",
+      "key_holders_needed",
+      "me",
+      "named"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/overview": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "cell",
+      "generated_at",
+      "mail",
+      "outbox",
+      "pack_gating",
+      "tenants",
+      "work"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/packs": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_attest",
+      "can_write",
+      "countries",
+      "enforced",
+      "packs"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/packs/{pack_id}/preflight": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:pack_id"
     ],
+    "returns": {
+     "200": [
+      "preflight"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/partner-checks": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "partners"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/purposes": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "capabilities",
+      "purposes"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/readiness": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_attest",
+      "can_write",
+      "releases"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/readiness/{release_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:release_id"
     ],
+    "returns": {
+     "200": [
+      "release"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/releases": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "releases"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/reporting-limits": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "limits"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/responsibilities": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "hospitals",
+      "zoiko"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/slo": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "limits",
+      "routes",
+      "targets",
+      "texts",
+      "windows"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/support-access": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "access",
+      "customers",
+      "minutes",
+      "scopes"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/support-access/{customer_id}/{access_id}/{scope}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:access_id",
      "path:customer_id",
      "path:scope"
     ],
+    "returns": {
+     "200": [
+      "customer",
+      "scope",
+      "view"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/suspensions": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "suspensions"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/templates": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "may_sign_as",
+      "mode",
+      "templates"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /platform/traceability": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /portal/certification": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "applications"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /portal/dashboard": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /portal/members": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "members"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /portal/order-system": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "choices",
+      "system"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /portal/overview": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "area",
+      "connected",
+      "roles",
+      "tenant",
+      "waiting"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /portal/plans": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "plans"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /portal/program": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /portal/sandbox": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "patients"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /portal/sandbox/orders": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "orders"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /portal/team": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "team"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /profile": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "profiles"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /programme/activity": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "linked",
+      "linked_hidden",
+      "min_group",
+      "months"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /programme/codes": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /programme/mine": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "programmes"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /public/capabilities": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {
+     "200": [
+      "approved",
+      "markets"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /public/clinics": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {
+     "200": [
+      "clinics"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /referrals": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "referrals"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /referrals/incoming": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "referrals"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /referrals/{referral_id}/stages": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:referral_id"
     ],
+    "returns": {
+     "200": [
+      "stages"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /rights": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "requests"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /services": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "services"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /services/{service_id}/slots": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:service_id"
     ],
+    "returns": {
+     "200": [
+      "service",
+      "slots"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/ai/permits": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "me",
+      "permits"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/alert-phone": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "alert_phone"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/audit": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /staff/audit/{seq}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:seq"
     ],
+    "returns": {
+     "200": [
+      "event"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/billing": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "attention",
+      "counts",
+      "ending_soon_days",
+      "patients"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/billing/fees": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_set",
+      "fees"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/billing/invoices": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_admin",
+      "invoices"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/billing/invoices/{invoice_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:invoice_id"
     ],
+    "returns": {
+     "200": [
+      "invoice"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/billing/ledger": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "balances",
+      "can_post_history",
+      "checks",
+      "insurers",
+      "trial_balance"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/billing/ledger/journal": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "entries",
+      "next_before"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/billing/money": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /staff/billing/money/statement": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /staff/billing/payments": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "payments"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/booking-system": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_set",
+      "options",
+      "partner_decides",
+      "system"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/business-hours": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "business_hours",
+      "can_set",
+      "zone",
+      "zone_source"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/clinic-notices": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "batches",
+      "notices"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/compliance": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /staff/connector": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "attention",
+      "can_act",
+      "recent",
+      "waiting"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/connector/circuits": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_act",
+      "circuits"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/connector/{operation_id}/history": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:operation_id"
     ],
+    "returns": {
+     "200": [
+      "history"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/contact-tasks/{task_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:task_id"
     ],
+    "returns": {
+     "200": [
+      "outcomes",
+      "task"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/cross-matching": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "active",
+      "can_set",
+      "cases"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/dashboard": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /staff/directory": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /staff/disclosures": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "entries"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/emergency-access": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "uses"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/exceptions": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_act",
+      "connector"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/family-requests": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "approved",
+      "requests"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/fhir/partner-notices": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "items"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/fhir/quarantine": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "items"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/forecast": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "ahead",
+      "method",
+      "missed",
+      "waitlist"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/incident-notices": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "notices"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/insurance-status": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "attention",
+      "counts",
+      "ending_soon_days",
+      "patients"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/integrations/deliveries": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "deliveries"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/integrations/inbound": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "events"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/integrations/partners": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "clients"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/integrations/webhooks": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "endpoints"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/matches": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_decide",
+      "cases"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/patients": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /staff/providers": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "bases",
+      "can_manage",
+      "days",
+      "providers"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/providers/{provider_id}/qualifications": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:provider_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /staff/referral-inbox": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_manage",
+      "doctors",
+      "fallback",
+      "owner"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/reports": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /staff/retention": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /staff/rights": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_close",
+      "requests"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/settings": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_set_target",
+      "late_email_recipients",
+      "market",
+      "privileges_enforced",
+      "region",
+      "reminder_lead_hours",
+      "response_target_default",
+      "response_target_hours",
+      "urgent_contact",
+      "waitlist_offer_default",
+      "waitlist_offer_hours",
+      "weekly_report",
+      "weekly_report_recipients"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/support-access": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "access",
+      "can_decide",
+      "scopes"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/two-step-rule": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_set",
+      "mine_on",
+      "required",
+      "staff_without_two_step"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/waitlist": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "entries"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/waitlist-rules": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_set",
+      "clinic_hours",
+      "services"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/work": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "items",
+      "me"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/work/{item_id}/history": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:item_id"
     ],
+    "returns": {
+     "200": [
+      "chain_ok",
+      "events",
+      "status"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/workflows": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "instances"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/workflows/definitions": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_write",
+      "definitions",
+      "templates"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/workflows/escalations": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "escalations"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "GET /staff/workflows/{instance_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:instance_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /staff/workflows/{instance_id}/closure-export": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:instance_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /version": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "GET /waitlist": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "entries"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /access/consent": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "consent"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /access/delegates/{grant_id}/{action}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:action",
      "path:grant_id"
     ],
+    "returns": {
+     "200": [
+      "delegate"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/change-password": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "expires_at",
+      "token"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/display-name": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "name"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/email": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /auth/forgot-password": {
+    "body_required": [
+     "login",
+     "organization"
+    ],
     "login": false,
     "required": [],
+    "returns": {
+     "202": [
+      "sent"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "202"
     ]
    },
    "POST /auth/identities/{identity_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:identity_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "identity"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/login": {
+    "body_required": [
+     "login",
+     "organization"
+    ],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /auth/login/second-step": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /auth/logout": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "signed_out"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/register": {
+    "body_required": [
+     "login",
+     "organization"
+    ],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /auth/resend-verification": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "202": [
+      "sent"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "202"
     ]
    },
    "POST /auth/reset-password": {
+    "body_required": [
+     "token"
+    ],
     "login": false,
     "required": [],
+    "returns": {
+     "200": [
+      "reset"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/sessions/{session_id}/end": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:session_id"
     ],
+    "returns": {
+     "200": [
+      "ended",
+      "was_this_device"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/sso/finish": {
+    "body_required": [
+     "code",
+     "provider",
+     "redirect_uri",
+     "state"
+    ],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /auth/sso/start": {
+    "body_required": [
+     "organization",
+     "provider",
+     "redirect_uri"
+    ],
     "login": false,
     "required": [],
+    "returns": {
+     "200": [
+      "url"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/two-step/confirm": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "recovery_codes",
+      "token"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/two-step/off": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "token"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/two-step/recheck": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "token"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/two-step/recovery-codes": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "recovery_codes"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/two-step/set-up": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "link",
+      "secret"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /auth/verify-email": {
+    "body_required": [
+     "token"
+    ],
     "login": false,
     "required": [],
+    "returns": {
+     "200": [
+      "verified"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /billing/invoices/{invoice_id}/payments": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:invoice_id"
     ],
+    "returns": {
+     "200": [
+      "payment"
+     ],
+     "201": [
+      "payment"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /billing/payments/{payment_id}/refresh": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:payment_id"
     ],
+    "returns": {
+     "200": [
+      "payment"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /bookings": {
+    "body_required": [
+     "slot"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "booking"
+     ],
+     "201": [
+      "booking"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /bookings/{booking_id}/ask-provider": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:booking_id"
     ],
+    "returns": {
+     "200": [
+      "booking"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /bookings/{booking_id}/attendance": {
+    "body_required": [
+     "outcome"
+    ],
     "login": true,
     "required": [
      "path:booking_id"
     ],
+    "returns": {
+     "200": [
+      "booking"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /bookings/{booking_id}/cancel": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:booking_id"
     ],
+    "returns": {
+     "200": [
+      "booking"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /bookings/{booking_id}/confirm": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:booking_id"
     ],
+    "returns": {
+     "200": [
+      "booking"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /bookings/{booking_id}/keep": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:booking_id"
     ],
+    "returns": {
+     "200": [
+      "booking"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /bookings/{booking_id}/reschedule": {
+    "body_required": [
+     "slot"
+    ],
     "login": true,
     "required": [
      "path:booking_id"
     ],
+    "returns": {
+     "200": [
+      "booking"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /care-plans/{plan_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:plan_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "plan"
+     ],
+     "201": [
+      "task"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /care-tasks/{task_id}/{status}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:status",
      "path:task_id"
     ],
+    "returns": {
+     "200": [
+      "task"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /claims/authorizations": {
+    "body_required": [
+     "patient"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "authorization"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /claims/authorizations/{auth_id}/answer": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:auth_id"
     ],
+    "returns": {
+     "200": [
+      "authorization"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /claims/incoming/{claim_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:claim_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "claim"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /claims/mine/{claim_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:claim_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "claim"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /claims/payer-authorizations/{auth_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:auth_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "authorization"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /claims/sent": {
+    "body_required": [
+     "patient"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "claim"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /claims/sent/{claim_id}/attachments": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:claim_id"
     ],
+    "returns": {
+     "201": [
+      "attachment"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /claims/sent/{claim_id}/withdraw": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:claim_id"
     ],
+    "returns": {
+     "200": [
+      "claim"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /clinician/emergency-access": {
+    "body_required": [
+     "person"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "access"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /clinician/emergency-access/search": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "match"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /clinician/handoffs": {
+    "body_required": [
+     "person"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "handoff"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /clinician/handoffs/{handoff_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:handoff_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "handoff"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /clinician/notes": {
+    "body_required": [
+     "patient"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "note"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /clinician/notes/{note_id}/attachments": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:note_id"
     ],
+    "returns": {
+     "201": [
+      "attachment"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /clinician/notes/{note_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:note_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "note"
+     ],
+     "201": [
+      "note"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /clinician/patients/{person_id}/care-plans": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "201": [
+      "plan"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /clinician/patients/{person_id}/prescriptions": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "201": [
+      "prescription"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /clinician/patients/{person_id}/references": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "201": [
+      "reference"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /clinician/prescriptions/{prescription_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:prescription_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "prescription"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /clinician/qualifications": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /clinician/references/{reference_id}/withdraw": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:reference_id"
     ],
+    "returns": {
+     "200": [
+      "reference"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /clinician/referrals": {
+    "body_required": [
+     "patient",
+     "reason",
+     "service"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "referral"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /coverage": {
+    "body_required": [
+     "insurer",
+     "member_id"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "coverage"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /coverage/sharing": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "sharing"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /coverage/{coverage_id}/check": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:coverage_id"
     ],
+    "returns": {
+     "201": [
+      "check"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /coverage/{coverage_id}/end": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:coverage_id"
     ],
+    "returns": {
+     "200": [
+      "coverage"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /exchange/held/{held_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:held_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "held"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /exchange/incoming/{request_id}/attachment": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id"
     ],
+    "returns": {
+     "201": [
+      "attachment"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /exchange/incoming/{request_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /exchange/mine/{request_id}/dispute": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id"
     ],
+    "returns": {
+     "201": [
+      "dispute"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /exchange/mine/{request_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /exchange/requests": {
+    "body_required": [
+     "patient"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "request"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /exchange/requests/{request_id}/dispute": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /exchange/requests/{request_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:request_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /family": {
+    "body_required": [
+     "birth_date",
+     "name",
+     "relationship"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "request"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /family/{grant_id}/withdraw": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:grant_id"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /fhir": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /hl7": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /locations": {
+    "body_required": [
+     "name",
+     "organization",
+     "time_zone"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "location"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /locations/{location_id}/contact": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:location_id"
     ],
+    "returns": {
+     "200": [
+      "location"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /messages/threads": {
+    "body_required": [
+     "body",
+     "subject"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "thread"
+     ],
+     "201": [
+      "thread"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /messages/threads/{thread_id}/close": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:thread_id"
     ],
+    "returns": {
+     "200": [
+      "thread"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /messages/threads/{thread_id}/draft-reply": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:thread_id"
     ],
+    "returns": {
+     "200": [
+      "decision",
+      "draft",
+      "note"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /messages/threads/{thread_id}/reply": {
+    "body_required": [
+     "body"
+    ],
     "login": true,
     "required": [
      "path:thread_id"
     ],
+    "returns": {
+     "200": [
+      "thread"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /my/contact-problem": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "problem"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /my/email-notices": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_email",
+      "enabled",
+      "phone_verified",
+      "quiet",
+      "texts"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /my/language": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "available",
+      "language"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /my/phone-check": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /my/phone-check/confirm": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "phone_verified"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /my/push": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /notifications/{notification_id}/read": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:notification_id"
     ],
+    "returns": {
+     "200": [
+      "notification"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /partner-events": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /people/{person_id}/contact-needs": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /people/{person_id}/contact-problems": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "201": [
+      "problem"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /people/{person_id}/death": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "bookings_cancelled",
+      "death",
+      "requests_cancelled",
+      "waitlist_closed"
+     ],
+     "201": [
+      "bookings_cancelled",
+      "death",
+      "requests_cancelled",
+      "waitlist_closed"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /people/{person_id}/death/withdraw": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "death"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /people/{person_id}/identity/check": {
+    "body_required": [
+     "evidence_type",
+     "outcome"
+    ],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "201": [
+      "identity"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /people/{person_id}/identity/withdraw": {
+    "body_required": [
+     "reason"
+    ],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "identity"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /people/{person_id}/legal-hold": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "201": [
+      "hold"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /people/{person_id}/legal-hold/lift": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "hold"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /people/{person_id}/profile": {
+    "body_required": [
+     "name"
+    ],
     "login": true,
     "required": [
      "path:person_id"
     ],
+    "returns": {
+     "200": [
+      "profile"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/ai-permits/{customer_id}/{permit_id}/sign": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:customer_id",
      "path:permit_id"
     ],
+    "returns": {
+     "200": [
+      "permit"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/certification-applications/{application_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:application_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "application"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/codemaps/{mapping_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:mapping_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "mapping"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/connectors/{connector_key}/{step}": {
+    "body_required": [
+     "note"
+    ],
     "login": true,
     "required": [
      "path:connector_key",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "certification"
+     ],
+     "201": [
+      "certification"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/customers": {
+    "body_required": [
+     "admin_email",
+     "customer",
+     "site"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "customer"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/customers/{customer_id}/country": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:customer_id"
     ],
+    "returns": {
+     "200": [
+      "customer"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/customers/{customer_id}/sign-up": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:customer_id"
     ],
+    "returns": {
+     "200": [
+      "customer"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/customers/{customer_id}/suspension": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:customer_id"
     ],
+    "returns": {
+     "201": [
+      "id",
+      "status"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/egress": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "state"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/egress/{permit_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:permit_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "permit"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/hazard-controls/{control_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:control_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "control"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/hazards/{hazard_id}/accept": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:hazard_id"
     ],
+    "returns": {
+     "200": [
+      "hazard"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/hazards/{hazard_id}/assess": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:hazard_id"
     ],
+    "returns": {
+     "200": [
+      "hazard"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/hazards/{hazard_id}/controls": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:hazard_id"
     ],
+    "returns": {
+     "201": [
+      "control"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/hazards/{hazard_id}/retire": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:hazard_id"
     ],
+    "returns": {
+     "200": [
+      "hazard"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/hazards/{hazard_id}/review": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:hazard_id"
     ],
+    "returns": {
+     "200": [
+      "hazard"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/incidents": {
+    "body_required": [
+     "happened_on"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "incident"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/incidents/{incident_id}/acknowledge": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:incident_id"
     ],
+    "returns": {
+     "200": [
+      "incident"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/incidents/{incident_id}/assess": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:incident_id"
     ],
+    "returns": {
+     "200": [
+      "incident"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/incidents/{incident_id}/assign": {
+    "body_required": [
+     "deputy",
+     "owner"
+    ],
     "login": true,
     "required": [
      "path:incident_id"
     ],
+    "returns": {
+     "200": [
+      "incident"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/incidents/{incident_id}/country": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:incident_id"
     ],
+    "returns": {
+     "200": [
+      "incident"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/incidents/{incident_id}/followup": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:incident_id"
     ],
+    "returns": {
+     "200": [
+      "incident"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/incidents/{incident_id}/handoff": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:incident_id"
     ],
+    "returns": {
+     "200": [
+      "incident"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/incidents/{incident_id}/notices": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:incident_id"
     ],
+    "returns": {
+     "201": [
+      "notice"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/incidents/{incident_id}/reported": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:incident_id"
     ],
+    "returns": {
+     "200": [
+      "incident"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/incidents/{incident_id}/resolve": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:incident_id"
     ],
+    "returns": {
+     "200": [
+      "incident"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/inquiries/{inquiry_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:inquiry_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "item"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/named-roles": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "named"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/named-roles/{named_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:named_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "named"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/packs": {
+    "body_required": [
+     "country",
+     "pack_ref",
+     "service"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "pack"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/packs/{pack_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:pack_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "pack"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/partner-checks/{customer_id}/{client_id}/{check}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:check",
      "path:client_id",
      "path:customer_id"
     ],
+    "returns": {
+     "200": [
+      "client"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/purposes": {
+    "body_required": [
+     "capability"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "purpose"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/purposes/{purpose_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:purpose_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "purpose"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/readiness": {
+    "body_required": [
+     "build",
+     "cell",
+     "country",
+     "release_ref"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "release"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/readiness/{release_id}/budget-override": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:release_id"
     ],
+    "returns": {
+     "200": [
+      "release"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/readiness/{release_id}/{step}": {
+    "body_required": [
+     "reference",
+     "requirement"
+    ],
     "login": true,
     "required": [
      "path:release_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "release"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/releases": {
+    "body_required": [
+     "released_on"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "release"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/reporting-limits": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /platform/support-access": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "access"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /platform/support-access/{customer_id}/{access_id}/end": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:access_id",
      "path:customer_id"
     ],
+    "returns": {
+     "200": [
+      "access"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/suspensions/{suspension_id}/approve": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:suspension_id"
     ],
+    "returns": {
+     "200": [
+      "id",
+      "status"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/suspensions/{suspension_id}/cancel": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:suspension_id"
     ],
+    "returns": {
+     "200": [
+      "id",
+      "status"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/suspensions/{suspension_id}/reject": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:suspension_id"
     ],
+    "returns": {
+     "200": [
+      "id",
+      "status"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/templates/{channel}/{key}/approve": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:channel",
      "path:key"
     ],
+    "returns": {
+     "200": [
+      "template"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /platform/traceability/import": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /platform/traceability/{requirement_id}/update": {
+    "body_required": [
+     "status"
+    ],
     "login": true,
     "required": [
      "path:requirement_id"
     ],
+    "returns": {
+     "200": [
+      "requirement"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /portal/certification": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "application"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /portal/entitlement": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /portal/members": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "member"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /portal/members/{member_id}/end": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:member_id"
     ],
+    "returns": {
+     "200": [
+      "member"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /portal/order-system": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "choices",
+      "system"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /portal/plans": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "plan"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /portal/plans/{plan_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:plan_id"
     ],
+    "returns": {
+     "200": [
+      "plan"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /portal/program/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:step"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /portal/sandbox/check": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /portal/sandbox/orders": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /portal/sandbox/orders/{order_id}/cancel": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:order_id"
     ],
+    "returns": {
+     "200": [
+      "order"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /portal/sandbox/orders/{order_id}/review": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:order_id"
     ],
+    "returns": {
+     "200": [
+      "order"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /portal/team": {
+    "body_required": [
+     "email"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "member"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /portal/team/{member_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:member_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "member"
+     ],
+     "202": [
+      "sent"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "202"
     ]
    },
    "POST /programme/codes": {
+    "body_required": [
+     "member_ref"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "code"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /programme/codes/{member_ref}/revoke": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:member_ref"
     ],
+    "returns": {
+     "200": [
+      "code"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /programme/mine/{link_id}/leave": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:link_id"
     ],
+    "returns": {
+     "200": [
+      "programme"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /programme/redeem": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "programme"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /public/inquiries": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /referrals/{referral_id}/acknowledge": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:referral_id"
     ],
+    "returns": {
+     "200": [
+      "referral"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /referrals/{referral_id}/decide": {
+    "body_required": [
+     "decision"
+    ],
     "login": true,
     "required": [
      "path:referral_id"
     ],
+    "returns": {
+     "200": [
+      "referral"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /rights": {
+    "body_required": [
+     "type"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "request"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /rights/{case_id}/withdraw": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:case_id"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /services": {
+    "body_required": [
+     "category",
+     "name",
+     "organization"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "service"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /services/{service_id}/listing": {
+    "body_required": [
+     "action"
+    ],
     "login": true,
     "required": [
      "path:service_id"
     ],
+    "returns": {
+     "200": [
+      "service"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /services/{service_id}/slots": {
+    "body_required": [
+     "first_local",
+     "location"
+    ],
     "login": true,
     "required": [
      "path:service_id"
     ],
+    "returns": {
+     "201": [
+      "created"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /services/{service_id}/slots/withdraw": {
+    "body_required": [
+     "first_day",
+     "last_day"
+    ],
     "login": true,
     "required": [
      "path:service_id"
     ],
+    "returns": {
+     "200": [
+      "count",
+      "dry_run"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /services/{service_id}/status": {
+    "body_required": [
+     "status"
+    ],
     "login": true,
     "required": [
      "path:service_id"
     ],
+    "returns": {
+     "200": [
+      "service"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /slots/{slot_id}/withdraw": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:slot_id"
     ],
+    "returns": {
+     "200": [
+      "withdrawn"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/ai/permits": {
+    "body_required": [
+     "feature_id",
+     "lane",
+     "level",
+     "model",
+     "prompt",
+     "purpose"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "permit"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/ai/permits/{permit_id}/advance": {
+    "body_required": [
+     "to"
+    ],
     "login": true,
     "required": [
      "path:permit_id"
     ],
+    "returns": {
+     "200": [
+      "permit"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/ai/permits/{permit_id}/sign": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:permit_id"
     ],
+    "returns": {
+     "200": [
+      "permit"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/alert-phone": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "alert_phone"
+     ],
+     "201": [
+      "alert_phone"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/alert-phone/confirm": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "alert_phone"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/billing/fees": {
+    "body_required": [
+     "currency",
+     "service"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "fee"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/billing/invoices": {
+    "body_required": [
+     "person"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "invoice"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/billing/invoices/{invoice_id}/{action}": {
+    "body_required": [
+     "reason"
+    ],
     "login": true,
     "required": [
      "path:action",
      "path:invoice_id"
     ],
+    "returns": {
+     "200": [
+      "invoice"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/billing/ledger/apply": {
+    "body_required": [
+     "invoice"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "invoice"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/billing/ledger/history": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /staff/billing/ledger/refund": {
+    "body_required": [
+     "currency",
+     "person",
+     "reference"
+    ],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /staff/booking-system": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_set",
+      "options",
+      "partner_decides",
+      "system"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/business-hours": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "business_hours",
+      "can_set",
+      "zone",
+      "zone_source"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/clinic-notices": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "result",
+      "withheld"
+     ],
+     "201": [
+      "result",
+      "withheld"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/clinic-notices/{batch_id}/recall": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:batch_id"
     ],
+    "returns": {
+     "200": [
+      "batch"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/connector/circuits/{connector_key}/reset": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:connector_key"
     ],
+    "returns": {
+     "200": [
+      "circuit"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/connector/{operation_id}/redrive": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:operation_id"
     ],
+    "returns": {
+     "200": [
+      "operation"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/connector/{operation_id}/resolve": {
+    "body_required": [
+     "outcome"
+    ],
     "login": true,
     "required": [
      "path:operation_id"
     ],
+    "returns": {
+     "200": [
+      "operation"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/contact-tasks/{task_id}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:task_id"
     ],
+    "returns": {
+     "200": [
+      "task"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/cross-matching": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "active",
+      "can_set",
+      "cases"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/cross-matching/{case_id}/{answer}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:answer",
      "path:case_id"
     ],
+    "returns": {
+     "200": [
+      "case"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/emergency-access/{access_id}/review": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:access_id"
     ],
+    "returns": {
+     "200": [
+      "use"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/family-requests/{grant_id}/approve": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:grant_id"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/family-requests/{grant_id}/proof-needed": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:grant_id"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/family-requests/{grant_id}/proof-received": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:grant_id"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/family-requests/{grant_id}/reject": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:grant_id"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/family-requests/{grant_id}/resume": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:grant_id"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/family-requests/{grant_id}/review": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:grant_id"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/family-requests/{grant_id}/suspend": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:grant_id"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/fhir/quarantine/{quarantine_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:quarantine_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "item"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/incident-notices/{notice_id}/acknowledge": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:notice_id"
     ],
+    "returns": {
+     "200": [
+      "notice"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/integrations/deliveries/{delivery_id}/redrive": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:delivery_id"
     ],
+    "returns": {
+     "200": [
+      "delivery"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/integrations/offboard": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "offboarding"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/integrations/partners": {
+    "body_required": [
+     "label"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "client"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/integrations/partners/{client_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:client_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "client"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/integrations/webhooks": {
+    "body_required": [
+     "label",
+     "url"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "endpoint"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/integrations/webhooks/{endpoint_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:endpoint_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "endpoint"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/matches/{case_id}/decide": {
+    "body_required": [
+     "action"
+    ],
     "login": true,
     "required": [
      "path:case_id"
     ],
+    "returns": {
+     "200": [
+      "case"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/matches/{case_id}/merge": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:case_id"
     ],
+    "returns": {
+     "200": [
+      "case",
+      "merge"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/matches/{case_id}/unmerge": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:case_id"
     ],
+    "returns": {
+     "200": [
+      "case",
+      "merge"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/members": {
+    "body_required": [
+     "email",
+     "role"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "member"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/members/{member_id}/resend-invite": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:member_id"
     ],
+    "returns": {
+     "202": [
+      "sent"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "202"
     ]
    },
    "POST /staff/members/{member_id}/reset-two-step": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:member_id"
     ],
+    "returns": {
+     "200": [
+      "member"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/members/{member_id}/roles": {
+    "body_required": [
+     "role"
+    ],
     "login": true,
     "required": [
      "path:member_id"
     ],
+    "returns": {
+     "201": [
+      "member"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/members/{member_id}/roles/{role_code}/end": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:member_id",
      "path:role_code"
     ],
+    "returns": {
+     "200": [
+      "member"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/members/{member_id}/status": {
+    "body_required": [
+     "status"
+    ],
     "login": true,
     "required": [
      "path:member_id"
     ],
+    "returns": {
+     "200": [
+      "member"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/providers/{provider_id}/privileges": {
+    "body_required": [
+     "service"
+    ],
     "login": true,
     "required": [
      "path:provider_id"
     ],
+    "returns": {
+     "201": [
+      "privileges"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/providers/{provider_id}/privileges/{privilege_id}/withdraw": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:privilege_id",
      "path:provider_id"
     ],
+    "returns": {
+     "200": [
+      "privileges"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/providers/{provider_id}/qualifications": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:provider_id"
     ],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /staff/providers/{provider_id}/qualifications/{qualification_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:provider_id",
      "path:qualification_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "qualification"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/providers/{provider_id}/unverify": {
+    "body_required": [
+     "reason"
+    ],
     "login": true,
     "required": [
      "path:provider_id"
     ],
+    "returns": {
+     "200": [
+      "name_check"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/providers/{provider_id}/verify": {
+    "body_required": [
+     "basis"
+    ],
     "login": true,
     "required": [
      "path:provider_id"
     ],
+    "returns": {
+     "200": [
+      "name_check"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/referral-inbox": {
+    "body_required": [
+     "owner"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_manage",
+      "doctors",
+      "fallback",
+      "owner"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/retention": {
+    "body_required": [
+     "data_class"
+    ],
     "login": true,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /staff/retention-batches": {
+    "body_required": [
+     "data_class"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "batch"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/retention-batches/{batch_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:batch_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "batch"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/retention/{rule_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:rule_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "rule"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/rights/{case_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:case_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "request"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/settings": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_set_target",
+      "late_email_recipients",
+      "market",
+      "privileges_enforced",
+      "region",
+      "reminder_lead_hours",
+      "response_target_default",
+      "response_target_hours",
+      "urgent_contact",
+      "waitlist_offer_default",
+      "waitlist_offer_hours",
+      "weekly_report",
+      "weekly_report_recipients"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/support-access/{access_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:access_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "access"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/two-step-rule": {
+    "body_required": [],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_set",
+      "mine_on",
+      "required",
+      "staff_without_two_step"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/urgent-failures/{failure_id}/resolve": {
+    "body_required": [
+     "note"
+    ],
     "login": true,
     "required": [
      "path:failure_id"
     ],
+    "returns": {
+     "200": [
+      "resolved"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/waitlist-rules": {
+    "body_required": [
+     "service"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "can_set",
+      "clinic_hours",
+      "services"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/waitlist/{entry_id}/priority": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:entry_id"
     ],
+    "returns": {
+     "200": [
+      "entry"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/work/{item_id}/claim": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:item_id"
     ],
+    "returns": {
+     "200": [
+      "item"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/work/{item_id}/release": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:item_id"
     ],
+    "returns": {
+     "200": [
+      "item"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/workflows": {
+    "body_required": [
+     "definition",
+     "owner",
+     "subject"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "200": [
+      "instance"
+     ],
+     "201": [
+      "instance"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/workflows/definitions": {
+    "body_required": [
+     "journey",
+     "key"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "definition"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /staff/workflows/definitions/{definition_id}/{step}": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:definition_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "definition"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/workflows/escalations/{escalation_id}/record": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:escalation_id"
     ],
+    "returns": {
+     "200": [
+      "escalation"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /staff/workflows/{instance_id}/{step}": {
+    "body_required": [
+     "idempotency_key",
+     "overlay",
+     "owner",
+     "to_state"
+    ],
     "login": true,
     "required": [
      "path:instance_id",
      "path:step"
     ],
+    "returns": {
+     "200": [
+      "instance"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /version": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]
    },
    "POST /waitlist": {
+    "body_required": [
+     "service"
+    ],
     "login": true,
     "required": [],
+    "returns": {
+     "201": [
+      "entry"
+     ]
+    },
     "success": [
-     "200"
+     "200",
+     "201"
     ]
    },
    "POST /waitlist/{entry_id}/leave": {
+    "body_required": [],
     "login": true,
     "required": [
      "path:entry_id"
     ],
+    "returns": {
+     "200": [
+      "entry"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /webhooks/sendgrid/events": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {
+     "200": [
+      "recorded"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /webhooks/ses/events": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {
+     "200": [
+      "recorded"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /webhooks/stripe/events": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {
+     "200": [
+      "used"
+     ]
+    },
     "success": [
      "200"
     ]
    },
    "POST /webhooks/twilio/status": {
+    "body_required": [],
     "login": false,
     "required": [],
+    "returns": {},
     "success": [
      "200"
     ]

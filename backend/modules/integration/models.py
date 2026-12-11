@@ -112,6 +112,10 @@ class PartnerClient(CellScopedModel):
     scopes = models.JSONField(default=list, blank=True)
     environment = models.CharField(max_length=8, default="live")
     created_by_ref = models.CharField(max_length=22)
+    # GHE-13 T-27 (DEV-604): the partner organisation this sender speaks for. When set, a result it
+    # sends answers only an order that went to that organisation: a colliding or mistaken order
+    # reference from another source is held, never filed. Blank: a sender registered before this.
+    speaks_for = models.CharField(max_length=22, blank=True, default="")
     last_used_at = models.DateTimeField(null=True, blank=True)
     # GHE-13 T-53 (DEV-457): a secret lasts a set time. Past it the key is refused with a stable
     # reason until rotated; the clinic's administrators are told before and when it runs out.
@@ -183,6 +187,9 @@ class FhirQuarantine(CellScopedModel):
     body_digest = models.CharField(max_length=64)             # SHA-256 of the exact bytes received
     payload_enc = models.TextField()                          # encrypted raw JSON payload
     issues = models.JSONField(default=list)                   # Issue dicts (path, code, text)
+    # The pinned profile package the message failed (fhir.UK_CORE_PACKAGE), when it was held for
+    # its shape; blank when held for another reason (unreadable, wrong patient, no order). T-25.
+    profile = models.CharField(max_length=64, blank=True, default="")
     state = models.CharField(max_length=20, choices=FhirQuarantineState.choices,
                              default=FhirQuarantineState.HELD)
     decided_by_ref = models.CharField(max_length=64, blank=True, default="")

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { formatWhen, t } from "@shared/i18n";
 import { OlderButton, usePagedList } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
-import { addPartner, listInboundEventsPage, listPartners, partnerStep } from "../api";
+import { addPartner, listExchangePartners, listInboundEventsPage, listPartners, partnerStep } from "../api";
 import type { InboundEvent, PartnerClient } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
 
@@ -15,7 +15,7 @@ const REASON: Record<string, MessageKey> = {
   schema: "ops.partners.reasonSchema", unsupported_event: "ops.partners.reasonUnsupported",
 };
 
-function PartnerRow({ c, onDone }: { c: PartnerClient; onDone: () => Promise<void> }) {
+function PartnerRow({ c, onDone, names }: { c: PartnerClient; onDone: () => Promise<void>; names: Record<string, string> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [secret, setSecret] = useState("");
@@ -39,6 +39,7 @@ function PartnerRow({ c, onDone }: { c: PartnerClient; onDone: () => Promise<voi
           rate: c.rate_per_minute,
           used: c.last_used_at ? t("ops.partners.lastHeard", { at: c.last_used_at.slice(0, 16).replace("T", " ") }) : t("ops.partners.neverUsed"),
         })}</small>
+        {c.speaks_for && <small>{t("ops.partners.speaksForLine", { name: names[c.speaks_for] ?? c.speaks_for })}</small>}
         {c.secret_expires_at && c.state !== "revoked" && (
           new Date(c.secret_expires_at) <= new Date()
             ? <small style={{ color: "var(--bad)" }}>{t("ops.partners.keyExpired", { when: formatWhen(c.secret_expires_at) })}</small>
@@ -79,8 +80,9 @@ function PartnerRow({ c, onDone }: { c: PartnerClient; onDone: () => Promise<voi
   );
 }
 
-function NewPartner({ onDone }: { onDone: () => Promise<void> }) {
+function NewPartner({ onDone, partners }: { onDone: () => Promise<void>; partners: { id: string; name: string }[] }) {
   const [label, setLabel] = useState("");
+  const [speaksFor, setSpeaksFor] = useState("");
   const [types, setTypes] = useState("partner.");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -89,7 +91,7 @@ function NewPartner({ onDone }: { onDone: () => Promise<void> }) {
     ev.preventDefault();
     setBusy(true); setError(""); setCreated(null);
     try {
-      const made = await addPartner(label, types.split(/[\s,]+/).filter(Boolean));
+      const made = await addPartner(label, types.split(/[\s,]+/).filter(Boolean), speaksFor);
       setCreated(made.key_id);
       setLabel("");
       await onDone();
@@ -102,6 +104,12 @@ function NewPartner({ onDone }: { onDone: () => Promise<void> }) {
         <label>{t("ops.partners.partnerName")}<input value={label} maxLength={80} onChange={(ev) => setLabel(ev.target.value)} required /></label>
         <label>{t("ops.partners.kindsAllowed")}
           <input value={types} onChange={(ev) => setTypes(ev.target.value)} placeholder={t("ops.partners.kindsPlaceholder")} required />
+        </label>
+        <label>{t("ops.partners.speaksFor")}
+          <select value={speaksFor} onChange={(ev) => setSpeaksFor(ev.target.value)}>
+            <option value="">{t("ops.partners.speaksForAny")}</option>
+            {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
         </label>
         {error && <div className="error" role="alert">{error}</div>}
         {created && <div className="success" role="status">{t("ops.partners.addedBefore")}<b>{created}</b>{t("ops.partners.addedAfter")}</div>}
@@ -117,12 +125,14 @@ const eventKey = (e: InboundEvent) => e.public_id;
 /** Partners that may send signed messages to this clinic, and what arrived. Administrators only. */
 export function Partners() {
   const [clients, setClients] = useState<PartnerClient[] | null>(null);
+  const [orgs, setOrgs] = useState<{ id: string; name: string }[]>([]);
   const { rows: eventRows, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(listInboundEventsPage, getEvents, eventKey);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     try {
       const [c, ev] = await Promise.all([listPartners(), listInboundEventsPage()]);
       setClients(c); applyFirst(ev); setError("");
+      setOrgs(await listExchangePartners().catch(() => []));     // optional: the "results come from" list
     }
     catch (e) { setError(e instanceof Error ? e.message : t("ops.partners.couldNotLoad")); }
   }, [applyFirst]);
@@ -136,11 +146,11 @@ export function Partners() {
   return (
     <>
       {error && <div className="error" role="alert">{error}</div>}
-      <NewPartner onDone={load} />
+      <NewPartner onDone={load} partners={orgs} />
       <Card title={t((clients?.length ?? 0) === 1 ? "ops.partners.countOne" : "ops.partners.countMany", { count: clients?.length ?? 0 })}>
         {clients === null ? <div className="empty">{t("common.loading")}</div> : clients.length === 0
           ? <div className="empty">{t("ops.partners.emptyPartners")}</div>
-          : clients.map((c) => <PartnerRow key={c.public_id} c={c} onDone={load} />)}
+          : clients.map((c) => <PartnerRow key={c.public_id} c={c} onDone={load} names={Object.fromEntries(orgs.map((o) => [o.id, o.name]))} />)}
       </Card>
       <Card title={t("ops.partners.messagesReceivedTitle", { held: held ? t("ops.partners.heldCount", { count: held }) : "" })} sub={t("ops.partners.messagesReceivedSub")}>
         {events.length === 0 ? <div className="empty">{t("ops.partners.emptyReceived")}</div> : events.map((e) => (

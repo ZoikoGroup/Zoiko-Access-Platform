@@ -2,7 +2,7 @@
 // (backend/api/console.py). References, states and codes only: no patient names or details.
 
 export type OperationState =
-  | "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead";
+  | "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead" | "cancelled";
 
 export interface ConnectorOp {
   public_id: string;
@@ -21,6 +21,8 @@ export interface ConnectorOp {
   finished_at: string | null;
   /** True only when the partner itself confirmed. A person settling it by hand is never this. */
   source_confirmed: boolean;
+  /** T-55/T-63: held because the partner was switched off; settled by a person, from what doubt, and how. */
+  held?: boolean; settled_by_person?: boolean; settled_from?: string | null; resolution_note?: string;
 }
 
 export interface ExceptionsData {

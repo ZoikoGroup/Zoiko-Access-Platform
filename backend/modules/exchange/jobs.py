@@ -50,3 +50,32 @@ def scan_attachments_all() -> int:
         from .services import scan_pending_attachments
 
         return scan_pending_attachments()
+
+
+def chase_critical_all() -> int:
+    """Chase CRITICAL results still unreviewed after CRITICAL_REMIND_MINUTES (T-59, DEV-606): the
+    ordering person is alerted again by our own email, text and push, in their clinic's space. A
+    failed alert is logged by class only and never undoes the mark: staff still see it overdue."""
+    import logging
+
+    from modules.comms import api as comms
+    from modules.trust import api as trust
+
+    from .services import chase_unreviewed_critical
+
+    platform = next(
+        (t for t in trust.list_tenants() if t["type"] == "platform" and t["status"] == "active"),
+        None,
+    )
+    if platform is None:
+        return 0
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        chased = chase_unreviewed_critical()
+    for item in chased:
+        try:
+            with tenant_transaction(trust.context_for(item["clinic"])):
+                comms.alert_critical_result(item["orderer"], request_ref=item["request"])
+        except Exception as exc:  # noqa: BLE001 - one clinic's failure never stops the others
+            logging.getLogger("zoiko.alerts").warning(
+                "critical reminder failed: %s", type(exc).__name__)
+    return len(chased)

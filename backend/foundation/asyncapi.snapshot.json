@@ -89,6 +89,14 @@
     }
    }
   },
+  "connector_operation_cancelled_v1": {
+   "address": "connector.operation.cancelled.v1",
+   "messages": {
+    "connector_operation_cancelled_v1": {
+     "$ref": "#/components/messages/connector_operation_cancelled_v1"
+    }
+   }
+  },
   "connector_operation_confirmed_v1": {
    "address": "connector.operation.confirmed.v1",
    "messages": {
@@ -102,6 +110,14 @@
    "messages": {
     "connector_operation_dead_v1": {
      "$ref": "#/components/messages/connector_operation_dead_v1"
+    }
+   }
+  },
+  "connector_operation_held_v1": {
+   "address": "connector.operation.held.v1",
+   "messages": {
+    "connector_operation_held_v1": {
+     "$ref": "#/components/messages/connector_operation_held_v1"
     }
    }
   },
@@ -379,12 +395,15 @@
      "additionalProperties": false,
      "properties": {
       "operation": {
+       "maxLength": 128,
        "type": "string"
       },
       "purpose": {
+       "maxLength": 128,
        "type": "string"
       },
       "reason": {
+       "maxLength": 128,
        "type": "string"
       }
      },
@@ -396,7 +415,7 @@
      "type": "object",
      "x-aggregate": "access_decision"
     },
-    "x-schema-hash": "985fa18f046e5066"
+    "x-schema-hash": "1e381033e366a194"
    },
    "booking_attendance_v1": {
     "contentType": "application/json",
@@ -405,12 +424,22 @@
      "additionalProperties": false,
      "properties": {
       "attendance": {
+       "enum": [
+        "attended",
+        "no_show"
+       ],
        "type": "string"
       },
       "booking_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "status": {
+       "enum": [
+        "cancelled",
+        "confirmed",
+        "requested"
+       ],
        "type": "string"
       }
      },
@@ -422,7 +451,7 @@
      "type": "object",
      "x-aggregate": "booking"
     },
-    "x-schema-hash": "4fa58999a55f4a42"
+    "x-schema-hash": "b5a4728fe274fd78"
    },
    "booking_cancelled_v1": {
     "contentType": "application/json",
@@ -431,21 +460,31 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "booking_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "service_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "side": {
+       "maxLength": 128,
        "type": "string"
       },
       "slot_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "status": {
+       "enum": [
+        "cancelled",
+        "confirmed",
+        "requested"
+       ],
        "type": "string"
       }
      },
@@ -458,7 +497,7 @@
      "type": "object",
      "x-aggregate": "booking"
     },
-    "x-schema-hash": "a5084c72721c8718"
+    "x-schema-hash": "90e0f86618ae5334"
    },
    "booking_confirmed_v1": {
     "contentType": "application/json",
@@ -467,21 +506,31 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "booking_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "service_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "side": {
+       "maxLength": 128,
        "type": "string"
       },
       "slot_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "status": {
+       "enum": [
+        "cancelled",
+        "confirmed",
+        "requested"
+       ],
        "type": "string"
       }
      },
@@ -494,7 +543,7 @@
      "type": "object",
      "x-aggregate": "booking"
     },
-    "x-schema-hash": "a5084c72721c8718"
+    "x-schema-hash": "90e0f86618ae5334"
    },
    "booking_reminder_v1": {
     "contentType": "application/json",
@@ -503,21 +552,31 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "booking_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "service_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "side": {
+       "maxLength": 128,
        "type": "string"
       },
       "slot_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "status": {
+       "enum": [
+        "cancelled",
+        "confirmed",
+        "requested"
+       ],
        "type": "string"
       }
      },
@@ -530,7 +589,7 @@
      "type": "object",
      "x-aggregate": "booking"
     },
-    "x-schema-hash": "a5084c72721c8718"
+    "x-schema-hash": "90e0f86618ae5334"
    },
    "booking_requested_v1": {
     "contentType": "application/json",
@@ -539,21 +598,31 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "booking_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "service_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "side": {
+       "maxLength": 128,
        "type": "string"
       },
       "slot_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "status": {
+       "enum": [
+        "cancelled",
+        "confirmed",
+        "requested"
+       ],
        "type": "string"
       }
      },
@@ -566,7 +635,7 @@
      "type": "object",
      "x-aggregate": "booking"
     },
-    "x-schema-hash": "a5084c72721c8718"
+    "x-schema-hash": "90e0f86618ae5334"
    },
    "booking_rescheduled_v1": {
     "contentType": "application/json",
@@ -575,21 +644,31 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "booking_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "service_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "side": {
+       "maxLength": 128,
        "type": "string"
       },
       "slot_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "status": {
+       "enum": [
+        "cancelled",
+        "confirmed",
+        "requested"
+       ],
        "type": "string"
       }
      },
@@ -602,7 +681,7 @@
      "type": "object",
      "x-aggregate": "booking"
     },
-    "x-schema-hash": "a5084c72721c8718"
+    "x-schema-hash": "90e0f86618ae5334"
    },
    "claim_consent_needed_v1": {
     "contentType": "application/json",
@@ -611,9 +690,11 @@
      "additionalProperties": false,
      "properties": {
       "claim_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "person_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -624,7 +705,7 @@
      "type": "object",
      "x-aggregate": "claim"
     },
-    "x-schema-hash": "1f06c0bfd95bd8c5"
+    "x-schema-hash": "89836a3a158c3e3f"
    },
    "comms_contact_done_v1": {
     "contentType": "application/json",
@@ -633,9 +714,11 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "fallback_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -646,7 +729,7 @@
      "type": "object",
      "x-aggregate": "contact_fallback"
     },
-    "x-schema-hash": "7eb01ce96aec336e"
+    "x-schema-hash": "621700b9c4eeeb28"
    },
    "comms_contact_needed_v1": {
     "contentType": "application/json",
@@ -655,9 +738,11 @@
      "additionalProperties": false,
      "properties": {
       "fallback_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "organization_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -668,7 +753,7 @@
      "type": "object",
      "x-aggregate": "contact_fallback"
     },
-    "x-schema-hash": "4a53abbe0e6e104e"
+    "x-schema-hash": "0b30dd342448d83e"
    },
    "connector_operation_accepted_v1": {
     "contentType": "application/json",
@@ -677,15 +762,28 @@
      "additionalProperties": false,
      "properties": {
       "operation_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "operation_type": {
+       "maxLength": 128,
        "type": "string"
       },
       "state": {
+       "enum": [
+        "accepted",
+        "cancelled",
+        "confirmed",
+        "dead",
+        "pending",
+        "rejected",
+        "sent",
+        "unknown"
+       ],
        "type": "string"
       },
       "subject_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -698,7 +796,50 @@
      "type": "object",
      "x-aggregate": "external_operation"
     },
-    "x-schema-hash": "11c4c64cdf4f1db8"
+    "x-schema-hash": "422c8744378f90d6"
+   },
+   "connector_operation_cancelled_v1": {
+    "contentType": "application/json",
+    "name": "connector.operation.cancelled.v1",
+    "payload": {
+     "additionalProperties": false,
+     "properties": {
+      "operation_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "type": "string"
+      },
+      "operation_type": {
+       "maxLength": 128,
+       "type": "string"
+      },
+      "state": {
+       "enum": [
+        "accepted",
+        "cancelled",
+        "confirmed",
+        "dead",
+        "pending",
+        "rejected",
+        "sent",
+        "unknown"
+       ],
+       "type": "string"
+      },
+      "subject_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "operation_ref",
+      "operation_type",
+      "subject_ref",
+      "state"
+     ],
+     "type": "object",
+     "x-aggregate": "external_operation"
+    },
+    "x-schema-hash": "422c8744378f90d6"
    },
    "connector_operation_confirmed_v1": {
     "contentType": "application/json",
@@ -707,15 +848,28 @@
      "additionalProperties": false,
      "properties": {
       "operation_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "operation_type": {
+       "maxLength": 128,
        "type": "string"
       },
       "state": {
+       "enum": [
+        "accepted",
+        "cancelled",
+        "confirmed",
+        "dead",
+        "pending",
+        "rejected",
+        "sent",
+        "unknown"
+       ],
        "type": "string"
       },
       "subject_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -728,7 +882,7 @@
      "type": "object",
      "x-aggregate": "external_operation"
     },
-    "x-schema-hash": "11c4c64cdf4f1db8"
+    "x-schema-hash": "422c8744378f90d6"
    },
    "connector_operation_dead_v1": {
     "contentType": "application/json",
@@ -737,15 +891,28 @@
      "additionalProperties": false,
      "properties": {
       "operation_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "operation_type": {
+       "maxLength": 128,
        "type": "string"
       },
       "state": {
+       "enum": [
+        "accepted",
+        "cancelled",
+        "confirmed",
+        "dead",
+        "pending",
+        "rejected",
+        "sent",
+        "unknown"
+       ],
        "type": "string"
       },
       "subject_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -758,7 +925,50 @@
      "type": "object",
      "x-aggregate": "external_operation"
     },
-    "x-schema-hash": "11c4c64cdf4f1db8"
+    "x-schema-hash": "422c8744378f90d6"
+   },
+   "connector_operation_held_v1": {
+    "contentType": "application/json",
+    "name": "connector.operation.held.v1",
+    "payload": {
+     "additionalProperties": false,
+     "properties": {
+      "operation_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "type": "string"
+      },
+      "operation_type": {
+       "maxLength": 128,
+       "type": "string"
+      },
+      "state": {
+       "enum": [
+        "accepted",
+        "cancelled",
+        "confirmed",
+        "dead",
+        "pending",
+        "rejected",
+        "sent",
+        "unknown"
+       ],
+       "type": "string"
+      },
+      "subject_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "operation_ref",
+      "operation_type",
+      "subject_ref",
+      "state"
+     ],
+     "type": "object",
+     "x-aggregate": "external_operation"
+    },
+    "x-schema-hash": "422c8744378f90d6"
    },
    "connector_operation_rejected_v1": {
     "contentType": "application/json",
@@ -767,15 +977,28 @@
      "additionalProperties": false,
      "properties": {
       "operation_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "operation_type": {
+       "maxLength": 128,
        "type": "string"
       },
       "state": {
+       "enum": [
+        "accepted",
+        "cancelled",
+        "confirmed",
+        "dead",
+        "pending",
+        "rejected",
+        "sent",
+        "unknown"
+       ],
        "type": "string"
       },
       "subject_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -788,7 +1011,7 @@
      "type": "object",
      "x-aggregate": "external_operation"
     },
-    "x-schema-hash": "11c4c64cdf4f1db8"
+    "x-schema-hash": "422c8744378f90d6"
    },
    "connector_operation_unknown_v1": {
     "contentType": "application/json",
@@ -797,15 +1020,28 @@
      "additionalProperties": false,
      "properties": {
       "operation_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "operation_type": {
+       "maxLength": 128,
        "type": "string"
       },
       "state": {
+       "enum": [
+        "accepted",
+        "cancelled",
+        "confirmed",
+        "dead",
+        "pending",
+        "rejected",
+        "sent",
+        "unknown"
+       ],
        "type": "string"
       },
       "subject_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -818,7 +1054,7 @@
      "type": "object",
      "x-aggregate": "external_operation"
     },
-    "x-schema-hash": "11c4c64cdf4f1db8"
+    "x-schema-hash": "422c8744378f90d6"
    },
    "consent_changed_v1": {
     "contentType": "application/json",
@@ -827,12 +1063,18 @@
      "additionalProperties": false,
      "properties": {
       "consent_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "purpose": {
+       "maxLength": 128,
        "type": "string"
       },
       "state": {
+       "enum": [
+        "granted",
+        "withdrawn"
+       ],
        "type": "string"
       }
      },
@@ -844,7 +1086,7 @@
      "type": "object",
      "x-aggregate": "consent"
     },
-    "x-schema-hash": "74049c7c4fe27ca6"
+    "x-schema-hash": "c65f98df463c46e3"
    },
    "delegation_age_review_v1": {
     "contentType": "application/json",
@@ -853,9 +1095,11 @@
      "additionalProperties": false,
      "properties": {
       "grant_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "person_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -866,7 +1110,7 @@
      "type": "object",
      "x-aggregate": "delegation"
     },
-    "x-schema-hash": "709b92b3825571bc"
+    "x-schema-hash": "b5e656eba475f11b"
    },
    "delegation_revoked_v1": {
     "contentType": "application/json",
@@ -875,9 +1119,11 @@
      "additionalProperties": false,
      "properties": {
       "delegate_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "grant_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -888,7 +1134,7 @@
      "type": "object",
      "x-aggregate": "delegation"
     },
-    "x-schema-hash": "6d6c86a201375468"
+    "x-schema-hash": "0b2542d416eccc9d"
    },
    "exchange_consent_needed_v1": {
     "contentType": "application/json",
@@ -897,12 +1143,15 @@
      "additionalProperties": false,
      "properties": {
       "kind": {
+       "maxLength": 128,
        "type": "string"
       },
       "person_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "request_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -914,7 +1163,7 @@
      "type": "object",
      "x-aggregate": "exchange_request"
     },
-    "x-schema-hash": "9e057096266b46ef"
+    "x-schema-hash": "dbff57101a0d384c"
    },
    "exchange_reviewed_v1": {
     "contentType": "application/json",
@@ -923,12 +1172,15 @@
      "additionalProperties": false,
      "properties": {
       "kind": {
+       "maxLength": 128,
        "type": "string"
       },
       "person_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "request_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -940,7 +1192,7 @@
      "type": "object",
      "x-aggregate": "exchange_request"
     },
-    "x-schema-hash": "9e057096266b46ef"
+    "x-schema-hash": "dbff57101a0d384c"
    },
    "family_decided_v1": {
     "contentType": "application/json",
@@ -949,9 +1201,11 @@
      "additionalProperties": false,
      "properties": {
       "grant_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "outcome": {
+       "maxLength": 128,
        "type": "string"
       }
      },
@@ -962,7 +1216,7 @@
      "type": "object",
      "x-aggregate": "family"
     },
-    "x-schema-hash": "5273cb81e0654950"
+    "x-schema-hash": "2e46319de3e427e1"
    },
    "identity_subject_proofed_v1": {
     "contentType": "application/json",
@@ -971,12 +1225,18 @@
      "additionalProperties": false,
      "properties": {
       "outcome": {
+       "maxLength": 128,
        "type": "string"
       },
       "person_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "status": {
+       "enum": [
+        "unverified",
+        "verified"
+       ],
        "type": "string"
       }
      },
@@ -988,7 +1248,7 @@
      "type": "object",
      "x-aggregate": "person"
     },
-    "x-schema-hash": "a767f7cdb7e19d1d"
+    "x-schema-hash": "69054c1cf8d505d2"
    },
    "integration_partner_notice_v1": {
     "contentType": "application/json",
@@ -997,15 +1257,19 @@
      "additionalProperties": false,
      "properties": {
       "kind": {
+       "maxLength": 128,
        "type": "string"
       },
       "notice": {
+       "maxLength": 128,
        "type": "string"
       },
       "notice_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "person_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -1018,7 +1282,7 @@
      "type": "object",
      "x-aggregate": "partner_notice"
     },
-    "x-schema-hash": "c18e364eaf228df7"
+    "x-schema-hash": "5df88863022ee150"
    },
    "integration_partner_workflow_v1": {
     "contentType": "application/json",
@@ -1027,9 +1291,11 @@
      "additionalProperties": false,
      "properties": {
       "kind": {
+       "maxLength": 128,
        "type": "string"
       },
       "message_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -1040,7 +1306,7 @@
      "type": "object",
      "x-aggregate": "inbound_event"
     },
-    "x-schema-hash": "94b0f87aaa4a5ee8"
+    "x-schema-hash": "7c80215aaf12d9f4"
    },
    "message_sent_v1": {
     "contentType": "application/json",
@@ -1049,12 +1315,15 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "side": {
+       "maxLength": 128,
        "type": "string"
       },
       "thread_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -1065,7 +1334,7 @@
      "type": "object",
      "x-aggregate": "thread"
     },
-    "x-schema-hash": "cb376b563ef8482c"
+    "x-schema-hash": "7db0d64e50f43e4b"
    },
    "patient_link_corrected_v1": {
     "contentType": "application/json",
@@ -1074,9 +1343,17 @@
      "additionalProperties": false,
      "properties": {
       "case_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "state": {
+       "enum": [
+        "closed_not_same",
+        "linked",
+        "matched_pending_auth",
+        "possible_match",
+        "split_review"
+       ],
        "type": "string"
       }
      },
@@ -1087,7 +1364,7 @@
      "type": "object",
      "x-aggregate": "match_case"
     },
-    "x-schema-hash": "7673b3cd9f19c1dd"
+    "x-schema-hash": "28afad8e88063dd9"
    },
    "patient_link_merged_v1": {
     "contentType": "application/json",
@@ -1096,9 +1373,17 @@
      "additionalProperties": false,
      "properties": {
       "case_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "state": {
+       "enum": [
+        "closed_not_same",
+        "linked",
+        "matched_pending_auth",
+        "possible_match",
+        "split_review"
+       ],
        "type": "string"
       }
      },
@@ -1109,7 +1394,7 @@
      "type": "object",
      "x-aggregate": "match_case"
     },
-    "x-schema-hash": "7673b3cd9f19c1dd"
+    "x-schema-hash": "28afad8e88063dd9"
    },
    "patient_link_review_required_v1": {
     "contentType": "application/json",
@@ -1118,9 +1403,17 @@
      "additionalProperties": false,
      "properties": {
       "case_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "state": {
+       "enum": [
+        "closed_not_same",
+        "linked",
+        "matched_pending_auth",
+        "possible_match",
+        "split_review"
+       ],
        "type": "string"
       }
      },
@@ -1131,7 +1424,7 @@
      "type": "object",
      "x-aggregate": "match_case"
     },
-    "x-schema-hash": "7673b3cd9f19c1dd"
+    "x-schema-hash": "28afad8e88063dd9"
    },
    "patient_link_unmerged_v1": {
     "contentType": "application/json",
@@ -1140,9 +1433,17 @@
      "additionalProperties": false,
      "properties": {
       "case_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "state": {
+       "enum": [
+        "closed_not_same",
+        "linked",
+        "matched_pending_auth",
+        "possible_match",
+        "split_review"
+       ],
        "type": "string"
       }
      },
@@ -1153,7 +1454,7 @@
      "type": "object",
      "x-aggregate": "match_case"
     },
-    "x-schema-hash": "7673b3cd9f19c1dd"
+    "x-schema-hash": "28afad8e88063dd9"
    },
    "professional_privilege_revoked_v1": {
     "contentType": "application/json",
@@ -1162,15 +1463,19 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "assignment_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "organization_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "role_code": {
+       "maxLength": 128,
        "type": "string"
       }
      },
@@ -1183,7 +1488,7 @@
      "type": "object",
      "x-aggregate": "role_assignment"
     },
-    "x-schema-hash": "d9435740cdea0053"
+    "x-schema-hash": "81cca7d2aafe223a"
    },
    "reference_erased_v1": {
     "contentType": "application/json",
@@ -1192,9 +1497,11 @@
      "additionalProperties": false,
      "properties": {
       "organization_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "person_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -1205,7 +1512,7 @@
      "type": "object",
      "x-aggregate": "person"
     },
-    "x-schema-hash": "e8ebeb34e94cf148"
+    "x-schema-hash": "1df6e1ee0d8737cb"
    },
    "referral_acknowledged_v1": {
     "contentType": "application/json",
@@ -1214,12 +1521,20 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "referral_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "state": {
+       "enum": [
+        "accepted",
+        "declined",
+        "issued",
+        "needs_info"
+       ],
        "type": "string"
       }
      },
@@ -1230,7 +1545,7 @@
      "type": "object",
      "x-aggregate": "referral"
     },
-    "x-schema-hash": "ebb00a03a1dd462d"
+    "x-schema-hash": "fc3e75023bfe68d0"
    },
    "referral_decided_v1": {
     "contentType": "application/json",
@@ -1239,12 +1554,20 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "referral_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "state": {
+       "enum": [
+        "accepted",
+        "declined",
+        "issued",
+        "needs_info"
+       ],
        "type": "string"
       }
      },
@@ -1255,7 +1578,7 @@
      "type": "object",
      "x-aggregate": "referral"
     },
-    "x-schema-hash": "ebb00a03a1dd462d"
+    "x-schema-hash": "fc3e75023bfe68d0"
    },
    "referral_issued_v1": {
     "contentType": "application/json",
@@ -1264,12 +1587,20 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "referral_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "state": {
+       "enum": [
+        "accepted",
+        "declined",
+        "issued",
+        "needs_info"
+       ],
        "type": "string"
       }
      },
@@ -1280,7 +1611,7 @@
      "type": "object",
      "x-aggregate": "referral"
     },
-    "x-schema-hash": "ebb00a03a1dd462d"
+    "x-schema-hash": "fc3e75023bfe68d0"
    },
    "rights_closed_v1": {
     "contentType": "application/json",
@@ -1289,9 +1620,11 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "case_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -1302,7 +1635,7 @@
      "type": "object",
      "x-aggregate": "rights_case"
     },
-    "x-schema-hash": "0cd2e92482b5ab8d"
+    "x-schema-hash": "1f30beef67355db3"
    },
    "rights_requested_v1": {
     "contentType": "application/json",
@@ -1311,6 +1644,7 @@
      "additionalProperties": false,
      "properties": {
       "case_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -1320,7 +1654,7 @@
      "type": "object",
      "x-aggregate": "rights_case"
     },
-    "x-schema-hash": "4c2d87069c99682d"
+    "x-schema-hash": "faeba86bf5118a67"
    },
    "rights_withdrawn_v1": {
     "contentType": "application/json",
@@ -1329,9 +1663,11 @@
      "additionalProperties": false,
      "properties": {
       "case_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "side": {
+       "maxLength": 128,
        "type": "string"
       }
      },
@@ -1342,7 +1678,7 @@
      "type": "object",
      "x-aggregate": "rights_case"
     },
-    "x-schema-hash": "06b0a47b646dc236"
+    "x-schema-hash": "fa5b1a073f1fa587"
    },
    "slot_opened_v1": {
     "contentType": "application/json",
@@ -1351,6 +1687,7 @@
      "additionalProperties": false,
      "properties": {
       "service_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       }
      },
@@ -1360,7 +1697,7 @@
      "type": "object",
      "x-aggregate": "service"
     },
-    "x-schema-hash": "9db136fdeeaf4e72"
+    "x-schema-hash": "d32d6f31317a6bde"
    },
    "waitlist_booked_v1": {
     "contentType": "application/json",
@@ -1369,9 +1706,15 @@
      "additionalProperties": false,
      "properties": {
       "entry_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "state": {
+       "enum": [
+        "closed",
+        "offered",
+        "waiting"
+       ],
        "type": "string"
       }
      },
@@ -1382,7 +1725,7 @@
      "type": "object",
      "x-aggregate": "waitlist"
     },
-    "x-schema-hash": "7ab7c17908cfb1fe"
+    "x-schema-hash": "73edcf810fc94b71"
    },
    "waitlist_closed_v1": {
     "contentType": "application/json",
@@ -1391,15 +1734,27 @@
      "additionalProperties": false,
      "properties": {
       "booking_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "entry_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "reason": {
+       "enum": [
+        "booked",
+        "died",
+        "left"
+       ],
        "type": "string"
       },
       "state": {
+       "enum": [
+        "closed",
+        "offered",
+        "waiting"
+       ],
        "type": "string"
       }
      },
@@ -1411,7 +1766,7 @@
      "type": "object",
      "x-aggregate": "waitlist"
     },
-    "x-schema-hash": "84bcae4dbc55d780"
+    "x-schema-hash": "4c9eefa4bc5b6aa8"
    },
    "waitlist_joined_v1": {
     "contentType": "application/json",
@@ -1420,12 +1775,19 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "entry_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "state": {
+       "enum": [
+        "closed",
+        "offered",
+        "waiting"
+       ],
        "type": "string"
       }
      },
@@ -1436,7 +1798,7 @@
      "type": "object",
      "x-aggregate": "waitlist"
     },
-    "x-schema-hash": "6cd364166fd1621f"
+    "x-schema-hash": "67b2db2da7a6bba4"
    },
    "waitlist_left_v1": {
     "contentType": "application/json",
@@ -1445,12 +1807,19 @@
      "additionalProperties": false,
      "properties": {
       "actor_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "entry_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "state": {
+       "enum": [
+        "closed",
+        "offered",
+        "waiting"
+       ],
        "type": "string"
       }
      },
@@ -1461,7 +1830,7 @@
      "type": "object",
      "x-aggregate": "waitlist"
     },
-    "x-schema-hash": "6cd364166fd1621f"
+    "x-schema-hash": "67b2db2da7a6bba4"
    },
    "waitlist_offered_v1": {
     "contentType": "application/json",
@@ -1470,9 +1839,15 @@
      "additionalProperties": false,
      "properties": {
       "entry_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "state": {
+       "enum": [
+        "closed",
+        "offered",
+        "waiting"
+       ],
        "type": "string"
       }
      },
@@ -1483,7 +1858,7 @@
      "type": "object",
      "x-aggregate": "waitlist"
     },
-    "x-schema-hash": "7ab7c17908cfb1fe"
+    "x-schema-hash": "73edcf810fc94b71"
    },
    "waitlist_returned_v1": {
     "contentType": "application/json",
@@ -1492,9 +1867,15 @@
      "additionalProperties": false,
      "properties": {
       "entry_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "state": {
+       "enum": [
+        "closed",
+        "offered",
+        "waiting"
+       ],
        "type": "string"
       }
      },
@@ -1505,7 +1886,7 @@
      "type": "object",
      "x-aggregate": "waitlist"
     },
-    "x-schema-hash": "7ab7c17908cfb1fe"
+    "x-schema-hash": "73edcf810fc94b71"
    },
    "webhook_ping_v1": {
     "contentType": "application/json",
@@ -1514,6 +1895,7 @@
      "additionalProperties": false,
      "properties": {
       "challenge": {
+       "maxLength": 128,
        "type": "string"
       }
      },
@@ -1523,7 +1905,7 @@
      "type": "object",
      "x-aggregate": "webhook"
     },
-    "x-schema-hash": "6e11c20b731ab55b"
+    "x-schema-hash": "06f1814fcd137385"
    },
    "workflow_changed_v1": {
     "contentType": "application/json",
@@ -1532,15 +1914,35 @@
      "additionalProperties": false,
      "properties": {
       "instance_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
        "type": "string"
       },
       "kind": {
+       "maxLength": 128,
        "type": "string"
       },
       "overlay": {
+       "enum": [
+        "at_risk",
+        "clear",
+        "exception",
+        "reconciling"
+       ],
        "type": "string"
       },
       "state": {
+       "enum": [
+        "accepted",
+        "blocked",
+        "cancelled",
+        "clinical_reviewed",
+        "closed",
+        "handoff_acknowledged",
+        "in_progress",
+        "output_available",
+        "requested",
+        "validated"
+       ],
        "type": "string"
       }
      },
@@ -1553,12 +1955,60 @@
      "type": "object",
      "x-aggregate": "workflow"
     },
-    "x-schema-hash": "38b199de86ee9722"
+    "x-schema-hash": "3489128cba2b8d3f"
+   }
+  },
+  "schemas": {
+   "Envelope": {
+    "additionalProperties": false,
+    "properties": {
+     "aggregate": {
+      "additionalProperties": false,
+      "properties": {
+       "ref": {
+        "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+        "type": "string"
+       },
+       "type": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "type",
+       "ref"
+      ],
+      "type": "object"
+     },
+     "data": {
+      "description": "The message payload described per event.",
+      "type": "object"
+     },
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "occurred_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "type": {
+      "description": "The event's name, e.g. booking.confirmed.v1",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "type",
+     "occurred_at",
+     "aggregate",
+     "data"
+    ],
+    "type": "object"
    }
   }
  },
  "info": {
-  "description": "Events carry references only: never a name, a message or a reason. No examples are included.",
+  "description": "Events carry references only: never a name, a message or a reason. No examples are included. Each payload arrives as the `data` of the Envelope schema (webhook.ping.v1 is sent as is).",
   "title": "Zoiko Access events",
   "version": "1.0.0"
  },
@@ -1640,6 +2090,13 @@
    },
    "summary": "Zoiko publishes connector.operation.accepted.v1"
   },
+  "publish_connector_operation_cancelled_v1": {
+   "action": "send",
+   "channel": {
+    "$ref": "#/channels/connector_operation_cancelled_v1"
+   },
+   "summary": "Zoiko publishes connector.operation.cancelled.v1"
+  },
   "publish_connector_operation_confirmed_v1": {
    "action": "send",
    "channel": {
@@ -1653,6 +2110,13 @@
     "$ref": "#/channels/connector_operation_dead_v1"
    },
    "summary": "Zoiko publishes connector.operation.dead.v1"
+  },
+  "publish_connector_operation_held_v1": {
+   "action": "send",
+   "channel": {
+    "$ref": "#/channels/connector_operation_held_v1"
+   },
+   "summary": "Zoiko publishes connector.operation.held.v1"
   },
   "publish_connector_operation_rejected_v1": {
    "action": "send",

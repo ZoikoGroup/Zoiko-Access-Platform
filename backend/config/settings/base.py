@@ -157,6 +157,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "foundation.middleware.RequestIdMiddleware",        # first: every request gets an id
     "foundation.middleware.MetricsMiddleware",          # second: times everything after it
+    "foundation.middleware.ApiVersionMiddleware",       # deprecation headers (T-05, DEV-601)
     "foundation.middleware.RateLimitMiddleware",        # per network address (DEV-387)
     "foundation.middleware.ReadOnlyMiddleware",         # a read-only database (C-07, DEV-467)
     "django.middleware.security.SecurityMiddleware",
@@ -332,3 +333,6 @@ PARTNER_APP_URL = env("PARTNER_APP_URL", "http://localhost:5177").rstrip("/")
 # Minimum length. 10 unless the deployment says otherwise, and never below 8. Only the local
 # development Docker setup lowers it (so the demo logins can be short); production keeps 10.
 PASSWORD_MIN_LENGTH = max(8, int(env("PASSWORD_MIN_LENGTH", "10")))
+
+# Production logs an event value the catalogue does not allow and still publishes it (DEV-600).
+ZOIKO_STRICT_EVENTS = False

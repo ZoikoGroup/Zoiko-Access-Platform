@@ -11,11 +11,18 @@ class ExchangeConfig(AppConfig):
         # Once an hour the worker erases names whose agreement has run out.
         from foundation import periodic
 
-        from .jobs import erase_expired_all, escalate_holds_all, scan_attachments_all
+        from .jobs import (
+            chase_critical_all,
+            erase_expired_all,
+            escalate_holds_all,
+            scan_attachments_all,
+        )
 
         periodic.register("exchange.erase_expired", 3600.0, erase_expired_all)
         periodic.register("exchange.escalate_holds", 3600.0, escalate_holds_all)
         periodic.register("exchange.scan_attachments", 60.0, scan_attachments_all)
+        # An unreviewed critical result is chased (T-59, DEV-606); checked every 5 minutes.
+        periodic.register("exchange.chase_critical", 300.0, chase_critical_all)
 
         # A patient-record merge (DEV-365): these rows never move, they are only counted.
         from foundation import person_refs

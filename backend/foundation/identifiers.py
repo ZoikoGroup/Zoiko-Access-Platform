@@ -221,6 +221,7 @@ FIELDS: dict[str, str] = {
     "id": "id", "public_id": "public_id", "tenant_id": "tenant_id", "cell_id": "cell_id",
     "from_tenant_ref": "tenant_ref", "to_tenant_ref": "tenant_ref", "customer_ref": "tenant_ref",
     "employer_tenant_ref": "tenant_ref", "clinic_tenant_ref": "tenant_ref",
+    "partner_tenant_ref": "tenant_ref",                             # DEV-610
     "person_ref": "person_ref",
     "subscription_ref": "subscription_ref",                         # A11 push notifications
     "organization_ref": "organization_ref", "from_organization_ref": "organization_ref",
@@ -249,6 +250,7 @@ FIELDS: dict[str, str] = {
     "payment_ref": "external_ref", "result_ref": "external_ref", "subject_token": "external_ref",
     "authority_ref": "external_ref", "reference": "external_ref", "partner_ref": "external_ref",
     "ticket_ref": "external_ref",                       # a support ticket number (DEV-381)
+    "contract_ref": "external_ref",                     # an approved partner contract (DEV-611)
     "test_ref": "test_ref", "control_no": "ref_no",     # DEV-382
     "template_key": "template_key",                     # DEV-386
     "connector_key": "connector_key", "operation_ref": "operation_ref",
@@ -298,6 +300,7 @@ FIELDS.update(dict.fromkeys((
     "deputy_ref",                                                  # DEV-202
     "delivered_by_ref", "replaced_by_ref",                         # DEV-325
     "death_recorded_by_ref",                                       # DEV-333
+    "disconnected_by_ref", "reconnected_by_ref",                   # DEV-610
     "uploaded_by_ref",                                             # DEV-345
     "proof_checked_by_ref",                                        # DEV-352
     "merged_by_ref", "unmerged_by_ref",                            # DEV-365

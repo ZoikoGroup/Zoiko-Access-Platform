@@ -21,6 +21,7 @@ Rules that hold throughout
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -29,6 +30,7 @@ from foundation.cell_context import require_context, tenant_transaction
 from foundation.chain import GENESIS, chain_digest, verify_chain
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.idempotency import request_digest
+from foundation.identifiers import contains_nhs_number
 from foundation.outbox import backoff_seconds, emit
 from foundation.payloads import PayloadError, check_reference_payload
 from foundation.timeutil import Clock, utc_now
@@ -45,6 +47,7 @@ from .adapters import (
     PartnerResult,
 )
 from .models import (
+    FINAL_STATES,
     ExternalOperation,
     OperationEvent,
     OperationEventType,
@@ -81,6 +84,11 @@ def operation_dict(op: ExternalOperation) -> dict[str, Any]:
         "sent_at": op.sent_at.isoformat() if op.sent_at else None,
         "finished_at": op.finished_at.isoformat() if op.finished_at else None,
         "source_confirmed": is_source_confirmed(op),
+        "held": op.held_at is not None and op.state not in FINAL_STATES,   # T-55 (DEV-607)
+        # T-63 (DEV-608): a person's settlement keeps how they checked and what was uncertain.
+        "settled_by_person": op.last_code == MANUAL_RESOLUTION,
+        "settled_from": op.settled_from or None,
+        "resolution_note": op.resolution_note,
     }
 
 
@@ -152,6 +160,8 @@ _EVENT_TYPES = {
     "rejected": "connector.operation.rejected.v1",
     "unknown": "connector.operation.unknown.v1",
     "dead": "connector.operation.dead.v1",
+    "held": "connector.operation.held.v1",
+    "cancelled": "connector.operation.cancelled.v1",
 }
 
 
@@ -418,6 +428,34 @@ def recover_stuck(*, clock: Clock | None = None) -> int:
     return fixed
 
 
+def hold_switched_off(*, clock: Clock | None = None) -> int:
+    """T-55 (DEV-607): a person switched a partner off (suspended the version it speaks) while
+    operations to it were still in flight. They were already held where they are (DEV-482); now
+    each is marked once, its history says so, and an event gives it to the clinic that asked as
+    work to settle, due within the clinic's response target. Nothing is sent, nothing deleted:
+    if the partner is put back, they carry on and their final answer closes the work."""
+    now = utc_now(clock)
+    held = 0
+    with tenant_transaction():
+        candidates = list(
+            ExternalOperation.objects.select_for_update(skip_locked=True)
+            .filter(held_at__isnull=True, **_scope())
+            .exclude(state__in=(*FINAL_STATES, OperationState.DEAD))
+        )
+        suspended: dict[str, bool] = {}
+        for op in candidates:
+            if op.connector_key not in suspended:
+                suspended[op.connector_key] = _suspended(op.connector_key)
+            if not suspended[op.connector_key]:
+                continue
+            op.held_at = now
+            op.save(update_fields=["held_at", "updated_at"])
+            _log(op, OperationEventType.HELD, code="partner_suspended", now=now)
+            _announce(op, "held")
+            held += 1
+    return held
+
+
 # --------------------------------------------------------------------------- reconciling
 
 
@@ -539,19 +577,26 @@ def resolve_by_hand(
     outcome: str,
     actor_ref: str,
     organization_ref: str = "",
+    note: str | None = None,
     clock: Clock | None = None,
 ) -> dict[str, Any]:
     """A person who has checked with the partner records the real outcome of an operation that
-    is `unknown` or `dead`. The history keeps WHO settled it. It is NOT the partner's word, so
-    `is_source_confirmed()` stays false for it: it is the way out when the partner cannot be
-    asked, never a way to claim the partner confirmed."""
+    is `unknown` or `dead`, or one held because its partner was switched off (DEV-607): settled,
+    it is final, so it is never sent if the partner comes back. The history keeps WHO settled it.
+    It is NOT the partner's word, so `is_source_confirmed()` stays false for it: it is the way out
+    when the partner cannot be asked, never a way to claim the partner confirmed."""
     if outcome not in ("confirmed", "rejected"):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["outcome"])
+    how = _resolution_note(note)
     now = utc_now(clock)
     with transaction.atomic():
         op = _locked(operation_ref, organization_ref)
-        if op.state not in (OperationState.UNKNOWN, OperationState.DEAD):
+        held = op.held_at is not None and op.state in (
+            OperationState.PENDING, OperationState.ACCEPTED)
+        if op.state not in (OperationState.UNKNOWN, OperationState.DEAD) and not held:
             raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
+        op.settled_from = "held" if held else str(op.state)   # T-63: what was uncertain
+        op.resolution_note = how
         op.state = OperationState(outcome)
         op.finished_at = now
         op.last_code = MANUAL_RESOLUTION
@@ -566,6 +611,54 @@ def resolve_by_hand(
             outcome=AuditOutcome.ALLOWED,
         )
         return operation_dict(op)
+
+
+def cancel_unsent(
+    *, subject_ref: str, operation_type: str, reason: str, actor_ref: str,
+    clock: Clock | None = None,
+) -> int:
+    """T-35 (DEV-609): what we asked for is no longer wanted (the patient withdrew their agreement,
+    the clinic cancelled). Operations about it that were NEVER sent (`pending`: queued, held, or
+    waiting to try again after a call that certainly did not arrive) are cancelled, so a worker
+    cannot send them later. One that may have arrived (sent, accepted, unknown) is left as it is:
+    it cannot be taken back, and reconciliation still asks the partner. Call inside a transaction,
+    in the space of the customer that asked. Returns how many were cancelled."""
+    if not _REASON.match(reason or ""):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["reason"])
+    now = utc_now(clock)
+    rows = list(
+        ExternalOperation.objects.select_for_update().filter(
+            subject_ref=subject_ref, operation_type=operation_type,
+            state=OperationState.PENDING, **_scope())
+    )
+    for op in rows:
+        op.state, op.finished_at, op.last_code = OperationState.CANCELLED, now, reason
+        op.save(update_fields=["state", "finished_at", "last_code", "updated_at"])
+        _log(op, OperationEventType.CANCELLED, actor_ref=actor_ref, code=reason, now=now)
+        _announce(op, "cancelled")
+        record(
+            actor_ref=actor_ref,
+            action="connector.cancel_unsent",
+            object_type="external_operation",
+            object_ref=op.public_id,
+            outcome=AuditOutcome.ALLOWED,
+        )
+    return len(rows)
+
+
+_REASON = re.compile(r"^[a-z][a-z_]{2,40}$")
+
+
+def _resolution_note(note: str | None) -> str:
+    """How the person checked (T-63, DEV-608): None when a caller inside the product gives none;
+    a person at the API must give one (see the view). 5 to 200 characters, one line, and never a
+    patient identifier: it names the check, not the patient."""
+    if note is None:
+        return ""
+    text = " ".join(str(note).split())
+    if not 5 <= len(text) <= 200 or contains_nhs_number(text):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
+    return text
 
 
 def _locked(operation_ref: str, organization_ref: str = "") -> ExternalOperation:

@@ -150,6 +150,7 @@ UNGATED: dict[str, str] = {
         "exchange/mine/<str:request_id>/<str:step>", "exchange/mine/<str:request_id>/trend",
         "exchange/mine/<str:request_id>", "exchange/mine/<str:request_id>/values",
         "exchange/partners", "exchange/requests",
+        "exchange/partners/<str:partner_id>/<str:step>",                  # T-39, DEV-610
         "exchange/mine/<str:request_id>/dispute", "exchange/requests/<str:request_id>/dispute",
         "exchange/requests/<str:request_id>/<str:step>",
         "exchange/requests/<str:request_id>/attachments",

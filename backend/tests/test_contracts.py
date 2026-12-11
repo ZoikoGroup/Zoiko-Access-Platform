@@ -60,6 +60,11 @@ def test_a_removed_event_is_breaking(doc):
     (lambda p: p["properties"].update(status={"type": "integer"}), "field 'status' changed type"),
     (lambda p: p.update({"x-aggregate": "other"}), "its subject changed"),
     (lambda p: p.update(additionalProperties=True), "allows fields nobody listed"),
+    (lambda p: p["properties"]["status"]["enum"].append("lost"),
+     "field 'status' may now carry lost"),
+    (lambda p: p["properties"]["status"].pop("enum"), "field 'status' may now carry any value"),
+    (lambda p: p["properties"]["booking_ref"].update(pattern=".*"),
+     "field 'booking_ref' changed its pattern"),
 ])
 def test_each_kind_of_breaking_change_is_named(doc, change, expected):
     newer = copy.deepcopy(doc)
@@ -204,6 +209,10 @@ def test_an_unchanged_api_and_additions_are_safe(surface):
     (lambda s: s["problem_fields"].remove("request_id"),
      "error shape: field 'request_id' is gone"),
     (lambda s: s["error_codes"].remove("RATE_LIMITED"), "error shape: code RATE_LIMITED is gone"),
+    (lambda s: s["operations"]["POST /locations"]["body_required"].append("colour"),
+     "POST /locations: body field 'colour' is now required"),
+    (lambda s: s["operations"]["GET /locations"]["returns"]["200"].remove("locations"),
+     "GET /locations: the 200 answer no longer always has 'locations'"),
 ])
 def test_each_kind_of_breaking_api_change_is_named(surface, change, expected):
     newer = copy.deepcopy(surface)
@@ -238,3 +247,28 @@ def test_freezing_refuses_an_api_that_breaks_the_last_release(monkeypatch, tmp_p
     with pytest.raises(CommandError, match="the operation is gone"):
         call_command("freeze_api_contract", "r2")
     assert json.loads(path.read_text())["release"] == "r1"        # unchanged
+
+
+def test_body_and_answer_fields_are_recorded_and_an_older_frozen_release_still_compares(surface):
+    made = surface["operations"]["POST /locations"]
+    assert made["body_required"] == ["name", "organization", "time_zone"]
+    assert made["returns"]["201"] == ["location"]
+    older = copy.deepcopy(surface)                  # frozen before DEV-599: no field lists
+    for op in older["operations"].values():
+        op.pop("body_required"), op.pop("returns")
+    assert api_breaking_changes(older, surface) == []
+    newer = copy.deepcopy(surface)
+    newer["operations"]["POST /locations"]["body_required"].remove("name")   # loosening is fine
+    newer["operations"]["GET /locations"]["returns"]["200"].append("total")  # so is promising
+    assert api_breaking_changes(surface, newer) == []
+
+
+def test_narrowing_a_field_is_safe_for_old_readers(doc):
+    """DEV-600: a reader of the old catalogue gets a subset of what it accepted."""
+    older = copy.deepcopy(doc)
+    for field in message(older, "booking.confirmed.v1")["properties"].values():
+        field.pop("enum", None), field.pop("pattern", None), field.pop("maxLength", None)
+    assert event_breaking_changes(older, doc) == []
+    newer = copy.deepcopy(doc)
+    message(newer, "booking.confirmed.v1")["properties"]["status"]["enum"].remove("requested")
+    assert event_breaking_changes(doc, newer) == []

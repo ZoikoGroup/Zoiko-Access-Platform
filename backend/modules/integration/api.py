@@ -15,6 +15,9 @@ from .fhir import (
     retry_code_held,
     retry_quarantined,
 )
+from .hl7 import ACK_MEDIA_TYPE as HL7_ACK_MEDIA_TYPE
+from .hl7 import ack as hl7_ack
+from .hl7 import commit_code as hl7_commit_code
 from .inbound import (
     create_client,
     hold_workflow_message,
@@ -51,6 +54,9 @@ from .services import (
 )
 
 __all__ = [
+    "HL7_ACK_MEDIA_TYPE",
+    "hl7_ack",
+    "hl7_commit_code",
     "offboard",                                                          # DEV-594
     "hold_workflow_message",
     "workflow_message",

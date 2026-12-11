@@ -59,7 +59,7 @@ export interface Dashboard extends Evidence {
   late: { hours: number; bookings: number; messages: number; data_requests: number };
   today: { confirmed: number; waiting: number; still_to_come: number };
   claims: { waiting: number; approved: number; paid: number; declined: number } | null;  // null: not yours to see
-  attention: { bookings_to_confirm: number; family_requests: number; waiting_list: number; referrals_to_decide: number; messages: number; data_requests: number; workflows_without_owner: number; partner_results: number; partner_on_hold: number; partner_held_mine: number; partner_hold_escalated: number; webhooks_gave_up: number; handoffs_timed_out: number; urgent_unreached: number; care_tasks_overdue: number };
+  attention: { bookings_to_confirm: number; family_requests: number; waiting_list: number; referrals_to_decide: number; messages: number; data_requests: number; workflows_without_owner: number; partner_results: number; partner_on_hold: number; partner_held_mine: number; partner_hold_escalated: number; partner_critical_overdue: number; webhooks_gave_up: number; handoffs_timed_out: number; urgent_unreached: number; care_tasks_overdue: number };
 }
 
 export interface Directory {
@@ -467,6 +467,8 @@ export interface Subprocessor { name: string; country: string; purpose: string }
 export interface PartnerClient {
   public_id: string;
   label: string;
+  /** The partner organisation whose results it sends; "" when not checked (DEV-604). */
+  speaks_for?: string;
   key_id: string;
   allowed_types: string[];
   state: "pending" | "active" | "suspended" | "revoked";
@@ -607,7 +609,7 @@ export interface ExchangeRequest {
   id: string; ref_no: string; kind: "lab_order" | "pharmacy_request" | "homecare_referral";
   partner: string; partner_ref: string; token: string; patient: string; patient_name?: string | null;
   label: string; urgency: "routine" | "urgent"; state: ExchangeState; decision_note: string;
-  result_ref: string; on_hold: boolean; hold_owner_name?: string; hold_mine?: boolean; hold_escalated?: boolean; consent: "pending" | "granted" | "declined" | "withdrawn" | "expired"; created_at: string; result_at: string | null; reviewed_at: string | null;
+  result_ref: string; on_hold: boolean; hold_owner_name?: string; hold_mine?: boolean; hold_escalated?: boolean; critical_overdue?: boolean; consent: "pending" | "granted" | "declined" | "withdrawn" | "expired"; created_at: string; result_at: string | null; reviewed_at: string | null;
 }
 
 export interface FhirIssue {

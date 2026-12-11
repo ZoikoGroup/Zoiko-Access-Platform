@@ -530,8 +530,8 @@ export const billingAction = (id: string, action: "issue" | "pay" | "void" | "cr
   post(`staff/billing/invoices/${encodeURIComponent(id)}/${action}`, body);
 export const listPartners = async () =>
   (await v1<{ clients: PartnerClient[] }>("staff/integrations/partners")).clients;
-export const addPartner = async (label: string, allowed_types: string[]) =>
-  (await post<{ client: PartnerClient }>("staff/integrations/partners", { label, allowed_types })).client;
+export const addPartner = async (label: string, allowed_types: string[], speaks_for = "") =>
+  (await post<{ client: PartnerClient }>("staff/integrations/partners", { label, allowed_types, speaks_for })).client;
 export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors", body: Record<string, unknown> = {}) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`, body)).client;
 export const listInboundEvents = async () =>
@@ -740,8 +740,15 @@ export const sendClinicNotice = (notice: string, people: string[], key: string) 
     { method: "POST", body: JSON.stringify({ notice, people }), headers: { "Idempotency-Key": key } });
 
 
+export interface ExchangePartner { id: string; name: string; disconnected?: boolean }
 export const listExchangePartners = async () =>
-  (await v1<{ partners: { id: string; name: string }[] }>("exchange/partners")).partners;
+  (await v1<{ partners: ExchangePartner[] }>("exchange/partners")).partners;
+/** T-39 (DEV-610): the partners, and whether this person may disconnect one (a clinic administrator). */
+export const getExchangePartners = () =>
+  v1<{ partners: ExchangePartner[]; can_disconnect: boolean }>("exchange/partners");
+export const partnerConnection = (id: string, step: "disconnect" | "reconnect", reason = "") =>
+  post<{ connection: { partner: string; name: string; disconnected: boolean; held?: number; released?: number } }>(
+    `exchange/partners/${encodeURIComponent(id)}/${step}`, step === "disconnect" ? { reason } : {});
 export const listExchangeRequests = async () =>
   (await v1<{ requests: ExchangeRequest[] }>("exchange/requests")).requests;
 export const listExchangeRequestsPage = (cursor?: string | null) =>
@@ -855,9 +862,11 @@ export interface BookingSystem {
 }
 export interface PartnerOperation {
   public_id: string; connector_key: string; operation_type: string; subject_ref: string;
-  state: "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead";
+  state: "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead" | "cancelled";
   attempts: number; polls: number; partner_ref: string; last_code: string; last_error: string;
   created_at: string; sent_at: string | null; finished_at: string | null; source_confirmed: boolean;
+  /** T-55/T-63: held because the partner was switched off; settled by a person, from what doubt, and how. */
+  held?: boolean; settled_by_person?: boolean; settled_from?: string | null; resolution_note?: string;
 }
 export interface PartnerOperations {
   can_act: boolean; attention: PartnerOperation[]; waiting: PartnerOperation[]; recent: PartnerOperation[];
@@ -867,8 +876,9 @@ export const setBookingSystem = (system: string) => post<BookingSystem>("staff/b
 export const getPartnerOperations = () => v1<PartnerOperations>("staff/connector");
 export const redriveOperation = (id: string) =>
   post<{ operation: PartnerOperation }>(`staff/connector/${encodeURIComponent(id)}/redrive`);
-export const resolveOperation = (id: string, outcome: "confirmed" | "rejected") =>
-  post<{ operation: PartnerOperation }>(`staff/connector/${encodeURIComponent(id)}/resolve`, { outcome });
+/** T-63: a person settles it only with a note of how they checked; it is never the partner's word. */
+export const resolveOperation = (id: string, outcome: "confirmed" | "rejected", note: string) =>
+  post<{ operation: PartnerOperation }>(`staff/connector/${encodeURIComponent(id)}/resolve`, { outcome, note });
 export const askProvider = (bookingId: string) =>
   post<{ booking: unknown }>(`bookings/${encodeURIComponent(bookingId)}/ask-provider`);
 export interface ConnectorCircuit {

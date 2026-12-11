@@ -63,6 +63,9 @@ class ResultFlag(models.TextChoices):
 MAX_SUMMARY = 2000
 CONSENT_DAYS = 30  # how long one agreement lasts
 HOLD_ESCALATE_DAYS = 3  # a held request waits this long before the administrator is told
+# A CRITICAL result still unreviewed this long after it arrived is chased (T-59, DEV-606): the
+# person who ordered it is alerted again and the clinic's staff see it as overdue.
+CRITICAL_REMIND_MINUTES = 60
 
 
 class ExchangeRequest(CellScopedModel):
@@ -94,6 +97,11 @@ class ExchangeRequest(CellScopedModel):
     # GHE-13 T-37 (DEV-588): when the SOURCE issued the version on file (FHIR `issued`), so an
     # older version arriving late never replaces a newer one. None when the source did not say.
     result_issued_at = models.DateTimeField(null=True, blank=True)
+    # GHE-13 T-30 (DEV-605): where the version on file came from: {"via": fhir | hl7v2 |
+    # partner_app, "sender": who sent it, "delivery_id": the message's delivery id, "digest":
+    # SHA-256 of the exact bytes received}. Moved to ExchangeResultVersion when a correction
+    # replaces it, so every version stays traceable to its source message. {} before DEV-605.
+    result_source = models.JSONField(default=dict, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
     # Set when the other customer was suspended while this was still open (DEV-169): the request
     # waits for a person on the surviving side to cancel it or for the suspension to be lifted.
@@ -115,6 +123,8 @@ class ExchangeRequest(CellScopedModel):
         max_length=10, choices=ResultFlag.choices, blank=True, default=""
     )
     on_hold_escalated_at = models.DateTimeField(null=True, blank=True)
+    # When an unreviewed CRITICAL result was chased (T-59, DEV-606); cleared by a new version.
+    critical_reminded_at = models.DateTimeField(null=True, blank=True)
     on_hold_owner_ref = models.CharField(max_length=22, blank=True, default="")
     # Which version of the result this is (DEV-325, FHIR step 5): 1 for the first delivery, one
     # higher for each correction. Earlier versions are kept in ExchangeResultVersion.
@@ -187,6 +197,8 @@ class ExchangeResultVersion(CellScopedModel):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     replaced_by_ref = models.CharField(max_length=22)  # who sent the correction
     issued_at = models.DateTimeField(null=True, blank=True)    # when its source issued it
+    received_at = models.DateTimeField(null=True, blank=True)  # when it reached Zoiko (DEV-605)
+    source = models.JSONField(default=dict, blank=True)         # its result_source (DEV-605)
 
     class Meta(CellScopedModel.Meta):
         constraints = [
@@ -265,3 +277,27 @@ class HeldResult(CellScopedModel):
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="heldresult_scope_idx")]
 
+
+
+class ExchangeDisconnection(CellScopedModel):
+    """A clinic stopped working with one partner (T-39, DEV-610): new requests to it are refused,
+    and every request still open between the two is put on hold for the person who sent it to
+    decide (cancel, or wait), escalated to the administrator after HOLD_ESCALATE_DAYS. Lives in the
+    platform space with the requests. Reconnecting ends it; the row stays as the record."""
+
+    clinic_tenant_ref = models.CharField(max_length=22)     # public id of the clinic customer
+    partner_tenant_ref = models.CharField(max_length=22)    # public id of the partner customer
+    reason = models.CharField(max_length=200)
+    disconnected_by_ref = models.CharField(max_length=22)
+    reconnected_at = models.DateTimeField(null=True, blank=True)
+    reconnected_by_ref = models.CharField(max_length=22, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant_id", "clinic_tenant_ref", "partner_tenant_ref"],
+                condition=models.Q(reconnected_at__isnull=True),
+                name="exchange_disconnection_open_once",
+            )
+        ]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="exch_disconn_scope_idx")]
