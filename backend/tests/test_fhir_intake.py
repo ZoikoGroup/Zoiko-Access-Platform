@@ -10,7 +10,7 @@ import os
 import time
 from contextlib import contextmanager
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.test")
 import django
@@ -60,6 +60,7 @@ class DummyClient:
         self.key_id = key_id
         self.secret = secret
         self.secret_enc = "enc_" + secret
+        self.speaks_for = ""          # DEV-604: not tied to one partner, so not checked
         self.tenant_id = uuid.UUID("00000000-0000-0000-0000-000000000001")
         self.state = ClientState.ACTIVE
         self.rate_per_minute = 60
@@ -340,7 +341,11 @@ def test_valid_diagnostic_report_advances_exchange_to_result_available(
         preliminary=False,                 # a final report (DEV-370)
         received_at=None,                  # it has only just arrived (DEV-585)
         issued_at=None,                    # the report did not say when it was issued (DEV-588)
+        source=ANY,                        # where this version came from (DEV-605), below
     )
+    source = mock_exchange.partner_step.call_args.kwargs["source"]
+    assert (source["via"], source["sender"]) == ("fhir", client.public_id)
+    assert len(source["digest"]) == 64 and source["delivery_id"]
 
 
 @patch("modules.integration.fhir.tenant_transaction", dummy_cm)
@@ -539,8 +544,9 @@ def test_a_corrected_report_for_a_delivered_result_becomes_a_new_version(
         request_ref="req-valid-001", tenant_ref="partner_tenant_99", actor_ref=client.public_id,
         result_ref="rep-201", summary="Corrected: haemoglobin 128 g/L.", flag="normal",
         correction="corrected", clock=None, values=[], preliminary=False, received_at=None,
-        issued_at=None,
+        issued_at=None, source=ANY,        # where the new version came from (DEV-605)
     )
+    assert mock_exchange.correct_result.call_args.kwargs["source"]["via"] == "fhir"
     assert mock_rec.call_args.kwargs["action"] == "integration.fhir_report_corrected"
 
 
