@@ -186,6 +186,13 @@
    "can_act",
    "circuits"
   ],
+  "GET /staff/critical-cover": [
+   "covered_now",
+   "doctors",
+   "partners",
+   "protocols",
+   "shifts"
+  ],
   "GET /staff/cross-matching": [
    "active",
    "can_set",
@@ -474,7 +481,8 @@
    "texts"
   ],
   "GET /my/emergency": [
-   "number"
+   "number",
+   "text"
   ],
   "GET /my/emergency-access": [
    "uses"
@@ -594,6 +602,11 @@
    "key_holders_needed",
    "me",
    "named"
+  ],
+  "GET /platform/on-call": [
+   "covered_now",
+   "me",
+   "shifts"
   ],
   "GET /platform/overview": [
    "cell",

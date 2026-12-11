@@ -3920,6 +3920,9 @@
      "content": {
       "application/json": {
        "schema": {
+        "properties": {
+         "owner": {}
+        },
         "type": "object"
        }
       }
@@ -3931,6 +3934,12 @@
       "content": {
        "application/json": {
         "schema": {
+         "properties": {
+          "task": {}
+         },
+         "required": [
+          "task"
+         ],
          "type": "object"
         }
        }
@@ -3940,6 +3949,22 @@
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
@@ -11853,10 +11878,12 @@
        "application/json": {
         "schema": {
          "properties": {
-          "number": {}
+          "number": {},
+          "text": {}
          },
          "required": [
-          "number"
+          "number",
+          "text"
          ],
          "type": "object"
         }
@@ -17542,6 +17569,7 @@
       "application/json": {
        "schema": {
         "properties": {
+         "evidence": {},
          "note": {}
         },
         "type": "object"
@@ -17630,6 +17658,10 @@
      "content": {
       "application/json": {
        "schema": {
+        "properties": {
+         "in_place": {},
+         "note": {}
+        },
         "type": "object"
        }
       }
@@ -17641,6 +17673,12 @@
       "content": {
        "application/json": {
         "schema": {
+         "properties": {
+          "incident": {}
+         },
+         "required": [
+          "incident"
+         ],
          "type": "object"
         }
        }
@@ -17650,6 +17688,22 @@
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
@@ -18047,6 +18101,12 @@
       "content": {
        "application/json": {
         "schema": {
+         "properties": {
+          "incident": {}
+         },
+         "required": [
+          "incident"
+         ],
          "type": "object"
         }
        }
@@ -18056,6 +18116,22 @@
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
@@ -18550,6 +18626,16 @@
       "content": {
        "application/json": {
         "schema": {
+         "properties": {
+          "covered_now": {},
+          "me": {},
+          "shifts": {}
+         },
+         "required": [
+          "covered_now",
+          "me",
+          "shifts"
+         ],
          "type": "object"
         }
        }
@@ -18559,6 +18645,22 @@
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
@@ -18593,11 +18695,25 @@
      "content": {
       "application/json": {
        "schema": {
+        "properties": {
+         "deputy": {
+          "type": "string"
+         },
+         "ends_at": {},
+         "owner": {
+          "type": "string"
+         },
+         "starts_at": {}
+        },
+        "required": [
+         "deputy",
+         "owner"
+        ],
         "type": "object"
        }
       }
      },
-     "required": false
+     "required": true
     },
     "responses": {
      "200": {
@@ -18610,9 +18726,41 @@
       },
       "description": "Success."
      },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "shift": {}
+         },
+         "required": [
+          "shift"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Created."
+     },
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
@@ -18668,6 +18816,12 @@
       "content": {
        "application/json": {
         "schema": {
+         "properties": {
+          "shift": {}
+         },
+         "required": [
+          "shift"
+         ],
          "type": "object"
         }
        }
@@ -18677,6 +18831,22 @@
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
@@ -28275,6 +28445,10 @@
       "content": {
        "application/json": {
         "schema": {
+         "description": "Only the fields the code names are listed; the answer can carry others.",
+         "properties": {
+          "partners": {}
+         },
          "type": "object"
         }
        }
@@ -28284,6 +28458,22 @@
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
@@ -28320,6 +28510,11 @@
      "content": {
       "application/json": {
        "schema": {
+        "properties": {
+         "agreement": {},
+         "partner": {},
+         "review_on": {}
+        },
         "type": "object"
        }
       }
@@ -28337,9 +28532,41 @@
       },
       "description": "Success."
      },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "protocol": {}
+         },
+         "required": [
+          "protocol"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Created."
+     },
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
@@ -28395,6 +28622,12 @@
       "content": {
        "application/json": {
         "schema": {
+         "properties": {
+          "ended": {}
+         },
+         "required": [
+          "ended"
+         ],
          "type": "object"
         }
        }
@@ -28404,6 +28637,22 @@
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
@@ -28440,11 +28689,21 @@
      "content": {
       "application/json": {
        "schema": {
+        "properties": {
+         "doctor": {
+          "type": "string"
+         },
+         "ends_at": {},
+         "starts_at": {}
+        },
+        "required": [
+         "doctor"
+        ],
         "type": "object"
        }
       }
      },
-     "required": false
+     "required": true
     },
     "responses": {
      "200": {
@@ -28457,9 +28716,41 @@
       },
       "description": "Success."
      },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "shift": {}
+         },
+         "required": [
+          "shift"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Created."
+     },
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
@@ -28515,6 +28806,12 @@
       "content": {
        "application/json": {
         "schema": {
+         "properties": {
+          "ended": {}
+         },
+         "required": [
+          "ended"
+         ],
          "type": "object"
         }
        }
@@ -28524,6 +28821,22 @@
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
@@ -28857,6 +29170,22 @@
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
@@ -30851,6 +31180,7 @@
       "application/json": {
        "schema": {
         "properties": {
+         "authority": {},
          "overlap_hours": {}
         },
         "type": "object"
@@ -32028,10 +32358,12 @@
        "application/json": {
         "schema": {
          "properties": {
-          "member": {}
+          "member": {},
+          "moved": {}
          },
          "required": [
-          "member"
+          "member",
+          "moved"
          ],
          "type": "object"
         }
@@ -34730,6 +35062,12 @@
       "content": {
        "application/json": {
         "schema": {
+         "properties": {
+          "item": {}
+         },
+         "required": [
+          "item"
+         ],
          "type": "object"
         }
        }
@@ -34739,6 +35077,22 @@
      "default": {
       "content": {
        "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
         "schema": {
          "$ref": "#/components/schemas/Problem"
         }
