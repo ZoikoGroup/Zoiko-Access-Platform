@@ -35,6 +35,8 @@ _NUMBER = re.compile(r"^\+?[0-9]{2,15}$")
 _LANGUAGE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2})?$")
 _BASE_LANGUAGE = re.compile(r"^[a-z]{2,3}$")
 MAX_WORDINGS, WORDING_LENGTH = 20, (10, 600)
+_PHONE = re.compile(r"^\+?[0-9][0-9 -]{0,22}$")
+MAX_ALTERNATIVES, NAME_LENGTH = 5, (3, 80)
 
 
 def _bad(field: str) -> ZoikoError:
@@ -68,13 +70,37 @@ def _wordings(given: Any) -> dict[str, str]:
     return out
 
 
+def _alternatives(given: Any) -> list[dict[str, str]]:
+    """Who else to call when the emergency number cannot be reached (GHE-08 AT47, DEV-606): a name
+    and a phone number each, written or approved by a qualified person."""
+    bad = _bad("settings.emergency_alternatives")
+    if not isinstance(given, list) or len(given) > MAX_ALTERNATIVES:
+        raise bad
+    out: list[dict[str, str]] = []
+    for item in given:
+        if (not isinstance(item, dict) or set(item) != {"name", "phone"}
+                or not all(isinstance(v, str) for v in item.values())):
+            raise bad
+        name, phone = " ".join(item["name"].split()), " ".join(item["phone"].split())
+        digits = sum(ch.isdigit() for ch in phone)
+        if (not NAME_LENGTH[0] <= len(name) <= NAME_LENGTH[1]
+                or any(ch in "<>{}" or not ch.isprintable() and ch not in "\u200c\u200d\u200e\u200f"
+                       for ch in name)
+                or not _PHONE.match(phone) or not 2 <= digits <= 15
+                or any(one["phone"] == phone for one in out)):
+            raise bad
+        out.append({"name": name, "phone": phone})
+    return out
+
+
 def normalize(raw: Any) -> dict[str, Any]:
     """Return the manifest in one canonical shape, or refuse it. Unknown keys are refused."""
     if not isinstance(raw, dict) or set(raw) - {"settings", "capabilities", "evidence", "validity"}:
         raise _bad("manifest")
     settings = raw.get("settings") or {}
     if not isinstance(settings, dict) or set(settings) - {
-        "data_request_days", "emergency_number", "default_language", "time_zone", "emergency_text"
+        "data_request_days", "emergency_number", "default_language", "time_zone", "emergency_text",
+        "emergency_alternatives",
     }:
         raise _bad("settings")
     days = settings.get("data_request_days")
@@ -88,6 +114,7 @@ def normalize(raw: Any) -> dict[str, Any]:
     if language and not _LANGUAGE.match(str(language)):
         raise _bad("settings.default_language")
     wordings = _wordings(settings.get("emergency_text") or {})
+    alternatives = _alternatives(settings.get("emergency_alternatives") or [])
     zone = settings.get("time_zone") or ""
     if zone:
         try:
@@ -129,6 +156,8 @@ def normalize(raw: Any) -> dict[str, Any]:
                             "default_language": str(language), "time_zone": str(zone)}
     if wordings:        # left out when empty, so packs signed before keep their fingerprint
         kept["emergency_text"] = wordings
+    if alternatives:    # likewise
+        kept["emergency_alternatives"] = alternatives
     return {
         "settings": kept,
         "capabilities": capabilities, "evidence": evidence, "validity": {"expires_on": expires},
@@ -147,9 +176,10 @@ def ready_to_sign(manifest: dict[str, Any]) -> list[str]:
     own = (settings.get("default_language") or "").split("-")[0]
     if own and own != "en" and own not in wordings:
         missing.append("settings.emergency_text")   # DEV-591: not live without it in its language
-    if wordings and manifest["evidence"]["clinical"] != "PROVIDED":
+    approvable = wordings or settings.get("emergency_alternatives")
+    if approvable and manifest["evidence"]["clinical"] != "PROVIDED":
         if "evidence.clinical" not in missing:
-            missing.append("evidence.clinical")     # health wording needs a qualified approval
+            missing.append("evidence.clinical")     # health content needs a qualified approval
     return missing
 
 

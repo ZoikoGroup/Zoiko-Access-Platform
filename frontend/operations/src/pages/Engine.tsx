@@ -80,6 +80,7 @@ function EscalationRow({ e, onDone }: { e: Escalation; onDone: () => Promise<voi
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
         <b>{t("ops.engine.escalationTitle", { id: e.public_id.slice(0, 8) })}</b>
+        {e.reason === "market_off" && <small style={{ display: "block", overflowWrap: "anywhere" }}><b>{t("ops.engine.marketOff", { ref: e.subject ?? "" })}</b></small>}
         <small>{t("ops.engine.escalationSub", { at: e.created_at.slice(0, 16).replace("T", " "), attempts: e.attempts })}</small>
         {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
       </div>

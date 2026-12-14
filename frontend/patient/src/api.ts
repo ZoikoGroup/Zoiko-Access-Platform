@@ -750,10 +750,14 @@ export async function setEmail(email: string, currentPassword: string) {
 export interface MyRequest {
   id: string; kind: "lab_order" | "pharmacy_request" | "homecare_referral"; partner: string; label: string;
   urgency: "routine" | "urgent";
+  /** Nothing more can be shared while the clinic or partner is suspended. */
+  on_hold?: boolean;
   /** "withdrawn": the lab or service took the report back; never shown as reviewed (AT14). */
   state: "requested" | "accepted" | "declined" | "in_progress" | "result_available" | "reviewed" | "cancelled" | "withdrawn";
   /** Reviewed by a doctor, final, current version, not withdrawn (GHE-08 AT14, DEV-493). */
   reviewed_final?: boolean;
+  /** A clinician has taken on what happens next (T-57). */
+  followup_accepted?: boolean;
   consent: "pending" | "granted" | "declined" | "withdrawn" | "expired"; consent_expires_at: string | null;
   created_at: string; result_at: string | null; reviewed_at: string | null;
   values_ready?: boolean;
@@ -920,7 +924,7 @@ export const setQuietHours = async (quiet: QuietHours | null) =>
 
 /** The local emergency number and approved wording in one of these languages (best first), only
  *  when a signed country pack for the clinic's country states them. */
-export interface Emergency { number: string | null; text: { language: string; wording: string } | null }
+export interface Emergency { number: string | null; text: { language: string; wording: string } | null; alternatives?: { name: string; phone: string }[] }
 export const getEmergency = async (languages: readonly string[]) => {
   // Joined here: a quote mark inside the path hides the call from scripts/consumer_contract.py.
   const asked = encodeURIComponent(languages.slice(0, 8).join(","));

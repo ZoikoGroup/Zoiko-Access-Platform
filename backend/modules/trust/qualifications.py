@@ -25,6 +25,7 @@ from modules.evidence.api import AuditOutcome, record
 
 from .models import Actor, ActorType, Privilege, Qualification, QualificationStatus
 from .name_checks import _doctor_at
+from .services import active_roles
 
 KINDS = {
     "degree": "Degree or diploma",
@@ -305,6 +306,17 @@ def registration_in_force(actor_ref: str, clock: Clock | None = None) -> bool:
         Q(expires_on__isnull=True) | Q(expires_on__gte=today),
         actor__public_id=actor_ref, kind="registration", status=QualificationStatus.VERIFIED,
         **_scope()).exists()
+
+
+def registration_lapsed(actor_ref: str, organization_ref: str,
+                        clock: Clock | None = None) -> bool:
+    """A doctor at this clinic who may no longer act there: the clinic enforces credentials and no
+    checked registration of theirs is in force (GHE-08 AT27, DEV-605). False for other staff."""
+    if not privileges_enforced(organization_ref):
+        return False
+    if ("R03", organization_ref) not in active_roles(actor_ref):
+        return False
+    return not registration_in_force(actor_ref, clock)
 
 
 def registration_expiring(actor_ref: str, days: int = 30, clock: Clock | None = None

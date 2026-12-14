@@ -66,6 +66,19 @@ def market_allows(system: str) -> bool:
     return PACK_CAPABILITY in jurisdiction.customer_capabilities(require_context().tenant_id)
 
 
+MARKET_OFF_CODE = "market_off"
+
+
+def stop_rule(operation_type: str, system: str) -> str:
+    """GHE-08 AT34 (DEV-608): a question still queued when the market stops allowing partner
+    bookings is not sent. The clinic confirms by hand."""
+    if (operation_type != OPERATION_TYPE or system not in connector.registered()
+            or connector.is_simulated(system)):
+        return ""                       # one that is not loaded sends nothing anyway: it waits
+    allowed = jurisdiction.customer_capabilities(require_context().tenant_id)
+    return "" if PACK_CAPABILITY in allowed else MARKET_OFF_CODE
+
+
 def partner_decides(organization_ref: str) -> bool:
     """True when the clinic's booking system, not its staff, must confirm: a system is chosen, it
     is working (not paused or halted, DEV-221) and its market still allows it (DEV-229). Otherwise

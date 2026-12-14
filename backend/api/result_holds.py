@@ -72,7 +72,14 @@ def exchange_request_dispute(
     request: HttpRequest, auth: trust.Authenticated, request_id: str,
 ) -> HttpResponse:
     """A treating doctor decides a patient's dispute (the same right as reviewing the result)."""
-    from .views import _add_names, _authorize, _clinic_org, _my_customer, _platform_context
+    from .views import (
+        _add_names,
+        _authorize,
+        _clinic_org,
+        _credentials_in_force,
+        _my_customer,
+        _platform_context,
+    )
 
     org = _clinic_org(auth)
     if "R03" not in auth.roles:
@@ -81,6 +88,7 @@ def exchange_request_dispute(
     with tenant_transaction(_platform_context()):
         person = exchange.person_of(request_id, mine)
     _authorize(auth, "attest:referral", organization_public_id=org, subject_ref=person)
+    _credentials_in_force(auth, org)                # GHE-08 AT11 (DEV-607)
     body = json_body(request)
     with tenant_transaction(_platform_context()):
         done = exchange.decide_dispute(

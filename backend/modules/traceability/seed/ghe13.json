@@ -452,8 +452,8 @@
   "req_id": "T-57",
   "group": "Clinical safety and user-facing claims",
   "title": "Patient status distinguishes received / accepted / in progress / clinician reviewed / handoff accepted.",
-  "status": "partly",
-  "evidence": "A request between a clinic and a partner moves through requested, accepted, in progress, result available and reviewed by a clinician as separate states, and delivery is never treated as review. The clinic, its doctors, the partner and now the patient (in the patient app) each see the status in words that do not overstate it: a ready result is described as not yet reviewed (test_exchange.py, browser robot 21). The clinical hand-off acknowledgement step is not built."
+  "status": "met",
+  "evidence": "A request between a clinic and a partner moves through requested, accepted, in progress, result available and reviewed by a clinician as separate states, and delivery is never treated as review. The clinic, its doctors, the partner and now the patient (in the patient app) each see the status in words that do not overstate it: a ready result is described as not yet reviewed (test_exchange.py, browser robot 21). After a review, a doctor of the clinic records that they take on the next step; the patient is then told someone has, never who, and a corrected or withdrawn result cancels it (DEV-610, test_exchange.py, robot 54)."
  },
  {
   "source": "GHE-13",
@@ -492,8 +492,8 @@
   "req_id": "T-62",
   "group": "Clinical safety and user-facing claims",
   "title": "Local market or capability suspension stops new operations and invokes configured human fallback.",
-  "status": "partly",
-  "evidence": "A workflow whose definition needs country-pack capabilities stops moving forward when the pack that allowed it is suspended or expires (403 JURISDICTION_INACTIVE, nothing moves); it can still be cancelled or blocked, and one that needs no pack is untouched (test_workflow_packs.py). Nothing assigns the stopped work to a person automatically: the human fallback is the existing cancel, block and escalation steps."
+  "status": "met",
+  "evidence": "A workflow whose definition needs country-pack capabilities stops moving forward when the pack that allowed it is suspended or expires (403 JURISDICTION_INACTIVE, nothing moves); it can still be cancelled or blocked, and one that needs no pack is untouched (test_workflow_packs.py). The stopped journey goes to its accountable owner as an escalation only a person can close (the journey's publisher if the owner has left), once per switching off, and the Workflow engine page says why (DEV-609, test_workflow_packs.py, robot 53). Stopped booking questions go to the clinic to confirm by hand (DEV-608)."
  },
  {
   "source": "GHE-13",

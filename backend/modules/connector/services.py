@@ -21,6 +21,7 @@ Rules that hold throughout
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Callable
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -356,6 +357,20 @@ def _circuit_after(key: str, outcome: Any, now: dt.datetime) -> None:
 
 SUSPENDED_CODE = "connector_suspended"
 
+# GHE-08 AT34 (DEV-608): other modules say when a queued operation may no longer be sent (the
+# connector does not know what a booking or a market is). A rule returns a code to stop it, or "".
+_STOP_RULES: list[Callable[[str, str], str]] = []
+
+
+def register_stop_rule(rule: Callable[[str, str], str]) -> None:
+    """`rule(operation_type, connector_key)`, asked with the tenant bound."""
+    if rule not in _STOP_RULES:
+        _STOP_RULES.append(rule)
+
+
+def _stopped_by_rule(operation_type: str, key: str) -> str:
+    return next((code for rule in _STOP_RULES if (code := rule(operation_type, key))), "")
+
 
 def _park_suspended(now: dt.datetime) -> None:
     """GHE-13 T-55 (DEV-602): nothing more is asked of a connector Zoiko has suspended. Each
@@ -374,6 +389,24 @@ def _park_suspended(now: dt.datetime) -> None:
             op.save(update_fields=["state", "last_code", "updated_at"])
             _log(op, OperationEventType.DEAD, code=SUSPENDED_CODE, now=now)
             _announce(op, "dead")
+
+
+def _park_stopped(now: dt.datetime) -> None:
+    """Queued and not yet sent, but no longer allowed (AT34): it becomes "needs a person". Calls
+    already sent are still asked about, so nothing is left unknown."""
+    with tenant_transaction():
+        waiting = ExternalOperation.objects.filter(
+            state=OperationState.PENDING, withdrawn_at__isnull=True, **_scope())
+        for operation_type, key in set(waiting.values_list("operation_type", "connector_key")):
+            code = _stopped_by_rule(operation_type, key)
+            if not code:
+                continue
+            for op in waiting.select_for_update(skip_locked=True).filter(
+                    operation_type=operation_type, connector_key=key):
+                op.state, op.last_code = OperationState.DEAD, code
+                op.save(update_fields=["state", "last_code", "updated_at"])
+                _log(op, OperationEventType.DEAD, code=code, now=now)
+                _announce(op, "dead")
 
 
 def _claim_due(now: dt.datetime, limit: int) -> list[ExternalOperation]:
@@ -437,6 +470,7 @@ def send_due(*, clock: Clock | None = None, limit: int = 20) -> int:
     """One worker pass over this tenant's due operations. Returns how many were sent."""
     now = utc_now(clock)
     _park_suspended(now)
+    _park_stopped(now)
     claimed = _claim_due(now, limit)
     for op in claimed:
         adapter = adapters.get(op.connector_key)
@@ -583,6 +617,8 @@ def redrive(
             raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
         if certification.is_suspended(op.connector_key):          # T-55: never send to it
             raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
+        if _stopped_by_rule(op.operation_type, op.connector_key):     # AT34: still not allowed
+            raise ZoikoError(ErrorCode.JURISDICTION_INACTIVE)
         adapter = adapters.get(op.connector_key)
         if _may_have_arrived(op) and not (adapter is not None and adapter.idempotent):
             raise ZoikoError(ErrorCode.UNSAFE_REPLAY)

@@ -221,7 +221,7 @@
   "group": "Verification",
   "title": "Expired evidence triggers alert ahead of deadline and suspension at required point.",
   "status": "partly",
-  "evidence": "An expired pack shows as expired and stops counting (test_packs.py). Nothing alerts ahead of the deadline."
+  "evidence": "An expired pack stops counting (test_packs.py), and support gets one platform incident 30 days before the review date, 7 days before, and once it has passed (test_pack_expiry.py). Evidence items inside a pack have no dates of their own."
  },
  {
   "source": "GHE-04",

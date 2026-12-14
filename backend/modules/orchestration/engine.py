@@ -36,6 +36,7 @@ from foundation.outbox import emit
 from foundation.timeutil import UTC, Clock, utc_now
 from modules.catalog import api as catalog
 from modules.evidence.api import AuditOutcome, record
+from modules.jurisdiction import api as jurisdiction
 from modules.policy import api as policy
 from modules.trust import api as trust
 from modules.waitlist import api as waitlist
@@ -878,6 +879,70 @@ def fire_all_tenants(limit: int = 100) -> int:
     return total
 
 
+# ------------------------------------------------------------------ a market switched off
+MARKET_OFF = "market_off"
+
+
+def hand_over_stopped(allowed: frozenset[str], *, clock: Clock | None = None,
+                      limit: int = 200) -> int:
+    """GHE-13 T-62 (DEV-609): in the CURRENT customer, a running journey that needs something the
+    market no longer allows cannot move forward, so it goes to a person: the accountable owner, as
+    an escalation that only a person can close. Once per switching off; when the market allows it
+    again the mark is cleared, so a later switching off asks again. Returns how many were handed
+    over."""
+    now = utc_now(clock)
+    handed = 0
+    with transaction.atomic():
+        running = (WorkflowInstance.objects.select_for_update(of=("self",), skip_locked=True)
+                   .select_related("definition").filter(**_scope())
+                   .exclude(state__in=[*TERMINAL, State.BLOCKED])   # blocked has an owner already
+                   .exclude(definition__required_capabilities=[]).order_by("created_at"))
+        marked = set(WorkflowTimer.objects.filter(
+            kind=MARKET_OFF, status=TimerStatus.FIRED, **_scope()
+        ).values_list("instance_id", flat=True))
+        for inst in running:
+            stopped = set(inst.definition.required_capabilities) - allowed
+            if not stopped:
+                if inst.id in marked:
+                    WorkflowTimer.objects.filter(
+                        instance=inst, kind=MARKET_OFF, **_scope()
+                    ).update(status=TimerStatus.STALE, updated_at=now)
+                continue
+            if inst.id in marked or handed >= limit:
+                continue
+            owner = _someone_present(inst.owner_ref, inst)
+            timer = WorkflowTimer.objects.create(
+                instance=inst, kind=MARKET_OFF, watches_state=inst.state, due_at=now,
+                status=TimerStatus.FIRED, fired_at=now, owner_ref=inst.owner_ref, **_scope())
+            if inst.overlay == Overlay.CLEAR:
+                inst.overlay = Overlay.AT_RISK
+                inst.entity_version += 1
+                inst.save()
+                _append(inst, "timer", inst.state, actor="system", note=f"timer:{MARKET_OFF}",
+                        now=now)
+            esc = Escalation.objects.create(
+                instance=inst, timer=timer, owner_ref=owner, created_at=now, **_scope())
+            record(actor_ref="system", action="orchestration.stopped_by_market",
+                   object_type="escalation", object_ref=esc.public_id,
+                   outcome=AuditOutcome.ALLOWED,
+                   details={"capabilities": ",".join(sorted(stopped))})
+            handed += 1
+    return handed
+
+
+def hand_over_all_tenants() -> int:
+    """For the worker. The market is read before each customer's own transaction."""
+    total = 0
+    for tenant in trust.list_tenants():
+        if tenant["status"] != "active" or tenant["type"] == "platform":
+            continue
+        ctx = trust.context_for(tenant["public_id"])
+        allowed = jurisdiction.customer_capabilities(ctx.tenant_id)
+        with tenant_transaction(ctx):
+            total += hand_over_stopped(allowed)
+    return total
+
+
 def record_escalation(
     *, escalation_ref: str, organization_ref: str, reached: bool, note: str,
     fallback_owner_ref: str, actor_public_id: str, decision: policy.Decision,
@@ -918,7 +983,9 @@ def record_escalation(
 def escalation_dict(e: Escalation) -> dict[str, Any]:
     return {
         "public_id": e.public_id, "instance": e.instance.public_id, "owner": e.owner_ref,
-        "status": e.status, "attempts": e.attempts, "created_at": e.created_at.isoformat(),
+        "status": e.status, "attempts": e.attempts,
+        "reason": e.timer.kind, "subject": e.instance.subject_ref,
+        "created_at": e.created_at.isoformat(),
         "closed_at": e.closed_at.isoformat() if e.closed_at else None,
     }
 
@@ -957,7 +1024,7 @@ def ownerless_count(organization_ref: str) -> int:
 
 
 def list_escalations(organization_ref: str, open_only: bool = True) -> list[dict[str, Any]]:
-    rows = Escalation.objects.select_related("instance").filter(
+    rows = Escalation.objects.select_related("instance", "timer").filter(
         instance__organization_ref=organization_ref, **_scope())
     if open_only:
         rows = rows.filter(status=EscalationStatus.OPEN)

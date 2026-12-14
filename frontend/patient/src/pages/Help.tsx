@@ -1,6 +1,6 @@
 import { t } from "@shared/i18n";
 import type { Booking } from "../api";
-import { ApprovedWording, EmergencyNumber, useEmergency } from "./Emergency";
+import { ApprovedWording, EmergencyAlternatives, EmergencyNumber, useEmergency } from "./Emergency";
 import { Card } from "../ui";
 import type { PageId } from "../App";
 
@@ -41,6 +41,7 @@ export function Help({ bookings, goTo }: { bookings: Booking[]; goTo: (page: Pag
           <ApprovedWording emergency={emergency} />
           <p><b>{t("help.notEmergency")}</b> {t("help.callNow")}</p>
           <EmergencyNumber number={emergency.number} />
+          <EmergencyAlternatives emergency={emergency} />
         </Card>
         <Card title={t("help.clinicsTitle")} sub={t("help.clinicsSub")}>
           {sites.length === 0 ? (

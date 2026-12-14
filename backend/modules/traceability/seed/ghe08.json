@@ -84,8 +84,8 @@
   "req_id": "AT11",
   "group": "Acceptance",
   "title": "Revoked clinical professional cannot review/attest.",
-  "status": "partly",
-  "evidence": "A revoked doctor privilege is handled for referrals (test_referral_privilege.py). Review attestations do not check a credential."
+  "status": "met",
+  "evidence": "Where a clinic enforces credentials, a doctor with no checked registration in force cannot sign a note, attest a record, move a workflow to clinically reviewed, review a result, decide a disputed result or a referral, refer, prescribe, send an order, set care plan goals or accept a handoff (DEV-487, DEV-607, test_revoked_attestation.py, robot 51). Stopping an unsent prescription is still allowed. A clinic that does not enforce credentials is not checked."
  },
  {
   "source": "GHE-08",
@@ -212,8 +212,8 @@
   "req_id": "AT27",
   "group": "Acceptance",
   "title": "Expired physician affiliation invalidates task ownership/attestation.",
-  "status": "partly",
-  "evidence": "A review is bound to the version read (test_exchange.py); where credentials are enforced, an expired or withdrawn registration blocks it (test_safety_gaps.py). Work already waiting opens no exception."
+  "status": "met",
+  "evidence": "A review is bound to the version read (test_exchange.py); where credentials are enforced, an expired or withdrawn registration blocks it (test_safety_gaps.py), the doctor is offered no new hand-off, waiting hand-offs and work move on, and the rest is listed for the administrator (test_lapsed_registration.py)."
  },
  {
   "source": "GHE-08",
@@ -268,8 +268,8 @@
   "req_id": "AT34",
   "group": "Acceptance",
   "title": "Immediate suspend blocks already queued sensitive actions.",
-  "status": "partly",
-  "evidence": "A suspended partner or pack stops applying at the next request (test_partner_events.py, test_packs.py). Already-queued actions are not cancelled."
+  "status": "met",
+  "evidence": "A suspension also stops what was already queued: operations for a suspended connector go to the clinic (DEV-602); booking questions not yet sent when the country pack is suspended do the same; a suspended customer's webhooks wait until it is reinstated; and a patient cannot agree to share their details on an order that is on hold or whose market is off (DEV-608, test_connector_suspension.py, test_suspend_queued.py, robot 52). Calls already sent to a partner are still asked about."
  },
  {
   "source": "GHE-08",
@@ -372,8 +372,8 @@
   "req_id": "AT47",
   "group": "Acceptance",
   "title": "Unavailable emergency contact shows approved local alternatives.",
-  "status": "partly",
-  "evidence": "The patient Help page shows the local emergency number only when a signed, current country pack for the clinic's country states one, and nothing when there is none or when packs disagree; the general wording \"not an emergency service, call your local number\" always stays (DEV-185, test_emergency_number.py). There is no list of alternatives (a crisis line, a hospital) and no check that a number is reachable."
+  "status": "met",
+  "evidence": "A signed, current country pack can list up to 5 approved places to call (a name and a number each); the patient Help page, and the suspended-clinic page, show them under the local emergency number as \"If you cannot get through\" (DEV-606, test_emergency_number.py, robot 50). A pack with a list cannot be signed without clinical evidence, and packs that list different numbers show none. They are always shown, since nothing checks whether a number is reachable."
  },
  {
   "source": "GHE-08",

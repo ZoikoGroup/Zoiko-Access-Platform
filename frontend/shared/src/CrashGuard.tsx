@@ -22,7 +22,7 @@ export class CrashGuard extends Component<{ children: ReactNode }, { error: Erro
       <div role="alert" style={{ maxWidth: 760, margin: "48px auto", padding: "0 16px", font: "15px system-ui, sans-serif" }}>
         <h1 style={{ fontSize: 22 }}>{t("sh.crash.title")}</h1>
         <p>{t("sh.crash.body")}</p>
-        <pre style={{ whiteSpace: "pre-wrap", background: "#f6f1ef", padding: 12, borderRadius: 8, overflow: "auto" }}>
+        <pre style={{ whiteSpace: "pre-wrap", background: "#f6f1ef", color: "#2b1d1a", padding: 12, borderRadius: 8, overflow: "auto" }}>
           {error.message}
           {where ? `\n\n${where}` : ""}
         </pre>

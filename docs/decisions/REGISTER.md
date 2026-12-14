@@ -5055,3 +5055,58 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** deny by default: a view answers only if marked `while_suspended`. Administrators are let in, though they may be part of why the customer was suspended, because otherwise nobody can answer. Other staff stay shut out.
 - **Not covered:** password reset and outside (SSO) sign-in during a suspension, and emails telling the patient an answer is ready.
 - **Checked:** `tests/test_suspended_rights.py`, robot 47. No migration.
+
+### DEV-604: a country pack's review date is warned about before it arrives (GHE-04 AT-28, 10 December 2026)
+
+- **Why:** a pack stopped counting on its review date with no notice, switching its features off.
+- **What:** a worker job opens one platform incident 30 days before, 7 days before and once the date has passed. The packs screen shows the days left.
+- **Choices made:** 30 and 7 days are my figures. Each warning is raised once per revision, so a closed one does not come back. A platform incident is used, as for a pack whose signature fails, so no new state or migration is needed.
+- **Not covered:** dates on individual evidence items; no email of its own.
+- **Checked:** `tests/test_pack_expiry.py`, robot 48. No migration.
+
+### DEV-605: a doctor whose registration lapses keeps no clinical work (GHE-08 AT27, 10 December 2026)
+
+- **Why:** where registrations are enforced a lapsed doctor was refused when they acted, but work already waiting on them stayed in their name.
+- **What:** treated like somebody who left. Hand-offs offered to them go to the fallback or back, with their own reason; work items held only as a doctor are released; no new hand-off can be offered to them; results, appointments and referral ownership are listed on the Team page.
+- **Choices made:** only where the clinic enforces credentials. The worker acts within 5 minutes. A doctor who is also an administrator keeps administrative work. Referral ownership and appointments are listed, not changed, because only the clinic can name a replacement.
+- **Not covered:** care plan tasks stay with them; nobody is emailed.
+- **Checked:** `tests/test_lapsed_registration.py`, robot 49. No migration.
+
+### DEV-606: approved places to call when the emergency number cannot be reached (GHE-08 AT47)
+
+- **What:** a country pack can list up to 5 places (a name and a phone number). Patients see them under the local emergency number, also while their clinic is suspended.
+- **Choices made:** shown always, because nothing can tell whether a call got through. A list needs the clinical evidence, like emergency wording. Packs listing different numbers show none. Names are shown as written, never translated.
+- **Not covered:** no check that a number is reachable; no list is supplied by us.
+- **Checked:** `tests/test_emergency_number.py`, robot 50. No migration.
+
+### DEV-607: a doctor without a registration in force cannot act clinically (GHE-08 AT11)
+
+- **Why:** sign-offs already checked it (DEV-487), but referring, prescribing, ordering, care plan goals and deciding a disputed result did not.
+- **What:** those are refused too, and the doctor app says so on every page.
+- **Choices made:** only where the clinic enforces credentials. Cancelling an unsent prescription stays allowed, since it only stops something. Clinic staff sending an order are not checked: they are not doctors.
+- **Not covered:** nothing checks the registration against a national register.
+- **Checked:** `tests/test_revoked_attestation.py`, robot 51. No migration.
+
+### DEV-608: a suspension also stops what was already queued (GHE-08 AT34)
+
+- **Why:** after a country pack or a customer was suspended, queued booking questions and webhooks still went out, and a patient could still agree to share details on a held order.
+- **What:** unsent booking questions go to the clinic to confirm by hand; a suspended customer's webhooks wait; agreeing is refused while the order is on hold or the market is off.
+- **Choices made:** webhooks are held, not dropped. Calls already sent are still asked about, so no outcome is left unknown. Declining and taking back agreement always work.
+- **Not covered:** a webhook already being sent at the moment of suspension.
+- **Checked:** `tests/test_suspend_queued.py`, robot 52. No migration.
+
+### DEV-609: journeys stopped by a switched-off market go to a person (GHE-13 T-62)
+
+- **Why:** a journey whose country pack was suspended or expired could not move, but nobody was told.
+- **What:** the worker opens an escalation for the accountable owner, marks the journey at risk, and the Workflow engine page says why.
+- **Choices made:** the owner already named on the journey is the fallback person, so nothing new has to be configured. Asked once per switching off. Blocked journeys are left alone, as they already have a named owner.
+- **Not covered:** nobody is emailed; an escalation nobody takes raises the existing platform incident.
+- **Checked:** `tests/test_workflow_packs.py`, robot 53. No migration.
+
+### DEV-610: a clinician takes on the next step after a review (GHE-13 T-57)
+
+- **Why:** a reviewed result said nothing about whether anyone was dealing with what comes next.
+- **What:** a doctor treating the patient records that they take it on; the patient's status says someone has.
+- **Choices made:** it is a step in the request's history, so no migration. The patient is not told who. It does not claim the next step is done. A correction or withdrawal cancels it.
+- **Not covered:** handing the follow-up to a colleague, and a list of reviewed results nobody has taken on.
+- **Checked:** `tests/test_exchange.py`, robot 54. No migration.

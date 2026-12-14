@@ -54,6 +54,14 @@ def _expired(pack: CountryPack, today: dt.date) -> bool:
     return bool(expires) and dt.date.fromisoformat(str(expires)) < today
 
 
+def days_left(pack: CountryPack, today: dt.date) -> int | None:
+    """Whole days until a signed pack's review date (negative once passed); None if not signed."""
+    expires = (pack.manifest.get("validity") or {}).get("expires_on")
+    if pack.status != PackStatus.SIGNED or not expires:
+        return None
+    return (dt.date.fromisoformat(str(expires)) - today).days
+
+
 def _in_force(pack: CountryPack, today: dt.date) -> bool:
     """A SIGNED pack counts only while unexpired AND its signature checks out against the exact row
     (DEV-210). A row edited or marked signed in the database by hand counts for nothing."""
@@ -73,6 +81,7 @@ def pack_dict(pack: CountryPack, clock: Clock | None = None) -> dict[str, Any]:
         "missing": ready_to_sign(pack.manifest) if pack.status in (
             PackStatus.DRAFT, PackStatus.VALIDATED) else [],
         "expired": pack.status == PackStatus.SIGNED and _expired(pack, today),
+        "days_left": days_left(pack, today),                 # AT-28 (DEV-604)
         "signature": {"key_id": pack.signing_key_id, "valid": signing.is_valid(pack)}
         if pack.status == PackStatus.SIGNED else None,
     }
@@ -347,6 +356,23 @@ def emergency_number(country: str, clock: Clock | None = None) -> tuple[str, str
     if len(numbers) != 1:
         return None
     return next(iter(numbers)), sorted(source for _, source in stated)[0]
+
+
+def emergency_alternatives(country: str, clock: Clock | None = None) -> list[dict[str, str]]:
+    """Who else to call, as the signed, unexpired packs for this country that list anyone state it
+    (GHE-08 AT47, DEV-606). Packs that list different numbers give no list, as for the emergency
+    number itself. Platform tenant bound."""
+    if not country:
+        return []
+    today = utc_now(clock).date()
+    listed = [p.manifest["settings"]["emergency_alternatives"]
+              for p in CountryPack.objects.filter(
+                  country=country, status=PackStatus.SIGNED, **_scope()
+              ).order_by("pack_ref", "-revision")
+              if p.manifest["settings"].get("emergency_alternatives") and _in_force(p, today)]
+    if len({frozenset(one["phone"] for one in entries) for entries in listed}) != 1:
+        return []
+    return [dict(one) for one in listed[0]]
 
 
 def emergency_text(country: str, languages: list[str],

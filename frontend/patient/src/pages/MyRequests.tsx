@@ -35,7 +35,9 @@ export function words(r: MyRequest): { text: string; kind: PillKind; hint: strin
     case "in_progress": return { text: t("req.inProgress"), kind: "info", hint: t("req.inProgressHint", { partner: r.partner }) };
     case "declined": return { text: t("req.notPossible"), kind: "bad", hint: t("req.notPossibleHint", { partner: r.partner }) };
     case "result_available": return { text: t("req.resultReady"), kind: "warn", hint: t("req.resultReadyHint") };
-    case "reviewed": return { text: t("req.reviewed"), kind: "ok", hint: t("req.reviewedHint") };
+    case "reviewed": return r.followup_accepted
+      ? { text: t("req.followup"), kind: "ok", hint: t("req.followupHint") }
+      : { text: t("req.reviewed"), kind: "ok", hint: t("req.reviewedHint") };
     case "cancelled": return { text: t("req.cancelled"), kind: "info", hint: t("req.cancelledHint") };
     case "withdrawn": return { text: t("req.withdrawn"), kind: "bad", hint: t("req.withdrawnHint", { partner: r.partner }) };
   }
@@ -142,7 +144,8 @@ export function MyRequests() {
                     <small>{w.hint}</small>
                     {r.held && <small role="status"><Pill kind={r.held === "not_theirs" ? "info" : "warn"}>{t("req.onHold")}</Pill> {HELD[r.held] ? t(HELD[r.held]) : ""}</small>}
                     {r.dispute === "confirmed" && !r.held && <small>{t("req.confirmedYours")}</small>}
-                    {r.consent === "pending" && OPEN.includes(r.state) && (
+                    {r.on_hold && OPEN.includes(r.state) && <small role="status"><Pill kind="warn">{t("req.onHold")}</Pill> {t("req.waitingHold", { partner: r.partner })}</small>}
+                    {r.consent === "pending" && !r.on_hold && OPEN.includes(r.state) && (
                       <small>
                         <b>{t("req.agreementNeeded")}</b> {t("req.agreementText", { partner: r.partner })}
                       </small>
@@ -153,7 +156,7 @@ export function MyRequests() {
                     {r.consent === "expired" && OPEN.includes(r.state) && <small>{t("req.agreementEnded")}</small>}
                     {r.consent === "declined" && <small>{t("req.saidNo")}</small>}
                     {r.consent === "withdrawn" && <small>{t("req.tookBack")}</small>}
-                    {(r.consent === "pending" || r.consent === "expired") && OPEN.includes(r.state) && (
+                    {(r.consent === "pending" || r.consent === "expired") && !r.on_hold && OPEN.includes(r.state) && (
                       <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                         <button className="btn" disabled={busy === r.id} onClick={() => void answer(r.id, "agree")}>{t("req.agree")}</button>
                         {r.consent === "pending" && <button className="btn ghost" disabled={busy === r.id} onClick={() => void answer(r.id, "decline")}>{t("req.decline")}</button>}

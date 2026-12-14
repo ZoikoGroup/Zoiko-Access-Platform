@@ -468,6 +468,14 @@ def list_incidents(limit: int = 100) -> list[dict[str, Any]]:
     return [incident_dict(r) for r in rows[: max(1, min(limit, MAX_LIST))]]
 
 
+def incident_ever_opened(title: str) -> bool:
+    """Was a platform incident with this title ever opened, open or closed? Call with the platform
+    tenant bound. For warnings that must be raised once and not come back when closed."""
+    ctx = require_context()
+    return Incident.objects.filter(
+        title=title, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).exists()
+
+
 def open_platform_incident(
     *,
     title: str,

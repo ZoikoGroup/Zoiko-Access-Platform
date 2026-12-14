@@ -27,6 +27,7 @@ from .services import (
     reconcile_due,
     recover_stuck,
     redrive,
+    register_stop_rule,
     request_operation,
     resolve_by_hand,
     send_due,
@@ -38,6 +39,7 @@ __all__ = [
     "Outcome", "certification", "circuits", "is_down", "is_live", "is_simulated", "plugins",
     "reset_circuit",
     "PartnerResult", "get_operation", "is_source_confirmed", "list_operations",
-    "operation_history", "reconcile_due", "recover_stuck", "redrive", "register", "registered",
+    "operation_history", "reconcile_due", "recover_stuck", "redrive", "register",
+    "register_stop_rule", "registered",
     "request_operation", "resolve_by_hand", "send_due", "withdraw",
 ]

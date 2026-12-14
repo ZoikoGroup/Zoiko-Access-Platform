@@ -615,7 +615,7 @@ export const setMemberStatus = (id: string, status: "active" | "suspended") =>
   post<{ moved: MovedWork; member: { id: string; status: string; released?: number; rerouted?: number } }>(
     `staff/members/${encodeURIComponent(id)}/status`, { status });
 export interface DepartedRow { who: string; when?: string; zone?: string }
-export type DepartedWork = Record<"appointments" | "results" | "care_tasks" | "handoffs", DepartedRow[]>;
+export type DepartedWork = Record<"appointments" | "results" | "care_tasks" | "handoffs" | "referrals", DepartedRow[]>;
 export const getDepartedWork = () => v1<DepartedWork>("staff/departed-work");
 /** Give a team member one more role here, or end one with a reason (DEV-444). */
 export const addMemberRole = (id: string, role: string) =>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { decidePartnerDispute, downloadAttachment, getAttachments, getPartnerRequestsPage, getPartners, getPatients, getResultSummary, getTrend, type Attachment, placeOrder, reviewPartnerResult, type PartnerChoice, type TrendPoint } from "../api";
+import { decidePartnerDispute, downloadAttachment, getAttachments, getPartnerRequestsPage, getPartners, getPatients, getResultSummary, getTrend, type Attachment, placeOrder, reviewPartnerResult, acceptFollowup, type PartnerChoice, type TrendPoint } from "../api";
 import type { PartnerRequest, PatientRow, ResultSummary, ResultValue } from "../types";
 import { Card, Pill } from "../ui";
 import { t } from "@shared/i18n";
@@ -36,6 +36,14 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
       setError(code === "POLICY_DENIED" ? t("clin.res.onlyTreating")
         : code === "CONFLICT_VERSION" ? t("clin.res.cannotReview")
         : err instanceof Error ? err.message : t("common.didNotWork"));
+    } finally { setBusy(false); }
+  }
+  async function takeOn() {
+    setBusy(true); setError("");
+    try { await acceptFollowup(r.id); onChanged(); }
+    catch (err) {
+      const code = (err as { code?: string }).code;
+      setError(code === "POLICY_DENIED" ? t("clin.res.onlyTreating") : err instanceof Error ? err.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
   const state = STATE[r.state];
@@ -89,6 +97,16 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
         <div className="notice" role="status">
           {t("clin.res.withdrewBefore")} <b>{t("clin.res.withdrewWord")}</b> {t("clin.res.withdrewAfter")}
         </div>
+      )}
+      {r.state === "reviewed" && !r.withdrawn && !r.needs_rereview && r.dispute !== "open" && r.dispute !== "not_theirs" && (
+        r.followup_accepted
+          ? <small role="status">{t("clin.res.followupBy", { name: r.followup_by_name ?? "" })}</small>
+          : (
+            <div>
+              <button className="btn ghost" disabled={busy} onClick={() => void takeOn()}>{t("clin.res.takeFollowup")}</button>
+              <small style={{ display: "block", marginTop: 4 }}>{t("clin.res.followupNote")}</small>
+            </div>
+          )
       )}
       {r.state === "result_available" && !r.result_preliminary && !r.withdrawn && (
         <div>

@@ -409,7 +409,7 @@ export const releaseStep = (id: string, step: "sign" | "veto" | "evaluate", body
   v1<{ release: ReleaseReadiness }>(`platform/readiness/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 
 export interface PackManifest {
-  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string> };
+  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string>; emergency_alternatives?: { name: string; phone: string }[] };
   capabilities: Record<string, boolean>;
   evidence: Record<string, string>;
   validity: { expires_on: string | null };
@@ -429,6 +429,7 @@ export interface PackRow {
   approvals: Record<string, { by: string; at: string }>;
   missing: string[];
   expired: boolean;
+  days_left: number | null;                             // until the review date (DEV-604)
   signature: { key_id: string; valid: boolean } | null;   // DEV-210: null unless signed
 }
 /** Per country with a pack: what a signed, current pack switches on now, and for how many customers. */

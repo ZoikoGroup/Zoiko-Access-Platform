@@ -6612,7 +6612,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "cancel | review. Reviewing is a clinician's own step: delivery is never review."
+    "summary": "cancel | review | followup. Reviewing is a clinician's own step: delivery is never review.     followup: a clinician takes on the next step after a review (DEV-610)."
    }
   },
   "/family": {

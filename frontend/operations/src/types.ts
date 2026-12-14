@@ -430,6 +430,8 @@ export interface Escalation {
   status: "open" | "reached";
   attempts: number;
   created_at: string;
+  reason?: string;
+  subject?: string;
 }
 
 export interface FeeRow {

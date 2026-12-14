@@ -216,7 +216,10 @@ def shared_identity(r: ExchangeRequest) -> dict[str, str] | None:
 
 def clinic_dict(r: ExchangeRequest) -> dict[str, Any]:
     """What the sending clinic sees."""
+    followup = _followup_by(r)
     return {
+        "followup_accepted": bool(followup),
+        "followup_by": followup,
         "id": r.public_id,
         "ref_no": r.ref_no,
         "kind": r.kind,
@@ -306,6 +309,7 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
         # AT14 (DEV-493): a withdrawn report is never shown to the patient as reviewed.
         "state": "withdrawn" if isinstance(r.withdrawn_at, dt.datetime) else r.state,
         "reviewed_final": reviewed_final(r),
+        "followup_accepted": bool(_followup_by(r)),      # T-57: never who
         "consent": consent_of(r),
         "consent_expires_at": r.consent_expires_at.isoformat() if r.consent_expires_at else None,
         "created_at": r.created_at.isoformat(),
@@ -318,6 +322,7 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
         "dispute": r.dispute_state or None,
         "fulfilment": r.fulfilment or None,
         "person": r.person_ref,
+        "on_hold": r.on_hold_at is not None,
     }
 
 
@@ -639,6 +644,43 @@ def clinic_step(
         return {**clinic_dict(row), "changed": True}
 
 
+# ------------------------------------------------ who takes the next step (GHE-13 T-57, DEV-610)
+FOLLOWUP = "followup_accepted"
+
+
+def _followup_by(r: ExchangeRequest) -> str:
+    """The clinician who took on the next step after the CURRENT review, or "". A correction or a
+    withdrawal makes an earlier acceptance count for nothing: it was about another result."""
+    if (r.state != State.REVIEWED or r.needs_rereview or r.withdrawn_at is not None
+            or r.reviewed_at is None):
+        return ""
+    found = ExchangeEvent.objects.filter(
+        request=r, what=FOLLOWUP, created_at__gte=r.reviewed_at, **_scope()
+    ).order_by("-seq").values_list("actor_ref", flat=True).first()
+    return found or ""
+
+
+def accept_followup(*, request_ref: str, tenant_ref: str, actor_ref: str) -> dict[str, Any]:
+    """A clinician of the sending clinic takes on what happens next with a reviewed result. Kept
+    as a step in the request's own history; reviewing is not the same as taking it on."""
+    with transaction.atomic():
+        row = (
+            ExchangeRequest.objects.select_for_update()
+            .filter(public_id=request_ref, from_tenant_ref=tenant_ref, **_scope())
+            .first()
+        )
+        if row is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        if (row.state != State.REVIEWED or row.needs_rereview or row.withdrawn_at is not None
+                or row.dispute_state in ("open", "not_theirs")):
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if _followup_by(row):
+            return {**clinic_dict(row), "changed": False}
+        _event(row, FOLLOWUP, "clinic", actor_ref)
+        _audit(actor_ref, "exchange.followup_accepted", row)
+        return {**clinic_dict(row), "changed": True}
+
+
 def announce_reviewed(*, request_ref: str, person_ref: str, kind: str) -> None:
     """Tell the clinic's own space that a doctor reviewed a result, so the patient can be told
     (DEV-166). Runs with the CLINIC's tenant bound and inside its transaction: references only."""
@@ -901,6 +943,8 @@ def grant_consent(
             return patient_dict(row)
         if consent_of(row) not in (Consent.PENDING, "expired"):
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if row.on_hold_at is not None:        # AT34 (DEV-608): nothing is shared while on hold
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["on_hold"])
         ctx = require_context()
         row.shared_identity_enc = encrypt(
             json.dumps({"name": name, "birth_date": birth_date}),

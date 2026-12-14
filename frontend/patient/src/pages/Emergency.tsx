@@ -26,3 +26,19 @@ export function EmergencyNumber({ number }: { number: string | null }) {
   if (!number) return null;
   return <p>{t("help.yourNumber")} <a href={`tel:${number.replace(/[^+0-9]/g, "")}`}><bdi dir="ltr"><b>{number}</b></bdi></a>.</p>;
 }
+
+/** Who else to call when that number cannot be reached (DEV-606), as the approved pack lists them. */
+export function EmergencyAlternatives({ emergency }: { emergency: Emergency }) {
+  const others = emergency.alternatives ?? [];
+  if (others.length === 0) return null;
+  return (
+    <>
+      <p style={{ marginBottom: 4 }}><b>{t("help.cannotGetThrough")}</b></p>
+      <ul style={{ marginTop: 0, overflowWrap: "anywhere" }}>
+        {others.map((one) => (
+          <li key={one.phone}><bdi>{one.name}</bdi>: <a href={`tel:${one.phone.replace(/[^+0-9]/g, "")}`}><bdi dir="ltr">{one.phone}</bdi></a></li>
+        ))}
+      </ul>
+    </>
+  );
+}

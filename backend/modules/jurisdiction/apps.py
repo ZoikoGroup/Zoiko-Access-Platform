@@ -1,6 +1,12 @@
 from django.apps import AppConfig
 
 
+def _pack_expiry() -> int:
+    from .expiry import check
+
+    return check()
+
+
 def _pack_drift() -> int:
     from .drift import check
 
@@ -20,3 +26,7 @@ class JurisdictionConfig(AppConfig):
         from .drift import CHECK_EVERY_SECONDS
 
         periodic.register("jurisdiction.pack_drift", CHECK_EVERY_SECONDS, _pack_drift)
+        # A review date coming up or passed (AT-28, DEV-604).
+        from .expiry import CHECK_EVERY_SECONDS as EXPIRY_EVERY_SECONDS
+
+        periodic.register("jurisdiction.pack_expiry", EXPIRY_EVERY_SECONDS, _pack_expiry)

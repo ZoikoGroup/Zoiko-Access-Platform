@@ -51,6 +51,7 @@
   "POST /clinician/referrals",
   "POST /exchange/requests",
   "POST /exchange/requests/{x}/dispute",
+  "POST /exchange/requests/{x}/followup",
   "POST /exchange/requests/{x}/review",
   "POST /messages/threads/{x}/reply",
   "POST /my/push",
