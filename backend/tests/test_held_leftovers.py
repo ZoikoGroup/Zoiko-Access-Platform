@@ -118,3 +118,17 @@ def test_cancelling_the_request_closes_what_was_held(exchange_world, how):
     assert r.status_code == 200, r.content
     assert held(clinic) == [] and closed(clinic)[0]["why"] == "cancelled"
     cannot_release(clinic, old["id"])
+
+
+def test_a_late_copy_of_a_replaced_correction_waits_for_a_person(exchange_world):
+    """GHE-13 T-37: it does not undo the newer correction by arriving after it."""
+    clinic, lab, request_id = known_patient(exchange_world)
+    deliver(lab, request_id, summary="First", flag="normal")
+    correct(lab, request_id, "Second")
+    correct(lab, request_id, "Third")
+    late = correct(lab, request_id, "Second")
+    assert late["held"] is True and late["result_version"] == 3
+    (one,) = held(clinic)
+    assert one["reason"] == "older_version" and one["is_correction"] is True
+    release(clinic, one["id"])                      # two people say it really is the newest
+    assert sent_row(clinic, request_id)["result_version"] == 4

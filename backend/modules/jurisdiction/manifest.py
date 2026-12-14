@@ -28,6 +28,7 @@ NOT_BUILT: frozenset[str] = frozenset()
 EVIDENCE_KINDS = ("legal", "dpia", "cyber", "clinical")
 EVIDENCE_STATES = ("PENDING", "PROVIDED", "NOT_APPLICABLE_REVIEW_NEEDED")
 REQUIRED_TO_SIGN = ("legal", "dpia", "cyber")      # clinical may be "needs review", never PENDING
+SCHEMA_VERSION = 1
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
 _SLUG = re.compile(r"^[a-z][a-z0-9-]{2,60}$")
 _SERVICE = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
@@ -95,8 +96,14 @@ def _alternatives(given: Any) -> list[dict[str, str]]:
 
 def normalize(raw: Any) -> dict[str, Any]:
     """Return the manifest in one canonical shape, or refuse it. Unknown keys are refused."""
-    if not isinstance(raw, dict) or set(raw) - {"settings", "capabilities", "evidence", "validity"}:
+    if not isinstance(raw, dict) or set(raw) - {"schema_version", "settings", "capabilities",
+                                                "evidence", "validity"}:
         raise _bad("manifest")
+    # AT-11: a pack written for a later shape is refused, not half understood. Version 1 is what
+    # an unmarked pack is, and is not kept, so packs signed before keep their fingerprint.
+    version = raw.get("schema_version", SCHEMA_VERSION)
+    if type(version) is not int or version != SCHEMA_VERSION:
+        raise _bad("schema_version")
     settings = raw.get("settings") or {}
     if not isinstance(settings, dict) or set(settings) - {
         "data_request_days", "emergency_number", "default_language", "time_zone", "emergency_text",

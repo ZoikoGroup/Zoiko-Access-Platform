@@ -6,6 +6,7 @@ import json
 import pytest
 
 from foundation.cell_context import tenant_transaction
+from foundation.errors import ZoikoError
 from modules.evidence.models import AuditEvent
 from modules.jurisdiction.manifest import fingerprint, normalize
 from tests.test_api import API
@@ -84,6 +85,15 @@ def status_of(w, pack):
 
 
 # ------------------------------------------------------------------ the content
+def test_a_pack_for_another_schema_version_is_refused_and_version_1_changes_nothing(world):
+    """GHE-04 AT-11."""
+    assert normalize({**full(days=30), "schema_version": 1}) == normalize(full(days=30))
+    for version in (2, 0, "1", True, None):
+        with pytest.raises(ZoikoError) as refused:
+            normalize({**full(days=30), "schema_version": version})
+        assert list(refused.value.fields) == ["schema_version"], version
+
+
 def test_a_draft_is_created_with_a_fingerprint_and_nothing_enabled_by_default(world):
     pack = make(world, manifest={})
     assert pack["status"] == "draft" and pack["revision"] == 1 and len(pack["content_hash"]) == 64

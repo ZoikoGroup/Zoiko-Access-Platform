@@ -1341,6 +1341,23 @@ def _earlier_versions(row: ExchangeRequest) -> list[dict[str, Any]]:
     return out
 
 
+def _already_replaced(row: ExchangeRequest, sent: tuple[Any, ...]) -> bool:
+    """Is this exactly a version that a later one has since replaced (GHE-13 T-37)? Then it may be
+    an old message arriving late, so a person decides. `sent` is (report number, rating, summary,
+    kind of correction, values, preliminary)."""
+    for v in ExchangeResultVersion.objects.filter(
+            request=row, result_ref=sent[0], result_flag=sent[1], correction=sent[3],
+            preliminary=sent[5], **_scope()):
+        try:
+            text = decrypt(v.summary_enc, tenant_id=row.tenant_id,
+                           context=f"exchange:{row.public_id}:result") if v.summary_enc else ""
+        except CryptoError:
+            continue
+        if text == sent[2] and _open_values(row, v.values_enc) == sent[4]:
+            return True
+    return False
+
+
 def correct_result(
     *,
     request_ref: str,
@@ -1401,6 +1418,10 @@ def correct_result(
             return {**partner_dict(row), "changed": False}  # the same correction again
         if not checked:
             mismatch = _mismatch(row, order_ref, patient_birth_date)
+            if not mismatch and _already_replaced(
+                    row, (result_ref, flag, clean_summary, correction, clean_values,
+                          bool(preliminary))):
+                mismatch = "older_version"      # T-37: a late copy never undoes a newer one
             if mismatch:
                 _hold(row, mismatch, actor_ref, {
                     "correction": str(correction), "result_ref": result_ref,
