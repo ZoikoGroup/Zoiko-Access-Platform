@@ -49,6 +49,14 @@ def dummy_cm(ctx=None, *args, **kwargs):
         yield ctx
 
 
+
+@pytest.fixture(autouse=True)
+def nobody_challenges_their_record():
+    """These tests mock the database away, so the identity-challenge lookup is mocked too."""
+    with patch("modules.integration.fhir.rights.identity_challenged", return_value=set()):
+        yield
+
+
 class DummyClient:
     def __init__(
         self,

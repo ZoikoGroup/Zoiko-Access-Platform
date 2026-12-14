@@ -18,6 +18,8 @@ class RequestType(models.TextChoices):
     RESTRICTION = "restriction", "Limit how you use my data"
     OBJECTION = "objection", "I object to how you use my data"
     CONSENT_WITHDRAWAL = "consent_withdrawal", "I withdraw my consent"
+    # GHE-06 AT-40 (DEV-619): while this is open, results for the person are held.
+    IDENTITY = "identity", "Something in my record is about someone else"
 
 
 class CaseState(models.TextChoices):

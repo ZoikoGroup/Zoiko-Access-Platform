@@ -8,7 +8,7 @@ import { Card, Patient, Pill, type PillKind } from "../ui";
 const WORDS: Record<string, MessageKey> = {
   access: "ops.rights.wordAccess", correction: "ops.rights.wordCorrection",
   portability: "ops.rights.wordPortability", restriction: "ops.rights.wordRestriction",
-  objection: "ops.rights.wordObjection", consent_withdrawal: "ops.rights.wordConsentWithdrawal",
+  objection: "ops.rights.wordObjection", consent_withdrawal: "ops.rights.wordConsentWithdrawal", identity: "ops.rights.wordIdentity",
   erasure: "ops.rights.wordErasure",
 };
 const STATE: Record<RightsCase["state"], { textKey: MessageKey; kind: PillKind }> = {

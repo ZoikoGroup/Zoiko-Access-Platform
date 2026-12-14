@@ -21,6 +21,7 @@ from foundation.cell_context import tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from modules.evidence import api as evidence
 from modules.exchange import api as exchange
+from modules.rights import api as rights
 from modules.trust import api as trust
 
 from .support import endpoint, json_body
@@ -29,10 +30,12 @@ IDENTITY_CHECK = "identity_check"
 
 
 def identity_held(person_refs: list[str]) -> set[str]:
-    """Which of these patients are in a duplicate-record case still waiting for a decision.
-    Runs in the customer's own space (where the cases are)."""
+    """Which of these patients are in doubt: a duplicate-record case still waiting for a decision,
+    or their own open report that something in their record is about someone else (AT-40).
+    Runs in the customer's own space (where both are)."""
     with tenant_transaction():
-        return trust.open_case_people(sorted(set(person_refs)))
+        refs = sorted(set(person_refs))
+        return trust.open_case_people(refs) | rights.identity_challenged(refs)
 
 
 def refuse_if_identity_held(person_ref: str) -> None:
