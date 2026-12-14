@@ -261,7 +261,8 @@ jobs:
   # UK Core conformance (A9): every kind of FHIR message Zoiko sends or accepts, made by the code real
   # messages use, checked by the official HL7 FHIR validator against the pinned UK Core package
   # (fhir.r4.ukcore.stu2 2.0.2). Zoiko's own checker holds only the rules we are sure of; this
-  # proves what it lets through is real UK Core. Terminology is not checked (no NHS server here).
+  # proves what it lets through is real UK Core, and that every broken example it holds is refused
+  # by the profile too (DEV-602, T-25). Terminology is not checked (no NHS server here).
   ukcore:
     runs-on: ubuntu-latest
     timeout-minutes: 30

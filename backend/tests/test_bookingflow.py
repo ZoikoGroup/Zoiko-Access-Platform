@@ -226,7 +226,8 @@ def test_a_lost_reply_leaves_the_booking_requested_and_a_manual_settlement_is_no
     assert [o["subject_ref"] for o in waiting["attention"]] == [booking]
     (op,) = flow.operations(booking)
     settled = flow.web.post(f"staff/connector/{op['public_id']}/resolve",
-                            {"outcome": "confirmed"}, subject="desk")
+                            {"outcome": "confirmed", "note": "Phoned the clinic's provider"},
+                            subject="desk")
     assert settled.status_code == 200, settled.content
     flow.pump()
     assert flow.status(booking) == "requested"            # a person's word is not the provider's

@@ -40,7 +40,13 @@ def world():
     return w
 
 
+# T-44 (DEV-611): what a certification covers; enrolling with it, unless a test says otherwise.
+SCOPE = {"regions": ["GB"], "use_cases": ["booking", "lab_order"], "contract_ref": "MSA-2026-001"}
+
+
 def step(world, name, who, key="acme-booking", **body):
+    if name == "enrol" and not body:
+        body = dict(SCOPE)
     return world.client.post(API + f"platform/connectors/{key}/{name}", json.dumps(body),
                              content_type="application/json",
                              **world.header(world.tenant_public_id, who))

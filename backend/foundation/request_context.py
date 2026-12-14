@@ -1,6 +1,8 @@
 """The id that ties one request to its logs, audit rows and error responses."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import logging
 import re
 import uuid
@@ -159,3 +161,31 @@ class RequestIdFilter(logging.Filter):
                 request_id = str(meta.get(META_KEY, "-"))
         record.request_id = request_id
         return True
+
+
+# Where the current call came from, for the audit record (API trace T-49; DEV-506): which door of
+# the API ("staff", "auth", "partners"...) and a masked network fingerprint, never the address
+# itself. The fingerprint is keyed, so the address cannot be recovered by trying every address;
+# the same address gives the same fingerprint, so a reader can still see calls came from one place.
+# Outside a request (a scheduled job, the worker) it stays "system".
+_origin: ContextVar[str] = ContextVar("origin", default="system")
+_DOOR = re.compile(r"^/api/v1/([a-z][a-z0-9_-]{0,15})")
+
+
+def origin_label(path: str, address: str, key: str) -> str:
+    match = _DOOR.match(path or "")
+    door = match.group(1) if match else "web"
+    net = hmac.new(key.encode(), (address or "unknown").encode(), hashlib.sha256).hexdigest()[:12]
+    return f"{door}:{net}"
+
+
+def set_origin(value: str) -> Token[str]:
+    return _origin.set(value[:32])
+
+
+def reset_origin(token: Token[str]) -> None:
+    _origin.reset(token)
+
+
+def get_origin() -> str:
+    return _origin.get()

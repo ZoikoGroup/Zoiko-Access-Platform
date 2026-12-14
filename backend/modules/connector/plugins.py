@@ -77,6 +77,7 @@ class HttpAdapter:
     """A partner that speaks Zoiko's simple JSON contract (see the module's description)."""
 
     idempotent = True
+    auth_scheme = "hmac_sha256"       # every call is signed with the shared secret (T-48, DEV-612)
 
     def __init__(self, key: str, url: str, secret: str, profile_version: str = "1") -> None:
         self.key, self.url, self._secret = key, url.rstrip("/"), secret

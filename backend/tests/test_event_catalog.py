@@ -107,3 +107,67 @@ def test_a_published_event_must_match_its_catalogue_entry():
 def test_an_event_the_catalogue_does_not_know_is_left_to_the_scan():
     from foundation.outbox import _check_against_catalogue as check
     check("something.new.v1", "anything", {"whatever": "x"})
+
+
+# ------------------------------------------------- field types and the official schema (DEV-600)
+def test_the_document_passes_the_official_asyncapi_30_schema():
+    jsonschema = pytest.importorskip("jsonschema")
+    official = json.loads((ROOT / "foundation" / "schemas" / "asyncapi-3.0.0.json")
+                          .read_text(encoding="utf-8"))
+    validator = jsonschema.Draft7Validator(official)
+    assert list(validator.iter_errors(event_catalog.build_asyncapi())) == []
+    broken = event_catalog.build_asyncapi()
+    broken["operations"]["publish_slot_opened_v1"]["action"] = "shout"
+    assert list(validator.iter_errors(broken))                 # it really checks
+
+
+def test_every_field_has_a_type_and_states_list_their_models_values():
+    from django.apps import apps
+
+    for name in ALL:
+        for field, rule in event_catalog.schema_of(name)["properties"].items():
+            assert rule["type"] == "string"
+            assert {"pattern", "enum", "maxLength"} & set(rule), (name, field)
+            if field.endswith("_ref"):
+                assert rule["pattern"] == event_catalog.REF_PATTERN
+    booking = apps.get_model("scheduling", "Booking")._meta.get_field("status")
+    assert event_catalog.schema_of("booking.confirmed.v1")["properties"]["status"]["enum"] == \
+        sorted(v for v, _ in booking.choices)
+    for (about, field), source in event_catalog.CHOICES.items():
+        assert any(ALL[n][0] == about and field in (*ALL[n][1], *ALL[n][2]) for n in ALL), source
+
+
+def test_a_published_value_the_catalogue_does_not_allow_stops_in_tests_and_logs_in_production(
+        settings, caplog):
+    from foundation.outbox import OutboxError
+    from foundation.outbox import _check_against_catalogue as check
+    good = {"booking_ref": "b1", "status": "confirmed", "attendance": "attended"}
+    check("booking.attendance.v1", "booking", good)
+    settings.ZOIKO_STRICT_EVENTS = True
+    for wrong in ({**good, "attendance": "maybe"}, {**good, "booking_ref": "has space"},
+                  {**good, "status": 3}):
+        with pytest.raises(OutboxError):
+            check("booking.attendance.v1", "booking", wrong)
+    settings.ZOIKO_STRICT_EVENTS = False
+    check("booking.attendance.v1", "booking", {**good, "attendance": "maybe"})
+    logged = [r.getMessage() for r in caplog.records if r.name == "zoiko.outbox"]
+    assert logged == ["event_off_catalogue type=booking.attendance.v1 fields=attendance"]
+
+
+def test_a_delivered_webhook_body_matches_the_documented_envelope():
+    import datetime as dt
+    import uuid
+
+    jsonschema = pytest.importorskip("jsonschema")
+    from foundation.outbox import PublishedEvent
+    from modules.integration.services import _body_of
+
+    event = PublishedEvent(
+        event_id=uuid.uuid4(), event_type="slot.opened.v1", schema_version=1,
+        aggregate_type="service", aggregate_ref="svc1", ordering_key="service:svc1",
+        correlation_id="c", causation_id="", occurred_at=dt.datetime.now(dt.timezone.utc),
+        cell_id="DEV-01", tenant_id=uuid.uuid4(), payload={"service_ref": "svc1"})
+    body = json.loads(_body_of(event))
+    doc = event_catalog.build_asyncapi()
+    jsonschema.validate(body, doc["components"]["schemas"]["Envelope"])
+    jsonschema.validate(body["data"], doc["components"]["messages"]["slot_opened_v1"]["payload"])

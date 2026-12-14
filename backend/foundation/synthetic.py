@@ -123,7 +123,10 @@ CONFORMANCE_PROFILES = {
     "DiagnosticReport": _UKCORE + "UKCore-DiagnosticReport-Lab",
     "Observation": _UKCORE + "UKCore-Observation-Lab",
     "Bundle": None,
+    "Provenance": None,       # Zoiko only sends these (DEV-605); checked against base FHIR R4
 }
+# Kinds Zoiko builds for others and never takes in, so its intake checker does not accept them.
+SENT_ONLY = {"Provenance"}
 
 
 def _value(oid: str, subject: str, value: float, flag: str, low: float, high: float,
@@ -163,4 +166,47 @@ def conformance_samples() -> list[tuple[str, dict[str, Any]]]:
               "result": [{"reference": f"Observation/{v['id']}"} for v in values]}
     out.append(("bundle-report-with-values",
                 {**fhir.collection(report, values), "id": "synthetic-001-bundle"}))
+    # A correction's provenance (DEV-605): version 2 of a report, from its source message, revising
+    # version 1. The delivery id and digest are made up.
+    out.append(("provenance-correction", fhir.provenance(
+        "synthetic-001-request", 2, recorded="2026-12-11T09:30:00+00:00",
+        source_name="Synthetic Lab", via="fhir", delivery_id="synthetic-delivery-0002",
+        digest="0" * 64, issued="2026-12-11T09:00:00+00:00")))
     return out
+
+
+# Each breaks ONE rule the published profile itself enforces (a required element, a required
+# value set, a fixed category, a Bundle entry's fullUrl). Zoiko's checker must hold every one
+# (tests/test_ukcore_conformance.py) and the official validator must report an error on every one
+# (scripts/ukcore_conformance.py), so the two are shown to agree on what a profile refuses
+# (GHE-13 T-25, DEV-602). (name, resource, the element that is wrong)
+def nonconformance_samples() -> list[tuple[str, dict[str, Any], str]]:
+    good = dict(conformance_samples())
+    order, report = good["order-normal"], good["report-normal"]
+    value = good["value-v1"]
+    bundle = good["bundle-report-with-values"]
+
+    def without(r: dict[str, Any], name: str) -> dict[str, Any]:
+        return {k: v for k, v in r.items() if k != name}
+
+    def bad_flag(r: dict[str, Any]) -> dict[str, Any]:
+        return {**r, "interpretation": [{"coding": [{"system": _INTERPRETATION, "code": "CRIT"}]}]}
+
+    unnamed = {**bundle, "entry": [{"resource": e["resource"]} for e in bundle["entry"]]}
+    return [
+        ("broken-order-no-status", without(order, "status"), "status"),
+        ("broken-order-no-intent", without(order, "intent"), "intent"),
+        ("broken-order-no-subject", without(order, "subject"), "subject"),
+        ("broken-order-bad-intent", {**order, "intent": "wish"}, "intent"),
+        ("broken-report-no-status", without(report, "status"), "status"),
+        ("broken-report-no-code", without(report, "code"), "code"),
+        ("broken-report-no-subject", without(report, "subject"), "subject"),
+        ("broken-report-no-category", without(report, "category"), "category"),
+        ("broken-report-bad-status", {**report, "status": "done"}, "status"),
+        ("broken-value-no-status", without(value, "status"), "status"),
+        ("broken-value-no-code", without(value, "code"), "code"),
+        ("broken-value-no-category", without(value, "category"), "category"),
+        ("broken-value-bad-status", {**value, "status": "complete"}, "status"),
+        ("broken-value-bad-flag", bad_flag(value), "interpretation"),
+        ("broken-bundle-no-full-url", unnamed, "entry"),
+    ]

@@ -46,6 +46,17 @@ READ = "read:integration"
 # R10: a partner developer manages its own keys and webhooks (DEV-161)
 MANAGING_ROLES = frozenset({"R13", "R10"})
 FAMILIES = ("booking.", "delegation.", "family.", "message.", "professional.", "slot.", "waitlist.")
+# Who an address belongs to and which event families it may ever be sent (API trace T-61,
+# DEV-592). The customer's own system may take every family. An employer or a payer may take only
+# families that never concern a person (a clinician's listing, a free time): bookings, messages,
+# family links, delegations and waiting lists say that someone is seeking or receiving care, which
+# is health information an employer or payer is not entitled to through this channel. No law or
+# role that would allow more is modelled, so none is allowed.
+RECEIVER_FAMILIES: dict[str, tuple[str, ...]] = {
+    "clinic_system": FAMILIES,
+    "employer": ("professional.", "slot."),
+    "payer": ("professional.", "slot."),
+}
 MAX_ENDPOINTS = 10
 MAX_TOPICS = 10
 MAX_ATTEMPTS = 8
@@ -86,7 +97,7 @@ def endpoint_dict(ep: WebhookEndpoint, *, with_permit: bool = False) -> dict[str
         "public_id": ep.public_id, "label": ep.label, "url": ep.url, "topics": list(ep.topics),
         "key_id": ep.key_id, "state": ep.state, "created_at": ep.created_at.isoformat(),
         "verified_at": ep.verified_at.isoformat() if ep.verified_at else None,
-        "failure_streak": ep.failure_streak,
+        "failure_streak": ep.failure_streak, "receiver_kind": ep.receiver_kind,
     }
     if with_permit:   # Zoiko's approval of the address (DEV-384): none, proposed, approved ...
         out["address_permit"] = egress.state_for(
@@ -112,12 +123,17 @@ def _clean_label(value: str) -> str:
     return text
 
 
-def _clean_topics(topics: list[str]) -> list[str]:
+def may_receive(receiver_kind: str, event_type: str) -> bool:
+    """May an address of this kind be sent an event of this type (DEV-592)? Unknown kinds: no."""
+    return event_type.startswith(RECEIVER_FAMILIES.get(receiver_kind, ()))
+
+
+def _clean_topics(topics: list[str], receiver_kind: str = "clinic_system") -> list[str]:
     if not isinstance(topics, list) or not 1 <= len(topics) <= MAX_TOPICS:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["topics"])
     clean = sorted({str(t) for t in topics})
     for topic in clean:
-        if not _TOPIC.match(topic) or not topic.startswith(FAMILIES):
+        if not _TOPIC.match(topic) or not may_receive(receiver_kind, topic):
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["topics"])
     return clean
 
@@ -142,12 +158,16 @@ def _own(ref: str) -> WebhookEndpoint:
 
 def create_endpoint(
     *, label: str, url: str, topics: list[str], organization_ref: str | None,
-    actor_public_id: str, decision: policy.Decision,
+    actor_public_id: str, decision: policy.Decision, receiver_kind: Any = "clinic_system",
 ) -> dict[str, Any]:
-    """Register an address. The signing secret is returned ONCE, here; it is stored sealed."""
+    """Register an address. The signing secret is returned ONCE, here; it is stored sealed. An
+    employer's or payer's address may only ask for events that never concern a person (DEV-592):
+    anything else is refused with field "topics"."""
     _managed(decision, actor_public_id, organization_ref)
     name = _clean_label(label)
-    chosen = _clean_topics(topics)
+    if not isinstance(receiver_kind, str) or receiver_kind not in RECEIVER_FAMILIES:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["receiver_kind"])
+    chosen = _clean_topics(topics, receiver_kind)
     try:
         check_url_shape(url)
     except UnsafeTarget as exc:
@@ -158,13 +178,14 @@ def create_endpoint(
             raise ZoikoError(ErrorCode.RATE_LIMITED)
         key_id, secret = _new_secret()
         row = WebhookEndpoint(label=name, url=url, topics=chosen, key_id=key_id, secret_enc="",
-                              created_by_ref=actor_public_id, **_scope())
+                              created_by_ref=actor_public_id, receiver_kind=receiver_kind,
+                              **_scope())
         row.secret_enc = encrypt(secret, tenant_id=row.tenant_id,
                                  context=_secret_context(row.public_id))
         row.save()
         record(actor_ref=actor_public_id, action="integration.endpoint_created",
                object_type="webhook_endpoint", object_ref=row.public_id,
-               outcome=AuditOutcome.ALLOWED)
+               outcome=AuditOutcome.ALLOWED, details={"receiver_kind": receiver_kind})
         # Ask Zoiko to approve the address before anything is sent there (DEV-384). A raw IP
         # number can never be approved, so it is not asked for (it then receives nothing).
         host = egress.host_of(url)
@@ -354,6 +375,8 @@ def enqueue(event: PublishedEvent) -> None:
     now = utc_now()
     for ep in WebhookEndpoint.objects.filter(state=EndpointState.ACTIVE, **_scope()):
         if not any(event.event_type.startswith(t) for t in ep.topics):
+            continue
+        if not may_receive(ep.receiver_kind, event.event_type):    # never, whatever it asked for
             continue
         WebhookDelivery.objects.get_or_create(
             endpoint=ep, event_id=event.event_id,

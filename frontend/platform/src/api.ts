@@ -600,9 +600,19 @@ export interface ConnectorCert {
   public_id: string; connector_key: string; profile_version: string;
   stage: "sandbox" | "certified" | "live" | "suspended";
   enrolled_by: string; certified_by: string; live_by: string; note: string; created_at: string;
+  /** T-44 (DEV-611): what it is certified for; nothing is certified or live without all three. */
+  regions?: string[]; use_cases?: string[]; contract_ref?: string; scoped?: boolean;
+  /** T-48 (DEV-612): how it authenticates, its compatibility check, and a carried-over version. */
+  auth_scheme?: string; compatibility?: Compatibility; carried_from_version?: string | null;
+}
+export interface Compatibility {
+  ok: boolean; problems: string[]; risk: "new" | "low" | "high"; reasons: string[];
+  against: { profile_version: string; auth_scheme: string } | null;
+  profile_version: string; auth_scheme: string; checked_at: string;
 }
 export interface ConnectorRow {
   connector_key: string; profile_version: string; simulated: boolean; certification: ConnectorCert | null;
+  auth_scheme?: string; change?: Compatibility | null;
   source?: "built_in" | "plugin" | "http";
 }
 export interface NotLoaded { name: string; reason: string }
@@ -616,7 +626,7 @@ export const getConnectors = () =>
   v1<{ connectors: ConnectorRow[]; can_write: boolean; can_attest: boolean; not_loaded?: NotLoaded[]; applications?: CertApplicationRow[] }>("platform/connectors");
 export const decideCertApplication = (id: string, step: "accept" | "decline", note = "") =>
   v1<{ application: CertApplicationRow }>(`platform/certification-applications/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify({ note }) });
-export const connectorStep = (key: string, step: "enrol" | "certify" | "live" | "suspend", body: Record<string, unknown> = {}) =>
+export const connectorStep = (key: string, step: "enrol" | "scope" | "certify" | "carry_over" | "live" | "suspend", body: Record<string, unknown> = {}) =>
   v1<{ certification: ConnectorCert }>(`platform/connectors/${encodeURIComponent(key)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 
 // Partners' local codes and their SNOMED CT match (DEV-322).

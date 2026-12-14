@@ -52,10 +52,12 @@ def world():
 
 def certify_live(world, key="acme-booking"):
     """DEV-230: a real partner must be certified and live before a clinic may use it."""
+    from tests.test_connector_certification import SCOPE
     from tests.test_platform import API
 
     for name, who in (("enrol", "sam"), ("certify", "iyer"), ("live", "tess")):
-        r = world.client.post(API + f"platform/connectors/{key}/{name}", "{}",
+        r = world.client.post(API + f"platform/connectors/{key}/{name}",
+                              json.dumps(SCOPE if name == "enrol" else {}),
                               content_type="application/json",
                               **world.header(world.tenant_public_id, who))
         assert r.status_code in (200, 201), r.content

@@ -13,7 +13,13 @@ Limits (`RATE_LIMITS` in settings, per minute):
   actor_write  anything else by one signed-in login
   tenant       every request of one customer (all its logins together), EXCEPT safety-critical
                routes (`SAFETY_ROUTES`), so a flood elsewhere never blocks a doctor reviewing a
-               result; those still count towards the login's own limits
+               result
+  cell         every request in one region (cell, all its customers together), again EXCEPT
+               safety-critical routes: one customer's flood cannot take the region down, and the
+               region's cap never blocks safety work (API trace T-51, DEV-591)
+  actor_safety a safety-critical route by one signed-in login: its OWN budget, governed apart
+               from actor_read and actor_write, so a login's other traffic never uses it up and a
+               safety route never uses up the others (DEV-591)
 
 Keys are keyed fingerprints (HMAC under SECRET_KEY): no network address or login is stored.
 
@@ -42,7 +48,7 @@ WINDOW_SECONDS = 60
 KEEP_FOR = dt.timedelta(minutes=10)
 
 DEFAULT_LIMITS = {"ip": 600, "ip_auth": 20, "actor_read": 300, "actor_write": 60,
-                  "tenant": 3000}
+                  "tenant": 3000, "cell": 30000, "actor_safety": 300}
 
 # Routes a clinician needs whatever else is happening at the clinic: never refused by the
 # customer-wide cap (only by the login's own limits). GHE-13: "fairness for safety-dependent
@@ -55,7 +61,26 @@ SAFETY_ROUTES = frozenset({
     "clinician/notes/<str:note_id>/<str:step>",
     "clinician/patients", "clinician/schedule",
     "people/<str:person_id>/death",
+    # DEV-591: moving a clinical pathway and handling a safety incident are safety work too.
+    "staff/workflows/<str:instance_id>/<str:step>",
+    "platform/incidents/<str:incident_id>/acknowledge",
+    "platform/incidents/<str:incident_id>/assess",
+    "platform/incidents/<str:incident_id>/assign",
+    "platform/incidents/<str:incident_id>/handoff",
+    "platform/incidents/<str:incident_id>/followup",
+    "platform/incidents/<str:incident_id>/resolve",
 })
+
+
+def kinds_for(route: str, method: str, actor: str, tenant: str, cell: str
+              ) -> list[tuple[str, str]]:
+    """Which limits one signed-in request counts against (DEV-387, DEV-591). A safety route
+    counts only against the login's own safety budget; anything else against the login's reading
+    or changing budget, the customer's and the region's."""
+    if route in SAFETY_ROUTES:
+        return [("actor_safety", actor)]
+    return [("actor_read" if method in ("GET", "HEAD") else "actor_write", actor),
+            ("tenant", tenant), ("cell", cell)]
 
 
 def mode() -> str:

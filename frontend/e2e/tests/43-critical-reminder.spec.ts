@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { LOGINS, signIn } from "../helpers";
 
-// Robot 43: a critical result still unreviewed after two hours shows that a reminder went out
+// Robot 43: a critical result still unreviewed after an hour shows that a reminder went out
 // (GHE-13 T-59). The list is given by the robot; the rule is covered by test_critical_reminder.py.
 test("the doctor sees that a reminder went out for an unreviewed critical result", async ({ page }) => {
   test.setTimeout(200_000);

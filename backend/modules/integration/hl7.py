@@ -259,3 +259,69 @@ def to_fhir(text: str) -> dict[str, Any]:
         return report
     report["result"] = [{"reference": f"Observation/{o['id']}"} for o in observations]
     return fhir.collection(report, observations)
+
+
+# ------------------------------------------------- acknowledgements (T-26, DEV-603)
+# An HL7 v2 acknowledgement from Zoiko says the message ARRIVED and was stored (enhanced mode
+# "commit accept", CA), never that it was accepted clinically: that is a clinician's review, which
+# no transport answer can stand in for. So Zoiko never answers AA (application accept). CE: Zoiko
+# could not store it now, send it again; CR: refused (for example a delivery id reused with other
+# content), do not send it again unchanged. The text is fixed; nothing from the message is repeated
+# except its own control id, cleaned. GHE-13 T-26.
+ACK_MEDIA_TYPE = "x-application/hl7-v2+er7"
+COMMIT_ACCEPT, COMMIT_ERROR, COMMIT_REJECT = "CA", "CE", "CR"
+ACK_TEXT = {COMMIT_ACCEPT: "Received and stored. Not reviewed by a clinician.",
+            COMMIT_ERROR: "Not stored. Send the message again.",
+            COMMIT_REJECT: "Not stored. Do not send this message again unchanged."}
+
+
+def commit_code(status: int) -> str:
+    """The acknowledgement code for the HTTP status of the intake's answer."""
+    if 200 <= status < 300:
+        return COMMIT_ACCEPT
+    return COMMIT_ERROR if status == 429 or status >= 500 else COMMIT_REJECT
+_CONTROL_ID = re.compile(r"[^A-Za-z0-9.\-_]")
+
+
+def message_type(text: str) -> str:
+    """MSH-9 as "TYPE^EVENT" ("ORU^R01", "ACK" ...), or "" when the text is not HL7 v2."""
+    try:
+        msh = parse(text)[0]
+    except Hl7Error:
+        return ""
+    enc = _field(msh, 2) or "^~\\&"
+    return "^".join(p for p in _field(msh, 9).split(enc[0])[:2] if p)
+
+
+def is_ack(text: str) -> bool:
+    return message_type(text).split("^")[0] == "ACK"
+
+
+def control_id(text: str) -> str:
+    """MSH-10, the sender's id for this message, cleaned (letters, digits, . - _; 64 at most)."""
+    try:
+        return _CONTROL_ID.sub("", _field(parse(text)[0], 10))[:64]
+    except Hl7Error:
+        return ""
+
+
+def ack(text: str, code: str, own_id: str, now: dt.datetime) -> str:
+    """The HL7 v2 acknowledgement of `text`: a transport receipt only (CA, CE or CR, never AA). The
+    sender and receiver of the original swap places; its version and processing id are kept."""
+    if code not in ACK_TEXT:
+        raise ValueError("an acknowledgement is CA, CE or CR: Zoiko never acknowledges clinically")
+    try:
+        msh = parse(text)[0]
+    except Hl7Error:
+        msh = ["MSH"]
+
+    def clean(n: int, size: int) -> str:
+        return _CONTROL_ID.sub("", _field(msh, n))[:size]
+
+    trigger = message_type(text).split("^")[1:2]
+    kind = f"ACK^{trigger[0]}^ACK" if trigger else "ACK"
+    header = ["MSH", "^~\\&", clean(5, 20), clean(6, 20), clean(3, 20), clean(4, 20),
+              now.strftime("%Y%m%d%H%M%S"), "", kind, _CONTROL_ID.sub("", own_id)[:64],
+              clean(11, 1) or "P", clean(12, 8) or "2.5.1"]
+    msa = ["MSA", code, control_id(text), ACK_TEXT[code]]
+    return "|".join(header) + "\r" + "|".join(msa) + "\r"

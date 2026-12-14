@@ -42,3 +42,7 @@ CLINICAL_REFERENCES_ENABLED = env("ZOIKO_CLINICAL_REFERENCES", "true").lower() =
 from django.utils import autoreload as _autoreload  # noqa: E402
 
 _autoreload.StatReloader.SLEEP_TIME = max(1, int(env("ZOIKO_RELOAD_POLL", "4")))  # noqa: F405
+ZOIKO_PARTNER_AUDIENCE = env("ZOIKO_PARTNER_AUDIENCE", "optional")  # noqa: F405  DEV-595
+
+# Every published event value is checked against the catalogue's types (DEV-600).
+ZOIKO_STRICT_EVENTS = True

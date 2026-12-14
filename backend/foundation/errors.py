@@ -22,6 +22,8 @@ class ErrorCode(str, Enum):
     UNAUTHENTICATED = "UNAUTHENTICATED"
     STEP_UP_REQUIRED = "STEP_UP_REQUIRED"
     RATE_LIMITED = "RATE_LIMITED"
+    API_VERSION_UNSUPPORTED = "API_VERSION_UNSUPPORTED"
+    API_VERSION_RETIRED = "API_VERSION_RETIRED"
     # Policy and safety (GHE-11 W17)
     POLICY_DENIED = "POLICY_DENIED"
     JURISDICTION_INACTIVE = "JURISDICTION_INACTIVE"
@@ -57,6 +59,12 @@ CATALOG: dict[ErrorCode, ErrorSpec] = {
         401, "Additional verification required", "Stronger authentication is required.", False),
     ErrorCode.RATE_LIMITED: ErrorSpec(
         429, "Too many requests", "Too many requests. Try again later.", True),
+    ErrorCode.API_VERSION_UNSUPPORTED: ErrorSpec(
+        404, "API version not supported",
+        "This API version does not exist. Use one of the supported versions.", False),
+    ErrorCode.API_VERSION_RETIRED: ErrorSpec(
+        410, "API version retired",
+        "This API version is no longer served. Move to its successor version.", False),
     ErrorCode.POLICY_DENIED: ErrorSpec(
         403, "Not permitted", "This action is not permitted.", False),
     ErrorCode.JURISDICTION_INACTIVE: ErrorSpec(

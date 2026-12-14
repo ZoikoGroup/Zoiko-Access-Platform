@@ -49,11 +49,126 @@ def profile_of(key: str) -> str:
     return str(getattr(adapter, "profile_version", "1"))[:32]
 
 
+def auth_of(key: str) -> str:
+    """How the partner authenticates, as its adapter declares it ("" when it does not say)."""
+    adapter = adapters.get(key)
+    if adapter is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    return str(getattr(adapter, "auth_scheme", "") or "")[:40]
+
+
+def _this(key: str) -> dict[str, str]:
+    """The certification the adapter needs TODAY: its key, version and way of authenticating."""
+    return {"connector_key": key, "profile_version": profile_of(key), "auth_scheme": auth_of(key)}
+
+
+# T-48 (DEV-612): the ways a partner may authenticate, and the automated compatibility check.
+AUTH_SCHEMES = ("", "hmac_sha256", "oauth2_client_credentials", "mtls", "api_key")
+
+
+def _major(version: str) -> str:
+    return version.split(".", 1)[0]
+
+
+def compatibility(key: str, clock: Any = None) -> dict[str, Any]:
+    """Check the adapter this deployment has against the rules and against the partner's last
+    LIVE certification (T-48, DEV-612). Problems block certification. The risk of the change
+    decides the path: `new` (never certified) and `high` (another way of authenticating, another
+    major version, or no longer honouring our key) start again in the sandbox; `low` (a minor
+    version, same authentication, same idempotence) may be carried over by a safety officer.
+    Call with the platform tenant bound."""
+    from foundation.timeutil import utc_now
+
+    adapter = adapters.get(key)
+    if adapter is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    version, auth = profile_of(key), auth_of(key)
+    problems = []
+    if not callable(getattr(adapter, "submit", None)):
+        problems.append("no_submit")
+    if not callable(getattr(adapter, "query", None)):
+        problems.append("no_query")
+    idempotent = getattr(adapter, "idempotent", None)
+    if not isinstance(idempotent, bool):
+        problems.append("idempotence_unstated")
+    if auth not in AUTH_SCHEMES:
+        problems.append("unknown_auth_scheme")
+    if not re.match(r"^[A-Za-z0-9._-]{1,32}$", version):
+        problems.append("bad_profile_version")
+    before = (ConnectorCertification.objects.filter(
+        connector_key=key, stage=CertStage.LIVE, **_scope())
+        .exclude(profile_version=version, auth_scheme=auth).order_by("-created_at").first())
+    reasons: list[str] = []
+    if before is None:
+        risk = "new"
+    else:
+        if before.auth_scheme != auth:
+            reasons.append("auth_changed")
+        if _major(before.profile_version) != _major(version):
+            reasons.append("major_version_changed")
+        if before.idempotent is True and idempotent is not True:
+            reasons.append("idempotence_lost")
+        risk = "high" if reasons else "low"
+    return {"ok": not problems, "problems": problems, "risk": risk, "reasons": reasons,
+            "against": ({"profile_version": before.profile_version,
+                         "auth_scheme": before.auth_scheme} if before else None),
+            "profile_version": version, "auth_scheme": auth,
+            "checked_at": utc_now(clock).isoformat()}
+
+
 def cert_dict(row: ConnectorCertification) -> dict[str, Any]:
     return {"public_id": row.public_id, "connector_key": row.connector_key,
             "profile_version": row.profile_version, "stage": row.stage,
             "enrolled_by": row.enrolled_by_ref, "certified_by": row.certified_by_ref,
-            "live_by": row.live_by_ref, "note": row.note, "created_at": row.created_at.isoformat()}
+            "live_by": row.live_by_ref, "note": row.note, "created_at": row.created_at.isoformat(),
+            "regions": list(row.regions or []), "use_cases": list(row.use_cases or []),
+            "contract_ref": row.contract_ref, "scoped": _scoped(row),
+            "auth_scheme": row.auth_scheme, "compatibility": dict(row.compatibility or {}),
+            "carried_from_version": row.carried_from_version or None}
+
+
+# T-44 (DEV-611): what a certification may cover.
+USE_CASES = ("booking", "lab_order", "pharmacy_request", "homecare_referral")
+_REGION = re.compile(r"^[A-Z]{2}$")
+_CONTRACT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{2,39}$")
+
+
+def _scoped(row: ConnectorCertification) -> bool:
+    return bool(row.regions and row.use_cases and row.contract_ref)
+
+
+def _clean_scope(
+    regions: Any, use_cases: Any, contract_ref: Any,
+) -> tuple[list[str], list[str], str]:
+    if (not isinstance(regions, list) or not 1 <= len(regions) <= 30
+            or not all(isinstance(r, str) and _REGION.match(r) for r in regions)):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["regions"])
+    if (not isinstance(use_cases, list) or not use_cases
+            or not all(u in USE_CASES for u in use_cases)):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["use_cases"])
+    if not isinstance(contract_ref, str) or not _CONTRACT.match(contract_ref):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["contract_ref"])
+    return sorted(set(regions)), sorted(set(use_cases)), contract_ref
+
+
+def set_scope(*, key: str, regions: Any, use_cases: Any, contract_ref: Any,
+              actor_public_id: str, decision: policy.Decision,
+              organization_ref: str | None) -> dict[str, Any]:
+    """Support says what the certification covers, while it is still in the sandbox (T-44,
+    DEV-611): the safety officer then certifies exactly that. After certification it cannot
+    change: a wider use needs a new certification (a new profile version, or suspend and enrol)."""
+    _check(decision, actor_public_id, "write:platform", organization_ref, frozenset({"R11"}))
+    clean = _clean_scope(regions, use_cases, contract_ref)
+    with transaction.atomic():
+        row = _current(key)
+        if row.stage != CertStage.SANDBOX:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        row.regions, row.use_cases, row.contract_ref = clean
+        row.entity_version += 1
+        row.save(update_fields=["regions", "use_cases", "contract_ref", "entity_version",
+                                "updated_at"])
+        _audit(actor_public_id, "scoped", row)
+        return cert_dict(row)
 
 
 def _check(decision: policy.Decision, actor: str, operation: str, org: str | None,
@@ -71,23 +186,30 @@ def _audit(actor: str, action: str, row: ConnectorCertification) -> None:
 
 def _current(key: str) -> ConnectorCertification:
     row = ConnectorCertification.objects.select_for_update().filter(
-        connector_key=key, profile_version=profile_of(key), **_scope()).first()
+        **_this(key), **_scope()).first()
     if row is None:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     return row
 
 
 def enrol(*, key: str, actor_public_id: str, decision: policy.Decision,
-          organization_ref: str | None) -> dict[str, Any]:
-    """Start the adapter's current profile version in the sandbox (support only)."""
+          organization_ref: str | None, scope: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Start the adapter's current profile version in the sandbox (support only). Its scope
+    (regions, use cases, contract) may be given now or later with set_scope (T-44, DEV-611)."""
     _check(decision, actor_public_id, "write:platform", organization_ref, frozenset({"R11"}))
     if adapters.is_simulated(key):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["key"])   # needs no certificate
-    version = profile_of(key)
+    regions, use_cases, contract = (
+        _clean_scope(scope.get("regions"), scope.get("use_cases"), scope.get("contract_ref"))
+        if scope else ([], [], ""))
+    this = _this(key)
+    checked = compatibility(key)                   # T-48: recorded with the certification
     try:
         with transaction.atomic():
-            row = ConnectorCertification(connector_key=key, profile_version=version,
-                                         enrolled_by_ref=actor_public_id, **_scope())
+            row = ConnectorCertification(**this, enrolled_by_ref=actor_public_id, regions=regions,
+                                         use_cases=use_cases, contract_ref=contract,
+                                         idempotent=getattr(adapters.get(key), "idempotent", None),
+                                         compatibility=checked, **_scope())
             row.save()
     except IntegrityError:
         raise ZoikoError(ErrorCode.CONFLICT_VERSION) from None
@@ -103,6 +225,10 @@ def certify(*, key: str, actor_public_id: str, decision: policy.Decision,
         row = _current(key)
         if row.stage != CertStage.SANDBOX:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if not _scoped(row):              # T-44: a certificate always says what it covers
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["scope"])
+        if not (row.compatibility or {}).get("ok"):   # T-48: the automated check must pass
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["compatibility"])
         if actor_public_id == row.enrolled_by_ref:
             raise ZoikoError(ErrorCode.POLICY_DENIED)
         row.stage, row.certified_by_ref = CertStage.CERTIFIED, actor_public_id
@@ -119,12 +245,48 @@ def go_live(*, key: str, actor_public_id: str, decision: policy.Decision,
         row = _current(key)
         if row.stage != CertStage.CERTIFIED:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if not _scoped(row):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["scope"])
         if actor_public_id in (row.enrolled_by_ref, row.certified_by_ref):
             raise ZoikoError(ErrorCode.POLICY_DENIED)
         row.stage, row.live_by_ref = CertStage.LIVE, actor_public_id
         row.save(update_fields=["stage", "live_by_ref", "updated_at"])
         _audit(actor_public_id, "live", row)
         return cert_dict(row)
+
+
+def carry_over(*, key: str, actor_public_id: str, decision: policy.Decision,
+               organization_ref: str | None) -> dict[str, Any]:
+    """A LOW-risk change (T-48, DEV-612): a minor version that authenticates the same way and
+    still honours our key, and passes the compatibility check, is certified by a safety officer
+    on the strength of the live version before it, keeping that version's scope. It is not live
+    until a support officer who is not the safety officer puts it live. Any other change starts
+    again in the sandbox."""
+    _check(decision, actor_public_id, "attest:platform", organization_ref, frozenset({"R12"}))
+    if adapters.is_simulated(key):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["key"])
+    checked = compatibility(key)
+    if not checked["ok"]:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["compatibility"])
+    if checked["risk"] != "low":
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)      # new or high risk: the sandbox again
+    against = checked["against"]
+    before = ConnectorCertification.objects.get(
+        connector_key=key, profile_version=against["profile_version"],
+        auth_scheme=against["auth_scheme"], stage=CertStage.LIVE, **_scope())
+    try:
+        with transaction.atomic():
+            row = ConnectorCertification(
+                **_this(key), stage=CertStage.CERTIFIED, enrolled_by_ref=actor_public_id,
+                certified_by_ref=actor_public_id, regions=list(before.regions),
+                use_cases=list(before.use_cases), contract_ref=before.contract_ref,
+                idempotent=getattr(adapters.get(key), "idempotent", None),
+                compatibility=checked, carried_from_version=before.profile_version, **_scope())
+            row.save()
+    except IntegrityError:
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION) from None
+    _audit(actor_public_id, "carried_over", row)
+    return cert_dict(row)
 
 
 def suspend(*, key: str, note: str, actor_public_id: str, decision: policy.Decision,
@@ -147,26 +309,32 @@ def suspend(*, key: str, note: str, actor_public_id: str, decision: policy.Decis
 
 def overview() -> list[dict[str, Any]]:
     """Every adapter this deployment has, with the certification of its current version."""
-    rows = {(r.connector_key, r.profile_version): r
+    rows = {(r.connector_key, r.profile_version, r.auth_scheme): r
             for r in ConnectorCertification.objects.filter(**_scope())}
     from .plugins import sources
 
     came_from = sources()
     out = []
     for key in adapters.registered():
-        version = profile_of(key)
-        found = rows.get((key, version))
-        out.append({"connector_key": key, "profile_version": version,
-                    "simulated": adapters.is_simulated(key),
+        version, auth = profile_of(key), auth_of(key)
+        found = rows.get((key, version, auth))
+        simulated = adapters.is_simulated(key)
+        out.append({"connector_key": key, "profile_version": version, "auth_scheme": auth,
+                    "simulated": simulated,
                     "source": came_from.get(key, "built_in"),
-                    "certification": cert_dict(found) if found else None})
+                    "certification": cert_dict(found) if found else None,
+                    # T-48: what a change since the last live version means, before enrolling
+                    "change": None if simulated or found else compatibility(key)})
     return out
 
 
-def is_live(key: str) -> bool:
+def is_live(key: str, *, region: str | None = None, use_case: str | None = None) -> bool:
     """May a clinic use this partner now? The pretend partner always; a real one only when the
-    version it speaks today is LIVE. Read in the platform's space; safe inside a customer's
-    transaction (the customer's binding is put back after)."""
+    version it speaks today is LIVE and, when asked about a country or a use case, its
+    certification covers that one (T-44, DEV-611): a partner certified for lab orders in GB is not
+    live for bookings, nor in another country. An unknown country is never covered. Read in the
+    platform's space; safe inside a customer's transaction (the customer's binding is put back
+    after)."""
     if adapters.is_simulated(key):
         return True
     if adapters.get(key) is None:
@@ -178,9 +346,13 @@ def is_live(key: str) -> bool:
     if platform is None:
         return False
     with tenant_transaction(trust.context_for(platform["public_id"])):
-        return ConnectorCertification.objects.filter(
-            connector_key=key, profile_version=profile_of(key), stage=CertStage.LIVE,
-            **_scope()).exists()
+        row = ConnectorCertification.objects.filter(
+            **_this(key), stage=CertStage.LIVE, **_scope()).first()
+    if row is None:
+        return False
+    if region is not None and region not in (row.regions or []):
+        return False
+    return use_case is None or use_case in (row.use_cases or [])
 
 
 def is_suspended(key: str) -> bool:
@@ -196,8 +368,7 @@ def is_suspended(key: str) -> bool:
         return False
     with tenant_transaction(trust.context_for(platform["public_id"])):
         return ConnectorCertification.objects.filter(
-            connector_key=key, profile_version=profile_of(key), stage=CertStage.SUSPENDED,
-            **_scope()).exists()
+            **_this(key), stage=CertStage.SUSPENDED, **_scope()).exists()
 
 
 # ------------------------------------------------------------------ applications (DEV-373)

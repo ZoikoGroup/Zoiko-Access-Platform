@@ -406,7 +406,9 @@ export async function downloadNoteAttachment(noteId: string, a: NoteAttachment):
 
 // Orders to a laboratory, pharmacy or home-care partner (the exchange; status and references only).
 export interface PartnerChoice { id: string; name: string }
-export const getPartners = async () => (await v1<{ partners: PartnerChoice[] }>("exchange/partners")).partners;
+export const getPartners = async () =>
+  (await v1<{ partners: (PartnerChoice & { disconnected?: boolean })[] }>("exchange/partners")).partners
+    .filter((p) => !p.disconnected);                       // T-39 (DEV-610): no new requests to it
 export const placeOrder = async (o: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string; order_code?: string }) =>
   (await v1<{ request: PartnerRequest }>("exchange/requests", { method: "POST", body: JSON.stringify(o) })).request;
 

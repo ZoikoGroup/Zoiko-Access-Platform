@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
-import hmac
 import json
 import logging
 import re
@@ -41,13 +40,9 @@ from modules.exchange import api as exchange
 from modules.policy import api as policy
 from modules.trust import api as trust
 
-from .delivery import sign
 from .inbound import (
-    _DELIVERY,
-    _KEY,
-    _SIGNATURE,
-    MAX_SKEW,
     _secret_context,
+    read_signature,
 )
 from .models import (
     ClientState,
@@ -89,6 +84,7 @@ def quarantine_dict(q: FhirQuarantine) -> dict[str, Any]:
         "partner_ref": q.partner_ref,
         "body_digest": q.body_digest,
         "issues": list(q.issues),
+        "profile": q.profile,
         "state": q.state,
         "created_at": q.created_at.isoformat(),
         "decided_at": q.decided_at.isoformat() if q.decided_at else None,
@@ -183,6 +179,7 @@ def _quarantine(
     digest: str,
     raw_body: bytes,
     issues: list[dict[str, str]],
+    profile: str = "",
 ) -> FhirQuarantine:
     try:
         with transaction.atomic():
@@ -198,6 +195,7 @@ def _quarantine(
                     context=_quarantine_context(delivery_id),
                 ),
                 issues=issues,
+                profile=profile[:64],
                 state=FhirQuarantineState.HELD,
                 **_scope(),
             )
@@ -228,15 +226,10 @@ def receive_fhir(
     now = utc_now(clock)
     if len(raw_body) > MAX_FHIR_BYTES:
         return _reply(413, error="body_too_large")
-    parsed = _SIGNATURE.match(signature or "")
-    key = _KEY.match(parsed.group(2)) if parsed else None
-    if not parsed or not key or not _DELIVERY.match(delivery_id or ""):
-        raise ZoikoError(ErrorCode.UNAUTHENTICATED)
-    stamp, key_id, given = int(parsed.group(1)), parsed.group(2), parsed.group(3)
-    if abs(now - dt.datetime.fromtimestamp(stamp, dt.timezone.utc)) > MAX_SKEW:
-        raise ZoikoError(ErrorCode.UNAUTHENTICATED)
+    signed = read_signature(signature, delivery_id, now)                     # T-10 (DEV-595)
+    key_id = signed.key_id
     try:
-        ctx = trust.context_for(key.group(1))
+        ctx = trust.context_for(signed.customer)
     except ZoikoError:
         raise ZoikoError(ErrorCode.UNAUTHENTICATED) from None
 
@@ -256,7 +249,7 @@ def receive_fhir(
             )
         except CryptoError:
             raise ZoikoError(ErrorCode.UNAUTHENTICATED) from None
-        if not hmac.compare_digest(sign(secret, stamp, delivery_id, raw_body), given):
+        if not signed.matches(secret, delivery_id, raw_body):
             raise ZoikoError(ErrorCode.UNAUTHENTICATED)
         if getattr(client, "environment", "live") != "live":
             raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["environment"])
@@ -325,6 +318,19 @@ def _accept_fhir(
     client.last_used_at = now
     client.save(update_fields=["last_used_at", "updated_at"])
 
+    # 0. An HL7 v2 acknowledgement from the partner (T-26, DEV-603) is a transport receipt and
+    # nothing more: it is recorded, and no order, result or review changes, whatever its code.
+    if fmt == "hl7v2":
+        from .hl7 import is_ack
+
+        text = raw_body.decode("utf-8", "replace")
+        if is_ack(text):
+            record(actor_ref=client.public_id, action="integration.hl7_ack_received",
+                   object_type="hl7_message", object_ref=delivery_id,
+                   outcome=AuditOutcome.ALLOWED, reason_code="transport_receipt_only")
+            return _reply(202, received=True, quarantined=False, acknowledgement=True,
+                          clinical_effect="none")
+
     # 1. Parse: FHIR JSON, or an HL7 v2 message read into the same FHIR shape (DEV-340)
     try:
         text = raw_body.decode("utf-8")
@@ -364,12 +370,14 @@ def _accept_fhir(
             digest=digest,
             raw_body=raw_body,
             issues=[{"path": i.path, "code": i.code, "text": i.text} for i in issues],
+            profile=fhir_validator.UK_CORE_PACKAGE,
         )
         return _reply(
             202,
             received=True,
             quarantined=True,
             id=q.public_id,
+            profile=fhir_validator.UK_CORE_PACKAGE,
             issues=[{"path": i.path, "code": i.code, "text": i.text} for i in issues],
         )
 
@@ -524,6 +532,7 @@ def _handle_diagnostic_report(
     flag = rating or ""
     agreed = client.patient_id_authority.strip().lower()
     result_ref = _clean_result_ref(data.get("id") or delivery_id)
+    issued_at = _issued(data.get("issued"))                    # T-37 (DEV-588)
 
     ctx = require_context()
     clinic_tenant_public = trust.tenant_public_id(ctx.tenant_id)
@@ -543,6 +552,12 @@ def _handle_diagnostic_report(
     if req is None or req["from_tenant_ref"] != clinic_tenant_public:
         problem = ("basedOn[0]", "not_found",
                    "referenced ServiceRequest not found for this clinic", "request_not_found")
+    elif client.speaks_for and req["to_tenant_ref"] != client.speaks_for:
+        # T-27 (DEV-604): this sender speaks for one partner, and the order went to another. A
+        # colliding or mistaken order reference from another source is never filed.
+        problem = ("basedOn[0]", "business-rule",
+                   "the order answered was sent to a different partner than this sender's",
+                   "wrong_source")
     elif agreed and authorities and agreed not in authorities:
         # GHE-06 AT-11: patient numbers from an issuer this connection was not agreed to use.
         problem = ("PID-3", "business-rule",
@@ -578,14 +593,23 @@ def _handle_diagnostic_report(
     else:
         with tenant_transaction(_platform_ctx()):
             try:
+                source = {"via": "hl7v2" if raw_body.startswith(b"MSH") else "fhir",
+                          "sender": client.public_id, "delivery_id": delivery_id,
+                          "digest": digest}                       # T-30 (DEV-605)
                 done = _apply_report(req, request_public_id, client.public_id, result_ref,
                                      summary, flag, correction, clock, values or [],
-                                     preliminary=preliminary, received_at=received_at)
+                                     preliminary=preliminary, received_at=received_at,
+                                     issued_at=issued_at, source=source)
             except ZoikoError as ze:
                 reason_text = "cannot deliver result: patient agreement missing or invalid state"
                 if ze.code == ErrorCode.NOT_FOUND:
                     reason_text = "referenced request not found"
                 problem = ("status", "conflict", reason_text, "exchange_conflict")
+        if done.get("older") is True:
+            # T-37 (DEV-588): an older version, late. Nothing filed changes; a person sees it.
+            problem = ("issued", "business-rule",
+                       "issued before the version already filed: it does not replace it",
+                       "older_version")
     if problem is not None:
         path, code, text, error = problem
         q = _quarantine(
@@ -688,6 +712,8 @@ def _apply_report(
     *,
     preliminary: bool = False,
     received_at: dt.datetime | None = None,
+    issued_at: dt.datetime | None = None,
+    source: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Deliver the result, or a new version of one already delivered (DEV-325), with its measured
     values (DEV-330). Call with the platform tenant bound. A result already delivered as
@@ -708,6 +734,8 @@ def _apply_report(
             values=values,
             preliminary=preliminary,
             received_at=received_at,
+            issued_at=issued_at,
+            source=source,
         )
     if req["state"] == "accepted":
         exchange.partner_step(
@@ -729,7 +757,20 @@ def _apply_report(
         values=values,
         preliminary=preliminary,
         received_at=received_at,
+        issued_at=issued_at,
+        source=source,
     )
+
+
+def _issued(value: Any) -> dt.datetime | None:
+    """The report's `issued` instant (already checked to carry a time zone), or None."""
+    if not isinstance(value, str):
+        return None
+    try:
+        at = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return at if at.tzinfo is not None else None
 
 
 def _alert_critical(request_ref: str, partner_ref: str) -> None:
@@ -866,8 +907,9 @@ def _retry_row(row: FhirQuarantine, actor_ref: str, clock: Clock | None) -> dict
     issues = fhir_validator.validate(data, profile=fhir_validator.UK_CORE)
     if issues:
         row.issues = [{"path": i.path, "code": i.code, "text": i.text} for i in issues]
+        row.profile = fhir_validator.UK_CORE_PACKAGE          # checked against today's pin
         row.entity_version += 1
-        row.save(update_fields=["issues", "entity_version", "updated_at"])
+        row.save(update_fields=["issues", "profile", "entity_version", "updated_at"])
         return quarantine_dict(row)
     answer: Answer = _reply(202, quarantined=False)
     if data.get("resourceType") in ("CommunicationRequest", "Communication"):   # TC59

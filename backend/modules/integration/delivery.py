@@ -39,6 +39,21 @@ def signature_header(
     return f"t={timestamp},kid={key_id},v1={sign(secret, timestamp, delivery_id, body)}"
 
 
+# The v2 signature (API trace T-10, DEV-595) also signs who the message is for: the audience, which
+# names the region (cell) and the partner API, e.g. "zoiko:EU-WEST-01:partner". A message signed
+# for one region is refused by any other.
+def sign_v2(secret: str, timestamp: int, audience: str, delivery_id: str, body: bytes) -> str:
+    message = f"v2.{timestamp}.{audience}.{delivery_id}.".encode() + body
+    return hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+
+
+def signature_header_v2(
+    secret: str, key_id: str, timestamp: int, audience: str, delivery_id: str, body: bytes
+) -> str:
+    return (f"t={timestamp},kid={key_id},aud={audience},"
+            f"v2={sign_v2(secret, timestamp, audience, delivery_id, body)}")
+
+
 def _allow_private() -> bool:
     return bool(getattr(settings, "WEBHOOK_ALLOW_PRIVATE_TARGETS", False))
 

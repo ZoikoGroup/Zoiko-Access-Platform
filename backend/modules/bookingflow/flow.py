@@ -54,6 +54,13 @@ def system_of(organization_ref: str) -> str:
 
 
 PACK_CAPABILITY = "partner_booking"
+USE_CASE = "booking"          # what the partner's certification must cover (T-44, DEV-611)
+
+
+def _certified_here(system: str) -> bool:
+    """Live, and certified for bookings in this customer's country (T-44, DEV-611)."""
+    region = trust.tenant_country(require_context().tenant_id) or ""
+    return connector.is_live(system, region=region, use_case=USE_CASE)
 
 
 def market_allows(system: str) -> bool:
@@ -61,7 +68,7 @@ def market_allows(system: str) -> bool:
     always may; a real one only while a signed, current pack switches partner bookings on."""
     if connector.is_simulated(system):
         return True
-    if not connector.is_live(system):              # DEV-230: certified and put live by Zoiko
+    if not _certified_here(system):    # DEV-230, DEV-611: live, for bookings, in this country
         return False
     return PACK_CAPABILITY in jurisdiction.customer_capabilities(require_context().tenant_id)
 
@@ -83,7 +90,7 @@ def choose_system(organization_ref: str, system: str, *, by: str,
     if not isinstance(system, str) or (system and system not in connector.registered()):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["system"])
     if system and not connector.is_simulated(system) and (
-            PACK_CAPABILITY not in capabilities or not connector.is_live(system)):
+            PACK_CAPABILITY not in capabilities or not _certified_here(system)):
         raise ZoikoError(ErrorCode.JURISDICTION_INACTIVE)
     return trust.set_booking_system(organization_ref, system, by=by)
 
