@@ -10892,6 +10892,7 @@
           "persons": {},
           "purpose": {},
           "roles": {},
+          "suspended": {},
           "switched_off": {},
           "tenant": {},
           "type": {}
@@ -10906,6 +10907,7 @@
           "persons",
           "purpose",
           "roles",
+          "suspended",
           "switched_off",
           "tenant",
           "type"
@@ -11727,6 +11729,7 @@
          "properties": {
           "can_email": {},
           "enabled": {},
+          "market_open": {},
           "phone_verified": {},
           "quiet": {},
           "texts": {}
@@ -11734,6 +11737,7 @@
          "required": [
           "can_email",
           "enabled",
+          "market_open",
           "phone_verified",
           "quiet",
           "texts"
@@ -11816,6 +11820,7 @@
          "properties": {
           "can_email": {},
           "enabled": {},
+          "market_open": {},
           "phone_verified": {},
           "quiet": {},
           "texts": {}
@@ -11823,6 +11828,7 @@
          "required": [
           "can_email",
           "enabled",
+          "market_open",
           "phone_verified",
           "quiet",
           "texts"
