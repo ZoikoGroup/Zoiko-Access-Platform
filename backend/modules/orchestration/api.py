@@ -17,6 +17,8 @@ from .definitions import (
     write_plan,
 )
 from .engine import (
+    adopt_all_tenants,
+    adopt_ownerless,
     advance,
     advance_automatically,
     closure_export,
@@ -42,7 +44,8 @@ __all__ = [
     "integrity", "unresolved",
     "advance", "advance_automatically", "approve_plan", "subjects_moved_on",
     "create_definition", "create_from_template",
-    "edit_definition", "fire_all_tenants", "fire_due_timers",
+    "adopt_all_tenants", "adopt_ownerless", "edit_definition",
+    "fire_all_tenants", "fire_due_timers",
     "hand_over_all_tenants", "hand_over_retired", "hand_over_stopped",
     "closure_export", "history", "list_definitions", "list_escalations", "list_instances",
     "new_version",

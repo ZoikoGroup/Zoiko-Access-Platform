@@ -879,6 +879,79 @@ def fire_all_tenants(limit: int = 100) -> int:
     return total
 
 
+# ------------------------------------------------------------------ an owner who has left
+OWNER_LEFT = "owner_left"
+
+
+def _cannot_act(actor_ref: str, organization_ref: str) -> bool:
+    """Suspended, ended, no role left at this clinic, or a doctor (and nothing else) whose
+    registration has lapsed where the clinic enforces it."""
+    try:
+        roles = {role for role, org in trust.active_roles(actor_ref) if org == organization_ref}
+    except ZoikoError:
+        return True
+    return not roles or (roles == {"R03"}
+                         and trust.registration_lapsed(actor_ref, organization_ref))
+
+
+def _deputy(inst: WorkflowInstance) -> str:
+    """Who takes a journey over: the administrator who published it, else another administrator
+    of the clinic. Empty when there is nobody."""
+    admins = trust.actors_with_role(inst.organization_ref, ADMIN_ROLE)
+    publisher = inst.definition.published_by_ref
+    return publisher if publisher in admins else next(iter(admins), "")
+
+
+def adopt_ownerless(*, clock: Clock | None = None, limit: int = 200) -> int:
+    """GHE-12 WF-T42 (DEV-618): in the CURRENT customer, a live journey is never left in the name
+    of somebody who can no longer act. It moves to a deputy, with the change in its history, and
+    an escalation that only a person can close. With no administrator left it stays as it was,
+    flagged on the workbench. Returns how many moved."""
+    now = utc_now(clock)
+    moved = 0
+    gone: dict[tuple[str, str], bool] = {}
+    with transaction.atomic():
+        running = (WorkflowInstance.objects.select_for_update(of=("self",), skip_locked=True)
+                   .select_related("definition").filter(**_scope())
+                   .exclude(state__in=list(TERMINAL)).order_by("created_at"))
+        for inst in running:
+            key = (inst.owner_ref, inst.organization_ref)
+            if key not in gone:
+                gone[key] = _cannot_act(*key)
+            if not gone[key] or moved >= limit:
+                continue
+            deputy = _deputy(inst)
+            if not deputy or deputy == inst.owner_ref or not replay(inst)["ok"]:
+                continue                        # a broken history waits for a person (WF-T32)
+            if inst.blocked_owner_ref == inst.owner_ref:
+                inst.blocked_owner_ref = deputy
+            inst.owner_ref = deputy
+            inst.entity_version += 1
+            inst.save()
+            WorkflowTimer.objects.filter(instance=inst, status=TimerStatus.PENDING,
+                                         **_scope()).update(owner_ref=deputy)
+            Escalation.objects.filter(instance=inst, status=EscalationStatus.OPEN,
+                                      **_scope()).update(owner_ref=deputy)
+            _append(inst, "owner", inst.state, actor="system", note=deputy, now=now)
+            esc = _hand_to_owner(inst, OWNER_LEFT, now)
+            record(actor_ref="system", action="orchestration.owner_left",
+                   object_type="escalation", object_ref=esc.public_id,
+                   outcome=AuditOutcome.ALLOWED)
+            moved += 1
+    return moved
+
+
+def adopt_all_tenants() -> int:
+    """For the worker: every active clinic's customer in turn."""
+    total = 0
+    for tenant in trust.list_tenants():
+        if tenant["status"] != "active" or tenant["type"] == "platform":
+            continue
+        with tenant_transaction(trust.context_for(tenant["public_id"])):
+            total += adopt_ownerless()
+    return total
+
+
 # ------------------------------------------------------------------ a market switched off
 MARKET_OFF = "market_off"
 

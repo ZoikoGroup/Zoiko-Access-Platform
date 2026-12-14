@@ -2728,6 +2728,7 @@ export const en = {
   "ops.engine.showHistory": "Show the history",
   "ops.engine.escalationTitle": "Escalation {id}",
   "ops.engine.retired": "{ref} is still running on a journey that has been retired. Finish it or hand it over, then record who has it.",
+  "ops.engine.ownerLeft": "{ref} belonged to someone who can no longer act, so it has moved to an administrator. Check it, then record who has it.",
   "ops.engine.marketOff": "{ref} has stopped: your country no longer allows what this journey needs. Finish the work by hand and cancel the journey, or block it with a named person.",
   "ops.engine.escalationSub": "Opened {at}. Tries that reached nobody: {attempts}. A timer running out or a message being sent is not proof that anyone was reached: record what actually happened.",
   "ops.engine.whatHappenedAria": "What happened for escalation {id}",

@@ -332,8 +332,8 @@
   "req_id": "WF-T42",
   "group": "Timeouts",
   "title": "Safety-relevant queue loses designated on-call owner.",
-  "status": "partly",
-  "evidence": "A live workflow whose owner has been suspended or ended is flagged in the list, appears on the exception workbench and is counted on the staff dashboard until an administrator reassigns it (test_orchestration.py, test_attention.py). It is not reassigned automatically and no on-call rota exists."
+  "status": "met",
+  "evidence": "A live journey whose owner is suspended, ended, has left the clinic or (a doctor) has a lapsed registration moves within minutes to the administrator who published it, or another one, with the change in its history and an escalation only a person can close. With no administrator left it stays flagged on the workbench (test_journey_owner_left.py, DEV-618). The deputy is an administrator: there is no clinic on-call rota."
  },
  {
   "source": "GHE-12",

@@ -5172,3 +5172,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** held rather than refused, since a lab may really be going back to an earlier value. Version 1 is not stored, so signed packs keep their fingerprint.
 - **Not covered:** an older version that never reached Zoiko.
 - **Checked:** the pack, exchange, partner and gate tests, robots 33 and 61. No migration.
+
+### DEV-618: a journey whose owner leaves moves to a deputy (GHE-12 WF-T42)
+
+- **Why:** the journey was only flagged, and waited until an administrator noticed and reassigned it.
+- **What:** the worker moves it to the publishing administrator, else another one, records the change and raises an escalation saying why.
+- **Choices made:** the deputy is the one timer escalations already use (DEV-500). The journey is marked at risk so it stays on the workbench. A tampered history is left for a person.
+- **Not covered:** no clinic on-call rota; an incident owner named on a block who leaves, while the journey owner stays, is not replaced.
+- **Checked:** the new and existing workflow tests, robot 62. No migration.
