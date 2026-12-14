@@ -500,8 +500,8 @@
   "req_id": "T-63",
   "group": "Clinical safety and user-facing claims",
   "title": "Manual reconciliation UI cannot fabricate clinical attestation or erase source ambiguity.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: an administrator cannot enter a review or handoff for the owner. There is no manual reconciliation screen."
+  "status": "met",
+  "evidence": "An operation is settled by hand only with how it was checked and the partner's reference, kept with the person's name in the tamper-evident history (DEV-613, test_connector.py). It reads as settled by hand on both screens, never counts as the partner's confirmation and does not confirm the booking (test_bookingflow.py). Nobody can enter a review or handoff for its owner (test_orchestration.py)."
  },
  {
   "source": "GHE-13",

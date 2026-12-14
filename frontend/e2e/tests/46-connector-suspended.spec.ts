@@ -28,9 +28,16 @@ test("a clinic sees why and can settle it, but not send it again", async ({ page
   await page.locator(".nav-item", { hasText: "Partner systems" }).click();
   const line = page.getByText("Zoiko has suspended this partner system.");
   await expect(line).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole("button", { name: "Partner says done" })).toBeVisible();
+  await page.getByRole("button", { name: "Settle by hand" }).click();
+  await expect(page.getByRole("button", { name: "Record as confirmed" })).toBeDisabled();
+  await page.getByLabel("How did you check?").selectOption("phone");
+  await page.getByLabel("Their reference or ticket number").fill("CASE 4411");
+  await expect(page.getByRole("button", { name: "Record as confirmed" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
   await check(page, line, "suspended-staff");
+  const record = page.getByRole("button", { name: "Record as refused" });
+  await record.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/settle-form-320.png" });
 });
 
 test("whoever suspends is told what it does", async ({ page }) => {

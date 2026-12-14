@@ -870,6 +870,7 @@ export interface PartnerOperation {
   state: "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead" | "withdrawn";
   attempts: number; polls: number; partner_ref: string; last_code: string; last_error: string;
   created_at: string; sent_at: string | null; finished_at: string | null; source_confirmed: boolean;
+  settled: { checked_by: string; reference: string } | null;   // set when a person settled it
 }
 export interface PartnerOperations {
   can_act: boolean; attention: PartnerOperation[]; waiting: PartnerOperation[]; recent: PartnerOperation[];
@@ -879,8 +880,8 @@ export const setBookingSystem = (system: string) => post<BookingSystem>("staff/b
 export const getPartnerOperations = () => v1<PartnerOperations>("staff/connector");
 export const redriveOperation = (id: string) =>
   post<{ operation: PartnerOperation }>(`staff/connector/${encodeURIComponent(id)}/redrive`);
-export const resolveOperation = (id: string, outcome: "confirmed" | "rejected") =>
-  post<{ operation: PartnerOperation }>(`staff/connector/${encodeURIComponent(id)}/resolve`, { outcome });
+export const resolveOperation = (id: string, outcome: "confirmed" | "rejected", checked_by: string, reference: string) =>
+  post<{ operation: PartnerOperation }>(`staff/connector/${encodeURIComponent(id)}/resolve`, { outcome, checked_by, reference });
 export const askProvider = (bookingId: string) =>
   post<{ booking: unknown }>(`bookings/${encodeURIComponent(bookingId)}/ask-provider`);
 export interface ConnectorCircuit {

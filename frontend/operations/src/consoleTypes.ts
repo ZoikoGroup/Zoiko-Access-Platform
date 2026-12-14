@@ -13,6 +13,7 @@ export interface ConnectorOp {
   state: OperationState;
   attempts: number;
   polls: number;
+  settled: { checked_by: string; reference: string } | null;   // set when a person settled it
   partner_ref: string;
   last_code: string;
   last_error: string;

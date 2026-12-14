@@ -146,6 +146,7 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
         <small>{t("plat.packs.wordingLanguages", { list: Object.keys(p.manifest.settings.emergency_text ?? {}).join(", ") || t("plat.packs.englishOnly") })}</small>
         {!!p.manifest.settings.emergency_alternatives?.length && <small style={{ overflowWrap: "anywhere" }}>{t("plat.packs.alternativeList", { list: p.manifest.settings.emergency_alternatives.map((x) => `${x.name} ${x.phone}`).join(", ") })}</small>}
         {p.missing.length > 0 && <small>{t("plat.packs.stillMissing", { list: p.missing.join(", ") })}</small>}
+        {p.status !== "retired" && p.no_purpose.length > 0 && <small style={{ color: "var(--bad)" }}>{t("plat.packs.noPurpose", { list: p.no_purpose.map((c) => c.replace(/_/g, " ")).join(", ") })}</small>}
         {Object.keys(p.approvals).length > 0 && <small>{t("plat.packs.approvedBy", { list: Object.entries(p.approvals).map(([r, a]) => `${r} (${a.by})`).join(", ") })}</small>}
         {p.note && <small>{t("plat.packs.lastNote", { note: p.note })}</small>}
         {error && <small style={{ color: "var(--bad)" }} role="alert">{error}</small>}
@@ -173,8 +174,8 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
         {canWrite && p.status === "draft" && !draft && <button className="btn ghost" disabled={busy} onClick={() => setDraft(p.manifest)}>{t("plat.packs.edit")}</button>}
         {canWrite && p.status === "draft" && <button className="btn ghost" disabled={busy || p.missing.length > 0} onClick={() => void run("validate")}>{t("plat.packs.markAsChecked")}</button>}
         {canWrite && p.status === "validated" && <button className="btn ghost" disabled={busy} onClick={() => void run("submit")}>{t("plat.packs.sendToTheReviewers")}</button>}
-        {canWrite && p.status === "expert_review" && !p.approvals.legal && <button className="btn" disabled={busy} onClick={() => void run("approve-legal")}>{t("plat.packs.approveLegal")}</button>}
-        {canAttest && p.status === "expert_review" && !p.approvals.clinical && <button className="btn" disabled={busy} onClick={() => void run("approve-clinical")}>{t("plat.packs.approveClinicalSafety")}</button>}
+        {canWrite && p.status === "expert_review" && !p.approvals.legal && <button className="btn" disabled={busy || p.no_purpose.length > 0} onClick={() => void run("approve-legal")}>{t("plat.packs.approveLegal")}</button>}
+        {canAttest && p.status === "expert_review" && !p.approvals.clinical && <button className="btn" disabled={busy || p.no_purpose.length > 0} onClick={() => void run("approve-clinical")}>{t("plat.packs.approveClinicalSafety")}</button>}
         {reviewer && ["validated", "expert_review", "signed"].includes(p.status) && (
           <>
             <input aria-label={t("plat.packs.reasonForPackRef", { pack_ref: p.pack_ref })} placeholder={t("plat.packs.reasonNeededToSend")} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />

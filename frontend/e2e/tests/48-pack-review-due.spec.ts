@@ -9,7 +9,7 @@ test("support sees that a country pack is due for review", async ({ page }) => {
   const pack = {
     public_id: "robot-pack", pack_ref: "gb-robot", country: "GB", service: "care_navigation", revision: 1,
     status: "signed", content_hash: "0".repeat(64), note: "", author: "a", created_at: "2026-12-01T00:00:00+00:00",
-    approvals: {}, missing: [], expired: false, days_left: 12, signature: { key_id: "k", valid: true },
+    approvals: {}, missing: [], expired: false, days_left: 12, no_purpose: [], signature: { key_id: "k", valid: true },
     manifest: { settings: { data_request_days: 30, emergency_number: "999", default_language: "en", time_zone: "Europe/London" },
       capabilities: {}, evidence: { legal: "PROVIDED", dpia: "PROVIDED", cyber: "PROVIDED", clinical: "PROVIDED" },
       validity: { expires_on: "2026-12-22" } },

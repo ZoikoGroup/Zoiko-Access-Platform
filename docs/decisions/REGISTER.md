@@ -5124,3 +5124,19 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** the owner already named on it takes it. Asked once. Blocked ones already have a named owner. The journey itself is not changed, so work on it carries on; like any open escalation, it has to be recorded before the journey can close.
 - **Not covered:** no written wind-down plan; nothing is cancelled automatically.
 - **Checked:** `tests/test_orchestration.py`, robot 55. No migration.
+
+### DEV-612: a country pack cannot switch on a feature with no stated purpose (GHE-08 AT01)
+
+- **Why:** a release needed approved intended-purpose statements, but a country pack could switch a feature on without one.
+- **What:** neither reviewer can approve a pack while a feature it asks for has no approved statement; the Country packs page names them. Withdrawing a statement switches its feature off for every market.
+- **Choices made:** a pack already signed whose features never had a statement stays on, so nothing running stops on deploy; the page flags it.
+- **Not covered:** statements have no review date.
+- **Checked:** `tests/test_packs.py`, robot 56. No migration.
+
+### DEV-613: settling a partner operation by hand says what was checked (GHE-13 T-63)
+
+- **Why:** one click recorded an unknown outcome as done or refused, and the Partner systems page then showed it like a real answer.
+- **What:** the person chooses how they checked (phone, email, partner's website, document) and gives the partner's reference. Both pages label it "settled by hand".
+- **Choices made:** the reference is required, in letters, numbers and `. / # _ -` only, so it holds no free text about a patient. Kept in the operation's history, so no migration.
+- **Not covered:** the reference is not checked with the partner.
+- **Checked:** `tests/test_connector.py`, `tests/test_bookingflow.py`, robot 46. API snapshot refreshed. No migration.

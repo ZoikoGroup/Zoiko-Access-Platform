@@ -2694,6 +2694,7 @@ def _pack_json(p: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
             for r, a in p["approvals"].items()
         },
         "missing": p["missing"],
+        "no_purpose": p["no_purpose"],
         "expired": p["expired"],
         "signature": p["signature"],  # DEV-210: null unless signed; "valid" is checked now
     }
@@ -9424,6 +9425,7 @@ def staff_connector_resolve(
     request: HttpRequest, auth: trust.Authenticated, operation_id: str
 ) -> HttpResponse:
     """Record, after checking with the partner, how an unknown or given-up operation ended.
+    POST {outcome, checked_by, reference}: how it was checked and the partner's reference.
 
     The record keeps who settled it, and it never counts as the partner's own confirmation: a
     booking it was about stays "requested"."""
@@ -9431,11 +9433,14 @@ def staff_connector_resolve(
 
     org = _connector_org(auth)
     _authorize(auth, "write:workflow", organization_public_id=org)
-    outcome = text(json_body(request), "outcome")
+    body = json_body(request)
+    outcome = text(body, "outcome")
     with tenant_transaction():
         done = connector.resolve_by_hand(
             operation_ref=operation_id,
             outcome=outcome,
+            checked_by=body.get("checked_by"),
+            reference=body.get("reference"),
             actor_ref=auth.actor_public_id,
             organization_ref=org,
         )

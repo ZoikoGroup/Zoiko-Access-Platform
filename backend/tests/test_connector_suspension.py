@@ -88,7 +88,8 @@ def test_it_is_not_sent_again_but_a_person_can_settle_it(world, partner):
     with tenant_transaction(clinic.ctx), pytest.raises(ZoikoError):
         connector.redrive(operation_ref=ref, actor_ref="manager1")
     with tenant_transaction(clinic.ctx):
-        connector.resolve_by_hand(operation_ref=ref, outcome="rejected", actor_ref="manager1")
+        connector.resolve_by_hand(operation_ref=ref, outcome="rejected",
+            checked_by="phone", reference="T-100", actor_ref="manager1")
     pump()
     assert queue(clinic) == []
 

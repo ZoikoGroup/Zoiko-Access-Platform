@@ -26,6 +26,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
+from modules.safety import api as safety
 
 from . import signing
 from .manifest import check_identity, fingerprint, normalize, ready_to_sign
@@ -68,6 +69,10 @@ def _in_force(pack: CountryPack, today: dt.date) -> bool:
     return not _expired(pack, today) and signing.is_valid(pack)
 
 
+def _asked(pack: CountryPack) -> list[str]:
+    return sorted(n for n, v in pack.manifest.get("capabilities", {}).items() if v)
+
+
 def pack_dict(pack: CountryPack, clock: Clock | None = None) -> dict[str, Any]:
     approvals = {a.role: a for a in PackApproval.objects.filter(pack=pack, **_scope())}
     today = utc_now(clock).date()
@@ -78,6 +83,8 @@ def pack_dict(pack: CountryPack, clock: Clock | None = None) -> dict[str, Any]:
         "author": pack.author_ref, "note": pack.note, "created_at": pack.created_at.isoformat(),
         "approvals": {r: {"by": a.approver_ref, "at": a.created_at.isoformat()}
                       for r, a in approvals.items()},
+        # Capabilities it asks for whose purpose has no approved statement (DEV-612).
+        "no_purpose": safety.missing_for(_asked(pack)),
         "missing": ready_to_sign(pack.manifest) if pack.status in (
             PackStatus.DRAFT, PackStatus.VALIDATED) else [],
         "expired": pack.status == PackStatus.SIGNED and _expired(pack, today),
@@ -102,7 +109,7 @@ def _check(decision: policy.Decision, actor: str, operation: str, org: str | Non
 def _features(pack: CountryPack) -> dict[str, Any]:
     """GHE-08 AT53 (DEV-492): which features the pack asks to switch on, for which country, so the
     audit trail shows what was requested and approved, not only that a pack moved."""
-    asked = sorted(n for n, v in pack.manifest.get("capabilities", {}).items() if v)
+    asked = _asked(pack)
     # Audit details are flat (foundation.payloads): one key per feature, never a list.
     return {"country": pack.country, "revision": pack.revision, "asks_count": len(asked),
             **{f"asks_{name}": True for name in asked}}
@@ -256,6 +263,10 @@ def approve(
             return pack_dict(row)                               # repeating it is harmless
         if any(a.approver_ref == actor_public_id for a in existing):
             raise ZoikoError(ErrorCode.POLICY_DENIED)          # two different people
+        # GHE-08 AT01 (DEV-612): nothing is switched on whose purpose nobody has stated.
+        unknown = safety.missing_for(_asked(row))
+        if unknown:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[f"purpose.{c}" for c in unknown])
         PackApproval(pack=row, role=role, approver_ref=actor_public_id,
                      content_hash=row.content_hash, **_scope()).save()
         record(actor_ref=actor_public_id, action=f"jurisdiction.approved_{role}",
@@ -423,6 +434,8 @@ def enabled_capabilities(country: str, clock: Clock | None = None) -> frozenset[
     for p in CountryPack.objects.filter(country=country, status=PackStatus.SIGNED, **_scope()):
         if _in_force(p, today):
             on |= {name for name, value in p.manifest["capabilities"].items() if value}
+    if on:      # a statement that was withdrawn takes its capability with it (AT01, DEV-612)
+        on -= set(safety.retired_for(sorted(on)))
     return frozenset(on)
 
 

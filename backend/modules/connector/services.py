@@ -21,6 +21,7 @@ Rules that hold throughout
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -59,6 +60,10 @@ POLL_BASE_SECONDS = 30.0
 # What an operation's `last_code` says when a PERSON settled it. A partner can never produce it (see
 # _settle), so it cannot be mistaken for the partner's own word.
 MANUAL_RESOLUTION = "manual_resolution"
+# What a person must say they did before settling an operation by hand (GHE-13 T-63, DEV-613).
+# The reference is theirs (a ticket or call number): never a name or anything about a patient.
+CHECKED_BY = ("phone", "email", "partner_portal", "partner_document")
+_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ./#_-]{2,35}")
 
 
 def _scope() -> dict[str, Any]:
@@ -66,8 +71,19 @@ def _scope() -> dict[str, Any]:
     return {"cell_id": ctx.cell_id, "tenant_id": ctx.tenant_id}
 
 
+def _settlement(op: ExternalOperation) -> dict[str, str] | None:
+    """What the person who settled it by hand said they checked, from the history."""
+    if op.last_code != MANUAL_RESOLUTION:
+        return None
+    row = OperationEvent.objects.filter(
+        operation=op, event_type=OperationEventType.RESOLVED, **_scope()).order_by("-seq").first()
+    parts = row.code.split(":", 2) if row else []
+    return {"checked_by": parts[1], "reference": parts[2]} if len(parts) == 3 else None
+
+
 def operation_dict(op: ExternalOperation) -> dict[str, Any]:
     return {
+        "settled": _settlement(op),
         "public_id": op.public_id,
         "connector_key": op.connector_key,
         "operation_type": op.operation_type,
@@ -640,6 +656,8 @@ def resolve_by_hand(
     *,
     operation_ref: str,
     outcome: str,
+    checked_by: object,
+    reference: object,
     actor_ref: str,
     organization_ref: str = "",
     clock: Clock | None = None,
@@ -650,6 +668,11 @@ def resolve_by_hand(
     asked, never a way to claim the partner confirmed."""
     if outcome not in ("confirmed", "rejected"):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["outcome"])
+    if checked_by not in CHECKED_BY:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["checked_by"])
+    number = " ".join(reference.split()) if isinstance(reference, str) else ""
+    if not _REFERENCE.fullmatch(number):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["reference"])
     now = utc_now(clock)
     with transaction.atomic():
         op = _locked(operation_ref, organization_ref)
@@ -659,7 +682,8 @@ def resolve_by_hand(
         op.finished_at = now
         op.last_code = MANUAL_RESOLUTION
         op.save()
-        _log(op, OperationEventType.RESOLVED, actor_ref=actor_ref, code=outcome, now=now)
+        _log(op, OperationEventType.RESOLVED, actor_ref=actor_ref,
+             code=f"{outcome}:{checked_by}:{number}", now=now)
         _announce(op, outcome)
         record(
             actor_ref=actor_ref,

@@ -430,6 +430,7 @@ export interface PackRow {
   missing: string[];
   expired: boolean;
   days_left: number | null;                             // until the review date (DEV-604)
+  no_purpose: string[];                                 // asked for, with no approved statement (DEV-612)
   signature: { key_id: string; valid: boolean } | null;   // DEV-210: null unless signed
 }
 /** Per country with a pack: what a signed, current pack switches on now, and for how many customers. */

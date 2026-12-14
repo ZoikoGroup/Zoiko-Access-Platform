@@ -4,8 +4,8 @@
   "req_id": "AT01",
   "group": "Acceptance",
   "title": "Unknown intended purpose -> block enable; no default classification.",
-  "status": "partly",
-  "evidence": "Each capability needs a written intended-purpose statement with a class someone had to choose (there is no default), approved by a safety officer who did not write it; a release cannot be authorised for a country while any of its capabilities has none (DEV-184, test_purposes.py, test_readiness.py). A country pack can still switch a capability on without one, and nothing stops a statement being out of date."
+  "status": "met",
+  "evidence": "Each capability needs a written intended-purpose statement with a class someone had to choose (there is no default), approved by a safety officer who did not write it. A country pack cannot be approved while any capability it switches on has none, and withdrawing a statement switches that capability off (DEV-612, test_packs.py); a release cannot be authorised either (DEV-184, test_purposes.py, test_readiness.py)."
  },
  {
   "source": "GHE-08",

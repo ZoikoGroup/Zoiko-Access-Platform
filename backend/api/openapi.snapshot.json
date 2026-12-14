@@ -18125,7 +18125,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Record, after checking with the partner, how an unknown or given-up operation ended."
+    "summary": "Record, after checking with the partner, how an unknown or given-up operation ended.     POST {outcome, checked_by, reference}: how it was checked and the partner's reference."
    }
   },
   "/staff/contact-tasks/{task_id}": {
