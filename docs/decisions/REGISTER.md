@@ -5009,3 +5009,49 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** the alert to whoever ordered a test is never blocked or replaced.
 - **Merged with `main` (10 December 2026):** this entry also built the follow-up after an incident (AT54). `main` had built the same as DEV-484, so that version is kept and this one is removed, with its migration `trust 0045_incident_followup`. A database that applied it must be migrated back to `trust 0044_merge_handoff_and_incident_reporting` before this code runs.
 - **Checked:** `tests/test_clinical_duty.py`.
+### DEV-595: four matrix rows moved from "not built" to "partly" (FIX, 9 December 2026)
+
+- **Why:** the five rows I had listed as needing only a test (GHE-06 AT-29, AT-30, AT-32; GHE-16 TC08, TC48) do not. Four describe things Zoiko does not have: overseas support sessions, regional instances, a backup vendor, a failover zone. Writing a test would only have proved a rule about something that does not exist.
+- **What:** AT-29, AT-32, TC08 and TC48 are now "partly", each citing what does exist and is tested: nothing goes to an address nobody approved (`test_egress.py`), no address can be approved for data kept outside the UK (`test_residency.py`), and support looks only after the customer approves (`test_support_access.py`). AT-30 stays "not built": there are no cells to refer across.
+- **Not covered:** none of the four is "met"; there is no location check on staff and no failover.
+- **Checked:** `tests/test_traceability.py`.
+
+### DEV-596: no scope opens a patient resource, and a test keeps it that way (GHE-13 T-11, 9 December 2026)
+
+- **Why:** T-11 asks that a partner holding a read scope without a relationship and purpose cannot fetch patient resources. No such scope exists: the public API has four routes and two scopes, none touching a person.
+- **Choices made:** I did not build a patient-read endpoint just to put checks on it. That would reverse the rule that the public API opens no person's record (DEV-393), and nothing in the product needs it today. Instead the absence is pinned: the scope list and the route list are asserted exactly, patient-like paths answer 404 to a key with every scope, patient-like scopes are refused when a key is made, and the published contract names none. Adding such a read has to change those tests, and the test says what it must bring: a relationship check (the key's customer is party to the order) and a stated purpose.
+- **Trace:** T-11 is "partly", not "met": the protection is by absence, and the check itself is unbuilt.
+- **Checked:** `tests/test_partner_patient_reads.py`.
+
+### DEV-598: a critical result nobody has reviewed gets a reminder (GHE-13 T-59, 9 December 2026)
+
+- **Why:** the matrix said there was no reminder if a critical partner result stayed unreviewed. One email was the only warning.
+- **What:** two hours after a result rated critical arrives, if it is still unreviewed, not held, not withdrawn and not in an open dispute, the person who ordered it gets one more email, from our own system, to a confirmed address only. A worker check runs every five minutes. With no confirmed address, the clinic's urgent-failure list shows it. The doctor's page says "A reminder went out at ...".
+- **Choices made:** two hours is my figure, not the document's. One reminder, not a repeating one. The reminder holds no result values.
+- **Not covered:** an approved list of urgent channels, and any text or phone alert.
+- **Checked:** `tests/test_critical_reminder.py`, robot 43. Migration `exchange/0018_critical_reminded`.
+
+### DEV-601: patient email and push wait for the market too (GHE-16 TC01, 10 December 2026)
+
+- **Why:** texts were held back in a market that was not switched on, but email and push still went.
+- **What:** with a real provider (SendGrid or SES for email, web push), a patient's or guardian's update is queued only while a signed, current country pack switches messaging on. The in-app notice is still written. A patient with no other route counts as unreachable, so the clinic's queue asks for another way. The patient's Notifications page says emails are not switched on in their country yet.
+- **Also fixed:** on a 320px screen, a patient who acts for family members had "Sign out" pushed off the page.
+- **Choices made:** the same `messaging` switch covers all three. Account and security emails and staff messages are not held.
+- **Not covered:** a message already waiting for quiet hours to end is not checked again if the pack is suspended meanwhile; plain SMTP is treated as the development mailbox.
+- **Checked:** `tests/test_email_market.py`, `tests/test_text_market.py`, robot 45.
+
+### DEV-602: a suspended connector hands its unfinished work to the clinics (GHE-13 T-55, 10 December 2026)
+
+- **Why:** suspending a connector's certification stopped new use, but the worker still sent what was queued and nothing told the clinics.
+- **What:** on its next pass the worker marks each queued, received or unknown operation of a suspended connector as needing a person, which puts it on that clinic's work queue. Nothing more is sent or asked. "Try again" is refused while it is suspended. Staff see why; whoever suspends is told what it does.
+- **Choices made:** it uses the existing "gave up" state, so no new state or migration. Queued work is handed over rather than held, because a suspended version is never resumed.
+- **Not covered:** a call already in progress at the moment of suspension is picked up on a later pass. Paused webhook addresses open no work.
+- **Checked:** `tests/test_connector_suspension.py`, robot 46.
+
+### DEV-603: a suspended clinic gives no care, and people keep their data rights (GHE-04 AT-30, 10 December 2026)
+
+- **Why:** suspending a customer shut everyone out, so its patients could not ask about their own data.
+- **What:** while suspended, patients may sign in to file and withdraw data requests and download their data; administrators may sign in to answer the requests. Every other screen and route refuses with `suspended`.
+- **Choices made:** deny by default: a view answers only if marked `while_suspended`. Administrators are let in, though they may be part of why the customer was suspended, because otherwise nobody can answer. Other staff stay shut out.
+- **Not covered:** password reset and outside (SSO) sign-in during a suspension, and emails telling the patient an answer is ready.
+- **Checked:** `tests/test_suspended_rights.py`, robot 47. No migration.

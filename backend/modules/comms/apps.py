@@ -47,6 +47,11 @@ class CommsConfig(AppConfig):
         from .exchange_alerts import ESCALATION_EVERY_SECONDS, send_escalation_alerts
 
         periodic.register("comms.escalations", ESCALATION_EVERY_SECONDS, send_escalation_alerts)
+        # T-59: a critical result still not reviewed after two hours is reminded about once.
+        from .exchange_alerts import REMIND_EVERY_SECONDS, remind_unreviewed_critical
+
+        periodic.register(
+            "comms.critical_reminders", REMIND_EVERY_SECONDS, remind_unreviewed_critical)
 
         # Hourly: a clinic that asked for it gets its weekly summary once each week (DEV-392).
         from .report_email import REPORT_EVERY_SECONDS, send_weekly_reports

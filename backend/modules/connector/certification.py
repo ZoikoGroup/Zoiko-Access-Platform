@@ -184,8 +184,8 @@ def is_live(key: str) -> bool:
 
 
 def is_suspended(key: str) -> bool:
-    """Was the version this partner speaks today suspended? Its queued operations are then held
-    (GHE-08 AT34, DEV-482). Read in the platform's space, like is_live."""
+    """Has Zoiko suspended the version of this connector that runs here? Its operations are then
+    not sent (GHE-08 AT34, GHE-13 T-55). Read in the platform's space, like is_live."""
     if adapters.is_simulated(key) or adapters.get(key) is None:
         return False
     from modules.trust import api as trust

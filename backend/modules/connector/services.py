@@ -24,6 +24,7 @@ import datetime as dt
 from typing import Any
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 
 from foundation.cell_context import require_context, tenant_transaction
 from foundation.chain import GENESIS, chain_digest, verify_chain
@@ -35,7 +36,7 @@ from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
 
-from . import adapters, circuit
+from . import adapters, certification, circuit
 from .adapters import (
     AdapterTimeout,
     AdapterUnavailable,
@@ -353,6 +354,28 @@ def _circuit_after(key: str, outcome: Any, now: dt.datetime) -> None:
         circuit.failed(key, now, type(outcome).__name__)
 
 
+SUSPENDED_CODE = "connector_suspended"
+
+
+def _park_suspended(now: dt.datetime) -> None:
+    """GHE-13 T-55 (DEV-602): nothing more is asked of a connector Zoiko has suspended. Each
+    unfinished operation becomes "needs a person", which puts it on its clinic's work queue."""
+    with tenant_transaction():
+        unfinished = ExternalOperation.objects.filter(
+            Q(state__in=[OperationState.ACCEPTED, OperationState.UNKNOWN])
+            | Q(state=OperationState.PENDING, withdrawn_at__isnull=True), **_scope())
+        keys = set(unfinished.values_list("connector_key", flat=True))
+        suspended = [k for k in keys if certification.is_suspended(k)]
+        if not suspended:
+            return
+        for op in unfinished.select_for_update(skip_locked=True).filter(
+                connector_key__in=suspended):
+            op.state, op.last_code = OperationState.DEAD, SUSPENDED_CODE
+            op.save(update_fields=["state", "last_code", "updated_at"])
+            _log(op, OperationEventType.DEAD, code=SUSPENDED_CODE, now=now)
+            _announce(op, "dead")
+
+
 def _claim_due(now: dt.datetime, limit: int) -> list[ExternalOperation]:
     """Take operations that are due and mark them `sent`, in one short transaction. Several
     workers may run at once: a locked row is skipped, never taken twice. A connector whose
@@ -413,6 +436,7 @@ def _record_outcome(op_ref: str, call: Any, now: dt.datetime) -> None:
 def send_due(*, clock: Clock | None = None, limit: int = 20) -> int:
     """One worker pass over this tenant's due operations. Returns how many were sent."""
     now = utc_now(clock)
+    _park_suspended(now)
     claimed = _claim_due(now, limit)
     for op in claimed:
         adapter = adapters.get(op.connector_key)
@@ -465,6 +489,7 @@ def reconcile_due(*, clock: Clock | None = None, limit: int = 20) -> int:
     """Ask the partner about operations that are `accepted` or `unknown` and due. Returns how many
     were asked."""
     now = utc_now(clock)
+    _park_suspended(now)
     with tenant_transaction():
         due = _passable(
             list(
@@ -555,6 +580,8 @@ def redrive(
     with transaction.atomic():
         op = _locked(operation_ref, organization_ref)
         if op.state != OperationState.DEAD:
+            raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
+        if certification.is_suspended(op.connector_key):          # T-55: never send to it
             raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
         adapter = adapters.get(op.connector_key)
         if _may_have_arrived(op) and not (adapter is not None and adapter.idempotent):

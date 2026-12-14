@@ -97,6 +97,20 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   }, [pollHealth]);
 
   const staff = staffFromSession(session);
+  // Suspended (AT-30, DEV-603): only the data requests, which the administrator still answers.
+  if (me.data?.suspended) {
+    return (
+      <main className="content suspended-page" id="main" tabIndex={0}>
+        <div className="notice" role="status">
+          <b>{t("suspended.title", { tenant: me.data.tenant })}</b>
+          <p>{t("suspended.staff")}</p>
+          <button className="btn ghost" onClick={onSignOut}>{t("common.signOut")}</button>
+        </div>
+        <RightsRequests />
+      </main>
+    );
+  }
+
   const item = NAV.find((n) => n.id === page) ?? NAV[0];
 
   // Every screen below fetches its own data from the signed-in /api/v1 staff endpoints, as you.

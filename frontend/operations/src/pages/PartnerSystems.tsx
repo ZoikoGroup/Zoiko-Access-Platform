@@ -99,7 +99,7 @@ function Actions({ op, onDone }: { op: PartnerOperation; onDone: () => void }) {
   }
   return (
     <span>
-      {op.state === "dead" && <button className="btn" disabled={busy} onClick={() => void run(() => redriveOperation(op.public_id))}>{t("ops.integ.tryAgain")}</button>}{" "}
+      {op.state === "dead" && op.last_code !== "connector_suspended" && <button className="btn" disabled={busy} onClick={() => void run(() => redriveOperation(op.public_id))}>{t("ops.integ.tryAgain")}</button>}{" "}
       <button className="btn ghost" disabled={busy} title={t("ops.psys.resolveTitle")}
         onClick={() => void run(() => resolveOperation(op.public_id, "confirmed"))}>{t("ops.psys.partnerSaysDone")}</button>{" "}
       <button className="btn ghost" disabled={busy} onClick={() => void run(() => resolveOperation(op.public_id, "rejected"))}>{t("ops.psys.partnerSaysNo")}</button>
@@ -114,7 +114,7 @@ export function PartnerSystems({ staff }: { staff: Staff | null }) {
   if (!staff) return <NoStaff />;
   const row = (op: PartnerOperation, act: boolean) => [
     op.operation_type, <Pill key="s" kind={STATE[op.state].kind}>{t(STATE[op.state].textKey)}</Pill>,
-    `${t("ops.psys.triesCount", { attempts: op.attempts })}${op.polls ? t("ops.psys.askedTimes", { polls: op.polls }) : ""}`, op.last_code || op.last_error || "",
+    `${t("ops.psys.triesCount", { attempts: op.attempts })}${op.polls ? t("ops.psys.askedTimes", { polls: op.polls }) : ""}`, op.last_code === "connector_suspended" ? t("ops.psys.suspendedByZoiko") : op.last_code || op.last_error || "",
     when(op.created_at), act ? <Actions key="a" op={op} onDone={() => setVersion((v) => v + 1)} /> : "",
   ];
   return (

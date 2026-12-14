@@ -26,6 +26,7 @@ from .services import (
     clinic_step,
     correct_result,
     critical_target,
+    critical_unreviewed,
     decide_held,
     decline_consent,
     delivery_lookup,
@@ -39,6 +40,7 @@ from .services import (
     list_held,
     list_incoming,
     list_sent,
+    mark_critical_reminded,
     moved_on,
     open_attachment,
     open_count_for,
@@ -72,6 +74,7 @@ __all__ = [
     "scan_pending_attachments",
     "cancel_open_for_patient",
     "KIND_ROLE",
+    "critical_unreviewed", "mark_critical_reminded",     # T-59
     "Kind",
     "announce_consent_needed",
     "announce_reviewed",

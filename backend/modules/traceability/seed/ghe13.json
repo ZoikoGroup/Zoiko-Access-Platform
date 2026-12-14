@@ -52,8 +52,8 @@
   "req_id": "T-07",
   "group": "Contract and version",
   "title": "Cursor pagination cannot leak records when privilege is revoked between pages.",
-  "status": "partly",
-  "evidence": "Lists can be read a page at a time with a signed cursor that holds only a position, belongs to one login and one list, and expires; every page checks the caller's rights again, so a right taken away between two pages stops the next page (test_pagination.py). The clinic's and the partner's request lists use it; other lists are still capped."
+  "status": "met",
+  "evidence": "Lists are read a page at a time with a signed cursor that holds only a position, is bound to one login and one list, and expires; every page re-checks the caller's rights, so a right taken away between two pages stops the next page (test_pagination.py, test_paging_lists.py)."
  },
  {
   "source": "GHE-13",
@@ -84,8 +84,8 @@
   "req_id": "T-11",
   "group": "Authentication and authorization",
   "title": "Partner whose read scope exists but lacks relationship/purpose cannot fetch patient resources.",
-  "status": "not_built",
-  "evidence": "A partner cannot read patient resources at all, so there is no scope to check."
+  "status": "partly",
+  "evidence": "The public API holds no patient data and no scope opens any (only events:send and catalog:read exist). A key holding every scope fetches nothing about a patient, no such scope can be requested, and a new scope or route that reads patient data fails test_partner_patient_reads.py until it carries a relationship and purpose check. There is no check to fail today because there is nothing to read."
  },
  {
   "source": "GHE-13",
@@ -300,8 +300,8 @@
   "req_id": "T-38",
   "group": "Idempotency and consistency",
   "title": "Crash after local outbox commit delivers eventually without losing request or creating duplicate effects.",
-  "status": "partly",
-  "evidence": "Webhook deliveries are rows in the database, so a crash does not lose them, and the outbox is at-least-once. No test kills the process between commit and send."
+  "status": "met",
+  "evidence": "A write and its event commit together. If the process dies before the event is sent, or after it is sent but before that is recorded, the event still goes out, and a consumer that sees it twice acts once (test_crash_recovery.py, test_outbox.py, test_inbox.py)."
  },
  {
   "source": "GHE-13",
@@ -357,7 +357,7 @@
   "group": "Sandbox and certification",
   "title": "Missing or failed clinical hazard test blocks activation for affected feature.",
   "status": "partly",
-  "evidence": "A hazard cannot be accepted without a verified control naming a test that exists, and a test that disappears shows as a gap (test_hazard_controls.py). A failing test does not itself switch a feature off."
+  "evidence": "Activation needs a verified control naming a test that exists (test_hazard_controls.py), and a release is held at not ready while any of those tests failed, never ran, or has gone (test_safety_test_results.py, DEV-594). It records a decision and switches no feature off, and the run is typed in, not read from CI."
  },
  {
   "source": "GHE-13",
@@ -413,31 +413,31 @@
   "group": "Observability, incident and offboarding",
   "title": "Spoofed source or forged source-review attestation is rejected and alerted.",
   "status": "partly",
-  "evidence": "test_partner_events.py: a forged or unknown signature is refused. Nothing alerts."
+  "evidence": "A forged or unknown signature is refused (test_partner_events.py). Five wrong signatures for one real key within a minute also open one platform incident that names the key and holds no message; a key that does not exist counts for nothing, so guessing cannot flood the log (test_partner_forgery.py, DEV-599). A forged source-review attestation is not modelled."
  },
  {
   "source": "GHE-13",
   "req_id": "T-53",
   "group": "Observability, incident and offboarding",
   "title": "Expired connector certificate produces alert and predictable fail-safe degradation.",
-  "status": "not_built",
-  "evidence": "There are no connector certificates."
+  "status": "met",
+  "evidence": "Read as the partner's key secret, since Zoiko manages no TLS certificates: a secret has an end date, past it the key is refused with a stable reason until it is rotated, and the clinic's administrators are told before and when it runs out (test_partner_key_expiry.py, DEV-457)."
  },
  {
   "source": "GHE-13",
   "req_id": "T-54",
   "group": "Observability, incident and offboarding",
   "title": "Regional support can inspect attempts without reading unauthorized clinical payload.",
-  "status": "partly",
-  "evidence": "The delivery attempt list shows status, counts, owner and a fingerprint of the message but never the message itself (test_support_view.py asserts the exact fields), and Zoiko's own support staff cannot open a clinic's attempts or inbound events at all (403). There is no separate regional support view of attempts."
+  "status": "met",
+  "evidence": "Zoiko's regional support has its own view of every customer's delivery attempts, status only (DEV-328), and a customer's own list shows status, counts, owner and a fingerprint but never the message; both are asserted field by field, and platform staff cannot open a clinic's attempts (test_support_view.py)."
  },
  {
   "source": "GHE-13",
   "req_id": "T-55",
   "group": "Observability, incident and offboarding",
   "title": "On connector suspension, in-flight healthcare obligations remain tracked and assigned.",
-  "status": "partly",
-  "evidence": "A paused or halted connector keeps every operation in its own state (DEV-221), and an operation that gives up opens a \"Settle a partner operation\" item in the clinic's work queue, due within the clinic's response target, which staff claim and which closes on a final answer (test_partner_work.py, DEV-226). A connector being switched off by a person (rather than failing) does not yet open work for what it had in flight."
+  "status": "met",
+  "evidence": "A paused or halted connector keeps every operation in its own state (DEV-221), and one that gives up opens a 'Settle a partner operation' item in the clinic's work queue, which staff claim and which closes on a final answer (test_partner_work.py, DEV-226). When Zoiko suspends a connector, nothing more is sent or asked, each unfinished operation goes to its clinic's queue the same way, and it cannot be sent again while suspended (test_connector_suspension.py, DEV-602). Paused webhook addresses are not connectors and open no work."
  },
  {
   "source": "GHE-13",
@@ -469,7 +469,7 @@
   "group": "Clinical safety and user-facing claims",
   "title": "Partner critical-result webhook cannot silently replace independent approved urgent notification channel.",
   "status": "partly",
-  "evidence": "A result a partner delivers can be rated critical (DEV-307). That rating never travels as a webhook to a person: it shows as a red mark on the ordering doctor's page and separately sends the person who ordered it an email from our own system, to a confirmed address only, once (DEV-310, test_exchange.py). There is no approved list of urgent channels, no text or phone alert, and no reminder if the result stays unreviewed."
+  "evidence": "A result a partner delivers can be rated critical (DEV-307). That rating never travels as a webhook to a person: it shows as a red mark on the ordering doctor's page and separately sends the person who ordered it an email from our own system, to a confirmed address only (DEV-310, test_exchange.py). Two hours later, if it is still unreviewed, not held, withdrawn or disputed, a reminder goes by the same route once, and the doctor's page says so; with no confirmed address the clinic is told to reach them (test_critical_reminder.py, DEV-598). There is still no approved list of urgent channels and no text or phone alert."
  },
  {
   "source": "GHE-13",
@@ -508,7 +508,7 @@
   "req_id": "T-64",
   "group": "Clinical safety and user-facing claims",
   "title": "Final production evidence includes independent partner test proof, security signoff and clinical safety signoff when applicable.",
-  "status": "not_built",
-  "evidence": "No independent partner proof or signoffs exist."
+  "status": "partly",
+  "evidence": "Security and clinical sign-offs are recorded before go-live (test_readiness.py, test_partner_checklist.py, DEV-397, DEV-401). There is no independent partner proof."
  }
 ]

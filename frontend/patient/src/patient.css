@@ -106,3 +106,16 @@
 /* Whose account a family member is looking at (DEV-443). */
 .acting-for { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .acting-for select { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+
+/* A phone: "Showing" sits over its list, so the header fits and Sign out stays on screen. */
+@media (max-width: 480px) {
+  .acting-for { display: flex; flex-direction: column; min-width: 0; font-size: 11px; }
+  .acting-for select { max-width: 96px; }
+}
+@media (max-width: 360px) {
+  .topbar .brand { flex-shrink: 0; }
+  .topbar .brand div { display: none; }
+}
+
+/* A suspended organization: one column, no menu (DEV-603). */
+.suspended-page { max-width: 900px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }

@@ -185,7 +185,7 @@ def _switched_off(auth: trust.Authenticated) -> list[str]:
     return switched_off(auth)
 
 
-@endpoint("GET", during_set_up=True)
+@endpoint("GET", during_set_up=True, while_suspended=True)
 def me(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     with tenant_transaction():
         orgs = trust.organization_names()
@@ -204,6 +204,7 @@ def me(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
             "cell": auth.context.cell_id,
             "purpose": purpose_for(auth),
             "persons": persons,
+            "suspended": auth.restricted,          # data rights only (AT-30, DEV-603)
             "home": home_for(auth.actor_type, [r for r, _ in roles], auth.tenant_type),
             "email": email,
             "display_name": display_name,
@@ -1127,7 +1128,7 @@ def providers(request: HttpRequest) -> HttpResponse:
     })
 
 
-@endpoint("POST", during_set_up=True)
+@endpoint("POST", during_set_up=True, while_suspended=True)
 def logout(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """Sign out everywhere: every token this person was ever issued stops working."""
     with tenant_transaction():
@@ -5879,7 +5880,7 @@ def auth_reset_password(request: HttpRequest) -> HttpResponse:
     return _no_store(JsonResponse({"reset": True}))
 
 
-@endpoint("GET", during_set_up=True)
+@endpoint("GET", during_set_up=True, while_suspended=True)
 def auth_sessions(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """Where I am signed in now (URL architecture /account/security; DEV-440): device, when it
     started and was last used, and which one is this. Never another person's."""
@@ -5888,7 +5889,7 @@ def auth_sessions(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
                                                              current=auth.session_ref)})
 
 
-@endpoint("POST", during_set_up=True)
+@endpoint("POST", during_set_up=True, while_suspended=True)
 def auth_session_end(request: HttpRequest, auth: trust.Authenticated, session_id: str
                      ) -> HttpResponse:
     """End one of my own sessions: that device is signed out at once, the others go on."""
@@ -6327,6 +6328,7 @@ def my_email_notices(request: HttpRequest, auth: trust.Authenticated) -> HttpRes
             {
                 "enabled": comms.email_notices_enabled(auth.actor_public_id),
                 "can_email": bool(own),
+                "market_open": comms.emails_allowed(),                       # TC01 (DEV-601)
                 "quiet": comms.quiet_hours_of(auth.actor_public_id),
                 "texts": comms.texts_enabled(auth.actor_public_id),
                 "phone_verified": comms.phone_verified(
@@ -6605,7 +6607,7 @@ def _export_history(auth: trust.Authenticated, booking_id: str) -> dict[str, Any
         return {"appointment": booking_id, "available": False}
 
 
-@endpoint("GET")
+@endpoint("GET", while_suspended=True)
 def my_export(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """A patient's (or guardian's) data as one JSON file: the same information the app shows them,
     gathered from the same screens so the same rights apply, with the message texts included.
@@ -8004,7 +8006,7 @@ def my_emergency(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
     })
 
 
-@endpoint("GET", "POST")
+@endpoint("GET", "POST", while_suspended=True)
 def rights_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """GET: this patient's own data-rights requests. POST {type, note?}: ask their clinic.
     Only the patient themselves (a guardian's request needs proof of authority we do not hold)."""
@@ -8034,7 +8036,7 @@ def rights_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     return JsonResponse({"requests": [_rights_json(c) for c in rows]})
 
 
-@endpoint("POST")
+@endpoint("POST", while_suspended=True)
 def rights_withdraw(request: HttpRequest, auth: trust.Authenticated, case_id: str) -> HttpResponse:
     with tenant_transaction():
         current = rights.get_case(case_id)
@@ -8051,7 +8053,7 @@ def rights_withdraw(request: HttpRequest, auth: trust.Authenticated, case_id: st
     return JsonResponse({"request": _rights_json(done)})
 
 
-@endpoint("GET")
+@endpoint("GET", while_suspended=True)
 def staff_rights(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """Data-rights requests sent to this clinic, newest first. The patient's own words are shown to
     the clinic staff who must act on them."""
@@ -8066,7 +8068,7 @@ def staff_rights(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
     return JsonResponse({"requests": out, "can_close": "R13" in auth.roles})
 
 
-@endpoint("POST")
+@endpoint("POST", while_suspended=True)
 def staff_rights_step(
     request: HttpRequest, auth: trust.Authenticated, case_id: str, step: str
 ) -> HttpResponse:

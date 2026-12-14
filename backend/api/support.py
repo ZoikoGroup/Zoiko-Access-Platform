@@ -84,13 +84,17 @@ def require_feature(capability: str) -> None:
 
 
 def endpoint(
-    *methods: str, during_set_up: bool = False,
+    *methods: str, during_set_up: bool = False, while_suspended: bool = False,
 ) -> Callable[[View], Callable[..., HttpResponse]]:
     """Wrap a view: only these methods, only a logged-in actor, tenant bound for its duration.
 
     A staff login whose customer requires two-step sign-in, and who has not set it up yet, may use
     only the views marked `during_set_up` (setting it up, who am I, sign out): everything else is
-    STEP_UP_REQUIRED with the field "two_step_set_up" (DEV-380)."""
+    STEP_UP_REQUIRED with the field "two_step_set_up" (DEV-380).
+
+    While a customer is suspended, only the views marked `while_suspended` answer (signing in and
+    out, and data-rights requests): everything else is POLICY_DENIED with the field "suspended"
+    (DEV-603)."""
 
     def wrap(view: View) -> Callable[..., HttpResponse]:
         @wraps(view)
@@ -101,6 +105,8 @@ def endpoint(
                 return response
             header = request.headers.get("Authorization") or ""
             auth = trust.authenticate(header or None)
+            if auth.restricted and not while_suspended:
+                raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["suspended"])
             if auth.must_set_up_two_step and not during_set_up:
                 raise ZoikoError(ErrorCode.STEP_UP_REQUIRED, fields=["two_step_set_up"])
             # Is this feature switched on for the customer's market (DEV-383)? One table, every

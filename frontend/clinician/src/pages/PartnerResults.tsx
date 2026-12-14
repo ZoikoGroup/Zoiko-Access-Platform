@@ -43,6 +43,7 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
         <b>{r.label} <Pill kind={state.kind}>{t(state.text)}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">{t("clin.res.urgent")}</Pill></>}{r.result_flag === "critical" && <> <Pill kind="bad">{t("clin.res.critical")}</Pill></>}{r.result_flag === "abnormal" && <> <Pill kind="warn">{t("clin.res.abnormal")}</Pill></>}{r.result_flag === "unrated" && <> <Pill kind="warn">{t("clin.res.unrated")}</Pill></>}{(r.result_version ?? 0) > 1 && <> <Pill kind="warn">{t("clin.res.version", { what: r.result_correction ?? t("clin.res.corrected"), n: r.result_version ?? 0 })}</Pill></>}{r.result_preliminary && <> <Pill kind="warn">{t("clin.res.preliminary")}</Pill></>}</b>
+        {r.critical_reminded_at && r.state === "result_available" && <small role="status">{t("clin.res.reminded", { when: new Date(r.critical_reminded_at).toLocaleString() })}</small>}
         {r.withdrawn && r.withdrawn_reason && <small>{t("clin.res.withdrawnReason", { reason: r.withdrawn_reason })}</small>}
         <small>{t("clin.res.meta", { kind: KIND[r.kind] ? t(KIND[r.kind]) : r.kind, partner: r.partner, patient: r.patient_name || r.patient, token: r.token })}</small>
         {r.result_ref && <small>{t("clin.res.partnerHolds", { ref: r.result_ref })}</small>}

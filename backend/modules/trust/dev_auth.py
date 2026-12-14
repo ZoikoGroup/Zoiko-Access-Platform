@@ -39,6 +39,7 @@ class Authenticated:
     two_step_on: bool = False
     must_set_up_two_step: bool = False
     session_ref: str = ""     # the sign-in session of a signed token (DEV-440); empty otherwise
+    restricted: bool = False  # the customer is suspended: data rights only (DEV-603)
 
 
 def authenticate(authorization_header: str | None) -> Authenticated:
