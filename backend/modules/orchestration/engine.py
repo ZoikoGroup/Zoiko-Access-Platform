@@ -910,22 +910,53 @@ def hand_over_stopped(allowed: frozenset[str], *, clock: Clock | None = None,
                 continue
             if inst.id in marked or handed >= limit:
                 continue
-            owner = _someone_present(inst.owner_ref, inst)
-            timer = WorkflowTimer.objects.create(
-                instance=inst, kind=MARKET_OFF, watches_state=inst.state, due_at=now,
-                status=TimerStatus.FIRED, fired_at=now, owner_ref=inst.owner_ref, **_scope())
-            if inst.overlay == Overlay.CLEAR:
-                inst.overlay = Overlay.AT_RISK
-                inst.entity_version += 1
-                inst.save()
-                _append(inst, "timer", inst.state, actor="system", note=f"timer:{MARKET_OFF}",
-                        now=now)
-            esc = Escalation.objects.create(
-                instance=inst, timer=timer, owner_ref=owner, created_at=now, **_scope())
+            esc = _hand_to_owner(inst, MARKET_OFF, now)
             record(actor_ref="system", action="orchestration.stopped_by_market",
                    object_type="escalation", object_ref=esc.public_id,
                    outcome=AuditOutcome.ALLOWED,
                    details={"capabilities": ",".join(sorted(stopped))})
+            handed += 1
+    return handed
+
+
+def _hand_to_owner(inst: WorkflowInstance, why: str, now: dt.datetime,
+                   *, at_risk: bool = True) -> Escalation:
+    """An escalation for the accountable person that no deadline caused: `why` is its kind.
+    `at_risk` also marks the journey, which changes its version."""
+    owner = _someone_present(inst.owner_ref, inst)
+    timer = WorkflowTimer.objects.create(
+        instance=inst, kind=why, watches_state=inst.state, due_at=now,
+        status=TimerStatus.FIRED, fired_at=now, owner_ref=inst.owner_ref, **_scope())
+    if at_risk and inst.overlay == Overlay.CLEAR:
+        inst.overlay = Overlay.AT_RISK
+        inst.entity_version += 1
+        inst.save()
+        _append(inst, "timer", inst.state, actor="system", note=f"timer:{why}", now=now)
+    return Escalation.objects.create(
+        instance=inst, timer=timer, owner_ref=owner, created_at=now, **_scope())
+
+
+RETIRED = "retired"
+
+
+def hand_over_retired(definition_ref: str, *, clock: Clock | None = None) -> int:
+    """GHE-12 WF-T59 (DEV-611): a retired journey starts nothing new, and what is still running on
+    it goes to its owner to finish or hand over. Called with the retirement, in one transaction."""
+    now = utc_now(clock)
+    handed = 0
+    with transaction.atomic():
+        running = (WorkflowInstance.objects.select_for_update(of=("self",))
+                   .select_related("definition")
+                   .filter(definition__public_id=definition_ref, **_scope())
+                   .exclude(state__in=[*TERMINAL, State.BLOCKED]))
+        for inst in running:
+            if WorkflowTimer.objects.filter(instance=inst, kind=RETIRED, **_scope()).exists():
+                continue
+            # The work carries on as before (WF-T05): nothing about the journey changes.
+            esc = _hand_to_owner(inst, RETIRED, now, at_risk=False)
+            record(actor_ref="system", action="orchestration.stopped_by_retirement",
+                   object_type="escalation", object_ref=esc.public_id,
+                   outcome=AuditOutcome.ALLOWED)
             handed += 1
     return handed
 

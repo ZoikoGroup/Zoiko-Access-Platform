@@ -12,8 +12,8 @@
   "req_id": "WF-T02",
   "group": "Activation",
   "title": "A workflow template cannot activate without designated clinical fallbacks for a safety-relevant step.",
-  "status": "partly",
-  "evidence": "Clinical paths cannot be published at all while the clinical switch is off; there is no check for named clinical fallbacks."
+  "status": "met",
+  "evidence": "A clinical path cannot be published while the clinical switch is off, nor without an approved safety plan naming who acts (TC32), nor unless the step before each clinical step carries its overdue timer (review overdue, handoff overdue), so work nobody picks up is escalated to a person and then to the fallback owner (DEV-498, test_workflow_integrity.py). (updated 2026-12-09)"
  },
  {
   "source": "GHE-12",
@@ -204,8 +204,8 @@
   "req_id": "WF-T26",
   "group": "Lifecycle",
   "title": "A required safety obligation remains unowned.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: an open exception or an escalation waiting for a person blocks closing. A general 'unowned safety obligation' is not modelled."
+  "status": "met",
+  "evidence": "An open exception, a reconciliation or an escalation waiting for a person blocks closing (test_orchestration.py). A deadline that runs out while its owner is suspended or has left goes to the administrator who published the journey, recorded as rerouted (DEV-500); one nobody takes for an hour raises a safety incident (DEV-486) (test_workflow_integrity.py, test_unresolved_escalations.py). (updated 2026-12-09)"
  },
  {
   "source": "GHE-12",
@@ -228,8 +228,8 @@
   "req_id": "WF-T29",
   "group": "Evidence",
   "title": "Partner callback originates from unapproved endpoint/key.",
-  "status": "partly",
-  "evidence": "Partner messages with a bad signature are refused (DEV-131) and a valid one from a disallowed kind is held; they never advance a workflow, because nothing connects them yet."
+  "status": "met",
+  "evidence": "Partner messages with a bad signature, or from a suspended, revoked or expired key, are refused at the door (DEV-131). Only a key the clinic allowed \"partner.workflow.\" messages can move a workflow; any other key's message is held and moves nothing (DEV-499, test_partner_workflow.py). (updated 2026-12-09)"
  },
  {
   "source": "GHE-12",
@@ -260,8 +260,8 @@
   "req_id": "WF-T33",
   "group": "Evidence",
   "title": "Evidence proof is tampered after storage.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: tampering with the stored workflow is found and frozen, and the database refuses editing a step. No incident is raised automatically."
+  "status": "met",
+  "evidence": "test_orchestration.py: tampering with the stored workflow is found and frozen, and the database refuses editing a step. An hourly job re-checks every live workflow and opens one safety incident while any fails, with counts only (DEV-497, test_workflow_integrity.py). (updated 2026-12-09)"
  },
  {
   "source": "GHE-12",
@@ -348,16 +348,16 @@
   "req_id": "WF-T44",
   "group": "Retries",
   "title": "Bus redelivers same callback multiple times.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: a repeated idempotency key makes one transition, and a repeated partner delivery id is stored once (DEV-131). The two are not connected."
+  "status": "met",
+  "evidence": "A partner's message moves a workflow through the outbox (DEV-499). The same delivery id is stored once, each subscriber runs once per event, and every step carries a key made from the message, so a redelivery or a resend of the same update moves nothing twice (test_partner_workflow.py). (updated 2026-12-09)"
  },
  {
   "source": "GHE-12",
   "req_id": "WF-T45",
   "group": "Retries",
   "title": "Remote provider side-effect outcome unknown.",
-  "status": "partly",
-  "evidence": "A 'reconciling' health state exists and blocks closing, but nothing sets it from an external call."
+  "status": "met",
+  "evidence": "A partner's \"outcome unknown\" message sets the workflow's health to \"reconciling\", which blocks closing until a person clears it with evidence of the resolution (DEV-499, WF-T54, test_partner_workflow.py). (updated 2026-12-09)"
  },
  {
   "source": "GHE-12",
@@ -372,8 +372,8 @@
   "req_id": "WF-T47",
   "group": "Retries",
   "title": "Poison event fails parsing repeatedly.",
-  "status": "partly",
-  "evidence": "A partner message that cannot be parsed is held and shown to staff (DEV-131); nothing feeds it into the engine."
+  "status": "met",
+  "evidence": "A partner message that cannot be parsed is held at the door (DEV-131). One that parses but the engine cannot use (an unknown or finished workflow, a state a partner may not set, extra fields) is held with its reason and shown to staff, never retried (DEV-499, test_partner_workflow.py); an unexpected failure stops after the outbox's ten tries and raises the dead-letter alert (DEV-434). (updated 2026-12-09)"
  },
  {
   "source": "GHE-12",
@@ -468,8 +468,8 @@
   "req_id": "WF-T59",
   "group": "Operations",
   "title": "Deactivated partner contract leaves ongoing patients with steps.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: retiring a definition stops new starts. There is no wind-down or handoff plan."
+  "status": "met",
+  "evidence": "Retiring a journey stops new starts and hands each journey still running to its accountable owner as an escalation only a person can close, saying why (DEV-611, test_orchestration.py, robot 55). A suspended partner system's unfinished work goes to the clinics (DEV-602). There is no written wind-down plan."
  },
  {
   "source": "GHE-12",

@@ -28,8 +28,8 @@
   "req_id": "AT04",
   "group": "Acceptance",
   "title": "Expired market pack blocks clinically consequential use.",
-  "status": "partly",
-  "evidence": "An expired pack gives nothing (test_packs.py) and a release is not authorised without a signed pack (test_readiness.py). No clinical use is gated."
+  "status": "met",
+  "evidence": "An expired pack gives nothing (test_packs.py) and a release is not authorised without a signed pack (test_readiness.py). Starting clinical work checks the country pack in production's enforce mode: a lab order needs `diagnostics`, sending to a partner `record_exchange`, emergency access `emergency_access` (DEV-365). test_expired_pack_clinical.py: a lab order runs while the pack is current and is refused once its validity date passes; reading what exists is not blocked (DEV-496) (updated 2026-12-09)."
  },
  {
   "source": "GHE-08",
@@ -164,8 +164,8 @@
   "req_id": "AT21",
   "group": "Acceptance",
   "title": "Unavailable primary provider route raises unresolved escalation incident.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: an overdue step opens an escalation for a named owner; the incident register (test_incidents.py) is separate."
+  "status": "met",
+  "evidence": "test_unresolved_escalations.py: an escalation that waits more than an hour with nobody reached (including after a failed try) opens one platform incident touching patient safety, of unknown severity until a safety officer assesses it, with counts only; one someone took raises nothing; while it stands no second one is opened (updated 2026-12-09)."
  },
  {
   "source": "GHE-08",
@@ -276,16 +276,16 @@
   "req_id": "AT35",
   "group": "Acceptance",
   "title": "Rollback cannot silently reinstate a retired unsafe feature.",
-  "status": "partly",
-  "evidence": "test_packs.py: a suspended pack returns only as a new draft revision, never by rolling back."
+  "status": "met",
+  "evidence": "A suspended pack returns only as a new draft revision, never by rolling back (test_packs.py). A capability whose approved purpose was retired vetoes every release carrying it, production or country, old or new, so `release_gate` refuses a rollback to an earlier approved release; only a new statement approved by another safety officer brings it back (DEV-491, test_retired_feature.py) (updated 2026-12-09)."
  },
  {
   "source": "GHE-08",
   "req_id": "AT36",
   "group": "Acceptance",
   "title": "Unsigned/modified manifest rejected on regional startup.",
-  "status": "partly",
-  "evidence": "A pack marked signed or edited by hand switches nothing on (test_pack_signing.py). Packs are checked when read, not at a regional start-up."
+  "status": "met",
+  "evidence": "A pack's signature is checked on every read (DEV-210, test_pack_signing.py), and the region's start runs `pack_check` after migrating (DEPLOYMENT.md): it refuses while any signed pack was changed after signing or signed with another key, naming each and never the key (DEV-489, test_pack_drift.py) (updated 2026-12-09)."
  },
  {
   "source": "GHE-08",
@@ -308,8 +308,8 @@
   "req_id": "AT39",
   "group": "Acceptance",
   "title": "Incident preserved after feature suspension or decommission.",
-  "status": "partly",
-  "evidence": "test_incidents.py: an incident is never deleted. Decommissioning is not modelled."
+  "status": "met",
+  "evidence": "test_incident_preserved.py: an incident about a partner is unchanged, with its timeline, after that partner is suspended and can still be closed; the database refuses to delete an incident or its history; a cell decommission check holds while any incident is open or a post-market follow-up is owed, and closed incidents stay on the record (updated 2026-12-09)."
  },
  {
   "source": "GHE-08",
@@ -332,8 +332,8 @@
   "req_id": "AT42",
   "group": "Acceptance",
   "title": "Unaccepted residual risk vetoes live release.",
-  "status": "partly",
-  "evidence": "test_readiness.py: a release is held at 'not ready' while any hazard is open, verified but not accepted, or rejected (or the register is empty), and any veto blocks it. It records a decision and stops no real release."
+  "status": "met",
+  "evidence": "A release is held at 'no go' while any hazard is open, verified but not accepted, or rejected (or the register is empty), and the deploy step's `release_gate` refuses it until the risk is accepted (test_readiness.py; test_named_roles.py::test_an_unaccepted_residual_risk_stops_the_deploy, DEV-494) (updated 2026-12-09)."
  },
  {
   "source": "GHE-08",
@@ -420,8 +420,8 @@
   "req_id": "AT53",
   "group": "Acceptance",
   "title": "Feature activation request and approval recorded in cell-local audit.",
-  "status": "partly",
-  "evidence": "Every change is in the audit trail (test_audit.py). There is no feature activation to record."
+  "status": "met",
+  "evidence": "A feature is switched on for a country only by a signed country pack. Its request (submitted), both approvals and signing are in the cell's own audit trail with the country, revision and features asked for; every status change also records what it switched on or off for that country (DEV-492, test_feature_activation_audit.py, test_packs.py) (updated 2026-12-09)."
  },
  {
   "source": "GHE-08",

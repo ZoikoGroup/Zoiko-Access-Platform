@@ -8272,6 +8272,8 @@ def staff_workflow_definition_step(
                 decision=decision,
                 organization_ref=org,
             )
+            if step == "retire":        # WF-T59: what is still running goes to a person
+                orchestration.hand_over_retired(definition_id)
     return JsonResponse({"definition": done})
 
 

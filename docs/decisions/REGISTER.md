@@ -5110,3 +5110,17 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** it is a step in the request's history, so no migration. The patient is not told who. It does not claim the next step is done. A correction or withdrawal cancels it.
 - **Not covered:** handing the follow-up to a colleague, and a list of reviewed results nobody has taken on.
 - **Checked:** `tests/test_exchange.py`, robot 54. No migration.
+
+### Matrix correction: 14 rows put back to Met (DEV-485 to DEV-500)
+
+- **Why:** these were built on 9 December and traced as Met above, but the matrix seeds still said partly, so they were offered as work to do.
+- **What:** WF-T02, T26, T29, T33, T44, T45, T47 and AT04, AT21, AT35, AT36, AT39, AT42, AT53 now read Met, each citing its decision and test.
+- **Checked:** the tests named in each row were run. No behaviour changed.
+
+### DEV-611: retiring a journey hands over what is still running (GHE-12 WF-T59)
+
+- **Why:** retiring stopped new starts, but nobody was told about the journeys already under way.
+- **What:** each running journey goes to its accountable owner as an escalation, and the Workflow engine page says why.
+- **Choices made:** the owner already named on it takes it. Asked once. Blocked ones already have a named owner. The journey itself is not changed, so work on it carries on; like any open escalation, it has to be recorded before the journey can close.
+- **Not covered:** no written wind-down plan; nothing is cancelled automatically.
+- **Checked:** `tests/test_orchestration.py`, robot 55. No migration.
