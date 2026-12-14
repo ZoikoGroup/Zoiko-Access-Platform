@@ -86,6 +86,8 @@ export interface PartnerRequest {
   result_version?: number; result_correction?: string | null; has_values?: boolean;
   /** The lab says this result is not final yet: it cannot be marked reviewed (DEV-370). */
   result_preliminary?: boolean;
+  /** T-59: the one reminder went out for a critical result still not reviewed. */
+  critical_reminded_at?: string | null;
   created_at: string; result_at: string | null; reviewed_at: string | null;
   /** DEV-385: the patient is in an open duplicate-record case, so this is held. */
   identity_check_open?: boolean;

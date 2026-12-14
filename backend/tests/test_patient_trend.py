@@ -215,6 +215,7 @@ def test_exchange_mine_trend_api_view(
     auth_mock = MagicMock()
     auth_mock.actor_public_id = "ACT-PATIENT-1"
     auth_mock.must_set_up_two_step = False      # a MagicMock attribute would count as "yes"
+    auth_mock.restricted = False
     auth_mock.tenant_type = "platform"          # skips the country-pack gate (DEV-383)
     mock_auth.return_value = auth_mock
 

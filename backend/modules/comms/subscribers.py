@@ -26,7 +26,7 @@ from modules.trust import api as trust
 from modules.waitlist import api as waitlist
 
 from .contact_needs import open_fallback
-from .market import texts_allowed
+from .market import emails_allowed, pushes_allowed, texts_allowed
 from .models import Notification
 from .phone import phone_verified
 from .push import push_to_login
@@ -108,12 +108,13 @@ def _email_the_patient(person_ref: str, kind: str) -> None:
     actor_ref, address = target
     if not email_notices_enabled(actor_ref):
         return
-    mail = queue_email(kind="patient_update", to_address=address, values={
-        "headline": headline, "app_url": str(settings.PATIENT_APP_URL)},
-        language=trust.preferred_language(person_public_id=person_ref))      # DEV-408
-    if kind in _ROUTINE:                      # TC30: a routine reminder waits out quiet hours
-        mail.next_attempt_at = next_allowed_send(actor_ref, utc_now())
-        mail.save(update_fields=["next_attempt_at"])
+    if emails_allowed():                      # TC01: the market is switched on
+        mail = queue_email(kind="patient_update", to_address=address, values={
+            "headline": headline, "app_url": str(settings.PATIENT_APP_URL)},
+            language=trust.preferred_language(person_public_id=person_ref))      # DEV-408
+        if kind in _ROUTINE:                  # TC30: a routine reminder waits out quiet hours
+            mail.next_attempt_at = next_allowed_send(actor_ref, utc_now())
+            mail.save(update_fields=["next_attempt_at"])
     _text_the_patient(person_ref, actor_ref, kind)
 
 
@@ -121,7 +122,7 @@ def _push_the_patient(person_ref: str, kind: str) -> None:
     """A push to each device where the patient's OWN login turned push on (A11), with the fixed
     "update" wording. A routine reminder waits out their quiet hours, like the email."""
     actor_ref = trust.own_login_of_person(person_ref)
-    if not actor_ref:
+    if not actor_ref or not pushes_allowed():
         return
     not_before = next_allowed_send(actor_ref, utc_now()) if kind in _ROUTINE else None
     push_to_login(actor_ref, kind=kind, not_before=not_before,
@@ -145,7 +146,8 @@ def _email_the_guardians(person_ref: str, kind: str) -> int:
     if not consent.is_granted(person_ref, GUARDIAN_PURPOSE):
         return 0
     queued = 0
-    for actor_ref, address in trust.guardian_email_targets(person_ref):
+    targets = trust.guardian_email_targets(person_ref) if emails_allowed() else []      # TC01
+    for actor_ref, address in targets:
         if not email_notices_enabled(actor_ref):
             continue                              # the guardian has not asked for emails either
         mail = queue_email(kind="guardian_update", to_address=address,
@@ -156,7 +158,7 @@ def _email_the_guardians(person_ref: str, kind: str) -> int:
         queued += 1
     # A push to each guardian's own devices (A11), under the same consent and grant rules. No
     # email address is needed: turning push on for a device is the guardian's own choice.
-    for actor_ref in trust.guardian_logins(person_ref):
+    for actor_ref in trust.guardian_logins(person_ref) if pushes_allowed() else []:
         not_before = next_allowed_send(actor_ref, utc_now()) if kind in _ROUTINE else None
         push_to_login(actor_ref, kind="guardian_update", not_before=not_before)
     return queued

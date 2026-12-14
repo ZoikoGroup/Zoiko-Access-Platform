@@ -26,7 +26,7 @@ from foundation.timeutil import utc_now
 from modules.evidence.api import AuditOutcome, record
 from modules.trust import api as trust
 
-from .market import texts_allowed
+from .market import emails_allowed, pushes_allowed, texts_allowed
 from .models import ContactFallback, ContactNeeds
 from .phone import phone_verified
 from .push import devices
@@ -98,9 +98,10 @@ def digitally_reachable(person_ref: str) -> bool:
     login = trust.own_login_of_person(person_ref)
     if not login:
         return False
-    if trust.verified_login_email_of_person(person_ref) and email_notices_enabled(login):
+    if (trust.verified_login_email_of_person(person_ref) and email_notices_enabled(login)
+            and emails_allowed()):
         return True
-    if devices(login):
+    if devices(login) and pushes_allowed():
         return True
     if texts_enabled(login) and texts_allowed():
         phone = (trust.get_person_profiles([person_ref]).get(person_ref) or {}).get("phone", "")

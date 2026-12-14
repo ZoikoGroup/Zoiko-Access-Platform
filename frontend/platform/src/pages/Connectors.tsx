@@ -91,6 +91,7 @@ export function Connectors() {
                   {cert && <ScopeLine cert={cert} />}
                   {cert?.stage === "sandbox" && data?.can_write && <ScopeForm cert={cert} onSaved={load} />}
                   {cert && <small>Enrolled by {cert.enrolled_by}{cert.certified_by && `; certified by ${cert.certified_by}`}{cert.live_by && `; put live by ${cert.live_by}`}.{cert.note && t("plat.connectors.noteNote", { note: cert.note })}</small>}
+                  {cert && cert.stage !== "suspended" && <p><small>{t("plat.connectors.suspendEffect")}</small></p>}
                   <div className="form-row">
                     {!cert && data?.can_write && <button className="btn" onClick={() => void act(c.connector_key, "enrol")}>{t("plat.connectors.enrolInTheSandbox")}</button>}
                     {!cert && c.change?.risk === "low" && c.change.ok && data?.can_attest && <button className="btn" onClick={() => void act(c.connector_key, "carry_over")}>{t("plat.connectors.carryOver")}</button>}

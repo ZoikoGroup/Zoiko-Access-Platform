@@ -1,5 +1,6 @@
 """DEV-482 (GHE-08 AT34): suspending a partner stops what was already queued for it, not only new
-requests. Its queued operations are held (kept, never sent) while it is not live."""
+requests. Its queued operations are never sent; each goes to its clinic as needing a person
+(DEV-602)."""
 import pytest
 
 from foundation import dispatch
@@ -87,4 +88,5 @@ def test_a_suspended_partner_gets_nothing_that_was_already_queued(world, partner
     flow.work()                                   # ...and the partner is suspended before it goes
     flow.work(minutes=30)
     assert partner.calls == 1                     # nothing more reached the partner
-    assert states(flow, second) == ["pending"]    # held, not lost
+    assert states(flow, second) == ["dead"]       # not lost: the clinic's to handle (DEV-602)
+    assert [o["last_code"] for o in flow.operations(second)] == ["connector_suspended"]
