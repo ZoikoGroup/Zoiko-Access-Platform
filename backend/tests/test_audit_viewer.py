@@ -118,5 +118,6 @@ def test_an_entry_says_where_it_came_from_and_what_was_asked(rls_probe):
                       purpose_code="OPERATIONS")
         seq = AuditEvent.objects.filter(action="access.decide").latest("chain_seq").chain_seq
         found = evidence.event_detail(seq)
+    assert found is not None
     assert found["details"] == {"scope": "read:evidence"}
     assert found["origin"] == "other" and found["sealed_ok"] is True

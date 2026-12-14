@@ -7,7 +7,7 @@ import json
 import pytest
 
 from foundation.cell_context import tenant_transaction
-from modules.connector.adapters import PartnerResult
+from modules.connector.adapters import Outcome, PartnerResult
 from modules.connector.models import ExternalOperation
 from modules.exchange.models import ExchangeRequest
 from modules.integration import api as integration
@@ -42,8 +42,12 @@ def dev_login(settings):
 def test_a_queued_booking_question_is_not_sent_once_the_pack_is_suspended(
         world, monkeypatch):  # noqa: F811
     asked = []
-    monkeypatch.setattr(RealPartner, "submit",
-                        lambda self, op: asked.append(op) or PartnerResult("accepted"))
+
+    def submit(self, operation):
+        asked.append(operation)
+        return PartnerResult(Outcome.ACCEPTED)
+
+    monkeypatch.setattr(RealPartner, "submit", submit)
     flow = Flow(system="")
     set_country(world, flow.web, "GB")
     pack = signed(world, manifest=with_partner_booking())

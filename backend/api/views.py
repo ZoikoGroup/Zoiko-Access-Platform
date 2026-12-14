@@ -1446,12 +1446,12 @@ def staff_work(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     return JsonResponse({"me": auth.actor_public_id, "items": items})
 
 
-def _appointments_to_tell(rows: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
+def _appointments_to_tell(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """For "cancel it in the booking system" work: which appointment, by time, service and the
     system's own reference. Never who it was for. Call inside the tenant's transaction."""
     from modules.connector import api as connector
 
-    out: dict[str, dict[str, str]] = {}
+    out: dict[str, dict[str, Any]] = {}
     for r in rows:
         if r["kind"] != "tell_cancelled":
             continue
