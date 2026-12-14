@@ -293,7 +293,7 @@
   "group": "Idempotency and consistency",
   "title": "Out-of-order old event never regresses source version or overrides clinical correction.",
   "status": "partly",
-  "evidence": "test_orchestration.py: a late event cannot move a workflow backwards. There are no source versions or corrections."
+  "evidence": "A late event cannot move a workflow backwards, and a copy of a lab result version that was since replaced is held for two people instead of replacing the newer correction (test_held_leftovers.py, test_orchestration.py, DEV-617). An older version that never reached Zoiko cannot be told apart."
  },
  {
   "source": "GHE-13",
@@ -340,8 +340,8 @@
   "req_id": "T-43",
   "group": "Sandbox and certification",
   "title": "Partner onboarding blocks client credential issuance before identity/legal/security validation.",
-  "status": "partly",
-  "evidence": "A new partner has no secret. A Zoiko support person records identity, legal and security checks with notes, and only then can the clinic issue the secret (DEV-174, test_partner_events.py, robot 19). One person may record each check, and nothing is proved or verified."
+  "status": "met",
+  "evidence": "A new partner has no secret and cannot send until Zoiko has recorded identity, contract, security and sandbox checks (test_partner_events.py, test_partner_checklist.py, DEV-401)."
  },
  {
   "source": "GHE-13",

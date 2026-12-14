@@ -5164,3 +5164,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** origin is worked out from what is already sealed in the entry, so old entries show it too.
 - **Not covered:** other decisions do not yet name the record they relied on.
 - **Checked:** the audit, policy and connector tests, robot 60. No migration.
+
+### DEV-617: late result copies, pack schema version, missing partner checks (GHE-13 T-37, GHE-04 AT-11, AT-27)
+
+- **Why:** an old correction arriving late replaced a newer one; a pack could not say which shape it was written for; a clinic could not see why a partner was not connected.
+- **What:** a result identical to a replaced version is held for two people; a pack may state `schema_version` 1 and nothing else; the Partners panel names the checks still missing. 19 other matrix rows that tests already proved are now Met, with tests added for TC47, AT-28, AT-36 and AT-01.
+- **Choices made:** held rather than refused, since a lab may really be going back to an earlier value. Version 1 is not stored, so signed packs keep their fingerprint.
+- **Not covered:** an older version that never reached Zoiko.
+- **Checked:** the pack, exchange, partner and gate tests, robots 33 and 61. No migration.

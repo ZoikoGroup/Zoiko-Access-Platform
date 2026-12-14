@@ -380,8 +380,8 @@
   "req_id": "AT48",
   "group": "Acceptance",
   "title": "Partner-offboard withdraws feature access and preserves evidence.",
-  "status": "partly",
-  "evidence": "test_partner_events.py: a revoked partner keeps its history and is refused at once."
+  "status": "met",
+  "evidence": "A revoked partner is final and refused at once, and its history is kept (test_partner_events.py)."
  },
  {
   "source": "GHE-08",

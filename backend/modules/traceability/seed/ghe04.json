@@ -4,8 +4,8 @@
   "req_id": "AT-01",
   "group": "Verification",
   "title": "Unknown country/service returns DENY, not default UK/US allow.",
-  "status": "partly",
-  "evidence": "An unknown country gives no deadline and never an allow (test_country_deadline.py). Nothing else consults packs, so there is no resolver to deny anything."
+  "status": "met",
+  "evidence": "A customer in a country with no signed pack, or an unknown one, is refused what a pack switches on; there is no default market, and a real server must enforce this (test_capability_gate.py)."
  },
  {
   "source": "GHE-04",
@@ -84,8 +84,8 @@
   "req_id": "AT-11",
   "group": "Verification",
   "title": "Unknown fields and incompatible schema versions are rejected.",
-  "status": "partly",
-  "evidence": "Unknown fields are refused (test_packs.py). Schema versions are not modelled."
+  "status": "met",
+  "evidence": "Unknown fields and any schema version other than 1 are refused (test_packs.py, DEV-617)."
  },
  {
   "source": "GHE-04",
@@ -212,8 +212,8 @@
   "req_id": "AT-27",
   "group": "Verification",
   "title": "Missing partner contract or disabled gateway blocks service with correct user notice.",
-  "status": "partly",
-  "evidence": "A partner cannot go live before Zoiko records its checks, including a signed contract (test_partner_checklist.py). The notice shown to users is not specific to a missing contract."
+  "status": "met",
+  "evidence": "A partner cannot go live before its checks are recorded, and the clinic's page names the ones still missing, the signed contract among them (test_partner_checklist.py, robot 61, DEV-617)."
  },
  {
   "source": "GHE-04",
