@@ -5140,3 +5140,27 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** the reference is required, in letters, numbers and `. / # _ -` only, so it holds no free text about a patient. Kept in the operation's history, so no migration.
 - **Not covered:** the reference is not checked with the partner.
 - **Checked:** `tests/test_connector.py`, `tests/test_bookingflow.py`, robot 46. API snapshot refreshed. No migration.
+
+### DEV-614: a partner that changes how it signs in is certified again (GHE-13 T-48)
+
+- **Why:** only a new version number ended a certification, and calls already queued were still sent to the changed system.
+- **What:** how an adapter signs in is part of what is certified. A system changed since it went live is sent nothing; queued work goes to the clinic; the platform page says why.
+- **Choices made:** an adapter says its sign-in method (`auth_method`); the usual one is `hmac-sha256`, so existing certifications are unaffected. A new secret is not a change.
+- **Not covered:** no automated compatibility check; an adapter that does not declare a change is not detected.
+- **Checked:** the connector tests, robot 58. No migration.
+
+### DEV-615: a cancellation is sent to the booking system (GHE-12 WF-T46)
+
+- **Why:** only "confirm this booking" was ever sent; every cancellation was a person's job.
+- **What:** a system that says it takes cancellations is sent `booking.cancel`. Refused, unanswered, suspended or changed: the work queue says it was not confirmed.
+- **Choices made:** a system must say so (`cancels`), because sending something unsupported halts a connector. Sent even when the market is off, since it only takes something back.
+- **Not covered:** no real partner takes cancellations yet. Cancellations made before this are not sent.
+- **Checked:** `tests/test_cancel_partner.py`, the connector and work queue tests, robot 59. No migration.
+
+### DEV-616: the audit trail says what was asked and where it came from (GHE-13 T-49)
+
+- **Why:** an entry did not say which permission an access decision was about, or what a settlement rested on.
+- **What:** access decisions record the permission; hand settlements record the partner's reference; the entry screen shows both and where it came from.
+- **Choices made:** origin is worked out from what is already sealed in the entry, so old entries show it too.
+- **Not covered:** other decisions do not yet name the record they relied on.
+- **Checked:** the audit, policy and connector tests, robot 60. No migration.

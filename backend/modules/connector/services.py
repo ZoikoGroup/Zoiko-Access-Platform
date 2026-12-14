@@ -84,6 +84,7 @@ def _settlement(op: ExternalOperation) -> dict[str, str] | None:
 def operation_dict(op: ExternalOperation) -> dict[str, Any]:
     return {
         "settled": _settlement(op),
+        "retracts": str(op.request.get("retracts", "")),     # the operation this one takes back
         "public_id": op.public_id,
         "connector_key": op.connector_key,
         "operation_type": op.operation_type,
@@ -293,6 +294,36 @@ def request_operation(
 # --------------------------------------------------------------------------- no longer wanted
 
 
+def request_retraction(*, operation_ref: str, operation_type: str, clock: Clock | None = None
+                       ) -> dict[str, Any]:
+    """Ask the partner to take back something it was asked that is no longer wanted (GHE-12
+    WF-T46, DEV-615). The one thing asked of a partner with no person asking, so it is allowed
+    only for an operation already withdrawn, to the same partner, once."""
+    now = utc_now(clock)
+    with transaction.atomic():
+        original = _locked(operation_ref)
+        if original.withdrawn_at is None or original.operation_type == operation_type:
+            raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
+        key = f"retract-{original.public_id}"
+        existing = ExternalOperation.objects.filter(
+            connector_key=original.connector_key, idempotency_key=key, **_scope()).first()
+        if existing is not None:
+            return operation_dict(existing)
+        body = {**original.request, "retracts": original.public_id}
+        op = ExternalOperation.objects.create(
+            connector_key=original.connector_key, operation_type=operation_type,
+            subject_ref=original.subject_ref, organization_ref=original.organization_ref,
+            idempotency_key=key, request=body,
+            request_digest=request_digest(
+                [original.connector_key, operation_type, original.subject_ref, body]),
+            requested_by_ref="system", partner_ref=original.partner_ref, next_attempt_at=now,
+            **_scope())
+        _log(op, OperationEventType.REQUESTED, now=now)
+        record(actor_ref="system", action="connector.retract", object_type="external_operation",
+               object_ref=op.public_id, outcome=AuditOutcome.ALLOWED)
+        return operation_dict(op)
+
+
 def _stop(op: ExternalOperation, now: dt.datetime) -> None:
     op.state, op.finished_at = OperationState.WITHDRAWN, now
     op.save(update_fields=["state", "finished_at", "updated_at"])
@@ -319,7 +350,7 @@ def withdraw(*, subject_ref: str, operation_type: str, clock: Clock | None = Non
             if op.state == OperationState.PENDING:
                 _stop(op, now)
             if arrived:
-                may_hold.append({"public_id": op.public_id,
+                may_hold.append({"public_id": op.public_id, "connector_key": op.connector_key,
                                  "organization_ref": op.organization_ref})
     return may_hold
 
@@ -372,6 +403,7 @@ def _circuit_after(key: str, outcome: Any, now: dt.datetime) -> None:
 
 
 SUSPENDED_CODE = "connector_suspended"
+CHANGED_CODE = "connector_changed"      # T-48: it changed and is not certified as it is now
 
 # GHE-08 AT34 (DEV-608): other modules say when a queued operation may no longer be sent (the
 # connector does not know what a booking or a market is). A rule returns a code to stop it, or "".
@@ -390,20 +422,24 @@ def _stopped_by_rule(operation_type: str, key: str) -> str:
 
 def _park_suspended(now: dt.datetime) -> None:
     """GHE-13 T-55 (DEV-602): nothing more is asked of a connector Zoiko has suspended. Each
-    unfinished operation becomes "needs a person", which puts it on its clinic's work queue."""
+    unfinished operation becomes "needs a person", which puts it on its clinic's work queue. The
+    same for one that changed since it was put live (T-48, DEV-614)."""
     with tenant_transaction():
         unfinished = ExternalOperation.objects.filter(
             Q(state__in=[OperationState.ACCEPTED, OperationState.UNKNOWN])
             | Q(state=OperationState.PENDING, withdrawn_at__isnull=True), **_scope())
         keys = set(unfinished.values_list("connector_key", flat=True))
-        suspended = [k for k in keys if certification.is_suspended(k)]
-        if not suspended:
+        stopped = {k: SUSPENDED_CODE for k in keys if certification.is_suspended(k)}
+        stopped.update({k: CHANGED_CODE for k in keys - set(stopped)
+                        if certification.changed_since_live(k)})
+        if not stopped:
             return
         for op in unfinished.select_for_update(skip_locked=True).filter(
-                connector_key__in=suspended):
-            op.state, op.last_code = OperationState.DEAD, SUSPENDED_CODE
+                connector_key__in=list(stopped)):
+            code = stopped[op.connector_key]
+            op.state, op.last_code = OperationState.DEAD, code
             op.save(update_fields=["state", "last_code", "updated_at"])
-            _log(op, OperationEventType.DEAD, code=SUSPENDED_CODE, now=now)
+            _log(op, OperationEventType.DEAD, code=code, now=now)
             _announce(op, "dead")
 
 
@@ -633,6 +669,8 @@ def redrive(
             raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
         if certification.is_suspended(op.connector_key):          # T-55: never send to it
             raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
+        if certification.changed_since_live(op.connector_key):    # T-48: certify it first
+            raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
         if _stopped_by_rule(op.operation_type, op.connector_key):     # AT34: still not allowed
             raise ZoikoError(ErrorCode.JURISDICTION_INACTIVE)
         adapter = adapters.get(op.connector_key)
@@ -691,6 +729,8 @@ def resolve_by_hand(
             object_type="external_operation",
             object_ref=op.public_id,
             outcome=AuditOutcome.ALLOWED,
+            # What the decision rests on: the partner's own reference (GHE-13 T-49).
+            details={"checked_by": str(checked_by), "source_ref": number},
         )
         return operation_dict(op)
 

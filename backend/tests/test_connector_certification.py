@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from modules.connector import adapters
+from modules.connector import adapters, certification
 from modules.connector.simulator import simulator
 from tests.test_bookingflow import Flow
 from tests.test_emergency_number import set_country
@@ -114,3 +114,32 @@ def test_suspending_a_live_partner_needs_a_reason_and_stops_its_use(world, partn
 def test_only_zoikos_own_staff_see_or_change_certifications(world, partner):
     flow = Flow(system="")
     assert flow.web.get("platform/connectors", subject="boss").status_code == 403
+
+
+def test_a_changed_way_of_signing_in_needs_certifying_again(world, partner):
+    """GHE-13 T-48 (DEV-614)."""
+    flow = Flow(system="")
+    set_country(world, flow.web, "GB")
+    signed(world, manifest=with_partner_booking())
+    take_live(world)
+    assert choose(flow, "acme-booking").status_code == 200
+    partner.auth_method = "hmac-sha256"                         # said, and no different
+    assert certification.is_live("acme-booking")
+    assert not certification.changed_since_live("acme-booking")
+
+    partner.auth_method = "mutual-tls"
+    seen = overview(world)["acme-booking"]
+    assert (seen["certification"], seen["changed"], seen["profile_version"]) == (
+        None, True, "1+mutual-tls")
+    assert certification.changed_since_live("acme-booking")
+    shown = json.loads(flow.web.get("staff/booking-system", subject="desk").content)
+    assert shown["partner_decides"] is False
+    take_live(world)                                            # certified as it is now
+    assert certification.is_live("acme-booking")
+    assert not certification.changed_since_live("acme-booking")
+
+
+def test_a_partner_never_certified_has_not_changed(world, partner):
+    seen = overview(world)["acme-booking"]
+    assert (seen["certification"], seen["changed"]) == (None, False)
+    assert not certification.changed_since_live("acme-booking")

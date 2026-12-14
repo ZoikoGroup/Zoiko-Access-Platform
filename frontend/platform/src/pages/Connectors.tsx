@@ -84,6 +84,8 @@ export function Connectors() {
               {!c.simulated && (
                 <>
                   <p>{cert ? <Pill kind={STAGE[cert.stage].kind}>{STAGE[cert.stage].text}</Pill> : <Pill kind="info">{t("plat.connectors.notEnrolled")}</Pill>}</p>
+                  <p><small>{c.cancels ? t("plat.connectors.sendsCancellations") : t("plat.connectors.noCancellations")}</small></p>
+                  {c.changed && <p><small style={{ color: "var(--bad)" }}>{t("plat.connectors.changed", { auth: c.auth_method ?? "" })}</small></p>}
                   {cert && <small>Enrolled by {cert.enrolled_by}{cert.certified_by && `; certified by ${cert.certified_by}`}{cert.live_by && `; put live by ${cert.live_by}`}.{cert.note && t("plat.connectors.noteNote", { note: cert.note })}</small>}
                   {cert && cert.stage !== "suspended" && <p><small>{t("plat.connectors.suspendEffect")}</small></p>}
                   <div className="form-row">

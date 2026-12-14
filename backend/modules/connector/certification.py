@@ -15,6 +15,7 @@ management, clinical safety, security), as they do for country packs (DEV-128).
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from typing import Any
 
@@ -41,12 +42,28 @@ def _scope() -> dict[str, Any]:
     return {"cell_id": ctx.cell_id, "tenant_id": ctx.tenant_id}
 
 
+# How Zoiko's own HTTP contract signs a call. An adapter that says nothing is taken to use it.
+USUAL_AUTH = "hmac-sha256"
+
+
+def auth_of(key: str) -> str:
+    """How the adapter says it signs in to the partner (its `auth_method`)."""
+    return str(getattr(adapters.get(key), "auth_method", "") or USUAL_AUTH)
+
+
 def profile_of(key: str) -> str:
-    """The profile version the adapter in this deployment speaks ("1" when it does not say)."""
+    """What is certified: the profile version the adapter speaks ("1" when it does not say), and,
+    when it signs in some other way than usual, that way too. So a change of sign-in is a new
+    profile that needs certifying (GHE-13 T-48, DEV-614)."""
     adapter = adapters.get(key)
     if adapter is None:
         raise ZoikoError(ErrorCode.NOT_FOUND)
-    return str(getattr(adapter, "profile_version", "1"))[:32]
+    version = str(getattr(adapter, "profile_version", "1"))
+    auth = auth_of(key)
+    if auth == USUAL_AUTH:
+        return version[:32]
+    tag = "+" + (auth if len(auth) <= 15 else hashlib.sha256(auth.encode()).hexdigest()[:12])
+    return version[:32 - len(tag)] + tag
 
 
 def cert_dict(row: ConnectorCertification) -> dict[str, Any]:
@@ -159,45 +176,56 @@ def overview() -> list[dict[str, Any]]:
         out.append({"connector_key": key, "profile_version": version,
                     "simulated": adapters.is_simulated(key),
                     "source": came_from.get(key, "built_in"),
+                    "auth_method": auth_of(key), "cancels": adapters.can_cancel(key),
+                    # Certified before, but not what it is now: why it must be done again.
+                    "changed": found is None and any(k == key for k, _ in rows),
                     "certification": cert_dict(found) if found else None})
     return out
 
 
+def _certifications(key: str) -> list[tuple[str, str, str]]:
+    """(profile, stage, who put it live) of every certification of this connector. Read in the
+    platform's space; safe inside a customer's transaction (its binding is put back after)."""
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if platform is None:
+        return []
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return list(ConnectorCertification.objects.filter(connector_key=key, **_scope())
+                    .values_list("profile_version", "stage", "live_by_ref"))
+
+
 def is_live(key: str) -> bool:
     """May a clinic use this partner now? The pretend partner always; a real one only when the
-    version it speaks today is LIVE. Read in the platform's space; safe inside a customer's
-    transaction (the customer's binding is put back after)."""
+    profile it speaks today is LIVE."""
     if adapters.is_simulated(key):
         return True
     if adapters.get(key) is None:
         return False
-    from modules.trust import api as trust
-
-    platform = next((t for t in trust.list_tenants()
-                     if t["type"] == "platform" and t["status"] == "active"), None)
-    if platform is None:
-        return False
-    with tenant_transaction(trust.context_for(platform["public_id"])):
-        return ConnectorCertification.objects.filter(
-            connector_key=key, profile_version=profile_of(key), stage=CertStage.LIVE,
-            **_scope()).exists()
+    now = profile_of(key)
+    return any(p == now and stage == CertStage.LIVE for p, stage, _ in _certifications(key))
 
 
 def is_suspended(key: str) -> bool:
-    """Has Zoiko suspended the version of this connector that runs here? Its operations are then
-    not sent (GHE-08 AT34, GHE-13 T-55). Read in the platform's space, like is_live."""
+    """Has Zoiko suspended the profile of this connector that runs here? Its operations are then
+    not sent (GHE-08 AT34, GHE-13 T-55)."""
     if adapters.is_simulated(key) or adapters.get(key) is None:
         return False
-    from modules.trust import api as trust
+    now = profile_of(key)
+    return any(p == now and stage == CertStage.SUSPENDED for p, stage, _ in _certifications(key))
 
-    platform = next((t for t in trust.list_tenants()
-                     if t["type"] == "platform" and t["status"] == "active"), None)
-    if platform is None:
+
+def changed_since_live(key: str) -> bool:
+    """It was live, and now speaks a version or signs in a way that is not (GHE-13 T-48): nothing
+    is sent to it until that is certified and put live."""
+    if adapters.is_simulated(key) or adapters.get(key) is None:
         return False
-    with tenant_transaction(trust.context_for(platform["public_id"])):
-        return ConnectorCertification.objects.filter(
-            connector_key=key, profile_version=profile_of(key), stage=CertStage.SUSPENDED,
-            **_scope()).exists()
+    now, rows = profile_of(key), _certifications(key)
+    if any(p == now and stage == CertStage.LIVE for p, stage, _ in rows):
+        return False
+    return any(p != now and live_by for p, _, live_by in rows)
 
 
 # ------------------------------------------------------------------ applications (DEV-373)

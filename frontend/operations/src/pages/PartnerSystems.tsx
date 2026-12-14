@@ -132,7 +132,7 @@ export function PartnerSystems({ staff }: { staff: Staff | null }) {
   if (!staff) return <NoStaff />;
   const row = (op: PartnerOperation, act: boolean) => [
     op.operation_type, <Pill key="s" kind={op.settled ? "warn" : STATE[op.state].kind}>{op.settled ? t(op.state === "confirmed" ? "ops.psys.doneByHand" : "ops.psys.refusedByHand") : t(STATE[op.state].textKey)}</Pill>,
-    `${t("ops.psys.triesCount", { attempts: op.attempts })}${op.polls ? t("ops.psys.askedTimes", { polls: op.polls }) : ""}`, op.settled ? checkedText(op.settled) : op.last_code === "connector_suspended" ? t("ops.psys.suspendedByZoiko") : op.last_code === "market_off" ? t("ops.psys.marketOff") : op.last_code || op.last_error || "",
+    `${t("ops.psys.triesCount", { attempts: op.attempts })}${op.polls ? t("ops.psys.askedTimes", { polls: op.polls }) : ""}`, op.settled ? checkedText(op.settled) : op.last_code === "connector_suspended" ? t("ops.psys.suspendedByZoiko") : op.last_code === "market_off" ? t("ops.psys.marketOff") : op.last_code === "connector_changed" ? t("ops.psys.changed") : op.last_code || op.last_error || "",
     when(op.created_at), act ? <Actions key="a" op={op} onDone={() => setVersion((v) => v + 1)} onSettle={() => setSettling(op.public_id)} /> : "",
   ];
   return (

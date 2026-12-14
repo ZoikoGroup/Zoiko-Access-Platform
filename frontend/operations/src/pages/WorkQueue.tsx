@@ -31,6 +31,7 @@ function workName(item: WorkItem) {
       {item.label}<br />
       <small>{t("ops.work.cancelledAppointment", { service: a.service, when: a.when.replace("T", " ").slice(0, 16), zone: a.zone })}</small>
       {a.partner_ref && <><br /><small>{t("ops.work.systemRef", { ref: a.partner_ref })}</small></>}
+      {a.asked && <><br /><small><b>{t("ops.work.cancelNotTaken")}</b></small></>}
     </span>
   );
 }

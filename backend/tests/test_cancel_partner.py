@@ -161,3 +161,63 @@ def test_a_clinic_without_a_booking_system_gets_no_such_work():
     plain.pump()
     cancel(plain, booking)
     assert to_tell(plain) == []
+
+
+# ------------------------------------------------------------ sending the cancellation (DEV-615)
+def operations_of(flow, booking):
+    return {o["operation_type"]: o for o in flow.operations(booking)}
+
+
+def cancel_answers(flow, booking, how):
+    with tenant_transaction(flow.ctx):
+        op = ExternalOperation.objects.get(subject_ref=booking, operation_type="booking.cancel")
+        op.request = {**op.request, "sim": how}
+        op.save(update_fields=["request"])
+
+
+def test_a_system_that_takes_cancellations_is_sent_one_and_no_one_is_asked(flow, partner):
+    partner.cancels = True
+    booking = asked(flow)
+    cancel(flow, booking)
+    sent = operations_of(flow, booking)["booking.cancel"]
+    assert sent["retracts"] == operations_of(flow, booking)["booking.confirm"]["public_id"]
+    assert to_tell(flow) == []
+    cancel_answers(flow, booking, "confirm_now")
+    flow.work(minutes=5)
+    assert operations_of(flow, booking)["booking.cancel"]["state"] == "confirmed"
+    assert to_tell(flow) == [] and flow.status(booking) == "cancelled"
+
+
+def test_a_refused_cancellation_becomes_work_for_a_person(flow, partner):
+    partner.cancels = True
+    booking = asked(flow)
+    cancel(flow, booking)
+    cancel_answers(flow, booking, "reject")
+    flow.work(minutes=5)
+    (item,) = to_tell(flow)
+    assert item["appointment"]["asked"] is True
+    assert person_can_close(flow, item) == 200
+    assert to_tell(flow) == []
+
+
+def test_so_does_one_that_is_never_answered(flow, partner):
+    partner.cancels = True
+    booking = asked(flow)
+    cancel(flow, booking)
+    cancel_answers(flow, booking, "silent")
+    for later in range(1, 12):
+        flow.work(minutes=later * 600)
+    assert operations_of(flow, booking)["booking.cancel"]["state"] == "dead"
+    assert len(to_tell(flow)) == 1
+
+
+def test_a_system_never_asked_is_sent_no_cancellation(flow, partner):
+    partner.cancels = True
+    booking = asked(flow, sent=False)
+    cancel(flow, booking)
+    flow.work()
+    assert list(operations_of(flow, booking)) == ["booking.confirm"]
+
+
+def person_can_close(flow, item):
+    return flow.web.post(f"staff/work/{item['id']}/partner-told", {}, subject="desk").status_code

@@ -130,6 +130,10 @@ export function AuditTrail() {
   );
 }
 
+const ORIGIN = {
+  person: "ops.audit.originPerson", system: "ops.audit.originSystem", other: "ops.audit.originOther",
+} as const;
+
 function Entry({ e, onClose }: { e: AuditEntry; onClose: () => void }) {
   const intact = e.sealed_ok && e.linked_ok;
   const rows: [string, string][] = [
@@ -141,6 +145,9 @@ function Entry({ e, onClose }: { e: AuditEntry; onClose: () => void }) {
     [t("ops.dash.colPurpose"), e.purpose || "-"],
     [t("ops.audit.request"), e.request_id || "-"],
     [t("ops.audit.session"), e.session || "-"],
+    [t("ops.audit.origin"), `${t(ORIGIN[e.origin] ?? "ops.audit.originOther")}${e.source_service ? ` (${e.source_service})` : ""}`],
+    [t("ops.audit.scope"), String(e.details.scope ?? "-")],
+    [t("ops.audit.basedOn"), String(e.details.source_ref ?? "-")],
     [t("ops.audit.rules"), e.policy_digest || "-"],
     [t("ops.compliance.colFingerprint"), e.hash],
     [t("ops.compliance.colPrevious"), e.prev],

@@ -1457,10 +1457,12 @@ def _appointments_to_tell(rows: list[dict[str, Any]]) -> dict[str, dict[str, str
             continue
         op = connector.get_operation(r["subject_ref"])
         slot = scheduling.get_booking(op["subject_ref"])["slot"]
+        # The system was asked to cancel it and did not (DEV-615).
+        asked = bool(op["retracts"])
         out[r["public_id"]] = {
             "when": slot["local_start"], "zone": slot["local_zone"],
             "service": catalog.get_service(slot["service_ref"])["name"],
-            "partner_ref": op["partner_ref"]}
+            "partner_ref": op["partner_ref"], "asked": asked}
     return out
 
 

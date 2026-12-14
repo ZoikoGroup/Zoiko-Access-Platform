@@ -102,3 +102,16 @@ def test_a_live_connector_and_the_pretend_partner_are_left_alone(world, partner)
     work(clinic)
     assert states(clinic)[live][1] != "connector_suspended"
     assert states(clinic)[pretend][0] != "dead" and queue(clinic) == []
+
+
+def test_one_that_changed_after_going_live_is_sent_nothing(world, partner):
+    """GHE-13 T-48 (DEV-614): queued work goes to the clinic until it is certified again."""
+    clinic = World()
+    ref = ask(clinic, "acme-booking")
+    base.take_live(world)
+    partner.profile_version = "2"
+    work(clinic)
+    assert states(clinic)[ref] == ("dead", "connector_changed")
+    assert [i["subject_ref"] for i in queue(clinic)] == [ref]
+    with tenant_transaction(clinic.ctx), pytest.raises(ZoikoError):
+        connector.redrive(operation_ref=ref, actor_ref="manager1")

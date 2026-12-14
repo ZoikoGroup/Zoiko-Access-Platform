@@ -593,6 +593,7 @@ export interface AuditRow {
 }
 export interface AuditEntry extends AuditRow {
   details: Record<string, unknown>; request_id: string; session: string; source_service: string;
+  origin: "person" | "system" | "other";
   policy_digest: string; hash: string; prev: string; sealed_ok: boolean; linked_ok: boolean;
 }
 export interface AuditFilter { actor?: string; action?: string; outcome?: string; object?: string; since?: string; until?: string }

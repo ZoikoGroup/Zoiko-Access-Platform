@@ -102,3 +102,21 @@ def test_looking_is_itself_recorded(web):
                        .values_list("action", flat=True))
     assert actions.count("evidence.audit_searched") >= 3
     assert "evidence.audit_entry_viewed" in actions
+
+
+def test_an_entry_says_where_it_came_from_and_what_was_asked(rls_probe):
+    """GHE-13 T-49 (DEV-616): origin and scope, from what was sealed with the entry."""
+    from foundation.cell_context import tenant_transaction
+    from modules.evidence import api as evidence
+    from modules.evidence.models import AuditEvent
+    from modules.policy import api as policy
+    from tests.test_policy import World
+
+    world = World()
+    with tenant_transaction(world.ctx):
+        policy.decide(actor_public_id="nobody", operation="read:evidence",
+                      purpose_code="OPERATIONS")
+        seq = AuditEvent.objects.filter(action="access.decide").latest("chain_seq").chain_seq
+        found = evidence.event_detail(seq)
+    assert found["details"] == {"scope": "read:evidence"}
+    assert found["origin"] == "other" and found["sealed_ok"] is True

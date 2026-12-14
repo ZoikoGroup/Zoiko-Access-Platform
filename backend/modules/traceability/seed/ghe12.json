@@ -364,8 +364,8 @@
   "req_id": "WF-T46",
   "group": "Retries",
   "title": "Remote cancellation not acknowledged.",
-  "status": "partly",
-  "evidence": "A cancellation the booking system may not know about stays on the clinic's work queue until a person confirms it (test_cancel_partner.py, DEV-589). No cancel message is sent to the system."
+  "status": "met",
+  "evidence": "A cancelled appointment the booking system may hold is sent to a system that takes cancellations; if it refuses or does not answer, the clinic gets the job of cancelling it there, saying so. A system that takes none gets no request and the clinic gets the job at once (DEV-589, DEV-615, test_cancel_partner.py)."
  },
  {
   "source": "GHE-12",

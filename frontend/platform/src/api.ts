@@ -605,6 +605,8 @@ export interface ConnectorCert {
 }
 export interface ConnectorRow {
   connector_key: string; profile_version: string; simulated: boolean; certification: ConnectorCert | null;
+  auth_method?: string; changed?: boolean;           // certified before, not as it is now (DEV-614)
+  cancels?: boolean;                                 // cancellations are sent to it (DEV-615)
   source?: "built_in" | "plugin" | "http";
 }
 export interface NotLoaded { name: string; reason: string }

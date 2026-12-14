@@ -65,6 +65,9 @@ class Adapter(Protocol):
     key: str
     # True when the partner honours our idempotency key, so asking twice does the thing once.
     idempotent: bool
+    # Optional: `profile_version` and `auth_method` (how it signs in; "hmac-sha256" when unsaid).
+    # Changing either needs certifying again (certification.profile_of).
+    # Optional: `cancels = True` when it accepts a "booking.cancel" (see can_cancel).
 
     def submit(self, operation: OperationView) -> PartnerResult: ...
 
@@ -87,6 +90,12 @@ def register(adapter: Adapter) -> None:
 
 def get(key: str) -> Adapter | None:
     return _adapters.get(key)
+
+
+def can_cancel(key: str) -> bool:
+    """Does the partner take a "booking.cancel"? Only one that says so (`cancels = True`) is sent
+    one: anything else would halt the connector as unsupported (DEV-615)."""
+    return bool(getattr(_adapters.get(key), "cancels", False))
 
 
 def is_simulated(key: str) -> bool:

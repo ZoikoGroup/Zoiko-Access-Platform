@@ -12,6 +12,7 @@ from .adapters import (
     OperationView,
     Outcome,
     PartnerResult,
+    can_cancel,
     is_simulated,
     register,
     registered,
@@ -29,6 +30,7 @@ from .services import (
     redrive,
     register_stop_rule,
     request_operation,
+    request_retraction,
     resolve_by_hand,
     send_due,
     withdraw,
@@ -41,5 +43,6 @@ __all__ = [
     "PartnerResult", "get_operation", "is_source_confirmed", "list_operations",
     "operation_history", "reconcile_due", "recover_stuck", "redrive", "register",
     "register_stop_rule", "registered",
-    "request_operation", "resolve_by_hand", "send_due", "withdraw",
+    "can_cancel", "request_operation", "request_retraction", "resolve_by_hand", "send_due",
+    "withdraw",
 ]

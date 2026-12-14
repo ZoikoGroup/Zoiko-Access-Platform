@@ -373,6 +373,14 @@ def action_families() -> list[str]:
     return sorted({n.split(".", 1)[0] for n in names})
 
 
+def _origin(e: AuditEvent) -> str:
+    """Where it came from, read from what was sealed with it: a signed-in person, the system
+    itself, or something else (a partner's key, a sign-in that has no session yet)."""
+    if e.actor_kind or e.session_ref:
+        return "person"
+    return "system" if e.actor_ref == "system" else "other"
+
+
 def event_detail(seq: int) -> dict[str, Any] | None:
     """One event with everything stored on it, and whether its seal and its link to the event
     before it still hold (so a reader sees at once if this entry was changed)."""
@@ -386,6 +394,7 @@ def event_detail(seq: int) -> dict[str, Any] | None:
         **_row(event),
         "details": event.details, "request_id": event.request_id,
         "session": event.session_ref, "source_service": event.source_service,
+        "origin": _origin(event),
         "policy_digest": event.policy_digest[:12], "hash": event.event_hash,
         "prev": event.prev_hash, "sealed_ok": compute_hash(event) == event.event_hash,
         "linked_ok": linked,
