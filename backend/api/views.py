@@ -4060,6 +4060,10 @@ def exchange_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
         if target is None:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["partner"])
 
+        # Read here, not inside send(): the API description lists the fields read in this function.
+        kind, token, label = body.get("kind"), body.get("token"), body.get("label")
+        urgency, order_code = body.get("urgency") or "routine", body.get("order_code") or ""
+
         def send() -> dict[str, Any]:
             with tenant_transaction(_platform_context()):
                 made = exchange.send(
@@ -4067,13 +4071,13 @@ def exchange_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                     from_name=auth.tenant_name,
                     to_tenant_ref=target["public_id"],
                     to_name=target["name"],
-                    kind=body.get("kind"),
-                    subject_token=body.get("token"),
+                    kind=kind,
+                    subject_token=token,
                     person_ref=person,
-                    label=body.get("label"),
-                    urgency=body.get("urgency") or "routine",
+                    label=label,
+                    urgency=urgency,
                     actor_ref=auth.actor_public_id,
-                    order_code=body.get("order_code") or "",
+                    order_code=order_code,
                 )
             with tenant_transaction():
                 evidence.record(

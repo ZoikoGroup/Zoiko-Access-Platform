@@ -9664,6 +9664,12 @@
       "content": {
        "application/json": {
         "schema": {
+         "properties": {
+          "request": {}
+         },
+         "required": [
+          "request"
+         ],
          "type": "object"
         }
        }
