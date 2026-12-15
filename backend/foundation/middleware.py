@@ -1,5 +1,6 @@
-"""Three middlewares.
+"""Request middlewares.
 
+ApiVersionMiddleware    marks every answer of a deprecated API version (Deprecation, Sunset).
 RequestIdMiddleware     gives every request an id and returns it in the X-Request-ID header.
 MetricsMiddleware       counts and times requests by route, for the service-level indicators.
 ErrorHandlingMiddleware turns any exception raised in a view into a problem+json response.
@@ -16,23 +17,52 @@ from collections.abc import Callable
 
 from django.http import Http404, HttpRequest, HttpResponse
 
-from . import metrics, read_only, sli
+from . import api_versions, metrics, read_only, sli
 from .errors import ErrorCode, ZoikoError
 from .problem import problem_response
 from .request_context import (
     META_KEY,
     accept_or_new,
+    origin_label,
     reset_acting_for,
     reset_device,
+    reset_origin,
     reset_request_id,
     reset_stated_purpose,
     set_acting_for,
     set_device,
+    set_origin,
     set_request_id,
     set_stated_purpose,
 )
 
 logger = logging.getLogger("foundation.errors")
+
+
+class ApiVersionMiddleware:
+    """A deprecated API version is still served, but every answer says so (GHE-13 T-05, DEV-601):
+    Deprecation, Sunset and links to the successor and the version list. Current versions get
+    nothing extra; retired ones never reach a view (see error_views.unsupported_version)."""
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        response = self.get_response(request)
+        version = _version_of(request.path)
+        if version is not None and version.state == "deprecated":
+            for name, value in api_versions.guidance_headers(version).items():
+                response[name] = value
+        return response
+
+
+def _version_of(path: str) -> api_versions.ApiVersion | None:
+    parts = path.split("/")
+    if len(parts) > 3 and parts[1] == "api":
+        if parts[2] == "public" and len(parts) > 4:
+            return api_versions.find("public", parts[3])
+        return api_versions.find("api", parts[2])
+    return None
 
 
 class RequestIdMiddleware:
@@ -46,9 +76,14 @@ class RequestIdMiddleware:
         purpose_token = set_stated_purpose(request.headers.get("X-Zoiko-Purpose"))
         device_token = set_device(request.headers.get("User-Agent"))
         acting_token = set_acting_for(request.headers.get("X-Zoiko-Acting-For"))
+        from django.conf import settings
+
+        origin_token = set_origin(origin_label(request.path, client_address(request),
+                                               str(settings.SECRET_KEY)))
         try:
             response = self.get_response(request)
         finally:
+            reset_origin(origin_token)
             reset_acting_for(acting_token)
             reset_device(device_token)
             reset_stated_purpose(purpose_token)

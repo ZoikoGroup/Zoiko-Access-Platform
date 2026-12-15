@@ -5,8 +5,6 @@ person, and a link. They go to confirmed addresses only."""
 
 from __future__ import annotations
 
-import logging
-
 from django.conf import settings
 from django.db import transaction
 
@@ -24,12 +22,10 @@ from .push import push_to_login
 
 CRITICAL_KIND = "critical_result"
 DUTY_KIND = "critical_result_duty"
-REMINDER_KIND = "critical_result_reminder"      # T-59
-REMIND_EVERY_SECONDS = 300.0
+REMINDER_KIND = "critical_result_reminder"      # T-59: the chase's own wording (DEV-606)
 ESCALATION_KIND = "hold_escalation"
 ESCALATION_EVERY_SECONDS = 3600.0
 ADMIN_ROLE = "R13"
-log = logging.getLogger("zoiko.alerts")
 
 
 def alert_duty_doctors(partner_ref: str, orderer_ref: str) -> int:
@@ -73,29 +69,6 @@ def alert_critical_result(orderer_ref: str, request_ref: str = "", reminder: boo
     if not texted:          # TC62 (DEV-458): the email is the only route; watch it
         _urgent_route_unavailable(orderer_ref, request_ref, email_ref=mail.public_id)
     return 1
-
-
-def remind_unreviewed_critical(clock: Clock | None = None) -> int:
-    """GHE-13 T-59: a critical result still not reviewed two hours after it arrived reminds the
-    person who ordered it, once, by the same routes as the first alert; one nobody can reach shows
-    on the clinic's Dashboard as before. Needs no tenant bound. Returns how many were reminded."""
-    platform = next((t for t in trust.list_tenants()
-                     if t["type"] == "platform" and t["status"] == "active"), None)
-    if platform is None:
-        return 0
-    with tenant_transaction(trust.context_for(platform["public_id"])):
-        due = exchange.critical_unreviewed(clock)
-    done = 0
-    for item in due:
-        try:
-            with tenant_transaction(trust.context_for(item["clinic"])):
-                alert_critical_result(item["orderer"], request_ref=item["request"], reminder=True)
-            with tenant_transaction(trust.context_for(platform["public_id"])):
-                exchange.mark_critical_reminded(item["request"], clock)
-            done += 1
-        except Exception as exc:  # noqa: BLE001 - one request never stops the others
-            log.warning("critical reminder failed: %s", type(exc).__name__)
-    return done
 
 
 def _has_left(actor_ref: str) -> bool:

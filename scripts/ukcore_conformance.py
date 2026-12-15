@@ -7,8 +7,9 @@ holds the rules we are sure of; this is the proof that what it lets through is r
 
 The examples come from backend/foundation/synthetic.py (made-up patients, never real data). Each
 is checked against its UK Core profile; a Bundle against base FHIR R4. Exit 1 if the validator
-reports any error. Terminology is not checked by default (`--tx n/a`): SNOMED CT UK codes need the
-NHS terminology server, which CI cannot reach.
+reports any error, or if it accepts any of the broken examples (each breaks one profile rule, and
+Zoiko's checker holds every one: the two must agree, DEV-602). Terminology is not checked by
+default (`--tx n/a`): SNOMED CT UK codes need the NHS terminology server, which CI cannot reach.
 """
 from __future__ import annotations
 
@@ -27,11 +28,14 @@ from foundation import fhir, synthetic  # noqa: E402
 FHIR_VERSION = "4.0.1"
 
 
-def write(folder: Path) -> dict[str | None, list[Path]]:
-    """Write each example to its own file, grouped by the profile it is checked against."""
+def write(folder: Path, broken: bool = False) -> dict[str | None, list[Path]]:
+    """Write each example to its own file, grouped by the profile it is checked against. With
+    `broken`, the examples that each break one profile rule (DEV-602) instead."""
     folder.mkdir(parents=True, exist_ok=True)
     groups: dict[str | None, list[Path]] = {}
-    for name, resource in synthetic.conformance_samples():
+    samples = ([(n, r) for n, r, _ in synthetic.nonconformance_samples()] if broken
+               else synthetic.conformance_samples())
+    for name, resource in samples:
         path = folder / f"{name}.json"
         path.write_text(json.dumps(resource, indent=2), encoding="utf-8")
         groups.setdefault(synthetic.CONFORMANCE_PROFILES[resource["resourceType"]], []).append(path)
@@ -52,7 +56,10 @@ def _file_of(outcome: dict) -> str:
     return "?"
 
 
-def check(groups: dict[str | None, list[Path]], jar: str, java: str, tx: str) -> int:
+def check(groups: dict[str | None, list[Path]], jar: str, java: str, tx: str,
+          per_file: dict[str, int] | None = None) -> int:
+    """Run the validator on each group; return the number of errors. `per_file` collects the
+    errors of each file by name."""
     errors = 0
     for profile, files in groups.items():
         with tempfile.TemporaryDirectory() as tmp:
@@ -78,11 +85,27 @@ def check(groups: dict[str | None, list[Path]], jar: str, java: str, tx: str) ->
                     at = ", ".join(issue.get("expression", []) or issue.get("location", []))
                     if severity in ("error", "fatal"):
                         errors += 1
+                        if per_file is not None:
+                            per_file[where] = per_file.get(where, 0) + 1
                         print(f"  ERROR   {where} {at}: {text}")
                     elif severity == "warning":
                         print(f"  warning {where} {at}: {text}")
     print(f"\n{errors} error(s) against {fhir.UK_CORE_PACKAGE}")
-    return 1 if errors else 0
+    return errors
+
+
+def check_broken(folder: Path, jar: str, java: str, tx: str) -> int:
+    """Every broken example must get at least one error from the official validator too: else
+    Zoiko holds a message the published profile accepts, and the example is wrong (DEV-602)."""
+    groups = write(folder, broken=True)
+    per_file: dict[str, int] = {}
+    check(groups, jar, java, tx, per_file)
+    missed = sorted(f.name for files in groups.values() for f in files if not per_file.get(f.name))
+    for name in missed:
+        print(f"  NOT REFUSED by the validator: {name}")
+    total = sum(len(f) for f in groups.values())
+    print(f"\n{total - len(missed)} of {total} broken examples refused by the validator")
+    return len(missed)
 
 
 def main() -> int:
@@ -94,12 +117,16 @@ def main() -> int:
     args = ap.parse_args()
     if args.write:
         groups = write(args.write)
-        print(sum(len(f) for f in groups.values()), "examples written to", args.write)
+        broken = write(args.write / "broken", broken=True)
+        print(sum(len(f) for f in groups.values()), "examples and",
+              sum(len(f) for f in broken.values()), "broken ones written to", args.write)
         return 0
     if not args.jar:
         ap.error("give --jar, or --write to only write the examples")
     with tempfile.TemporaryDirectory() as tmp:
-        return check(write(Path(tmp)), args.jar, args.java, args.tx)
+        errors = check(write(Path(tmp) / "good"), args.jar, args.java, args.tx)
+        missed = check_broken(Path(tmp) / "broken", args.jar, args.java, args.tx)
+    return 1 if errors or missed else 0
 
 
 if __name__ == "__main__":

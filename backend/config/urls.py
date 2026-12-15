@@ -1,6 +1,6 @@
 from django.urls import URLPattern, URLResolver, include, path, re_path
 
-from foundation.error_views import unsupported_version
+from foundation.error_views import api_version_list, unsupported_public_version, unsupported_version
 
 urlpatterns: list[URLPattern | URLResolver] = [
     path("", include("foundation.urls")),
@@ -9,7 +9,11 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("api/public/v1/", include("api.public_urls")),
 ]
 
-# Any other /api/<version>/ answers safely and says which versions exist (GHE-13 T-05).
+# Every API version, its state and successor (DEV-601). Then any other /api/public/<version>/ and
+# /api/<version>/ answers safely and says which versions exist (GHE-13 T-05).
+urlpatterns.append(path("api/versions", api_version_list, name="api-versions"))
+urlpatterns.append(re_path(
+    r"^api/public/(?P<version>[A-Za-z0-9._-]{1,16})/(?P<rest>.*)$", unsupported_public_version))
 urlpatterns.append(re_path(
     r"^api/(?P<version>[A-Za-z0-9._-]{1,16})/(?P<rest>.*)$", unsupported_version))
 

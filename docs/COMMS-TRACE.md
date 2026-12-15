@@ -2,7 +2,7 @@
 
 Updated 2026-12-08 (originally written 2026-11-12 by the developer, from the specification's own acceptance cases). Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
 
-**Totals: 24 met, 38 partly, 2 not built (of 64).**
+**Totals: 25 met, 39 partly, 0 not built (of 64).**
 
 What exists is in-app messaging between a patient and their clinic (with per-user language preference and translation catalogue, DEV-402), email notifications/alerts (SES/SMTP), SMS alerts and two-step verification codes (SNS/Twilio, gated by country pack), a daily staff digest, and the evidence rules of the workflow engine. Remaining "not built" rows cover push notifications, phone/voice delivery, multi-vendor failover routing and external templates.
 

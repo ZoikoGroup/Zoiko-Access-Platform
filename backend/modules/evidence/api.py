@@ -9,6 +9,7 @@ from .audit import (
     action_families,
     activity_summary,
     chain_length,
+    count_recent,
     event_detail,
     recent_events,
     record,
@@ -22,7 +23,8 @@ from .disclosures import list_disclosures, record_disclosure
 from .models import AuditOutcome
 
 __all__ = [
-    "AuditOutcome", "ChainReport", "Entry", "activity_summary", "chain_length", "list_disclosures",
+    "AuditOutcome", "ChainReport", "Entry", "activity_summary", "chain_length", "count_recent",
+    "list_disclosures",
     "action_families", "event_detail", "recent_events", "search_events",
     "privileged_gaps", "record", "record_disclosure", "record_many", "verify_chain",
     "verify_since_checkpoint",

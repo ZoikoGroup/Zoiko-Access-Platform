@@ -65,8 +65,8 @@ class Adapter(Protocol):
     key: str
     # True when the partner honours our idempotency key, so asking twice does the thing once.
     idempotent: bool
-    # Optional: `profile_version` and `auth_method` (how it signs in; "hmac-sha256" when unsaid).
-    # Changing either needs certifying again (certification.profile_of).
+    # Optional: `profile_version` and `auth_scheme` (one of certification.AUTH_SCHEMES).
+    # Changing either needs certifying again (certification._this).
     # Optional: `cancels = True` when it accepts a "booking.cancel" (see can_cancel).
 
     def submit(self, operation: OperationView) -> PartnerResult: ...

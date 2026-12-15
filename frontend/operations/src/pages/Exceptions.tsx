@@ -18,6 +18,7 @@ const STATE: Record<OperationState, { word: MessageKey; kind: PillKind }> = {
   rejected: { word: "ops.exc.rejected", kind: "bad" },
   unknown: { word: "ops.exc.unknown", kind: "warn" },
   dead: { word: "ops.exc.dead", kind: "bad" },
+  cancelled: { word: "ops.exc.cancelledState", kind: "info" },
   withdrawn: { word: "ops.exc.withdrawn", kind: "info" },
 };
 
@@ -25,8 +26,20 @@ const EVENT: Record<string, MessageKey> = {
   requested: "ops.exc.evRequested", sent: "ops.exc.evSent", accepted: "ops.exc.evAccepted",
   confirmed: "ops.exc.confirmed", rejected: "ops.exc.rejected", unknown: "ops.exc.unknown", retry: "ops.exc.evRetry",
   dead: "ops.exc.evDead", redriven: "ops.exc.evRedriven", resolved: "ops.exc.evResolved",
+  held: "ops.exc.evHeld", cancelled: "ops.exc.cancelledState",
   withdrawn: "ops.exc.withdrawn",
 };
+const DOUBT: Record<string, MessageKey> = {
+  unknown: "ops.exc.fromUnknown", dead: "ops.exc.fromDead", held: "ops.exc.fromHeld",
+};
+
+/** T-63: a person's settlement keeps the doubt it came from and how it was checked. */
+function settledLine(op: ConnectorOp): string {
+  if (!op.settled_by_person) return "";
+  const doubt = op.settled_from && DOUBT[op.settled_from] ? t(DOUBT[op.settled_from]) : "";
+  return [doubt, op.resolution_note ? t("ops.exc.howChecked", { note: op.resolution_note }) : ""]
+    .filter(Boolean).join(" ");
+}
 const times = (n: number) => t(n === 1 ? "ops.exc.timeOne" : "ops.exc.timeMany", { n });
 
 const when = (iso: string | null) => (iso ? formatWhen(iso) : "");
@@ -99,6 +112,7 @@ function View({ data, onChanged }: { data: ExceptionsData; onChanged: () => void
               <div className="info">
                 <b>{op.operation_type} <small>{t("ops.exc.for", { ref: op.subject_ref })}</small></b>
                 <small>{when(op.finished_at)}{op.settled ? ` · ${checkedText(op.settled)}` : ""}</small>
+                {op.settled_by_person && <small>{settledLine(op)}</small>}
               </div>
               <Pill kind={STATE[op.state].kind}>{outcome(op)}</Pill>
             </div>
@@ -120,13 +134,15 @@ function AttentionRow({ op, canAct, busy, onRedrive, onSettle }: {
       <div className="info">
         <b>{op.operation_type} <small>{t("ops.exc.for", { ref: op.subject_ref })}</small></b>
         <small>
-          {op.state === "unknown"
-            ? t("ops.exc.unknownBody")
-            : t("ops.exc.deadBody")}
+          {op.held
+            ? t("ops.exc.heldBody")
+            : op.state === "unknown"
+              ? t("ops.exc.unknownBody")
+              : t("ops.exc.deadBody")}
           {" "}{t("ops.exc.tried", { attempts: times(op.attempts), polls: times(op.polls) })}
           {op.last_error && ` ${t("ops.exc.lastProblem", { error: op.last_error })}`}
         </small>
-        <span><Pill kind={STATE[op.state].kind}>{t(STATE[op.state].word)}</Pill></span>
+        <span><Pill kind={STATE[op.state].kind}>{t(STATE[op.state].word)}</Pill>{op.held && <> <Pill kind="warn">{t("ops.exc.heldPill")}</Pill></>}</span>
       </div>
       <div className="form-row">
         <button className="btn ghost" aria-expanded={showHistory} onClick={() => setShowHistory((s) => !s)}>

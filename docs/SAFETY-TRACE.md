@@ -2,7 +2,7 @@
 
 Updated 2026-12-01 (originally written 2026-11-12 by the developer, from the specification's own acceptance cases). Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
 
-**Totals: 30 met, 24 partly, 0 not built (of 54).**
+**Totals: 31 met, 23 partly, 0 not built (of 54).**
 
 What exists is a hazard register with independent assessment, AI built switched off behind two-person permits, evidence rules that refuse transport receipts as clinical facts, versioned result review (DEV-373), critical-result alerting (DEV-310), expiring clinician registration gates (DEV-417), break-glass access with admin review (DEV-415), and a go-live register with vetoes. Remaining "not built" rows need external clinical sign-offs, full UK Core terminology/unit validation, regional deployment controls and postmarket processes.
 

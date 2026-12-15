@@ -41,7 +41,7 @@ def test_an_event_caused_by_a_signed_in_person_says_who_why_and_which_build(p):
     (event,) = events_by(p, p.patient_actor, "booking.request")
     assert event.actor_kind == "patient" and event.purpose_code == "SELF_SERVICE"
     assert event.source_service == "backend" and event.build_digest
-    assert event.hash_version == 2 and len(event.session_ref) == 16
+    assert event.hash_version == 3 and len(event.session_ref) == 16
 
 
 def test_the_session_is_a_fingerprint_and_the_token_is_never_stored(p):
@@ -78,7 +78,7 @@ def test_an_access_decision_names_the_rules_that_made_it(p):
 def test_an_event_with_no_signed_in_person_gets_no_person_labels(ctx_a):
     (event,) = log(ctx_a, actor_ref="system")
     assert (event.actor_kind, event.purpose_code, event.session_ref) == ("", "", "")
-    assert event.source_service == "backend" and event.hash_version == 2
+    assert event.source_service == "backend" and event.hash_version == 3
 
 
 def test_someone_elses_event_is_never_labelled_with_the_request_persons_details(ctx_a):

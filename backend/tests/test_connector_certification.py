@@ -40,7 +40,13 @@ def world():
     return w
 
 
+# T-44 (DEV-611): what a certification covers; enrolling with it, unless a test says otherwise.
+SCOPE = {"regions": ["GB"], "use_cases": ["booking", "lab_order"], "contract_ref": "MSA-2026-001"}
+
+
 def step(world, name, who, key="acme-booking", **body):
+    if name == "enrol" and not body:
+        body = dict(SCOPE)
     return world.client.post(API + f"platform/connectors/{key}/{name}", json.dumps(body),
                              content_type="application/json",
                              **world.header(world.tenant_public_id, who))
@@ -123,14 +129,14 @@ def test_a_changed_way_of_signing_in_needs_certifying_again(world, partner):
     signed(world, manifest=with_partner_booking())
     take_live(world)
     assert choose(flow, "acme-booking").status_code == 200
-    partner.auth_method = "hmac-sha256"                         # said, and no different
+    partner.auth_scheme = ""                         # said, and no different
     assert certification.is_live("acme-booking")
     assert not certification.changed_since_live("acme-booking")
 
-    partner.auth_method = "mutual-tls"
+    partner.auth_scheme = "mtls"
     seen = overview(world)["acme-booking"]
     assert (seen["certification"], seen["changed"], seen["profile_version"]) == (
-        None, True, "1+mutual-tls")
+        None, True, "1+mtls")
     assert certification.changed_since_live("acme-booking")
     shown = json.loads(flow.web.get("staff/booking-system", subject="desk").content)
     assert shown["partner_decides"] is False

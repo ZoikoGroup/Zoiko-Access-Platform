@@ -1,4 +1,10 @@
-from django.db import migrations, models
+"""main's T-59 column (DEV-598). The same column also comes from venky's 0019_critical_reminder
+(DEV-606), so each adds it only if it is missing, and only 0019 declares the field: a fresh
+database, one that ran main and one that ran venky all end up with one column (merge, 14 Dec 2026)."""
+from django.db import migrations
+
+ADD = ("ALTER TABLE exchange_exchangerequest "
+       "ADD COLUMN IF NOT EXISTS critical_reminded_at timestamp with time zone NULL")
 
 
 class Migration(migrations.Migration):
@@ -8,9 +14,8 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
-            model_name='exchangerequest',
-            name='critical_reminded_at',
-            field=models.DateTimeField(blank=True, null=True),
+        migrations.SeparateDatabaseAndState(
+            database_operations=[migrations.RunSQL(ADD, reverse_sql=migrations.RunSQL.noop)],
+            state_operations=[],
         ),
     ]

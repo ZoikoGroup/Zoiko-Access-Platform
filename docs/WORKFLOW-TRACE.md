@@ -2,7 +2,7 @@
 
 Updated 2026-12-01 (originally written 2026-11-11 by the developer, from GHE-12 section 12). Each row is a judgement made by reading the test and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The specification's own tests have **not** been run as written (they need partners, country packs and a regional setup that do not exist). This is the developer's reading and has not been reviewed by anyone else.
 
-**Totals: 43 met, 15 partly, 2 not built (of 60).**
+**Totals: 44 met, 14 partly, 2 not built (of 60).**
 
 Most of the "not built" rows need things the engine cannot invent: external regulator/identity lookups, cross-cell failover, and real lab transport adapters. They are listed so a reviewer can see exactly where the line is.
 
@@ -28,7 +28,7 @@ Most of the "not built" rows need things the engine cannot invent: external regu
 | WF-T18 | Lifecycle | HL7 ACK arrives without a named accepting clinical owner. | Met | test_orchestration.py: acceptance needs an acceptance attestation; a transport acknowledgement is refused. |
 | WF-T19 | Lifecycle | Provider confirms work began but has not produced result. | Met | test_orchestration.py: each step needs its own evidence kind and cannot be skipped. |
 | WF-T20 | Lifecycle | Signed result correlation does not match patient/order. | Met | A result that doesn't match its patient or order is held (DEV-563, test_batch9_batch10.py, test_safety_gaps.py). (updated 2026-12-08) |
-| WF-T21 | Lifecycle | Verified result and valid review attestation match version. | Partly | test_orchestration.py: a review step passes once with the right evidence kind. The attestation itself and its source version are not verified. |
+| WF-T21 | Lifecycle | Verified result and valid review attestation match version. | Met | The output recorded when a workflow reaches "output available" may carry its version. A clinical review must name that output, the same reference and the same version, beside the attestation; a review of another result, of an older version, or of none is refused (`reviewed_output`). The Workflow screen shows which result is being reviewed and sends it (DEV-501, test_workflow_integrity.py). (updated 2026-12-10) |
 | WF-T22 | Lifecycle | Signed review arrives with wrong source version. | Met | `exchange` review requires naming the exact current result `version` (`DEV-373`, `test_exchange.py`); reviewing any prior version returns `409`. |
 | WF-T23 | Lifecycle | Patient opened report in app but clinician has not reviewed. | Met | test_orchestration.py: viewed, downloaded and read receipts are refused as evidence. |
 | WF-T24 | Lifecycle | Follow-up email was delivered without receiving provider acceptance. | Met | test_orchestration.py: email sent and notification delivered are refused as evidence. |

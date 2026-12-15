@@ -532,10 +532,10 @@ export const billingAction = (id: string, action: "issue" | "pay" | "void" | "cr
   post(`staff/billing/invoices/${encodeURIComponent(id)}/${action}`, body);
 export const listPartners = async () =>
   (await v1<{ clients: PartnerClient[] }>("staff/integrations/partners")).clients;
-export const addPartner = async (label: string, allowed_types: string[]) =>
-  (await post<{ client: PartnerClient }>("staff/integrations/partners", { label, allowed_types })).client;
-export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors") =>
-  (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`)).client;
+export const addPartner = async (label: string, allowed_types: string[], speaks_for = "") =>
+  (await post<{ client: PartnerClient }>("staff/integrations/partners", { label, allowed_types, speaks_for })).client;
+export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors", body: Record<string, unknown> = {}) =>
+  (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`, body)).client;
 export const setPartnerAuthority = async (id: string, authority: string) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/patient-authority`, { authority })).client;
 export interface CriticalCover {
@@ -555,10 +555,20 @@ export const listInboundEvents = async () =>
   (await v1<{ events: InboundEvent[] }>("staff/integrations/inbound")).events;
 export const listInboundEventsPage = (cursor?: string | null) =>
   v1<{ events: InboundEvent[]; next_cursor?: string | null }>(pagePath("staff/integrations/inbound", cursor));
+/** End every outside connection (DEV-594): all partner keys and webhook addresses revoked, the evidence kept. */
+export type OffboardReason = "contract_ended" | "security_concern" | "customer_leaving" | "other";
+export interface OffboardResult {
+  reason: OffboardReason; at: string;
+  revoked: { partner_keys: number; webhook_addresses: number; deliveries_closed: number };
+  kept: { partner_keys: number; webhook_addresses: number; deliveries: number; messages_received: number };
+}
+export const offboardIntegrations = async (reason: OffboardReason, confirm: string) =>
+  (await post<{ offboarding: OffboardResult }>("staff/integrations/offboard", { reason, confirm })).offboarding;
 export const listWebhooks = async () =>
   (await v1<{ endpoints: WebhookEndpoint[] }>("staff/integrations/webhooks")).endpoints;
-export const addWebhook = async (label: string, url: string, topics: string[]) =>
-  (await post<{ endpoint: WebhookEndpoint }>("staff/integrations/webhooks", { label, url, topics })).endpoint;
+export const addWebhook = async (label: string, url: string, topics: string[],
+  receiver_kind: NonNullable<WebhookEndpoint["receiver_kind"]> = "clinic_system") =>
+  (await post<{ endpoint: WebhookEndpoint }>("staff/integrations/webhooks", { label, url, topics, receiver_kind })).endpoint;
 export const webhookStep = async (id: string, step: "verify" | "pause" | "resume" | "revoke" | "rotate-secret") =>
   (await post<{ endpoint: WebhookEndpoint }>(`staff/integrations/webhooks/${encodeURIComponent(id)}/${step}`)).endpoint;
 // One page of deliveries, newest first (DEV-337); the cursor from the last page gives older ones.
@@ -594,6 +604,7 @@ export interface AuditRow {
 export interface AuditEntry extends AuditRow {
   details: Record<string, unknown>; request_id: string; session: string; source_service: string;
   origin: "person" | "system" | "other";
+  origin_address?: string; source_ref?: string;      // the way in with a hashed address, and what it rested on
   policy_digest: string; hash: string; prev: string; sealed_ok: boolean; linked_ok: boolean;
 }
 export interface AuditFilter { actor?: string; action?: string; outcome?: string; object?: string; since?: string; until?: string }
@@ -753,8 +764,15 @@ export const sendClinicNotice = (notice: string, people: string[], key: string) 
     { method: "POST", body: JSON.stringify({ notice, people }), headers: { "Idempotency-Key": key } });
 
 
+export interface ExchangePartner { id: string; name: string; disconnected?: boolean }
 export const listExchangePartners = async () =>
-  (await v1<{ partners: { id: string; name: string }[] }>("exchange/partners")).partners;
+  (await v1<{ partners: ExchangePartner[] }>("exchange/partners")).partners;
+/** T-39 (DEV-610): the partners, and whether this person may disconnect one (a clinic administrator). */
+export const getExchangePartners = () =>
+  v1<{ partners: ExchangePartner[]; can_disconnect: boolean }>("exchange/partners");
+export const partnerConnection = (id: string, step: "disconnect" | "reconnect", reason = "") =>
+  post<{ connection: { partner: string; name: string; disconnected: boolean; held?: number; released?: number } }>(
+    `exchange/partners/${encodeURIComponent(id)}/${step}`, step === "disconnect" ? { reason } : {});
 export const listExchangeRequests = async () =>
   (await v1<{ requests: ExchangeRequest[] }>("exchange/requests")).requests;
 export const listExchangeRequestsPage = (cursor?: string | null) =>
@@ -868,9 +886,11 @@ export interface BookingSystem {
 }
 export interface PartnerOperation {
   public_id: string; connector_key: string; operation_type: string; subject_ref: string;
-  state: "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead" | "withdrawn";
+  state: "pending" | "sent" | "accepted" | "confirmed" | "rejected" | "unknown" | "dead" | "cancelled" | "withdrawn";
   attempts: number; polls: number; partner_ref: string; last_code: string; last_error: string;
   created_at: string; sent_at: string | null; finished_at: string | null; source_confirmed: boolean;
+  /** T-55/T-63: held because the partner was switched off; settled by a person, from what doubt, and how. */
+  held?: boolean; settled_by_person?: boolean; settled_from?: string | null; resolution_note?: string;
   settled: { checked_by: string; reference: string } | null;   // set when a person settled it
 }
 export interface PartnerOperations {

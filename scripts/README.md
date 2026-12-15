@@ -52,6 +52,19 @@ Physician times three days from now (creates `appolodoctor@gmail.com` if missing
 A patient books one of those times, a receptionist confirms it, and it appears in the doctor app
 (http://localhost:5176/).
 
+### Demo data for every dashboard
+
+`python scripts/seed_dashboards.py` (run once, after the demo logins exist) fills the screens with
+made-up records for the demo patient Asha Rao, so each app has something to show:
+
+| App | Sign in as | What you will see |
+|---|---|---|
+| Doctor (5176) | venkydoctor@gmail.com | 6 lab and pharmacy orders in every state (waiting for consent, in progress, normal and reviewed, **critical**, corrected v2, dispensed), a signed note, care plan, prescription, Cardiology referral |
+| Staff console (5173) | clinicadmin@gmail.com | 2 invoices (one paid), a fee, a webhook, a checked lab sender, one lab message held in FHIR quarantine |
+| Patient (5174) | patient@gmail.com | her results, consent request, invoice, care plan, prescription, a message thread with a reply |
+| Partner portal (5177) | e2e.lab@example.org / e2e.pharmacy@example.org | the orders they accepted, delivered and corrected |
+| Platform (5175) | vikram@zoiko.example | the partner checks and two incidents |
+
 ### Adding a customer
 
 Sign in to the platform console (http://localhost:5175/) as support (`vikram@zoiko.example`,

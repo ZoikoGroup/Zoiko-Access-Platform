@@ -2,7 +2,7 @@
 
 Updated 2026-12-04 (originally written 2026-11-12 by the developer, from the specification's own acceptance cases). Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
 
-**Totals: 30 met, 30 partly, 20 not built (of 80).**
+**Totals: 32 met, 28 partly, 20 not built (of 80).**
 
 What exists is request measurement with error budgets (`test_error_budget.py`), key rotation, row-level isolation between customers, UK-only residency enforcement and AWS Terraform baseline (`DEV-418`, `deploy/aws`), release-check gating (`test_release_check.py`), platform ownership checks (`DEV-419`), and incident/on-call tracking. The "not built" rows cover live multi-region cloud cells, managed KMS/Secrets deployment, backups/DR drills and CI/release supply-chain gates.
 
