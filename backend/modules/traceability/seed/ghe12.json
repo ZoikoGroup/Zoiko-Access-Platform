@@ -60,8 +60,8 @@
   "req_id": "WF-T08",
   "group": "Identity",
   "title": "Authenticated user without required patient relationship starts J2.",
-  "status": "partly",
-  "evidence": "Only staff may start one. Subjects are opaque references, so there is no patient-relationship check."
+  "status": "met",
+  "evidence": "Only clinic staff may start a journey by hand, and the referral journey (J2) only for a referral their own clinic received; any other reference is refused (test_journey_start_referral.py, DEV-632). Journeys that start by themselves already start only for the receiving clinic."
  },
  {
   "source": "GHE-12",

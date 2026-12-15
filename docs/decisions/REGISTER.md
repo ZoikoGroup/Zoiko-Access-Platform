@@ -5641,3 +5641,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Choice made:** a clinic that never made a rota is not warned; its urgent contact is its cover. Alerts are not rerouted by the rota.
 - **Checked:** test_clinic_on_call.py, test_attention.py, API description, robot 66. No migration (the existing shift table, kept apart by customer).
 
+### DEV-632: the referral journey starts only for a received referral (GHE-12 WF-T08)
+
+- **Why:** a person could start the referral journey with any reference, so for a patient the clinic has nothing to do with.
+- **What:** starting it by hand needs the reference of a referral this clinic received.
+- **Choices made:** received, not sent, because the journey is the receiving clinic's work. Other journeys still take any reference.
+- **Not covered:** the app has no screen for starting a journey by hand (the form exists in the code but is on no page), so this guards the API.
+- **Checked:** test_journey_start_referral.py and the workflow tests. No migration.
+
