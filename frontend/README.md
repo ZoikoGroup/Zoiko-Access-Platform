@@ -89,7 +89,7 @@ Google sign-in is a disabled button until someone creates a Google OAuth client 
 - Sign-in is real (DEV-030) and every staff screen uses authenticated, policy-checked `/api/v1` endpoints
   (DEV-032). Staff screens never show a patient's email. The dev console (port 8000) is a separate dev tool.
 
-Staff console dev link for an account made by the seed scripts: add `&issuer=local` (for example `?tenant=<id>&as=appoloadmin@gmail.com&issuer=local&page=team`).
+Staff console dev link for an account made by the seed scripts: add `&issuer=local` (for example `?tenant=<id>&as=appoloadmin@example.org&issuer=local&page=team`).
 
 ## Run the partner app
 
@@ -110,5 +110,5 @@ npm install
 npm run dev          # http://localhost:5176
 ```
 
-Sign in with organization `Demo Clinic`, `venkydoctor@gmail.com` / `demo@123`
+Sign in with organization `Demo Clinic`, `venkydoctor@example.org` / `demo@123`
 (create the times with `scripts/seed_doctor_times.py`).

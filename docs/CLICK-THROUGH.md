@@ -7,7 +7,7 @@ to each line; a screenshot helps. Do NOT use the "E2E Clinic" (that is for the r
 
 Tick each line when it looks right and the words make sense to a non-technical person.
 
-## 1. Patient app (http://localhost:5174, Demo Clinic, `patient@gmail.com`)
+## 1. Patient app (http://localhost:5174, Demo Clinic, `patient@example.org`)
 - [ ] Sign in works; a wrong password gives one plain message (it must not say which part was wrong).
 - [ ] Home: the cards and numbers make sense; no empty boxes or raw ids.
 - [ ] Find Healthcare: search, filters and sorting give sensible results; free times show the clinic's time zone.
@@ -20,7 +20,7 @@ Tick each line when it looks right and the words make sense to a non-technical p
 - [ ] Greyed-out "soon" pages say honestly that they are not built yet.
 - [ ] Narrow window (about phone width): nothing is cut off or overlaps.
 
-## 2. Staff console (http://localhost:5173, Demo Clinic, `clinicadmin@gmail.com`, then `reception@gmail.com`)
+## 2. Staff console (http://localhost:5173, Demo Clinic, `clinicadmin@example.org`, then `reception@example.org`)
 - [ ] Dashboard: Today card and late-work button make sense.
 - [ ] Appointments: Confirm, Move, Cancel (with reason), Attended and Did not come; History reads clearly; "Confirm all waiting" asks first.
 - [ ] Services and free times: add a time, add repeating times, remove one time, remove a range; booked times refuse to be removed with a clear message.
@@ -35,7 +35,7 @@ Tick each line when it looks right and the words make sense to a non-technical p
 - [ ] Settings: change something, reload, it stayed.
 - [ ] Billing, Integrations and other "not built" pages say so honestly.
 
-## 3. Doctor app (http://localhost:5176, `venkydoctor@gmail.com`)
+## 3. Doctor app (http://localhost:5176, `venkydoctor@example.org`)
 - [ ] My schedule shows only confirmed appointments with this doctor.
 - [ ] My patients and Referrals open; "Notes & results" and Messages say they are not built yet.
 - [ ] My account works (change password, sign out), and "Is my name checked?" shows the right state after an administrator checks or withdraws it.

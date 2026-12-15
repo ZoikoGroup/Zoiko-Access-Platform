@@ -5618,3 +5618,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Also:** T-59 is recorded as Met; the text to the doctor already existed (DEV-334).
 - **Checked:** test_identity_merge.py, robot 64. Migration trust 0047.
 
+### DEV-627 The demo data check runs on every build
+
+- **Gap:** the check for real-looking personal details could not run in CI, because the demo sign-ins used gmail addresses.
+- **Built:** the demo and setup scripts and their notes now use example.org addresses, and the check is a CI step.
+- **To know:** a database seeded earlier keeps its old sign-ins; run the seed scripts again to get the new ones.
+- **Checked:** the script reports 94 files clean.
+

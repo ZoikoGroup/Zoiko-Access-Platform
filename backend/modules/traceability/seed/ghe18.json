@@ -69,7 +69,7 @@
   "group": "Isolation, jurisdiction and IaC",
   "title": "Production data copied to synthetic staging -> Data scanner rejects and quarantines.",
   "status": "partly",
-  "evidence": "A scanner flags real-looking email addresses, NHS numbers and phone numbers in seed files (test_synthetic_data.py, DEV-473). It is not yet a CI step, and it does not scan copied data."
+  "evidence": "Seed, demo and robot files are scanned on every build and one with a real-looking email address, NHS number or UK phone number fails it, naming the file and line (scripts/check_synthetic_data.py, test_synthetic_data.py, DEV-473, DEV-627). There is no separate staging copy of production to scan or quarantine; production data is never copied."
  },
  {
   "source": "GHE-18",

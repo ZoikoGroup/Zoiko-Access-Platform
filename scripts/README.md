@@ -20,9 +20,9 @@ the two people needed to try the two-person suspension) or `iyer@zoiko.example` 
 
 | Login | Password | Who | Opens |
 |---|---|---|---|
-| venkydoctor@gmail.com | demo@123 | doctor | no app yet |
-| reception@gmail.com | demo@123 | receptionist | staff console (5173) |
-| patient@gmail.com | demo@123 | patient | patient app (5174) |
+| venkydoctor@example.org | demo@123 | doctor | no app yet |
+| reception@example.org | demo@123 | receptionist | staff console (5173) |
+| patient@example.org | demo@123 | patient | patient app (5174) |
 
 `demo@123` is only 8 characters: it works because the development Docker setup sets
 `PASSWORD_MIN_LENGTH=8`. Production keeps the default minimum of 10.
@@ -33,8 +33,8 @@ the two people needed to try the two-person suspension) or `iyer@zoiko.example` 
 
 | Organization | Login | Password |
 |---|---|---|
-| Demo Clinic | clinicadmin@gmail.com | demo@123 |
-| appolo | appoloadmin@gmail.com | demo@123 |
+| Demo Clinic | clinicadmin@example.org | demo@123 |
+| appolo | appoloadmin@example.org | demo@123 |
 
 Sign in to the staff console (http://localhost:5173/) and open **Team** to invite a doctor or a
 receptionist. The invitation email appears in the dev inbox (http://127.0.0.1:8025/).
@@ -42,12 +42,12 @@ receptionist. The invitation email appears in the dev inbox (http://127.0.0.1:80
 ### Doctors
 
 `python scripts/seed_doctor_times.py` gives each demo organization a doctor with six General
-Physician times three days from now (creates `appolodoctor@gmail.com` if missing).
+Physician times three days from now (creates `appolodoctor@example.org` if missing).
 
 | Organization | Login | Password |
 |---|---|---|
-| Demo Clinic | venkydoctor@gmail.com | demo@123 |
-| appolo | appolodoctor@gmail.com | demo@123 |
+| Demo Clinic | venkydoctor@example.org | demo@123 |
+| appolo | appolodoctor@example.org | demo@123 |
 
 A patient books one of those times, a receptionist confirms it, and it appears in the doctor app
 (http://localhost:5176/).
@@ -59,9 +59,9 @@ made-up records for the demo patient Asha Rao, so each app has something to show
 
 | App | Sign in as | What you will see |
 |---|---|---|
-| Doctor (5176) | venkydoctor@gmail.com | 6 lab and pharmacy orders in every state (waiting for consent, in progress, normal and reviewed, **critical**, corrected v2, dispensed), a signed note, care plan, prescription, Cardiology referral |
-| Staff console (5173) | clinicadmin@gmail.com | 2 invoices (one paid), a fee, a webhook, a checked lab sender, one lab message held in FHIR quarantine |
-| Patient (5174) | patient@gmail.com | her results, consent request, invoice, care plan, prescription, a message thread with a reply |
+| Doctor (5176) | venkydoctor@example.org | 6 lab and pharmacy orders in every state (waiting for consent, in progress, normal and reviewed, **critical**, corrected v2, dispensed), a signed note, care plan, prescription, Cardiology referral |
+| Staff console (5173) | clinicadmin@example.org | 2 invoices (one paid), a fee, a webhook, a checked lab sender, one lab message held in FHIR quarantine |
+| Patient (5174) | patient@example.org | her results, consent request, invoice, care plan, prescription, a message thread with a reply |
 | Partner portal (5177) | e2e.lab@example.org / e2e.pharmacy@example.org | the orders they accepted, delivered and corrected |
 | Platform (5175) | vikram@zoiko.example | the partner checks and two incidents |
 
@@ -85,5 +85,5 @@ docker compose exec -T -e DEMO_TENANT="E2E Clinic" backend python manage.py shel
 
 It makes five partner operations (confirmed, lost reply, partner down, never answers, refused), three journeys
 (one overdue, one confirmed, one cancelled) and a sandbox API client with one webhook. Sign in to the staff console
-as `clinicadmin@gmail.com` (Demo Clinic) and open the three pages. Run it again for more rows.
+as `clinicadmin@example.org` (Demo Clinic) and open the three pages. Run it again for more rows.
 

@@ -31,10 +31,10 @@ APPS = {
 
 # (app, label, organization, login, password)
 ACCOUNTS = [
-    ("staff", "Clinic administrator", "Demo Clinic", "clinicadmin@gmail.com", "demo@123"),
-    ("staff", "Receptionist", "Demo Clinic", "reception@gmail.com", "demo@123"),
-    ("patient", "Patient", "Demo Clinic", "patient@gmail.com", "demo@123"),
-    ("doctor", "Doctor", "Demo Clinic", "venkydoctor@gmail.com", "demo@123"),
+    ("staff", "Clinic administrator", "Demo Clinic", "clinicadmin@example.org", "demo@123"),
+    ("staff", "Receptionist", "Demo Clinic", "reception@example.org", "demo@123"),
+    ("patient", "Patient", "Demo Clinic", "patient@example.org", "demo@123"),
+    ("doctor", "Doctor", "Demo Clinic", "venkydoctor@example.org", "demo@123"),
     ("platform", "Support (asks)", "Zoiko Platform", "vikram@zoiko.example", "Demo-Pass-2026!"),
     ("platform", "Support (approves)", "Zoiko Platform", "priya@zoiko.example", "Demo-Pass-2026!"),
     ("platform", "Safety officer (assesses hazards)", "Zoiko Platform", "iyer@zoiko.example", "Demo-Pass-2026!"),
