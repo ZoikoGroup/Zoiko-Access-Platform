@@ -5610,3 +5610,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** nothing else used it; there is no employer screen for messages.
 - **Also proven by new tests:** a partner credential is refused on every signed-in route (AT-05), a doctor cannot reach an unlinked patient (TC04), a removed guardian cannot open an earlier notice (TC10), and measurements and logs carry no patient detail (AT30). No migration.
 
+### DEV-626 Undoing a wrong merge leaves a list to check
+
+- **Gap:** undoing a merge moved back what the merge had moved, but said nothing about appointments, messages or notes made for the kept record while the two were one. Those could belong to either person.
+- **Built:** the undo counts them by kind; the case on the Duplicates screen lists them until a reviewer records that they have checked them.
+- **Not covered:** the screen gives kinds and counts, not the records themselves; nothing is moved automatically.
+- **Also:** T-59 is recorded as Met; the text to the doctor already existed (DEV-334).
+- **Checked:** test_identity_merge.py, robot 64. Migration trust 0047.
+

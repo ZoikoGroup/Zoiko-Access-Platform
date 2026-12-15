@@ -92,8 +92,8 @@
   "req_id": "AT-12",
   "group": "Acceptance",
   "title": "Erroneous historical merge discovered",
-  "status": "partly",
-  "evidence": "A confirmed link can be sent back and split, and the decision history keeps every step and cannot be rewritten (DEV-180, test_identity.py). Only the decision is recorded: records are not actually merged or unmerged, so there is nothing downstream to repair."
+  "status": "met",
+  "evidence": "A confirmed duplicate is merged as a separate step and can be undone exactly; after an undo, staff see what was added to the kept record while the two were one, by kind, and record that they have checked it (test_identity_merge.py, robot 64, DEV-626)."
  },
  {
   "source": "GHE-06",

@@ -172,6 +172,11 @@ def unmerge(
         end = Person.objects.select_for_update().get(pk=done.secondary_id, **scope)
         items = list(PersonMergeItem.objects.filter(merge=done, **scope))
 
+        # AT-12: what was made for the kept record while they were one, counted before moving.
+        done.added_since = person_refs.added_since(
+            person_ref=keep.public_id, since=done.merged_at,
+            moved=[(i.kind, i.row_id) for i in items], scope=scope)
+
         sites = [i.row_id for i in items if i.kind == SITE_KIND]
         for site in PersonSite.objects.filter(pk__in=sites, person=keep, **scope):
             if PersonSite.objects.filter(
@@ -199,7 +204,8 @@ def unmerge(
         case.entity_version += 1
         case.save()
         _log(case, "unmerge", actor_public_id, "", now)
-        _audit(actor_public_id, "match.unmerge", "match_case", case.public_id)
+        _audit(actor_public_id, "match.unmerge", "match_case", case.public_id,
+               added_while_merged=sum(done.added_since.values()))
         _announce(case, "unmerged")
         return {"case": case_dict(case), "merge": _summary(done)}
 
@@ -211,6 +217,41 @@ def merge_of(case_refs: list[str]) -> dict[str, dict[str, Any]]:
     rows = PersonMerge.objects.select_related("case", "primary", "secondary").filter(
         case__public_id__in=case_refs, state=MergeState.MERGED, **_scope())
     return {m.case.public_id: _summary(m) for m in rows}
+
+
+def repairs_of(case_refs: list[str]) -> dict[str, dict[str, Any]]:
+    """For each of these cases, the last undone merge that left records to check (AT-12)."""
+    if not case_refs:
+        return {}
+    rows = (PersonMerge.objects.select_related("case", "primary")
+            .filter(case__public_id__in=case_refs, state=MergeState.UNMERGED, **_scope())
+            .order_by("unmerged_at"))
+    return {m.case.public_id: {
+        "kept": m.primary.public_id, "added": m.added_since,
+        "checked_by_ref": m.added_checked_by_ref,
+        "checked_at": m.added_checked_at.isoformat() if m.added_checked_at else None,
+    } for m in rows if m.added_since}
+
+
+def records_checked(
+    *, case_ref: str, actor_public_id: str, organization_ref: str, clock: Clock | None = None,
+) -> dict[str, Any]:
+    """A reviewer says they have checked whose each record made during a merge is."""
+    scope = _scope()
+    with transaction.atomic():
+        case = _lock_case(case_ref, organization_ref, actor_public_id)
+        waiting = [m for m in PersonMerge.objects.select_for_update().filter(
+            case=case, state=MergeState.UNMERGED, added_checked_at__isnull=True, **scope)
+            if m.added_since]
+        if not waiting:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        for merged in waiting:
+            merged.added_checked_by_ref = actor_public_id
+            merged.added_checked_at = utc_now(clock)
+            merged.entity_version += 1
+            merged.save()
+        _audit(actor_public_id, "match.records_checked", "match_case", case.public_id)
+        return case_dict(case)
 
 
 def canonical_person_ref(person_ref: str) -> str:

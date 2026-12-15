@@ -65,7 +65,7 @@ from .identity_match import (
     open_case_people,
     rebuild_match_keys,
 )
-from .identity_merge import canonical_person_ref, merge_of
+from .identity_merge import canonical_person_ref, merge_of, records_checked, repairs_of
 from .identity_merge import merge as merge_people
 from .identity_merge import unmerge as unmerge_people
 from .identity_proof import history as identity_history
@@ -270,6 +270,7 @@ __all__ = [
     "business_hours_of", "set_business_hours", "guardian_email_targets",
     "booking_system_of", "set_booking_system",
     "canonical_person_ref", "merge_of", "merge_people", "unmerge_people",
+    "records_checked", "repairs_of",
     "decide_match", "identity_history", "identity_status_of", "linked_people", "list_cases",
     "open_case_people", "rebuild_match_keys", "record_identity_check",
     "refresh_expired_identities", "withdraw_identity_check",
