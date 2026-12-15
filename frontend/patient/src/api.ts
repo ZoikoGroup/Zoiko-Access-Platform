@@ -25,6 +25,8 @@ export interface Me {
   persons: string[];
   roles: { role: string; organization: { id: string; name: string } }[];
   switched_off?: string[];
+  /** AT-30 (DEV-657): the clinic is suspended; only data requests are open to this patient. */
+  limited?: boolean;
 }
 
 export interface Service {
@@ -482,11 +484,11 @@ export async function saveProfile(person: string, body: { name: string; birth_da
 }
 
 /** How this patient needs to be contacted, and their access needs (GHE-16 TC39). */
-export interface ContactNeeds { preferred_way: string; needs: string[]; note: string; updated_at: string | null }
+export interface ContactNeeds { preferred_way: string; needs: string[]; note: string; language?: string; updated_at: string | null }
 export interface ContactNeedsView { contact: ContactNeeds; ways: string[]; needs: string[] }
 export const getContactNeeds = async (person: string) =>
   (await request<ContactNeedsView>(`people/${encodeURIComponent(person)}/contact-needs`)).body;
-export const saveContactNeeds = async (person: string, body: { preferred_way: string; needs: string[]; note: string }) =>
+export const saveContactNeeds = async (person: string, body: { preferred_way: string; needs: string[]; note: string; language?: string }) =>
   (await request<ContactNeedsView>(`people/${encodeURIComponent(person)}/contact-needs`, { method: "POST", body: JSON.stringify(body) })).body;
 
 export const getCoverage = async () => (await request<{ coverage: CoverageRow[] }>("coverage")).body.coverage;
@@ -760,6 +762,8 @@ export interface MyRequest {
    *  or because your clinic agreed it is not yours. */
   held?: "identity_check" | "dispute" | "not_theirs" | null;
   dispute?: "open" | "confirmed" | "not_theirs" | null;
+  /** Someone at the clinic accepted the follow-up after the review (DEV-615); empty until then. */
+  followup_by?: string; followup_since?: string | null;
 }
 export type DisputeReason = "not_me" | "wrong_values" | "wrong_test";
 export const disputeMyResult = async (id: string, reason: DisputeReason) =>
@@ -919,7 +923,12 @@ export const setQuietHours = async (quiet: QuietHours | null) =>
 
 /** The local emergency number and approved wording in one of these languages (best first), only
  *  when a signed country pack for the clinic's country states them. */
-export interface Emergency { number: string | null; text: { language: string; wording: string } | null }
+export interface Emergency {
+  number: string | null;
+  text: { language: string; wording: string } | null;
+  /** AT47 (DEV-654): other numbers the country pack approves (a crisis line...), in order. */
+  alternatives?: { label: string; number: string }[];
+}
 export const getEmergency = async (languages: readonly string[]) => {
   // Joined here: a quote mark inside the path hides the call from scripts/consumer_contract.py.
   const asked = encodeURIComponent(languages.slice(0, 8).join(","));

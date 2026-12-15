@@ -902,8 +902,34 @@ def fire_due_timers(*, clock: Clock | None = None, limit: int = 100) -> dict[str
                 record(actor_ref="system", action="orchestration.escalation_rerouted",
                        object_type="escalation", object_ref=esc.public_id,
                        outcome=AuditOutcome.ALLOWED, details={"reason": "owner_inactive"})
+            _alert_owner(esc, inst, timer.due_at, now)
             counts["fired"] += 1
     return counts
+
+
+def _alert_owner(esc: Escalation, inst: WorkflowInstance, overdue_since: dt.datetime,
+                 now: dt.datetime, kind: str = "workflow_overdue") -> bool:
+    """GHE-18 C-04 (DEV-647): tell the named owner that the step is overdue, by an approved email
+    to their verified address, in the same transaction. Fixed wording: the clinic and the date,
+    never the patient or the step. The escalation stays open: an email is not a person reached
+    (WF-08). Without a verified address only the staff app shows it, and the audit says so."""
+    from foundation.mail import queue_email
+
+    address = trust.verified_login_email_of_actor(esc.owner_ref) if esc.owner_ref else None
+    if not address:
+        record(actor_ref="system", action="orchestration.escalation_not_alerted",
+               object_type="escalation", object_ref=esc.public_id,
+               outcome=AuditOutcome.DENIED, reason_code="no_verified_address")
+        return False
+    name = trust.organization_names().get(inst.organization_ref, "") or "your clinic"
+    queue_email(kind=kind, to_address=address, values={  # workflow_overdue or _stopped
+        "name": name[:120], "day": overdue_since.date().isoformat(),
+        "app_url": str(getattr(settings, "STAFF_APP_URL", ""))})
+    esc.alerted_at, esc.alerted_ref = now, esc.owner_ref
+    esc.save(update_fields=["alerted_at", "alerted_ref", "updated_at"])
+    record(actor_ref="system", action="orchestration.escalation_alerted",
+           object_type="escalation", object_ref=esc.public_id, outcome=AuditOutcome.ALLOWED)
+    return True
 
 
 def _someone_present(owner_ref: str, inst: WorkflowInstance) -> str:
@@ -918,13 +944,98 @@ def _someone_present(owner_ref: str, inst: WorkflowInstance) -> str:
     return publisher if publisher and publisher not in gone else owner_ref
 
 
+def reroute_orphaned_escalations(*, clock: Clock | None = None, limit: int = 100) -> int:
+    """GHE-12 WF-T42 (DEV-648): in the CURRENT customer, an open escalation whose owner has since
+    been suspended or has left is moved to someone present (the same rule as when a timer fires:
+    the administrator who published the journey), who is emailed (C-04). If nobody is present it
+    stays where it was, and the hourly check on untaken escalations raises an incident (DEV-486).
+    The workflow itself keeps its owner: only an administrator reassigns accountability."""
+    gone = set(trust.inactive_actors())
+    if not gone:
+        return 0
+    now = utc_now(clock)
+    moved = 0
+    with transaction.atomic():
+        rows = list(Escalation.objects.select_for_update(skip_locked=True, of=("self",))
+                    .select_related("instance__definition")
+                    .filter(status=EscalationStatus.OPEN, owner_ref__in=gone, **_scope())
+                    .order_by("created_at")[:limit])
+        for esc in rows:
+            owner = _someone_present(esc.owner_ref, esc.instance)
+            if owner == esc.owner_ref:
+                continue
+            esc.owner_ref = owner
+            esc.entity_version += 1
+            esc.save()
+            record(actor_ref="system", action="orchestration.escalation_rerouted",
+                   object_type="escalation", object_ref=esc.public_id,
+                   outcome=AuditOutcome.ALLOWED,
+                   details={"reason": "owner_inactive", "moved": True})
+            _alert_owner(esc, esc.instance, esc.created_at, now)
+            moved += 1
+    return moved
+
+
+MARKET_STOPPED = "market_stopped"
+
+
+def escalate_market_stops(*, clock: Clock | None = None, limit: int = 100) -> int:
+    """GHE-22 T-62 (DEV-661): in the CURRENT customer, a live workflow that needs country-pack
+    capabilities its market no longer has (the pack was suspended or expired) cannot move (DEV-156),
+    and is now handed to a person rather than left to be found. It is marked at risk, and one
+    escalation is opened for its owner (or someone present, if the owner has gone), who is emailed
+    (DEV-647). Nothing else changes: the person decides (wait for the pack, block or cancel), and
+    only they close the escalation. A workflow already escalated for this is not escalated again."""
+    live = list(WorkflowInstance.objects.select_related("definition")
+                .exclude(state__in=list(TERMINAL))
+                .exclude(definition__required_capabilities=[])
+                .filter(**_scope())[:limit])
+    if not live:
+        return 0
+    from modules.jurisdiction import api as jurisdiction
+
+    enabled = set(jurisdiction.customer_capabilities(require_context().tenant_id))
+    now = utc_now(clock)
+    opened = 0
+    with transaction.atomic():
+        for inst in live:
+            if not set(inst.definition.required_capabilities) - enabled:
+                continue
+            if Escalation.objects.filter(instance=inst, timer__kind=MARKET_STOPPED,
+                                         status=EscalationStatus.OPEN, **_scope()).exists():
+                continue
+            inst = WorkflowInstance.objects.select_for_update(of=("self",)).select_related(
+                "definition").get(pk=inst.pk)
+            owner = _someone_present(inst.owner_ref, inst)
+            timer = WorkflowTimer.objects.create(
+                instance=inst, kind=MARKET_STOPPED, watches_state=inst.state, due_at=now,
+                status=TimerStatus.FIRED, fired_at=now, owner_ref=owner, **_scope())
+            if inst.overlay == Overlay.CLEAR:
+                inst.overlay = Overlay.AT_RISK
+                inst.entity_version += 1
+                inst.save()
+            _append(inst, "timer", inst.state, actor="system", note=f"timer:{MARKET_STOPPED}",
+                    now=now)
+            esc = Escalation.objects.create(instance=inst, timer=timer, owner_ref=owner,
+                                            created_at=now, **_scope())
+            record(actor_ref="system", action="orchestration.market_stopped",
+                   object_type="escalation", object_ref=esc.public_id,
+                   outcome=AuditOutcome.ALLOWED)
+            _alert_owner(esc, inst, now, now, kind="workflow_stopped")
+            opened += 1
+    return opened
+
+
 def fire_all_tenants(limit: int = 100) -> int:
-    """For the worker: every active customer in turn. Returns how many timers fired."""
+    """For the worker: every active customer in turn. Returns how many timers fired. Open
+    escalations left with someone who is no longer here are moved on first (WF-T42)."""
     total = 0
     for tenant in trust.list_tenants():
         if tenant["status"] != "active":
             continue
         with tenant_transaction(trust.context_for(tenant["public_id"])):
+            reroute_orphaned_escalations(limit=limit)
+            escalate_market_stops(limit=limit)                       # T-62
             total += fire_due_timers(limit=limit)["fired"]
     return total
 
@@ -959,6 +1070,11 @@ def record_escalation(
                 esc.owner_ref = fallback_owner_ref
         esc.entity_version += 1
         esc.save()
+        if not reached and fallback_owner_ref and esc.alerted_ref != fallback_owner_ref:
+            # C-04 (DEV-647): the fallback person is told too, once
+            _alert_owner(esc, esc.instance, esc.created_at, now)
+        if not reached and esc.attempts >= RAISE_AFTER_TRIES and esc.raised_at is None:
+            _raise_to_admins(esc, now)                                       # TC29
         record(actor_ref=actor_public_id,
                action="orchestration.escalation_reached" if reached
                else "orchestration.escalation_not_reached",
@@ -966,10 +1082,42 @@ def record_escalation(
         return escalation_dict(esc)
 
 
+RAISE_AFTER_TRIES = 2
+
+
+def _raise_to_admins(esc: Escalation, now: dt.datetime) -> bool:
+    """GHE-16 TC29 (DEV-662): when the owner and then the backup person could not be reached (two
+    unsuccessful tries), the clinic's administrators are told, once, by an approved email to their
+    confirmed addresses: the clinic and the date, nothing about the patient. The escalation stays
+    open with its owner; a person still has to say someone was reached. With no confirmed address
+    the audit says so, and the hourly check on untaken escalations still raises an incident."""
+    from foundation.mail import queue_email
+
+    inst = esc.instance
+    addresses = trust.verified_emails_for_role(inst.organization_ref, ADMIN_ROLE)
+    if not addresses:
+        record(actor_ref="system", action="orchestration.escalation_not_raised",
+               object_type="escalation", object_ref=esc.public_id,
+               outcome=AuditOutcome.DENIED, reason_code="no_verified_address")
+        return False
+    name = trust.organization_names().get(inst.organization_ref, "") or "your clinic"
+    for address in addresses:
+        queue_email(kind="workflow_unreachable", to_address=address, values={
+            "name": name[:120], "day": esc.created_at.date().isoformat(),
+            "app_url": str(getattr(settings, "STAFF_APP_URL", ""))})
+    esc.raised_at = now
+    esc.save(update_fields=["raised_at", "updated_at"])
+    record(actor_ref="system", action="orchestration.escalation_raised",
+           object_type="escalation", object_ref=esc.public_id, outcome=AuditOutcome.ALLOWED)
+    return True
+
+
 def escalation_dict(e: Escalation) -> dict[str, Any]:
     return {
         "public_id": e.public_id, "instance": e.instance.public_id, "owner": e.owner_ref,
         "status": e.status, "attempts": e.attempts, "created_at": e.created_at.isoformat(),
+        "alerted_at": e.alerted_at.isoformat() if e.alerted_at else None,
+        "raised_at": e.raised_at.isoformat() if e.raised_at else None,
         "closed_at": e.closed_at.isoformat() if e.closed_at else None,
     }
 

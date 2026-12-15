@@ -7,6 +7,7 @@ import { SecurityCards, type SecurityCall } from "./Security";
 import { TwoStepCard } from "./TwoStep";
 import type { TwoStepApi } from "./twoStepApi";
 import { Card, Pill } from "./ui";
+import { LanguagePicker } from "./LanguagePicker";
 
 export interface NameCheckInfo {
   state: "none" | "verified" | "name_changed" | "withdrawn";
@@ -66,6 +67,7 @@ export function Account({ login, tenantName, roles, onChangePassword, name, emai
           <p><b>{login}</b></p>
           <p>Organization: {tenantName}</p>
           <p>Roles: {roles.length ? roles.join(", ") : "none"}</p>
+          <LanguagePicker />
         </Card>
         <NameCard {...name} />
         {nameCheck && <NameCheckCard load={nameCheck} />}

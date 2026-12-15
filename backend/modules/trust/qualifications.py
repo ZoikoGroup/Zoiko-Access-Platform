@@ -23,7 +23,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 
-from .models import Actor, ActorType, Privilege, Qualification, QualificationStatus
+from .models import Actor, ActorType, Nation, Privilege, Qualification, QualificationStatus
 from .name_checks import _doctor_at
 
 KINDS = {
@@ -84,7 +84,7 @@ def qualification_dict(q: Qualification, today: dt.date) -> dict[str, Any]:
         "id": q.public_id, "kind": q.kind, "kind_text": KINDS.get(q.kind, q.kind),
         "title": q.title, "issuer": q.issuer, "reference": q.reference,
         "obtained_on": q.obtained_on.isoformat() if q.obtained_on else None,
-        "expires_on": q.expires_on.isoformat() if q.expires_on else None,
+        "expires_on": q.expires_on.isoformat() if q.expires_on else None, "area": q.area,
         "state": state, "checked_on": q.checked_on.isoformat() if q.checked_on else None,
         "check_note": q.check_note, "withdrawn_reason": q.withdrawn_reason,
     }
@@ -100,7 +100,7 @@ def list_for(actor_ref: str, clock: Clock | None = None) -> list[dict[str, Any]]
 def add_qualification(
     actor_ref: str, *, kind: Any, title: Any, issuer: Any, reference: Any = "",
     obtained_on: Any = None, expires_on: Any = None, by_ref: str,
-    organization_ref: str = "", clock: Clock | None = None,
+    organization_ref: str = "", clock: Clock | None = None, area: Any = "",
 ) -> dict[str, Any]:
     """The doctor for themselves, or (with `organization_ref`) that clinic's administrator for a
     doctor who works there. It starts unchecked."""
@@ -109,6 +109,11 @@ def add_qualification(
     name = _text(title, "title", 2, 120)
     who = _text(issuer, "issuer", 2, 120)
     number = _text(reference or "", "reference", 0, 64)
+    limited_to = area or ""
+    if limited_to not in ("", *Nation.values):
+        raise _bad("area")          # one of the four UK nations, by code (DEV-641)
+    if limited_to and kind != "registration":
+        raise _bad("area")          # only a registration is limited to an area
     got, until = _date(obtained_on, "obtained_on"), _date(expires_on, "expires_on")
     today = utc_now(clock).date()
     if got and got > today:
@@ -122,7 +127,7 @@ def add_qualification(
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         row = Qualification.objects.create(
             actor=actor, kind=kind, title=name, issuer=who, reference=number, obtained_on=got,
-            expires_on=until, added_by_ref=by_ref, **_scope())
+            expires_on=until, area=limited_to, added_by_ref=by_ref, **_scope())
         _audit(by_ref, "qualification_added", row.public_id, kind)
         return qualification_dict(row, today)
 
@@ -295,16 +300,22 @@ def privilege_allows(actor_ref: str, organization_ref: str, service_ref: str,
         withdrawn_at__isnull=True, valid_from__lte=on_day, **_scope()).exists()
 
 
-def registration_in_force(actor_ref: str, clock: Clock | None = None) -> bool:
+def registration_in_force(actor_ref: str, clock: Clock | None = None, nation: str | None = None
+                          ) -> bool:
     """Does this doctor hold a professional registration an administrator CHECKED, not withdrawn
-    and not expired today (DEV-378)?"""
+    and not expired today (DEV-378)? With `nation` (a site's UK nation, "" when not set), a
+    registration limited to another nation does not count there (DEV-634, DEV-641); one not limited
+    counts everywhere. A limited one does not count at a site whose nation is not set."""
     from django.db.models import Q
 
     today = utc_now(clock).date()
-    return Qualification.objects.filter(
+    rows = Qualification.objects.filter(
         Q(expires_on__isnull=True) | Q(expires_on__gte=today),
         actor__public_id=actor_ref, kind="registration", status=QualificationStatus.VERIFIED,
-        **_scope()).exists()
+        **_scope())
+    if nation is None:
+        return rows.exists()
+    return rows.filter(Q(area="") | Q(area=nation) if nation else Q(area="")).exists()
 
 
 def registration_expiring(actor_ref: str, days: int = 30, clock: Clock | None = None
@@ -321,8 +332,11 @@ def registration_expiring(actor_ref: str, days: int = 30, clock: Clock | None = 
 def credentials_allow(actor_ref: str, organization_ref: str, clock: Clock | None = None) -> bool:
     """Where the clinic enforces credentials (its "Doctors' privileges" switch, DEV-366), a doctor
     may review a result, decide a referral or accept a handoff only while their registration is in
-    force (DEV-378). A clinic that does not enforce works as before."""
+    force (DEV-378), and not limited to a UK nation other than the clinic's (DEV-634, DEV-641). A
+    clinic that does not enforce works as before."""
     if not privileges_enforced(organization_ref):
         return True
-    return registration_in_force(actor_ref, clock)
+    from .services import nation_of
+
+    return registration_in_force(actor_ref, clock, nation_of(organization_ref))
 

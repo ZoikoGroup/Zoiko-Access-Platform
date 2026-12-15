@@ -7,7 +7,9 @@ from django.conf import settings
 from django.db import connection
 
 from foundation.cell_context import CellContext, tenant_transaction
+from foundation.cell_context import reset_refused as forget_cross_cell_refusals
 from foundation.dbgrants import grant_statements
+from foundation.log_redaction import reset as forget_caught_secrets
 from foundation.rls import enable_rls_sql
 
 APP_ROLE = "zoiko_app"
@@ -58,6 +60,17 @@ def rls_probe(django_db_setup, django_db_blocker):
             cursor.execute(statement)
         for statement in enable_rls_sql("probe_probe"):
             cursor.execute(statement)
+
+
+@pytest.fixture(autouse=True)
+def _no_secrets_carried_over() -> Iterator[None]:
+    """Secrets one test's logs caught must not open an incident in another (DEV-625), nor one
+    test's refused cross-cell work be audited in another (DEV-635)."""
+    forget_caught_secrets()
+    forget_cross_cell_refusals()
+    yield
+    forget_caught_secrets()
+    forget_cross_cell_refusals()
 
 
 @pytest.fixture

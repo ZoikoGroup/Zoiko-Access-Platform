@@ -173,6 +173,11 @@ class ConnectorCertification(CellScopedModel):
     regions = models.JSONField(default=list, blank=True)
     use_cases = models.JSONField(default=list, blank=True)
     contract_ref = models.CharField(max_length=40, blank=True, default="")
+    # GHE-18 C-08 (DEV-644): what the contract says about speed, part of the certified scope. An
+    # answer slower than max_response_ms counts against the circuit like a failure, and the
+    # circuit opens after failures_to_open bad calls in a row (the developer's 5 when not set).
+    max_response_ms = models.PositiveIntegerField(null=True, blank=True)
+    failures_to_open = models.PositiveSmallIntegerField(null=True, blank=True)
     # T-48 (DEV-612): how the partner authenticates, as its adapter declares it ("" when it does
     # not). A certification belongs to one version AND one way of authenticating: a change of
     # either is a new certification, so it is no longer live until recertified.

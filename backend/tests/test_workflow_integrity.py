@@ -18,6 +18,7 @@ from tests.test_orchestration import (
     CLINICAL_FALLBACKS,
     CLINICAL_PATH,
     PATH,
+    current,
     define,
     fetch,
     move,
@@ -69,6 +70,50 @@ def test_a_tampered_live_workflow_raises_one_safety_incident(p):
     assert "subject-0001" not in row["details"] and p.clinic.org not in row["details"]
     orchestration.integrity.check()                              # still broken: no second one
     assert len(raised(platform)) == 1
+
+
+# ------------------------------------------------- GHE-18 C-09 (DEV-624): after a restore
+def restored_wrong(p, upto="output_available"):
+    """A live workflow whose restored row no longer matches its chained history."""
+    define(p)
+    inst = walk(p, started(p), PATH, upto=upto)
+    with tenant_transaction(p.clinic.ctx):
+        WorkflowInstance.objects.filter(public_id=inst["public_id"]).update(entity_version=99)
+    return inst
+
+
+def test_a_restored_workflow_that_disagrees_cannot_be_closed(p):
+    inst = restored_wrong(p)
+    frozen = current(p, inst)
+    r = move(p, frozen, "closed", version=frozen["version"])
+    assert r.status_code >= 400 and r.json()["code"] == "HOLD_ACTIVE"
+    assert current(p, inst)["state"] == "output_available"
+
+
+def test_the_restore_check_counts_disagreeing_workflows(p):
+    from modules.readiness.api import restore_check
+    define(p)
+    inst = walk(p, started(p), PATH, upto="validated")
+    with tenant_transaction(p.clinic.ctx):
+        assert restore_check.workflows_disagreeing() == 0
+        WorkflowInstance.objects.filter(public_id=inst["public_id"]).update(overlay="exception")
+    with tenant_transaction(p.clinic.ctx):
+        assert restore_check.workflows_disagreeing() == 1
+
+
+def test_the_after_restore_command_flags_a_safety_event_at_once(p):
+    from io import StringIO
+
+    from django.core.management import CommandError, call_command
+    platform = Platform()
+    out = StringIO()
+    call_command("check_workflow_history", stdout=out)
+    assert out.getvalue().strip() == "workflows_disagreeing=0" and raised(platform) == []
+    restored_wrong(p)
+    with pytest.raises(CommandError, match="workflows_disagreeing=1"):
+        call_command("check_workflow_history")
+    [row] = raised(platform)
+    assert row["safety_impact"] is True and p.clinic.org not in row["details"]
 
 
 # ------------------------------------------------------------------ WF-T05

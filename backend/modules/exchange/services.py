@@ -111,8 +111,11 @@ def _clean_summary(value: Any) -> str:
 
 
 MAX_VALUES = 50
-VALUE_FLAGS = ("", "normal", "abnormal", "high", "low", "critical")
-_VALUE_KEYS = {"name", "code", "value", "unit", "low", "high", "flag"}
+# "unreadable": the lab flagged it in a way this system cannot read (GHE-08 AT23, DEV-622).
+VALUE_FLAGS = ("", "normal", "abnormal", "high", "low", "critical", "unreadable")
+# sent_value and sent_unit: what the lab sent, kept beside a value converted by an approved unit
+# rule (GHE-08 AT44, DEV-622).
+_VALUE_KEYS = {"name", "code", "value", "unit", "low", "high", "flag", "sent_value", "sent_unit"}
 
 
 def _plain(value: Any, field: str, most: int, *, required: bool = False) -> str:
@@ -158,7 +161,7 @@ def _clean_values(values: Any) -> list[dict[str, Any]]:
         flag = v.get("flag") or ""
         if flag not in VALUE_FLAGS:
             raise _bad("values")
-        out.append({
+        clean = {
             "name": _plain(v.get("name"), "values", 80, required=True),
             "code": code,
             "value": value,
@@ -166,7 +169,14 @@ def _clean_values(values: Any) -> list[dict[str, Any]]:
             "low": _number(v.get("low"), "values"),
             "high": _number(v.get("high"), "values"),
             "flag": flag,
-        })
+        }
+        if "sent_value" in v or "sent_unit" in v:       # converted: both, and a number
+            sent = _number(v.get("sent_value"), "values")
+            if sent is None or isinstance(value, str):
+                raise _bad("values")
+            clean["sent_value"] = sent
+            clean["sent_unit"] = _plain(v.get("sent_unit"), "values", 20, required=True)
+        out.append(clean)
     return out
 
 
@@ -567,6 +577,17 @@ def person_of(request_ref: str, tenant_ref: str) -> str:
     if row is None:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     return row.person_ref
+
+
+def reviewed_for_handoff(request_ref: str, tenant_ref: str) -> bool:
+    """May this clinic hand on the follow-up of this request (DEV-615)? Only once a doctor has
+    reviewed its current, final result (not preliminary, withdrawn or waiting for a re-review)."""
+    row = ExchangeRequest.objects.filter(
+        public_id=request_ref, from_tenant_ref=tenant_ref, **_scope()
+    ).first()
+    if row is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    return reviewed_final(row)
 
 
 def kind_of(request_ref: str, tenant_ref: str) -> str:

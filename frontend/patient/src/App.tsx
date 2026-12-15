@@ -15,6 +15,7 @@ import { Notifications } from "./pages/Notifications";
 import { Planned } from "./pages/Planned";
 import { Bills } from "./pages/Bills";
 import { Privacy } from "./pages/Privacy";
+import { RightsRequests } from "./pages/RightsRequests";
 import { Profile } from "./pages/Profile";
 import { Help } from "./pages/Help";
 import { Referrals } from "./pages/Referrals";
@@ -124,6 +125,11 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     try {
+      const first = await getMe();
+      if (first.limited) {          // AT-30: a suspended clinic; nothing else would answer
+        setMe(first); setAsOf(Date.now()); setError("");
+        return;
+      }
       const [who, list, inbox, sent, queue, mine, cover, all] = await Promise.all([
         getMe(), getBookings(), getNotifications(), getReferrals(), getWaitlist(), getProfiles(),
         getCoverage(), getAllProfiles()]);
@@ -165,7 +171,7 @@ export default function App() {
 
   const item = NAV.find((n) => n.id === page) ?? NAV[0];
   const off = me?.switched_off ?? [];
-  const visibleNav = NAV.filter((n) => !n.capability || !off.includes(n.capability));
+  const visibleNav = me?.limited ? [] : NAV.filter((n) => !n.capability || !off.includes(n.capability));
   // The patient's own saved name (My Profile) when there is one; otherwise a name made from the login.
   const ownName = everyone.find((x) => x.own)?.name.trim() ?? profiles.find((x) => x.own)?.name.trim() ?? "";
   const label = (x: ProfileRow) => (x.own ? t("pat.act.me") : x.name.trim() || t("pat.act.unnamed"));
@@ -176,6 +182,7 @@ export default function App() {
   const name = ownName ? ownName.split(" ")[0] : displayName(session.login);
   let body;
   if (!me) body = <div className="notice">Loading…</div>;
+  else if (me.limited) body = <><div className="notice" role="status">{t("pat.shell.suspended")}</div><RightsRequests /></>;
   else if (!LIVE.includes(page)) body = <Planned title={item.label} waitsFor={item.waitsFor ?? ""} />;
   else if (item.capability && off.includes(item.capability)) body = <SwitchedOff label={item.label} />;
   else if (page === "find") body = <FindCare key={`${findQuery}|${findService}`} initialQuery={findQuery} initialService={findService} me={me} waiting={waiting} profiles={profiles} onBooked={refresh} goTo={setPage} />;

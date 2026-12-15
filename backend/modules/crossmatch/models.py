@@ -31,7 +31,7 @@ class SharedKey(CellScopedModel):
 
     customer_ref = models.CharField(max_length=22)
     person_ref = models.CharField(max_length=22)
-    kind = models.CharField(max_length=16)               # birth_surname | phone
+    kind = models.CharField(max_length=16)  # birth_surname | phone | given_name | postcode | email
     match_key = models.CharField(max_length=64)           # the fingerprint; never reversible
 
     class Meta(CellScopedModel.Meta):
@@ -56,6 +56,8 @@ class CrossCase(CellScopedModel):
     customer_b_ref = models.CharField(max_length=22)
     person_b_ref = models.CharField(max_length=22)
     factors = models.JSONField(default=list)             # which fingerprints were equal
+    # {detail: agree | disagree | unknown}, for the score (DEV-621). Empty on older cases.
+    comparison = models.JSONField(default=dict)
     state = models.CharField(max_length=12, choices=CaseState.choices, default=CaseState.OPEN)
     a_answer = models.CharField(max_length=12, blank=True, default="")    # "" | same | not_same
     b_answer = models.CharField(max_length=12, blank=True, default="")

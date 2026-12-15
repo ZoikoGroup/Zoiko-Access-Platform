@@ -161,3 +161,61 @@ def test_a_clinic_without_a_booking_system_gets_no_such_work():
     plain.pump()
     cancel(plain, booking)
     assert to_tell(plain) == []
+
+
+# ------------------------------------------------------------------ DEV-649: sending the cancel
+def send(flow, item, who="desk"):
+    return flow.web.post(f"staff/work/{item['id']}/send-cancel", {}, subject=who)
+
+
+def cancels(flow, booking):
+    with tenant_transaction(flow.ctx):
+        asked_ref = ExternalOperation.objects.get(subject_ref=booking).public_id
+        return list(ExternalOperation.objects.filter(subject_ref=asked_ref,
+                                                     operation_type="booking.cancel"))
+
+
+def test_staff_send_the_system_a_cancellation_and_its_own_answer_closes_the_work(flow, partner):
+    """WF-T27: the cancellation goes to the partner through the connector; only the partner
+    confirming it closes the job."""
+    booking = asked(flow)
+    cancel(flow, booking)
+    (item,) = to_tell(flow)
+    assert send(flow, item, who="pat").status_code == 403
+    r = send(flow, item)
+    assert r.status_code == 200, r.content
+    (op,) = cancels(flow, booking)
+    assert op.request["booking_ref"] == booking and op.request["partner_ref"]
+    with tenant_transaction(flow.ctx):
+        person = scheduling.get_booking(booking)["person_ref"]
+    assert person not in json.dumps(op.request)                    # references only
+    flow.work()                                                    # sent: received, not done
+    assert to_tell(flow)[0]["appointment"]["cancel_state"] in ("sent", "accepted")
+    flow.work(minutes=5)                                           # the system confirms
+    flow.pump()
+    assert to_tell(flow) == []
+    assert send(flow, item).status_code == 409                     # nothing left to send
+
+
+def test_sending_twice_sends_once(flow):
+    booking = asked(flow)
+    cancel(flow, booking)
+    (item,) = to_tell(flow)
+    assert send(flow, item).status_code == 200
+    assert send(flow, item).status_code == 200
+    assert len(cancels(flow, booking)) == 1
+
+
+def test_a_refused_cancellation_leaves_the_work_with_a_person(flow, partner):
+    booking = asked(flow)
+    cancel(flow, booking)
+    (item,) = to_tell(flow)
+    send(flow, item)
+    with tenant_transaction(flow.ctx):
+        ExternalOperation.objects.filter(operation_type="booking.cancel").update(
+            request={"sim": "reject", "booking_ref": booking})
+    flow.work()
+    flow.pump()
+    assert [i["id"] for i in to_tell(flow)] == [item["id"]]
+    assert flow.web.post(f"staff/work/{item['id']}/partner-told", {},
+                         subject="desk").status_code == 200

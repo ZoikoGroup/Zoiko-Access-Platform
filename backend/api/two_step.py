@@ -8,6 +8,7 @@
   POST auth/two-step/recovery-codes {code}           ten new recovery codes
   POST auth/two-step/recheck   {code}                before a risky action: a fresh session
   GET/POST staff/two-step-rule {required}            the administrator requires it for all staff
+  GET/POST staff/sso-rule {required}                 ... or requires outside sign-in (DEV-614)
 
 A wrong password or code is a 422 naming the field (never a 401, so the app does not take it for
 an expired session), committed first so the wrong-attempt counter is kept. Every answer that holds
@@ -124,6 +125,33 @@ def staff_two_step_rule(request: HttpRequest, auth: trust.Authenticated) -> Http
     return JsonResponse({        # this person is staff, so "required" is the customer's rule
         "required": mine["required"], "staff_without_two_step": without,
         "can_set": "R13" in auth.roles, "mine_on": mine["on"]})
+
+
+@endpoint("GET", "POST")
+def staff_sso_rule(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: whether this customer requires outside sign-in (SSO) for every staff login, whether
+    it is in force (a provider is offered), and how many staff have no outside sign-in linked.
+    POST {"required": bool}: the clinic administrator (R13) only. Turning it ON needs their own
+    outside sign-in linked; either change is a risky act and re-asks for a two-step code
+    (DEV-614)."""
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "read:directory", organization_public_id=org)
+    if request.method == "POST":
+        if "R13" not in auth.roles:
+            raise ZoikoError(ErrorCode.POLICY_DENIED)
+        _authorize(auth, "write:staff", organization_public_id=org)
+        require_recent_second_step(auth)
+        with tenant_transaction():
+            trust.set_staff_sso_requirement(
+                json_body(request).get("required"), by=auth.actor_public_id)
+    with tenant_transaction():
+        st = trust.staff_sso_status(auth.actor_public_id)
+    return JsonResponse({
+        "required": st["required"], "enforced": st["enforced"],
+        "providers_offered": st["providers_offered"], "mine_linked": st["mine_linked"],
+        "staff_without_sso": st["staff_without_sso"], "can_set": "R13" in auth.roles})
 
 
 @endpoint("POST")

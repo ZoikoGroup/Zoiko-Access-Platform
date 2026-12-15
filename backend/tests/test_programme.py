@@ -11,7 +11,7 @@ from foundation.cell_context import tenant_transaction
 from modules.trust import api as trust
 from tests.test_api import API, book
 from tests.test_clinician import Practice
-from tests.test_exchange import Partner
+from tests.test_exchange import Partner, give_profile
 from tests.test_platform import Platform
 from tests.test_policy import World
 
@@ -275,3 +275,125 @@ def test_the_employers_code_list_pages(world):
             break
     assert sorted(seen) == sorted(refs[:5])
     assert employer.call("get", "programme/codes?limit=0").status_code == 422
+
+
+# ------------------------------------------------------------------ benefits navigation (DEV-663)
+def test_the_employer_says_what_its_programme_supports_and_a_linked_employee_sees_it(world):
+    _, clinic, employer, _ = world
+    assert body(employer.call("get", "programme/benefits"))["benefits"] is None
+    r = employer.call("post", "programme/benefits", {
+        "categories": ["physiotherapy", "mental_health", "physiotherapy"],
+        "note": "Up to six sessions a year"})
+    assert r.status_code == 200, r.content
+    assert body(r)["benefits"]["categories"] == ["mental_health", "physiotherapy"]
+    redeem(clinic, code_for(employer))
+    [mine] = body(clinic.get("programme/mine", subject="pat"))["programmes"]
+    assert mine["benefits"]["categories"] == ["mental_health", "physiotherapy"]
+    assert mine["benefits"]["note"] == "Up to six sessions a year"
+    assert mine["benefits"]["availability_confirmed"] is False       # never a promise
+
+
+def test_an_employee_not_linked_sees_nothing_and_a_programme_without_benefits_says_none(world):
+    _, clinic, employer, _ = world
+    redeem(clinic, code_for(employer))
+    [mine] = body(clinic.get("programme/mine", subject="pat"))["programmes"]
+    assert mine["benefits"] is None
+    clinic.patient("p2")
+    employer.call("post", "programme/benefits", {"categories": ["physiotherapy"]})
+    assert body(clinic.get("programme/mine", subject="p2"))["programmes"] == []
+
+
+@pytest.mark.parametrize("bad", [
+    {"categories": []}, {"categories": "physiotherapy"}, {"categories": ["Physio Therapy"]},
+    {"categories": ["x" * 41]}, {"categories": ["physiotherapy"] * 21 + ["a1"]},
+    {"categories": ["physiotherapy"], "note": "x"},
+    {"categories": ["physiotherapy"], "note": "a\nb c"},
+    {"categories": ["physiotherapy"], "note": "y" * 201}])
+def test_bad_benefits_are_refused(world, bad):
+    assert world[2].call("post", "programme/benefits", bad).status_code == 422
+
+
+def test_only_an_employer_sets_benefits(world):
+    _, clinic, _, _ = world
+    assert clinic.post("programme/benefits", {"categories": ["physiotherapy"]},
+                       subject="doc").status_code in (403, 404)
+
+
+# ------------------------------------------------------------------ occupational health (DEV-664)
+def handoff_world(world):
+    from tests.test_overdue_alert import give_address
+    _, clinic, employer, _ = world
+    provider = Practice()                                   # the occupational-health clinic
+    r = employer.call("post", "programme/benefits", {
+        "categories": ["occupational_health"],
+        "occupational_health": provider.clinic.tenant_public_id})
+    assert r.status_code == 200, r.content
+    redeem(clinic, code_for(employer))
+    [mine] = body(clinic.get("programme/mine", subject="pat"))["programmes"]
+    give_address(clinic, clinic.patient_actor, "pat@example.com")
+    give_profile(clinic)
+    return clinic, employer, provider, mine
+
+
+def ask(clinic, link_id, step="request", subject="pat"):
+    return clinic.post(f"programme/mine/{link_id}/occupational-health/{step}", subject=subject)
+
+
+def test_the_employee_asks_and_the_provider_accepts_with_a_named_owner(world):
+    clinic, employer, provider, mine = handoff_world(world)
+    assert mine["benefits"]["occupational_health"] == provider.clinic.tenant_name
+    assert mine["occupational_health"] is None
+    made = ask(clinic, mine["id"])
+    assert made.status_code == 201, made.content
+    assert body(made)["handoff"]["state"] == "requested"
+    [seen] = body(provider.get("programme/handoffs", subject="ops"))["handoffs"]
+    assert seen["contact"]["email"] == "pat@example.com" and seen["contact"]["name"]
+    assert seen["employer"] and "member" not in json.dumps(seen)       # never the member ref
+    r = provider.post(f"programme/handoffs/{seen['id']}/accept", subject="ops")
+    assert r.status_code == 200 and body(r)["handoff"]["owner"] == provider.desk
+    [mine] = body(clinic.get("programme/mine", subject="pat"))["programmes"]
+    assert mine["occupational_health"]["state"] == "accepted"
+    assert mine["occupational_health"]["has_owner"] is True
+    assert ask(clinic, mine["id"]).status_code == 409                  # one open at a time
+
+
+def test_the_employer_never_sees_a_handoff(world):
+    clinic, employer, _, mine = handoff_world(world)
+    ask(clinic, mine["id"])
+    for path in ("programme/codes", "programme/activity", "programme/benefits"):
+        assert "requested" not in json.dumps(body(employer.call("get", path)))
+        assert "pat@example.com" not in json.dumps(body(employer.call("get", path)))
+
+
+def test_withdrawing_or_a_decline_erases_what_was_shared(world):
+    clinic, _, provider, mine = handoff_world(world)
+    ask(clinic, mine["id"])
+    assert ask(clinic, mine["id"], "withdraw").status_code == 200
+    [seen] = body(provider.get("programme/handoffs", subject="ops"))["handoffs"]
+    assert seen["state"] == "withdrawn" and seen["contact"] is None
+    assert provider.post(f"programme/handoffs/{seen['id']}/accept",
+                         subject="ops").status_code == 409
+    ask(clinic, mine["id"])                                            # asked again
+    newest = body(provider.get("programme/handoffs", subject="ops"))["handoffs"][0]
+    assert provider.post(f"programme/handoffs/{newest['id']}/decline",
+                         {"note": "x"}, subject="ops").status_code == 422
+    r = provider.post(f"programme/handoffs/{newest['id']}/decline",
+                      {"note": "We do not cover this employer"}, subject="ops")
+    assert r.status_code == 200 and body(r)["handoff"]["contact"] is None
+
+
+def test_only_the_named_provider_sees_it_and_no_provider_means_no_handoff(world):
+    clinic, employer, provider, mine = handoff_world(world)
+    ask(clinic, mine["id"])
+    other = Practice()
+    assert body(other.get("programme/handoffs", subject="ops"))["handoffs"] == []
+    assert provider.get("programme/handoffs", subject="pat").status_code == 403
+    employer.call("post", "programme/benefits", {"categories": ["physiotherapy"]})
+    ask(clinic, mine["id"], "withdraw")
+    assert ask(clinic, mine["id"]).status_code == 409                  # the programme names none
+
+
+def test_an_unknown_clinic_cannot_be_named(world):
+    r = world[2].call("post", "programme/benefits", {
+        "categories": ["occupational_health"], "occupational_health": "not-a-clinic-000"})
+    assert r.status_code == 422

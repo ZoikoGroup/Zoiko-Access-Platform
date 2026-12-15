@@ -51,3 +51,37 @@ class CodeMapping(CellScopedModel):
             )
         ]
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="codemap_scope_idx")]
+
+
+class UnitRule(CellScopedModel):
+    """The unit a test's values are filed in, and how a value sent in another unit is converted
+    (DEV-622, GHE-08 AT44). One row per test (a SNOMED CT concept) and unit as labs send it, listed
+    the first time that unit arrives, as "needs review". Regional support PROPOSES the unit the
+    test is filed in and the factor (a value in `unit` times `factor` is the value in
+    `target_unit`; 1 when they are the same); a DIFFERENT person, the clinical safety officer,
+    APPROVES or rejects it, exactly as a code mapping. Only an approved row is ever used: a value
+    in any other unit is held, never converted by a guess. Rows are never deleted."""
+
+    concept_code = models.CharField(max_length=18)           # the test, as a SNOMED CT concept
+    unit = models.CharField(max_length=40)                   # as labs send it (UCUM code first)
+    target_unit = models.CharField(max_length=20, blank=True, default="")
+    factor = models.DecimalField(max_digits=24, decimal_places=12, null=True, blank=True)
+    state = models.CharField(
+        max_length=10, choices=MappingState.choices, default=MappingState.UNMAPPED
+    )
+    seen_count = models.PositiveIntegerField(default=0)
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    proposed_by_ref = models.CharField(max_length=22, blank=True, default="")
+    decided_by_ref = models.CharField(max_length=22, blank=True, default="")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    reject_reason = models.CharField(
+        max_length=20, choices=RejectReason.choices, blank=True, default=""
+    )
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant_id", "concept_code", "unit"], name="codemap_one_rule_per_unit"
+            )
+        ]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="codemap_unit_scope_idx")]

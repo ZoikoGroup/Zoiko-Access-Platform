@@ -33,7 +33,9 @@ def send_texts_and_alert(
     *, limit: int = 20, clock: Clock | None = None, send: Provider | None = None
 ) -> int:
     """Worker entrypoint: deliver due texts and raise a platform incident if the breaker is open."""
-    sent = send_due_texts(limit=limit, clock=clock, send=send)
+    from .market import market_open
+
+    sent = send_due_texts(limit=limit, clock=clock, send=send, market_open=market_open)
     check_text_breaker_alert(clock=clock)
     check_text_budget_alert(clock=clock)
     return sent

@@ -354,8 +354,11 @@ def finish_sign_in(*, ticket: object, code: object, clock: Clock | None = None) 
     is the same UNAUTHENTICATED, raised after the wrong-attempt counter is committed."""
     now = utc_now(clock)
     proof = read_second_step_ticket(ticket, now=now)
+    from .auth import SIGN_IN_STATUSES, may_sign_in  # noqa: PLC0415
+
     tenant = Tenant.objects.filter(
-        public_id=proof.tenant, cell_id=settings.ZOIKO_CELL_ID, status=Status.ACTIVE).first()
+        public_id=proof.tenant, cell_id=settings.ZOIKO_CELL_ID,
+        status__in=SIGN_IN_STATUSES).first()
     if tenant is None:
         raise ZoikoError(ErrorCode.UNAUTHENTICATED)
     ctx = build_context(tenant.id)
@@ -367,7 +370,8 @@ def finish_sign_in(*, ticket: object, code: object, clock: Clock | None = None) 
             raise ZoikoError(ErrorCode.UNAUTHENTICATED)
         actor = cred.actor
         usable = (cred.session_epoch == proof.epoch and actor.status == Status.ACTIVE
-                  and not login_of_deceased(actor) and cred.totp_enabled_at is not None)
+                  and not login_of_deceased(actor) and cred.totp_enabled_at is not None
+                  and may_sign_in(tenant, actor))
         if not usable or _locked(cred, now):
             _audit(actor.public_id, "auth.login_second_step", AuditOutcome.DENIED,
                    "locked" if usable else "inactive")

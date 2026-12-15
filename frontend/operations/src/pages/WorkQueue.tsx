@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { t, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { BookingHistory } from "@shared/BookingHistory";
-import { CLOSED_DAYS, claimWork, getWorkHistory, listWork, partnerTold, releaseWork, type Staff } from "../api";
+import { CLOSED_DAYS, claimWork, getResultHandoffs, getWorkHistory, handOnResult, listWork, partnerTold, releaseWork, sendCancel, type Staff } from "../api";
+import { ResultHandoffPanel } from "@shared/ResultHandoff";
 import type { WorkItem } from "../types";
 import type { PageId } from "../nav";
 import { Card, Pill, Table } from "../ui";
@@ -31,6 +32,7 @@ function workName(item: WorkItem) {
       {item.label}<br />
       <small>{t("ops.work.cancelledAppointment", { service: a.service, when: a.when.replace("T", " ").slice(0, 16), zone: a.zone })}</small>
       {a.partner_ref && <><br /><small>{t("ops.work.systemRef", { ref: a.partner_ref })}</small></>}
+      {a.cancel_state && <><br /><small>{t(a.cancel_state === "rejected" || a.cancel_state === "dead" ? "ops.work.cancelRefused" : "ops.work.cancelSent", { state: a.cancel_state })}</small></>}
     </span>
   );
 }
@@ -56,6 +58,9 @@ export function WorkQueue({ staff, onGo }: { staff: Staff | null; onGo: (page: P
   const [historyFor, setHistoryFor] = useState("");            // the item whose steps are shown
   const loadHistory = useCallback(() => getWorkHistory(historyFor), [historyFor]);
   const [contactFor, setContactFor] = useState("");            // the contact task being recorded
+  const [followUpFor, setFollowUpFor] = useState("");          // a result follow-up to hand on (DEV-615)
+  const loadFollowUp = useCallback(() => getResultHandoffs(followUpFor), [followUpFor]);
+  const offerFollowUp = useCallback((b: { to: string; fallback: string; note: string }) => handOnResult(followUpFor, b), [followUpFor]);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -124,7 +129,9 @@ export function WorkQueue({ staff, onGo }: { staff: Staff | null; onGo: (page: P
                 <span key="a">
                   {i.assigned_to === "" && <button className="btn" style={NOWRAP} disabled={busy === i.id} onClick={() => void act(i.id, claimWork)}>{t("ops.work.takeIt")}</button>}
                   {i.assigned_to === data.me && <button className="btn ghost" style={NOWRAP} disabled={busy === i.id} onClick={() => void act(i.id, releaseWork)}>{t("ops.work.giveBack")}</button>}{" "}
+                  {i.kind === "tell_cancelled" && !i.appointment?.cancel_state && <><button className="btn" style={NOWRAP} disabled={busy === i.id} onClick={() => void act(i.id, sendCancel)}>{t("ops.work.sendCancel")}</button>{" "}</>}
                   {i.kind === "tell_cancelled" && <><button className="btn" style={NOWRAP} disabled={busy === i.id} onClick={() => void act(i.id, partnerTold)}>{t("ops.work.haveTold")}</button>{" "}</>}
+                  {i.kind === "follow_up_result" && <><button className="btn" style={NOWRAP} onClick={() => setFollowUpFor(followUpFor === i.subject ? "" : i.subject)}>{followUpFor === i.subject ? t("ops.work.hideFindSomeone") : t("ops.work.findSomeone")}</button>{" "}</>}
                   {i.kind === "contact_patient"
                     ? <button className="btn" style={NOWRAP} onClick={() => setContactFor(contactFor === i.subject ? "" : i.subject)}>{t("ops.work.recordContact")}</button>
                     : WHERE[i.kind] && <button className="btn ghost" style={NOWRAP} onClick={() => onGo(WHERE[i.kind]!.page)}>{t(WHERE[i.kind]!.textKey)}</button>}{" "}
@@ -134,6 +141,13 @@ export function WorkQueue({ staff, onGo }: { staff: Staff | null; onGo: (page: P
           )}
         </Card>
       </div>
+      {followUpFor && (
+        <div className="grid">
+          <Card title={t("sh.rh.title")} action={<button className="btn ghost" onClick={() => setFollowUpFor("")}>{t("ops.appts.close")}</button>}>
+            <ResultHandoffPanel key={followUpFor} load={loadFollowUp} offer={offerFollowUp} onDone={() => void load()} />
+          </Card>
+        </div>
+      )}
       {contactFor && (
         <div className="grid">
           <ContactTaskPanel key={contactFor} id={contactFor} onClose={() => setContactFor("")} onDone={() => void load()} />

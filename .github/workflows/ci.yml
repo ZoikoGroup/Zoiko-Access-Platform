@@ -88,6 +88,9 @@ jobs:
       - name: Cost tags carry no patient data (DEV-462)
         working-directory: .
         run: python scripts/check_cost_tags.py
+      - name: Seed and robot data are synthetic (DEV-473, A-09)
+        working-directory: .
+        run: python scripts/check_synthetic_data.py
       - name: Type check
         run: mypy .                # everything, tests included (DEV-361)
       - name: No missing migrations
@@ -185,6 +188,13 @@ jobs:
       - name: Run the robots
         working-directory: frontend/e2e
         run: npx playwright test
+      - name: Keep the robots' report (the release gate reads its accessibility scans, DEV-626)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-report
+          path: frontend/e2e/test-results/junit.xml
+          if-no-files-found: warn
       - name: Keep screenshots, traces and logs of a failure
         if: failure()
         run: docker compose logs > app-logs/stack.log 2>&1 || true

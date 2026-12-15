@@ -39,7 +39,7 @@ from modules.safety import api as safety
 from modules.traceability import api as traceability
 from modules.trust import api as trust
 
-from . import appointments, safety_tests
+from . import accessibility, appointments, safety_tests
 from .models import Decision, Evidence, GateDecision, Release
 
 WRITE = "write:platform"
@@ -57,7 +57,7 @@ G4 = ("legal_authority", "clinical_partner", "clinical_safety_signoff", "operati
       "staff_trained")
 COUNTRY_PACK = "country_pack"            # checked by the system, signed by nobody
 HAZARD_REGISTER = "hazard_register"      # likewise: every hazard accepted or retired (GHE-08 AT42)
-CLINICAL_MATRIX = "clinical_safety_matrix"  # likewise: no clinical-safety requirement not built
+CLINICAL_MATRIX = "clinical_safety_matrix"  # likewise: every clinical-safety requirement met
 INTENDED_PURPOSE = "intended_purpose"    # likewise: every capability has an approved purpose
 OPEN_INCIDENTS = "open_incidents"        # likewise: no open SEV-0, SEV-1 or unassessed incident
 ERROR_BUDGET = "error_budget"            # likewise: the 30-day error budget is left (DEV-388)
@@ -153,17 +153,19 @@ CLINICAL_SOURCE = "GHE-08"                  # the clinical safety specification 
 
 
 def _matrix_state() -> dict[str, Any]:
-    """The requirements matrix must hold the clinical-safety requirements and none of them may be
-    "not built": a missing clinical-safety requirement is a blocker (GHE-12 WF-T60, DEV-190). An
-    empty matrix is not a clean one. "Partly built" does not block here: a person still signs the
-    clinical safety case (DEV-137)."""
+    """The requirements matrix must hold the clinical-safety requirements and every one of them
+    must be met: one that is not built, or only partly built, blocks a country's authorisation
+    (GHE-12 WF-T60, DEV-190; partly too since DEV-640, a lead decision of 15 December 2026). An
+    empty matrix is not a clean one. A person still signs the clinical safety case (DEV-137)."""
     found = traceability.list_requirements(CLINICAL_SOURCE)["summary"].get(CLINICAL_SOURCE)
     if not found or found["total"] == 0:
         ok, why = False, "no clinical-safety requirements recorded"
     else:
-        ok = found["not_built"] == 0
-        why = (f"all {found['total']} are at least partly built" if ok else
-               f"{found['not_built']} of {found['total']} are not built")
+        short = found["not_built"] + found["partly"]
+        ok = short == 0
+        why = (f"all {found['total']} are met" if ok else
+               f"{short} of {found['total']} are not met ({found['partly']} partly built, "
+               f"{found['not_built']} not built)")
     return {"gate": "G4", "requirement": CLINICAL_MATRIX, "status": "signed" if ok else "missing",
             "signer": "", "role": "", "reference": why, "expires_on": None, "note": ""}
 
@@ -208,13 +210,16 @@ def _incident_state() -> dict[str, Any]:
     a waiver). Zero incidents is clean."""
     sums = trust.serious_incident_summary()
     late = trust.followup_summary()["overdue"]      # AT54 (DEV-484): a late post-market follow-up
-    ok = sums["serious"] == 0 and late == 0
+    failed = trust.failed_requalifications()        # AT54 (DEV-619): a failed one not yet passed
+    ok = sums["serious"] == 0 and late == 0 and failed == 0
     if ok:
         why = "no serious incident open"
     elif sums["serious"]:
         why = f"{sums['serious']} serious incident(s) open ({sums['unassessed']} not yet assessed)"
-    else:
+    elif late:
         why = f"{late} post-market follow-up(s) overdue"
+    else:
+        why = f"{failed} failed requalification(s) not yet passed"
     return {"gate": "G3", "requirement": OPEN_INCIDENTS, "status": "signed" if ok else "missing",
             "signer": "", "role": "", "reference": why, "expires_on": None, "note": ""}
 
@@ -346,6 +351,7 @@ def evaluate_now(rel: Release, clock: Clock | None = None) -> dict[str, Any]:
     states = requirement_states(rel, clock)
     states.append(_hazard_state())
     states.append(safety_tests.state(rel))          # GHE-08 AT50 (DEV-490)
+    states.append(accessibility.state(rel))         # GHE-18 H-06 (DEV-626)
     states.append(_incident_state())
     states.append(_budget_state(rel, clock))
     states.append(_zoiko_two_step_state())

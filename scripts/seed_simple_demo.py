@@ -1,8 +1,8 @@
 """A small, easy-to-remember demo: organization "Demo Clinic" with three logins.
 
-    venkydoctor@gmail.com   doctor        (clinician, R03)
-    reception@gmail.com     receptionist  (clinic operations, R04)  -> staff console
-    patient@gmail.com       patient       (R01)                     -> patient app
+    venkydoctor@example.org   doctor        (clinician, R03)
+    reception@example.org     receptionist  (clinic operations, R04)  -> staff console
+    patient@example.org       patient       (R01)                     -> patient app
 
 All use the password  demo@123   (8 characters: allowed only because the development Docker setup
 sets PASSWORD_MIN_LENGTH=8; production keeps 10). DEVELOPMENT ONLY.
@@ -41,9 +41,9 @@ def login(email, kind, role):
     return actor
 
 
-doctor = login("venkydoctor@gmail.com", "clinician", "R03")
-reception = login("reception@gmail.com", "facility_user", "R04")
-patient = login("patient@gmail.com", "patient", "R01")
+doctor = login("venkydoctor@example.org", "clinician", "R03")
+reception = login("reception@example.org", "facility_user", "R04")
+patient = login("patient@example.org", "patient", "R01")
 
 person = call("person", tenant=tenant)["public_id"]
 call("link-person", tenant=tenant, person=person, actor=patient)
@@ -63,6 +63,6 @@ for name, category, minutes, description in (
          first_local=first.isoformat(), count=8)
 
 print(f'Created organization "{ORG}".')
-print("  venkydoctor@gmail.com  / demo@123   doctor (no app yet)")
-print("  reception@gmail.com    / demo@123   staff console  http://localhost:5173/")
-print("  patient@gmail.com      / demo@123   patient app    http://localhost:5174/")
+print("  venkydoctor@example.org  / demo@123   doctor (no app yet)")
+print("  reception@example.org    / demo@123   staff console  http://localhost:5173/")
+print("  patient@example.org      / demo@123   patient app    http://localhost:5174/")

@@ -83,6 +83,15 @@ def require_feature(capability: str) -> None:
     capability_gate.require(capability, require_context().tenant_id)
 
 
+# GHE-04 AT-30 (DEV-657): all a patient of a SUSPENDED customer may reach. Their data rights stay
+# theirs while the clinic is suspended: they can see, make and withdraw data requests, and see who
+# they are and sign out. Everything else (bookings, messages, records) waits for reinstatement.
+LIMITED_ROUTES = frozenset({
+    "me", "auth/logout", "auth/sessions", "auth/sessions/<str:session_id>/end",
+    "rights", "rights/<str:case_id>/withdraw",
+})
+
+
 def endpoint(
     *methods: str, during_set_up: bool = False,
 ) -> Callable[[View], Callable[..., HttpResponse]]:
@@ -103,6 +112,11 @@ def endpoint(
             auth = trust.authenticate(header or None)
             if auth.must_set_up_two_step and not during_set_up:
                 raise ZoikoError(ErrorCode.STEP_UP_REQUIRED, fields=["two_step_set_up"])
+            if auth.limited:
+                match = getattr(request, "resolver_match", None)
+                route = (match.route if match is not None else "").removeprefix("api/v1/")
+                if route not in LIMITED_ROUTES:
+                    raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["customer_suspended"])
             # Is this feature switched on for the customer's market (DEV-383)? One table, every
             # endpoint: api/capability_gate.py.
             from .capability_gate import check as capability_check

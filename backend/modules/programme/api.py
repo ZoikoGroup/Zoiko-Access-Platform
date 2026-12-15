@@ -5,6 +5,9 @@ This is the ONLY module other domain modules may import from `modules.programme`
 """
 
 from .services import (
+    benefits_for,
+    decide_handoff,
+    handoffs_for_provider,
     issue,
     leave,
     linked_by_clinic,
@@ -13,10 +16,16 @@ from .services import (
     page_for_employer,
     person_of,
     redeem,
+    request_handoff,
     revoke,
+    set_benefits,
+    withdraw_handoff,
 )
 
 __all__ = [
+    "benefits_for",
+    "decide_handoff",
+    "handoffs_for_provider",
     "issue",
     "leave",
     "linked_by_clinic",
@@ -25,5 +34,8 @@ __all__ = [
     "page_for_employer",
     "person_of",
     "redeem",
+    "request_handoff",
     "revoke",
+    "set_benefits",
+    "withdraw_handoff",
 ]

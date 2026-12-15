@@ -213,7 +213,7 @@
   "group": "Lifecycle",
   "title": "A pending partner action exists when cancellation occurs.",
   "status": "met",
-  "evidence": "Cancelling or moving an appointment withdraws what has not been sent to the clinic's booking system and never sends it later; where the system may already hold it, the clinic gets work to cancel it there (test_cancel_partner.py, DEV-589)."
+  "evidence": "Cancelling stops every partner question not yet sent, and a late partner confirmation changes nothing (DEV-589, test_bookingflow.py). Where the partner may already hold the appointment, staff get a task, and from it can send the booking system a cancellation through the same connector (references only; sending twice sends once). The task closes only when the partner itself confirms the cancellation; a refusal leaves it with a person, who can cancel it in the partner's own system and say so (DEV-649, test_cancel_partner.py)."
  },
  {
   "source": "GHE-12",
@@ -276,8 +276,8 @@
   "req_id": "WF-T35",
   "group": "Evidence",
   "title": "Record retention/deletion request conflicts with a lawful hold.",
-  "status": "partly",
-  "evidence": "A clinic administrator can record a lawful hold on an open data request. An erasure request then cannot be completed (it must be declined with a reason, or the hold lifted with a reason); other kinds of request are unaffected; the patient is told only that some data is kept for a legal reason, never why; every change is audited (DEV-192, test_rights.py). The hold is on one request, not on a patient or customer, and nothing is deleted by the product in any case, so there are no retention periods or automatic expiry."
+  "status": "met",
+  "evidence": "A lawful hold can sit on an open data request (DEV-192, test_rights.py) or, with no request, on the patient (DEV-437, test_legal_hold.py). While either stands an erasure cannot be completed. Records are never deleted: past a retention period in force they are anonymised, only in a batch one administrator prepares and a different one approves (DEV-213, DEV-398), and a patient under a hold is left out of every batch (test_retention_batches.py, test_retention.py). The patient is told only that some data is kept for a legal reason; every change is audited."
  },
  {
   "source": "GHE-12",
@@ -332,8 +332,8 @@
   "req_id": "WF-T42",
   "group": "Timeouts",
   "title": "Safety-relevant queue loses designated on-call owner.",
-  "status": "partly",
-  "evidence": "A live workflow whose owner has been suspended or ended is flagged in the list, appears on the exception workbench and is counted on the staff dashboard until an administrator reassigns it (test_orchestration.py, test_attention.py). It is not reassigned automatically and no on-call rota exists."
+  "status": "met",
+  "evidence": "A live workflow whose owner has been suspended or ended is flagged, put on the exception workbench and counted on the dashboard until an administrator reassigns it (DEV-154). Its open escalations do not wait: the worker moves each to the administrator who published the journey and emails them (DEV-648, DEV-647); if nobody is present it stays where it was and the hourly untaken-escalation check raises an incident (DEV-486). Accountability for the workflow itself is reassigned only by a person (test_overdue_alert.py, test_orchestration.py, test_attention.py). There is no on-call rota."
  },
  {
   "source": "GHE-12",
@@ -476,7 +476,7 @@
   "req_id": "WF-T60",
   "group": "Operations",
   "title": "Workflow QA matrix contains a missing clinical-safety blocker.",
-  "status": "partly",
-  "evidence": "The go-live gate reads the requirements matrix: a release cannot be authorised while any clinical-safety requirement (GHE-08) is marked not built, and an empty matrix is not a clean one (DEV-190, test_readiness.py). Today this blocks every country, which is the honest answer. It looks at the matrix's own readings, not at test results, and \"partly built\" does not block."
+  "status": "met",
+  "evidence": "The go-live gate reads the requirements matrix: a release cannot be authorised while any clinical-safety requirement (GHE-08) is partly built or not built, and an empty matrix is not a clean one. The refusal says how many are not met and why (DEV-190, DEV-640, test_readiness.py). It looks at the matrix's own readings, not at test results. (updated 2026-12-15)"
  }
 ]

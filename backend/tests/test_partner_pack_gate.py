@@ -134,3 +134,52 @@ def test_when_the_pack_lapses_the_partner_is_no_longer_asked_and_staff_confirm_b
     assert flow.confirm_by_hand(first).status_code == 200              # the alternate path
     shown = json.loads(flow.web.get("staff/booking-system", subject="desk").content)
     assert shown["partner_decides"] is False
+
+
+# ---------------------------------------- GHE-04 AT-27 (DEV-630): staff are told why
+def shown(flow):
+    return json.loads(flow.web.get("staff/booking-system", subject="desk").content)
+
+
+def switched_on(world):
+    flow = Flow(system="")
+    set_country(world, flow.web, "GB")
+    pack = signed(world, manifest=with_partner_booking())
+    certify_live(world)
+    assert choose(flow, "acme-booking").status_code == 200
+    return flow, pack
+
+
+def test_a_working_partner_gives_no_reason(world):
+    flow, _ = switched_on(world)
+    assert shown(flow)["partner_decides"] is True and shown(flow)["partner_off_reason"] == ""
+
+
+def test_a_lapsed_country_pack_is_named_as_the_reason(world):
+    flow, pack = switched_on(world)
+    assert step(world, pack, "suspend", "iyer", note="contract under review").status_code == 200
+    now = shown(flow)
+    assert now["partner_decides"] is False and now["partner_off_reason"] == "market"
+
+
+def test_no_approved_contract_for_this_country_is_named_as_the_reason(world):
+    flow, _ = switched_on(world)
+    set_country(world, flow.web, "IE")          # certified (with its contract) for GB only
+    now = shown(flow)
+    assert now["partner_decides"] is False and now["partner_off_reason"] == "not_certified"
+
+
+def test_a_stopped_gateway_is_named_as_the_reason(world):
+    from foundation.cell_context import tenant_transaction
+    from modules.connector import circuit
+
+    flow, _ = switched_on(world)
+    with tenant_transaction(flow.web.clinic.ctx):
+        circuit.halt("acme-booking", "test_halt")
+    now = shown(flow)
+    assert now["partner_decides"] is False and now["partner_off_reason"] == "down"
+
+
+def test_confirming_by_hand_gives_no_reason(world):
+    flow = Flow(system="")
+    assert shown(flow)["partner_off_reason"] == ""

@@ -10,6 +10,7 @@ export function ContactNeedsCard({ person, editable }: { person: string; editabl
   const [way, setWay] = useState("digital");
   const [needs, setNeeds] = useState<string[]>([]);
   const [note, setNote] = useState("");
+  const [language, setLanguage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
@@ -19,7 +20,7 @@ export function ContactNeedsCard({ person, editable }: { person: string; editabl
     getContactNeeds(person)
       .then((v) => {
         if (!live) return;
-        setView(v); setWay(v.contact.preferred_way); setNeeds(v.contact.needs); setNote(v.contact.note);
+        setView(v); setWay(v.contact.preferred_way); setNeeds(v.contact.needs); setNote(v.contact.note); setLanguage(v.contact.language ?? "");
       })
       .catch(() => { if (live) setError(t("contactNeeds.couldNotLoad")); });
     return () => { live = false; };
@@ -28,11 +29,12 @@ export function ContactNeedsCard({ person, editable }: { person: string; editabl
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError(""); setDone(false);
-    try { setView(await saveContactNeeds(person, { preferred_way: way, needs, note })); setDone(true); }
+    try { setView(await saveContactNeeds(person, { preferred_way: way, needs, note, language: interpreting ? language : "" })); setDone(true); }
     catch { setError(t("contactNeeds.couldNotSave")); }
     finally { setBusy(false); }
   }
 
+  const interpreting = needs.includes("interpreter") || needs.includes("sign_language");
   if (!view) return error ? <div className="error" role="alert">{error}</div> : null;
   const toggle = (code: string) =>
     setNeeds(needs.includes(code) ? needs.filter((n) => n !== code) : [...needs, code]);
@@ -54,6 +56,11 @@ export function ContactNeedsCard({ person, editable }: { person: string; editabl
           </label>
         ))}
       </fieldset>
+      {interpreting && (   /* DEV-620: which language the interpreter needs */
+        <label>{t("contactNeeds.language")}
+          <input value={language} maxLength={40} onChange={(e) => setLanguage(e.target.value)} disabled={!editable} />
+        </label>
+      )}
       <label>{t("contactNeeds.note")}
         <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} disabled={!editable} />
       </label>

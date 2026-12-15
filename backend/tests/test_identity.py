@@ -193,7 +193,12 @@ def test_a_critical_case_needs_two_different_reviewers(reg):
     assert case["you_agreed_first"] is True and case["first_reviewer"]
     other = reg.board("desk2")["cases"][0]
     assert other["you_agreed_first"] is False
-    second = reg.decide("confirm_same", subject="desk2")
+    # AT-14 (DEV-655): another receptionist is not enough; a clinician or the administrator is
+    refused = reg.decide("confirm_same", subject="desk2")
+    assert refused.status_code == 403 and reg.state() == "matched_pending_auth"
+    assert json.loads(refused.content)["fields"] == ["authorizer"]
+    assert reg.board("desk2")["can_authorize"] is False and reg.board("boss")["can_authorize"]
+    second = reg.decide("confirm_same", subject="boss")
     assert json.loads(second.content)["case"]["state"] == "linked"
     assert [s["action"] for s in reg.case()["history"]] == [
         "opened", "confirm_same", "confirm_same"]
@@ -510,3 +515,55 @@ def test_the_fingerprints_hold_no_readable_details(reg):
         for readable in ("+447700900123", "447700900123", "07700900123"):
             assert readable not in row.phone_key
         assert "Asha" not in row.legal_name_enc            # and the details themselves stay sealed
+
+
+# ------------------------------------------------------------------ AT-39: export (DEV-665)
+def export(reg, subject, case=None):
+    case = case or reg.case()["public_id"]
+    return reg.web.get(f"staff/matches/{case}/export", subject=subject)
+
+
+def audit_actions(reg):
+    from modules.evidence.models import AuditEvent
+    with tenant_transaction(reg.ctx):
+        return list(AuditEvent.objects.filter(action__startswith="match.export")
+                    .values_list("action", flat=True))
+
+
+def test_a_clinician_or_the_administrator_exports_masked_evidence_and_it_is_audited(reg):
+    reg.pair(("Anna Smith", "1995-05-05", "+44 7700 900123"),
+             ("Bella Smith", "1995-05-05", "+44 7700 900123"))
+    reg.decide("confirm_same", subject="desk")
+    r = export(reg, "boss")
+    assert r.status_code == 200, r.content
+    assert r["Content-Disposition"].startswith("attachment;") and r["Cache-Control"] == "no-store"
+    got = json.loads(r.content)
+    assert got["masked"] is True and got["case"]["chain_ok"] is True
+    assert [s["action"] for s in got["case"]["history"]] == ["opened", "confirm_same"]
+    text = r.content.decode()
+    for secret in ("Anna", "Bella", "1995-05-05", "900123"):
+        assert secret not in text                                   # masked, never in full
+    assert {p["birth_year"] for p in got["case"]["people"]} == {"1995"}
+    assert audit_actions(reg) == ["match.exported"]
+
+
+def test_a_receptionist_cannot_export_and_the_refusal_is_audited(reg):
+    reg.pair()
+    for who in ("desk", "desk2"):
+        r = export(reg, who)
+        assert r.status_code == 403 and json.loads(r.content)["fields"] == ["exporter"]
+    assert audit_actions(reg) == ["match.export_refused", "match.export_refused"]
+
+
+def test_patients_another_clinic_and_strangers_cannot_export(reg):
+    reg.pair()
+    case = reg.case()["public_id"]
+    assert export(reg, "pat1", case).status_code == 403
+    with tenant_transaction(reg.ctx):
+        other_org = trust.create_organization(name="Other Clinic").public_id
+        rival = trust.register_actor(
+            actor_type=trust.ActorType.FACILITY_USER, issuer="idp", subject="rival")
+        trust.assign_role(actor_public_id=rival.public_id, organization_public_id=other_org,
+                          role_code="R13", by="system")
+    assert export(reg, "rival", case).status_code == 404
+    assert reg.web.client.get(API + f"staff/matches/{case}/export").status_code == 401

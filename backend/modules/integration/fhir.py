@@ -25,6 +25,7 @@ import hashlib
 import json
 import logging
 import re
+from decimal import Decimal
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -391,11 +392,19 @@ def _accept_fhir(
             reason_code="approved_code_mapping",
         )
 
-    # 3. Route valid resource. A Bundle is a report with its measured values (DEV-330).
+    # 3. Route valid resource. A Bundle is a report with its measured values (DEV-330), each in
+    # the unit approved for its test, or converted by an approved factor (DEV-622).
     if resource_type in ("DiagnosticReport", "Bundle"):
+        values, unit_issues = _checked_units(data)
+        if unit_issues:
+            q = _quarantine(client=client, delivery_id=delivery_id, resource_type=resource_type,
+                            partner_ref=partner_ref, digest=digest, raw_body=raw_body,
+                            issues=unit_issues)
+            return _reply(202, received=True, quarantined=True, id=q.public_id, error="unit",
+                          issues=unit_issues)
         return _handle_diagnostic_report(
             client, fhir_validator.report_of(data), delivery_id, digest, raw_body, clock,
-            values=fhir_validator.values_of(data), born=_born(text),
+            values=values, born=_born(text),
             rating=fhir_validator.rating_of(data), authorities=_authorities(text),
         )
 
@@ -529,7 +538,10 @@ def _handle_diagnostic_report(
     # Not final yet (DEV-370): shown labelled and alerted on if critical, never "reviewed".
     preliminary = status in ("registered", "partial", "preliminary")
     summary = str(data.get("conclusion") or "")
-    flag = rating or ""
+    # GHE-08 AT23 (DEV-622): a rating nobody can read sets no priority from the content. It is
+    # neither made routine nor guessed critical: the result goes to the doctor as the order's own
+    # urgency has it, marked "priority could not be read", for a person to read.
+    flag = fhir_validator.UNREADABLE if rating is None else rating
     agreed = client.patient_id_authority.strip().lower()
     result_ref = _clean_result_ref(data.get("id") or delivery_id)
     issued_at = _issued(data.get("issued"))                    # T-37 (DEV-588)
@@ -578,10 +590,6 @@ def _handle_diagnostic_report(
         problem = ("PID-7", "business-rule",
                    "the date of birth does not match the patient this order is about",
                    "wrong_patient")
-    elif rating is None:
-        problem = ("interpretation", "business-rule",
-                   "the rating in this result is not one this system understands: a person must "
-                   "read it", "unknown_rating")
     elif req.get("person_ref") and trust.open_case_people([req["person_ref"]]):
         # DEV-385: hold arriving results in quarantine while a duplicate-record case is open.
         problem = (
@@ -625,6 +633,11 @@ def _handle_diagnostic_report(
     if req is not None and done.get("changed", True) and done.get("result_flag") == "critical":
         _alert_critical(request_public_id, req["to_tenant_ref"])
     attached, refused = _attach_forms(data, request_public_id, req, client.public_id, clock)
+    unread = flag == fhir_validator.UNREADABLE
+    if unread:   # AT23: which result came in with no readable priority, recorded without content
+        record(actor_ref=client.public_id, action="integration.fhir_priority_not_read",
+               object_type="exchange_request", object_ref=request_public_id,
+               outcome=AuditOutcome.ALLOWED, reason_code="priority_not_read")
 
     record(
         actor_ref=client.public_id,
@@ -646,6 +659,7 @@ def _handle_diagnostic_report(
         changed=done.get("changed", True),
         attachments=attached,
         attachments_refused=refused,
+        **({"priority": "not_read"} if unread else {}),
     )
 
 
@@ -839,12 +853,89 @@ def _with_approved_mappings(data: Any) -> tuple[Any, list[dict[str, str]]]:
     return data, []
 
 
+# ------------------------------------------------------------ units of measured values (DEV-622)
+def _significant(number: Decimal) -> float | int:
+    """A converted value, to 6 significant figures (no more precise than the lab measured)."""
+    out = float(f"{float(number):.6g}")
+    return int(out) if out.is_integer() and abs(out) < 1e15 else out
+
+
+def _unit_issue(i: int, text: str) -> dict[str, str]:
+    return {"path": f"result[{i}].valueQuantity.unit", "code": "unit", "text": text}
+
+
+def _checked_units(
+    data: Any, *, note: bool = True
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """The measured values of a report, each number in the unit approved for its test (GHE-08
+    AT44): a value already in that unit passes; one in another unit is converted ONLY by a factor
+    two Zoiko people approved, and keeps what the lab sent beside it (`sent_value`, `sent_unit`).
+    A missing, unapproved or unconvertible unit is an issue (code "unit"): the message is held,
+    never filed, shown or released. A test with no unit approved yet is listed for review; it is
+    held too when ZOIKO_UNITS_STRICT is on. Returns (values, issues). A check that cannot be made
+    holds the message: it is never skipped."""
+    from django.conf import settings
+
+    values = fhir_validator.values_of(data)
+    observations = fhir_validator.observations_of(data)
+    numbers = [i for i, v in enumerate(values)
+               if isinstance(v["value"], (int, float)) and not isinstance(v["value"], bool)]
+    if not numbers:
+        return values, []
+    strict = bool(getattr(settings, "ZOIKO_UNITS_STRICT", False))
+    from modules.codemap import api as codemap  # late: only needed here
+
+    issues: list[dict[str, str]] = []
+    try:
+        with tenant_transaction(_platform_ctx()):
+            for i in numbers:
+                v, unit = values[i], fhir_validator.unit_of(observations[i].get("valueQuantity"))
+                rules = (codemap.unit_rules(v["code"]) if v["code"]
+                         else {"target": "", "factors": {}})
+                target, factors = rules["target"], rules["factors"]
+                if not unit:
+                    if target or strict:
+                        issues.append(_unit_issue(i, "a measured value has no unit"))
+                    continue
+                if target and unit == target:
+                    continue
+                if target and unit in factors:
+                    factor = factors[unit]
+                    sent = v["value"]
+                    v["sent_value"], v["sent_unit"] = sent, unit[:20]
+                    v["value"] = _significant(Decimal(str(sent)) * factor)
+                    for end in ("low", "high"):
+                        if isinstance(v.get(end), (int, float)):
+                            v[end] = _significant(Decimal(str(v[end])) * factor)
+                    v["unit"] = target
+                    continue
+                if note and v["code"]:
+                    codemap.note_unit(v["code"], unit)
+                if target:
+                    issues.append(_unit_issue(
+                        i, f"the unit {unit[:40]} has no approved conversion to {target} "
+                           "for this test"))
+                elif strict:
+                    issues.append(_unit_issue(i, "no unit is approved for this test yet"))
+    except Exception as exc:  # noqa: BLE001 - a check that cannot be made holds, never passes
+        logging.getLogger("zoiko.codemap").warning("unit check failed: %s", type(exc).__name__)
+        return values, [{"path": "result", "code": "unit",
+                         "text": "the units could not be checked: try again"}]
+    return values, issues
+
+
 
 # ------------------------------------------------------------ retrying held messages (DEV-338)
 def _code_held(issues: list[dict[str, Any]]) -> bool:
-    """Was this message held over a code (one a newly approved mapping might now fix)?"""
-    return any(str(i.get("path", "")).split(".")[-1].startswith("code")
+    """Was this message held over a code or a unit (one a newly approved mapping or unit rule
+    might now fix, DEV-622)?"""
+    return any(i.get("code") == "unit"
+               or str(i.get("path", "")).split(".")[-1].startswith("code")
                or str(i.get("path", "")).endswith("code") for i in issues)
+
+
+def _unit_held(issues: list[dict[str, Any]]) -> bool:
+    return any(i.get("code") == "unit" for i in issues)
 
 
 def _opened(row: FhirQuarantine) -> tuple[str, Any]:
@@ -916,16 +1007,23 @@ def _retry_row(row: FhirQuarantine, actor_ref: str, clock: Clock | None) -> dict
         answer = _route_notice(row.client, data, str(data["resourceType"]), row.delivery_id,
                                row.body_digest, text.encode("utf-8"), clock)
     if data.get("resourceType") in ("DiagnosticReport", "Bundle"):
+        values, unit_issues = _checked_units(data, note=False)
+        if unit_issues:                  # still no approved unit: held, and the row says why
+            row.issues = unit_issues
+            row.entity_version += 1
+            row.save(update_fields=["issues", "entity_version", "updated_at"])
+            return quarantine_dict(row)
         answer = _handle_diagnostic_report(
             row.client, fhir_validator.report_of(data), row.delivery_id, row.body_digest,
-            text.encode("utf-8"), clock, values=fhir_validator.values_of(data), born=_born(text),
+            text.encode("utf-8"), clock, values=values, born=_born(text),
             received_at=row.created_at, rating=fhir_validator.rating_of(data),
             authorities=_authorities(text))
     if answer[1].get("quarantined"):
         return quarantine_dict(row)  # held again for another reason; the row says why
     row.state = FhirQuarantineState.RELEASED
     row.decided_by_ref, row.decided_at = actor_ref, utc_now(clock)
-    row.decision_note = "approved code mapping" if mapped else ""
+    row.decision_note = ("approved code mapping" if mapped
+                         else "approved unit" if _unit_held(list(row.issues)) else "")
     row.entity_version += 1
     row.save(update_fields=["state", "decided_by_ref", "decided_at", "decision_note",
                             "entity_version", "updated_at"])

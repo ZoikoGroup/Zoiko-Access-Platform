@@ -1,3 +1,4 @@
+import type { HandoffSummary } from "@shared/ResultHandoff";
 import type { AttachmentRef } from "@shared/Attachments";
 // Shapes returned by the backend's /api/v1/clinician endpoints.
 
@@ -82,7 +83,7 @@ export interface PartnerRequest {
   partner: string; token: string; patient: string; patient_name?: string | null; label: string;
   urgency: "routine" | "urgent";
   state: "requested" | "accepted" | "declined" | "in_progress" | "result_available" | "reviewed" | "cancelled";
-  decision_note: string; result_ref: string; result_flag?: "" | "normal" | "abnormal" | "critical" | "unrated"; critical_overdue?: boolean; has_summary?: boolean;
+  decision_note: string; result_ref: string; result_flag?: "" | "normal" | "abnormal" | "critical" | "unrated" | "unreadable"; critical_overdue?: boolean; has_summary?: boolean;
   result_version?: number; result_correction?: string | null; has_values?: boolean;
   /** The lab says this result is not final yet: it cannot be marked reviewed (DEV-370). */
   result_preliminary?: boolean;
@@ -96,9 +97,11 @@ export interface PartnerRequest {
   /** maruthi DEV-377: a withdrawn report; a correction after review needs it again. */
   withdrawn?: boolean; withdrawn_reason?: string;
   needs_rereview?: boolean; held?: boolean; held_mismatch?: boolean; fulfilment?: string | null;
+  /** Where the follow-up of a reviewed result is (DEV-615), or null if nobody handed it on. */
+  handoff?: HandoffSummary | null;
 }
 
-export interface ResultValue { name: string; code?: string; value: number | string; unit?: string; low?: number | null; high?: number | null; flag?: string }
+export interface ResultValue { name: string; code?: string; value: number | string; unit?: string; low?: number | null; high?: number | null; flag?: string; sent_value?: number; sent_unit?: string }
 export interface ResultVersion { version: number; flag: string; summary: string; values?: ResultValue[]; result_ref: string; correction: string | null; delivered_at: string | null; reviewed: boolean; replaced_at: string; preliminary?: boolean }
 export interface ResultSummary {
   id: string; flag: string; summary: string; result_ref: string; delivered_at: string | null;

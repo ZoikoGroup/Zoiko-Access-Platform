@@ -36,8 +36,8 @@
   "req_id": "AT-05",
   "group": "Verification",
   "title": "Provider license expired or scoped to wrong subregion blocks clinical handoff.",
-  "status": "partly",
-  "evidence": "An expired qualification counts for nothing and a withdrawn privilege stops bookings (test_qualifications.py, test_switchable_and_followups.py). Subregions are not modelled and clinical handoffs do not check them."
+  "status": "met",
+  "evidence": "Where a clinic enforces credentials, a hand-off cannot be accepted by a doctor whose registration has expired or is limited to a UK nation other than the site's. The site's nation and a registration's limit come from a fixed list of the four nations, and a limited registration does not count at a site whose nation is not set (DEV-634, DEV-641, test_registration_area.py; expired reviews DEV-564, test_safety_gaps.py). (updated 2026-12-15)"
  },
  {
   "source": "GHE-04",
@@ -84,8 +84,8 @@
   "req_id": "AT-11",
   "group": "Verification",
   "title": "Unknown fields and incompatible schema versions are rejected.",
-  "status": "partly",
-  "evidence": "Unknown fields are refused (test_packs.py). Schema versions are not modelled."
+  "status": "met",
+  "evidence": "Unknown fields are refused (test_packs.py). A manifest may state schema_version; only version 1 is supported, and any other value, a non-number or true/false is refused. Stating version 1 or nothing gives the same pack (DEV-659, test_packs.py)."
  },
  {
   "source": "GHE-04",
@@ -108,8 +108,8 @@
   "req_id": "AT-14",
   "group": "Verification",
   "title": "Preflight executes without mutating live production state.",
-  "status": "partly",
-  "evidence": "`GET /platform/packs/<id>/preflight` reports what a pack still lacks and which capabilities signing would newly switch on, and writes nothing (DEV-178, test_packs.py). It is a report, not a rehearsal of a real activation."
+  "status": "met",
+  "evidence": "The preflight (GET /platform/packs/<id>/preflight) reports what a pack still lacks and what signing would switch on (DEV-178), and now rehearses the activation for real: inside a savepoint the pack is signed as the second approval would sign it, the country's market is read back (capabilities, emergency number, data-request deadline, smallest group) and the number of active customers there counted, then everything is rolled back and checked unchanged (DEV-658, test_packs.py). Nothing is written or audited as a change."
  },
  {
   "source": "GHE-04",
@@ -124,8 +124,8 @@
   "req_id": "AT-16",
   "group": "Verification",
   "title": "Concurrent activations and conflicting revisions cannot both become effective.",
-  "status": "partly",
-  "evidence": "Two revisions of one pack can never both be signed: the database refuses the second, even when two requests race (DEV-177, test_packs.py). There is still no separate activation step, and different packs for one country are not checked against each other."
+  "status": "met",
+  "evidence": "Two revisions of one pack can never both be signed: the database refuses the second. Two different packs for one country that disagree on the emergency number, its alternatives or emergency wording for a shared language cannot both be signed: the final signing is refused with conflict.<setting>, and the preflight lists conflicts first (DEV-660, test_packs.py, test_emergency_number.py, test_emergency_wording.py)."
  },
  {
   "source": "GHE-04",
@@ -172,8 +172,8 @@
   "req_id": "AT-22",
   "group": "Verification",
   "title": "Any unapproved cross-cell payload movement is rejected and locally audited.",
-  "status": "partly",
-  "evidence": "One region only: no customer, pack or outgoing address outside the allowed countries, and nothing is routed across regions (test_residency.py, test_prohibitions.py). There is no second cell to refuse or to audit."
+  "status": "met",
+  "evidence": "Movement out of the region is refused (test_prohibitions.py, test_egress.py) and every refusal is audited in this cell: work for another cell (a token or transaction naming another cell) as a DENIED row in Zoiko's own record with the cell claimed and a count, written after the refused work is rolled back; a webhook to an unapproved address as a DENIED row in the customer's record with the endpoint, purpose and host only (DEV-635, test_refusal_audit.py, test_egress.py). (updated 2026-12-14)"
  },
  {
   "source": "GHE-04",
@@ -196,8 +196,8 @@
   "req_id": "AT-25",
   "group": "Verification",
   "title": "Unauthorized support impersonation and global superuser access rejected.",
-  "status": "partly",
-  "evidence": "Support is barred from patient data and messages (test_prohibitions.py). Impersonation is not a feature, so it is not tested."
+  "status": "met",
+  "evidence": "Support is barred from patient data and messages (test_prohibitions.py, test_staff_api.py), and the booking rows it can read carry no patient record id or name (DEV-642). There is no act-as or log-in-as route (every URL is checked), and naming a patient in the acting-for header gains support, clinic staff or another patient nothing. There is no superuser: Django's auth and admin apps are not installed, and a database login that can skip row-level security stops the start (DEV-018, test_db_role.py; DEV-636, test_no_impersonation.py). (updated 2026-12-15)"
  },
  {
   "source": "GHE-04",
@@ -212,8 +212,8 @@
   "req_id": "AT-27",
   "group": "Verification",
   "title": "Missing partner contract or disabled gateway blocks service with correct user notice.",
-  "status": "partly",
-  "evidence": "A partner cannot go live before Zoiko records its checks, including a signed contract (test_partner_checklist.py). The notice shown to users is not specific to a missing contract."
+  "status": "met",
+  "evidence": "A missing contract or a disabled gateway blocks the partner (DEV-401, DEV-230, DEV-229, DEV-611, test_partner_checklist.py, test_partner_pack_gate.py). Staff are told why: the booking-system answer names the reason (`down`, `not_certified` for no live certification with an approved contract in this country, or `market` for a pack that no longer allows it), and the staff Appointments screen shows it in plain words with what happens instead, confirming by hand (DEV-630, test_partner_pack_gate.py). A feature a pack does not switch on answers 403 JURISDICTION_INACTIVE, which every app shows as one plain-words notice (DEV-383)."
  },
  {
   "source": "GHE-04",
@@ -236,8 +236,8 @@
   "req_id": "AT-30",
   "group": "Verification",
   "title": "Provider/tenant offboarding prevents new care, preserves required lawful records/rights.",
-  "status": "partly",
-  "evidence": "Suspension is the offboarding step: it takes two different support people, locks the customer out at once (no new care can be booked or given), keeps every record (nothing is deleted, and reinstating brings everything back), puts open partner requests on hold for the other side to decide, and needs a continuity plan when patients are mid-journey (test_suspensions.py, DEV-080, DEV-169, DEV-193). Patients of a suspended customer cannot sign in, so they cannot file data-rights requests until it is reinstated: that right is not preserved yet."
+  "status": "met",
+  "evidence": "Suspension is the offboarding step: it takes two different support people and stops all new care. Patients of a suspended clinic can still sign in, but only to see themselves, manage sign-ins and make or withdraw data-rights requests; every other route is refused and staff cannot sign in at all (DEV-657, test_suspended_rights.py). Records are kept."
  },
  {
   "source": "GHE-04",

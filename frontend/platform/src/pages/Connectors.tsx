@@ -124,18 +124,30 @@ const USE_CASES: { key: string; text: MessageKey }[] = [
 function ScopeLine({ cert }: { cert: ConnectorCert }) {
   if (!cert.scoped) return <p><Pill kind="warn">{t("plat.connectors.noScope")}</Pill></p>;
   const uses = (cert.use_cases ?? []).map((u) => { const f = USE_CASES.find((x) => x.key === u); return f ? t(f.text) : u; });
-  return <p><small>{t("plat.connectors.scopeLine", { regions: (cert.regions ?? []).join(", "), uses: uses.join(", "), contract: cert.contract_ref ?? "" })}</small></p>;
+  return (
+    <p><small>
+      {t("plat.connectors.scopeLine", { regions: (cert.regions ?? []).join(", "), uses: uses.join(", "), contract: cert.contract_ref ?? "" })}
+      {cert.max_response_ms ? ` ${t("plat.connectors.termsSpeed", { ms: cert.max_response_ms })}` : ""}
+      {cert.failures_to_open ? ` ${t("plat.connectors.termsFailures", { n: cert.failures_to_open })}` : ""}
+    </small></p>
+  );
 }
 
 function ScopeForm({ cert, onSaved }: { cert: ConnectorCert; onSaved: () => Promise<void> }) {
   const [regions, setRegions] = useState((cert.regions ?? []).join(", "));
   const [uses, setUses] = useState<string[]>(cert.use_cases ?? []);
   const [contract, setContract] = useState(cert.contract_ref ?? "");
+  const [speed, setSpeed] = useState(cert.max_response_ms ? String(cert.max_response_ms) : "");
+  const [failures, setFailures] = useState(cert.failures_to_open ? String(cert.failures_to_open) : "");
   const [error, setError] = useState("");
   async function save() {
     setError("");
     const list = regions.split(",").map((r) => r.trim().toUpperCase()).filter(Boolean);
-    try { await connectorStep(cert.connector_key, "scope", { regions: list, use_cases: uses, contract_ref: contract.trim() }); await onSaved(); }
+    const terms = {
+      max_response_ms: speed.trim() ? Number(speed) : null,
+      failures_to_open: failures.trim() ? Number(failures) : null,
+    };
+    try { await connectorStep(cert.connector_key, "scope", { regions: list, use_cases: uses, contract_ref: contract.trim(), ...terms }); await onSaved(); }
     catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
   }
   return (
@@ -151,6 +163,12 @@ function ScopeForm({ cert, onSaved }: { cert: ConnectorCert; onSaved: () => Prom
       </div>
       <label className="field"><span>{t("plat.connectors.scopeContract")}</span>
         <input value={contract} maxLength={40} onChange={(e) => setContract(e.target.value)} placeholder="MSA-2026-014" /></label>
+      <div className="form-row">
+        <label className="field"><span>{t("plat.connectors.termsSpeedLabel")}</span>
+          <input type="number" min={100} max={120000} value={speed} onChange={(e) => setSpeed(e.target.value)} placeholder="2000" /></label>
+        <label className="field"><span>{t("plat.connectors.termsFailuresLabel")}</span>
+          <input type="number" min={1} max={20} value={failures} onChange={(e) => setFailures(e.target.value)} placeholder="5" /></label>
+      </div>
       {error && <div className="error" role="alert">{error}</div>}
       <button className="btn" disabled={!regions.trim() || uses.length === 0 || contract.trim().length < 3} onClick={() => void save()}>{t("plat.connectors.scopeSave")}</button>
     </fieldset>

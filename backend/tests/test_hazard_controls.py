@@ -198,3 +198,44 @@ def test_every_control_step_is_audited(platform):
         actions = set(AuditEvent.objects.filter(tenant_id=platform.ctx.tenant_id)
                       .values_list("action", flat=True))
     assert {"safety.control.propose", "safety.control.verify"} <= actions
+
+
+# ------------------------------------------------------------------ T-45 (DEV-656): CI results
+def ci_run(platform, outcome):
+    """One test run recorded for a build, as the deploy step would (DEV-490)."""
+    from modules.readiness.models import Release, SafetyTestRun
+
+    with tenant_transaction(platform.ctx):
+        scope = {"cell_id": platform.ctx.cell_id, "tenant_id": platform.ctx.tenant_id}
+        rel = Release.objects.create(release_ref="rel-t45", build="build-382", cell="c1",
+                                     country="GB", tuple_digest="0" * 64, created_by_ref="ci",
+                                     **scope)
+        results = {} if outcome is None else {REAL_TEST: outcome}
+        SafetyTestRun.objects.create(release=rel, build="build-382", results=results,
+                                     total_tests=1, report_digest="0" * 64,
+                                     recorded_by_ref="ci", **scope)
+
+
+@pytest.mark.parametrize("outcome", ["failed", "skipped", None])     # None: not in the run
+def test_a_failed_or_missing_ci_result_blocks_acceptance(platform, outcome):
+    _verified_hazard(platform)
+    ci_run(platform, outcome)
+    r = step(platform, "accept", subject="rao")
+    assert r.status_code == 422 and json.loads(r.content)["fields"] == ["tests"]
+    assert hazard(platform)["status"] == "VERIFIED"
+
+
+def test_a_passing_ci_result_lets_it_be_accepted_and_the_screen_shows_it(platform):
+    _verified_hazard(platform)
+    ci_run(platform, "passed")
+    assert step(platform, "accept", subject="rao").status_code == 200
+    controls = json.loads(get(platform, f"platform/hazards/{hazard(platform)['id']}/controls",
+                              "iyer").content)["controls"]
+    assert [c["ci"] for c in controls] == ["passed"]
+
+
+def test_with_no_ci_run_recorded_yet_the_screen_says_so(platform):
+    _verified_hazard(platform)
+    controls = json.loads(get(platform, f"platform/hazards/{hazard(platform)['id']}/controls",
+                              "iyer").content)["controls"]
+    assert [c["ci"] for c in controls] == [None]                  # "no CI result yet"

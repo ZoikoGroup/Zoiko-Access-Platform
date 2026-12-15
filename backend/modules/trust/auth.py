@@ -288,6 +288,18 @@ def second_step_for(tenant: Tenant, cred: Credential, *, remember: bool, now: dt
 
 
 # ------------------------------------------------------------------ login and sign-out
+# GHE-04 AT-30 (DEV-657): a customer that is suspended keeps its patients' data rights. Its
+# patients may still sign in, and the API then lets them reach only their data requests
+# (api/support.py, LIMITED_ROUTES). Staff, and every other kind of login, stay locked out.
+SIGN_IN_STATUSES = (Status.ACTIVE, Status.SUSPENDED)
+
+
+def may_sign_in(tenant: Tenant, actor: Actor) -> bool:
+    """A login of an active customer, or a patient of a suspended one (AT-30)."""
+    return tenant.status == Status.ACTIVE or (
+        tenant.status == Status.SUSPENDED and actor.actor_type == ActorType.PATIENT)
+
+
 def login(
     *, tenant_name: str, login: str, password: str, remember: bool = False,
     clock: Clock | None = None,
@@ -300,7 +312,8 @@ def login(
     login_id = login.strip().lower()
     tenant = (
         Tenant.objects.filter(
-            cell_id=settings.ZOIKO_CELL_ID, name__iexact=tenant_name.strip(), status=Status.ACTIVE)
+            cell_id=settings.ZOIKO_CELL_ID, name__iexact=tenant_name.strip(),
+            status__in=SIGN_IN_STATUSES)
         .first() if tenant_name.strip() else None
     )
     if tenant is None or not login_id or not isinstance(password, str) or not password:
@@ -309,6 +322,7 @@ def login(
 
     ctx = build_context(tenant.id)
     result: LoginResult | None = None
+    sso_required = False
     with tenant_transaction(ctx):
         cred = (
             Credential.objects.select_for_update().select_related("actor")
@@ -321,8 +335,15 @@ def login(
             password_ok = verify_password(cred.password_hash, password)
             actor = cred.actor
             usable = (password_ok and not locked and actor.status == Status.ACTIVE
-                      and not login_of_deceased(actor))
-            if usable and cred.totp_enabled_at is not None:
+                      and not login_of_deceased(actor) and may_sign_in(tenant, actor))
+            from .sso_rule import refuses_password  # noqa: PLC0415 - sso imports this module
+
+            if usable and refuses_password(tenant, actor):
+                # The customer requires outside sign-in for staff (DEV-614). Said only once the
+                # password is right; the failure counter is not touched.
+                sso_required = True
+                _audit(actor.public_id, "auth.login", AuditOutcome.DENIED, "sso_required")
+            elif usable and cred.totp_enabled_at is not None:
                 # The password is right, but the code is still to come. The counter is NOT reset.
                 kept = remember and actor.actor_type == ActorType.PATIENT
                 ticket = issue_second_step_ticket(
@@ -360,6 +381,8 @@ def login(
                         reason = "locked_now"
                     cred.save(update_fields=["failed_attempts", "locked_until", "updated_at"])
                 _audit(actor.public_id, "auth.login", AuditOutcome.DENIED, reason)
+    if sso_required:
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["sso_required"])
     if result is None:
         raise _fail()      # raised AFTER the transaction commits, so the counters are kept
     return result
@@ -443,7 +466,8 @@ def _checked(claims: TokenClaims, clock: Clock | None) -> Authenticated:
     from .dev_auth import Authenticated
 
     tenant = Tenant.objects.filter(
-        public_id=claims.tenant, cell_id=settings.ZOIKO_CELL_ID, status=Status.ACTIVE).first()
+        public_id=claims.tenant, cell_id=settings.ZOIKO_CELL_ID,
+        status__in=SIGN_IN_STATUSES).first()
     if tenant is None:
         raise _fail()
     ctx = build_context(tenant.id)
@@ -461,13 +485,13 @@ def _checked(claims: TokenClaims, clock: Clock | None) -> Authenticated:
         ended = cred is not None and claims.session != "" and not _session_in_use(
             cred, claims.session, utc_now(clock))
     if (cred is None or cred.actor.status != Status.ACTIVE or cred.session_epoch != claims.epoch
-            or deceased or ended):
+            or deceased or ended or not may_sign_in(tenant, cred.actor)):
         raise _fail()
     return Authenticated(
         ctx, cred.actor.public_id, cred.actor.actor_type, tenant.name, tenant.type, roles,
         second_step_at=claims.second_step_at, two_step_on=cred.totp_enabled_at is not None,
         must_set_up_two_step=must_set_up_two_step(tenant, cred.actor, cred),
-        session_ref=claims.session)
+        session_ref=claims.session, limited=tenant.status == Status.SUSPENDED)
 
 
 # ------------------------------------------------------------------ sign-in sessions (DEV-440)

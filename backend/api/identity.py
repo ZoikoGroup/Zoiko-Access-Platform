@@ -53,7 +53,9 @@ def staff_matches(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
         case["first_reviewer"] = labels.get(first, "") if first else ""
         case["you_agreed_first"] = bool(first) and first == auth.actor_public_id
         case["merge"] = merged.get(case["public_id"])
-    return JsonResponse({"cases": cases, "can_decide": can_decide})
+    # AT-14 (DEV-655): only a clinician or the administrator gives a critical match's second word
+    return JsonResponse({"cases": cases, "can_decide": can_decide,
+                         "can_authorize": bool(set(auth.roles) & {"R03", "R13"})})
 
 
 @endpoint("POST")
@@ -66,8 +68,30 @@ def staff_match_decide(
     with tenant_transaction():
         done = trust.decide_match(
             case_ref=case_id, action=text(body, "action"), actor_public_id=auth.actor_public_id,
-            organization_ref=org, note=text(body, "note", required=False))
+            organization_ref=org, note=text(body, "note", required=False),
+            roles=set(auth.roles))
     return JsonResponse({"case": {"id": done["public_id"], "state": done["state"]}})
+
+
+@endpoint("GET")
+def staff_match_export(
+    request: HttpRequest, auth: trust.Authenticated, case_id: str
+) -> HttpResponse:
+    """GHE-06 AT-39 (DEV-665): download one case's evidence (masked) as a JSON file. Only a
+    clinician or the clinic administrator, with a recent second step; audited either way."""
+    org = _org(auth)
+    _authorize(auth, "read:person", organization_public_id=org)
+    require_recent_second_step(auth)
+    with tenant_transaction():
+        done = trust.export_match_case(
+            case_ref=case_id, organization_ref=org, actor_public_id=auth.actor_public_id,
+            roles=set(auth.roles))
+    if done.get("refused"):                       # audited and committed first, then refused
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["exporter"])
+    response = JsonResponse(done)
+    response["Content-Disposition"] = f'attachment; filename="match-{case_id}.json"'
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @endpoint("POST")

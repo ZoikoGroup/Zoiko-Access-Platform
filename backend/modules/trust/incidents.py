@@ -6,6 +6,7 @@ screen says so, but the words are free text and cannot be checked here.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Callable
 from typing import Any
 
 from django.db.models import Q
@@ -16,7 +17,7 @@ from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
 
-from .models import Incident, IncidentSeverity, IncidentStatus
+from .models import Incident, IncidentSeverity, IncidentStatus, Requalification
 from .oncall import cover, log_event
 from .releases import _clean
 
@@ -42,9 +43,31 @@ FOLLOW_UP_DAYS = 30
 FOLLOW_UP_NOTE_MIN = 10
 
 
-def followup_overdue(row: Incident, today: dt.date) -> bool:
+def followup_overdue(row: Incident | Requalification, today: dt.date) -> bool:
     return (row.followup_due_on is not None and row.followup_at is None
             and row.followup_due_on < today)
+
+
+def followup_note(note: object) -> str:
+    """What was checked, at least FOLLOW_UP_NOTE_MIN characters (AT54)."""
+    clean = _clean(note, "note", 600, required=True, multiline=True)
+    if len(clean) < FOLLOW_UP_NOTE_MIN:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
+    return clean
+
+
+def write_followup(row: Incident | Requalification, clean: str, actor_public_id: str,
+                   clock: Clock | None = None) -> None:
+    """Record a post-market follow-up on a row that carries one: a closed safety incident
+    (DEV-484) or a passed requalification (DEV-619). Once, and only when one is due. The row is
+    already locked; the caller audits it."""
+    if row.followup_due_on is None or row.followup_at is not None:
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+    row.followup_note, row.followup_by_ref = clean, actor_public_id
+    row.followup_at = utc_now(clock)
+    row.entity_version += 1
+    row.save(update_fields=[
+        "followup_note", "followup_by_ref", "followup_at", "entity_version", "updated_at"])
 
 
 def priority(row: Incident) -> int:
@@ -87,6 +110,7 @@ def incident_dict(row: Incident) -> dict[str, Any]:
         "assessed_by_ref": row.assessed_by_ref, "assessment_note": row.assessment_note,
         "safety_impact": row.safety_impact, "handoff_note": row.handoff_note,
         "handoff_by_ref": row.handoff_by_ref, "handoff_evidence": row.handoff_evidence,
+        "handoff_control": row.handoff_control_ref or None,
         "handoff_checked_by_ref": row.handoff_checked_by_ref,
         "handoff_checked_at": (
             row.handoff_checked_at.isoformat() if row.handoff_checked_at else None),
@@ -97,6 +121,11 @@ def incident_dict(row: Incident) -> dict[str, Any]:
         "acknowledged_by_ref": row.acknowledged_by_ref,
         "escalated_at": row.escalated_at.isoformat() if row.escalated_at else None,
         "restoration_notice": row.restoration_notice,
+        "affected": list(row.affected or []),
+        "restoration_sent_at": (row.restoration_sent_at.isoformat()
+                                if row.restoration_sent_at else None),
+        "restoration_organizations": row.restoration_organizations,
+        "restoration_addresses": row.restoration_addresses,
         "country": row.country,
         "report_due_at": row.report_due_at.isoformat() if row.report_due_at else None,
         "reported_at": row.reported_at.isoformat() if row.reported_at else None,
@@ -173,6 +202,7 @@ def record_system_incident(
     safety_impact: bool = True,
     clock: Clock | None = None,
     partner_ref: str = "",
+    security: bool = False,
 ) -> dict[str, Any]:
     """Open an unassessed safety incident automatically (e.g. confirmed wrong-patient result,
     DEV-385). Needs the platform tenant bound. Stays open until a safety officer assesses it."""
@@ -186,6 +216,7 @@ def record_system_incident(
         safety_impact=safety_impact,
         recorded_by_ref="system",
         partner_ref=partner_ref[:22],
+        security=security,
     )
     log_event(row, "recorded", "system")
     record(
@@ -217,10 +248,13 @@ def resolve_incident(
     organization_public_id: str | None,
     restoration_notice: object = "",
     clock: Clock | None = None,
+    control_in_force: Callable[[str], bool] | None = None,
 ) -> dict[str, Any]:
     """Close an open incident with a note on how it ended. It can be closed once; the closing
     date is the server's today, not typed by the person. A SEV-0 or SEV-1 incident also needs the
-    restoration notice: what customers and partners were told (G-10, DEV-202)."""
+    restoration notice: what customers and partners were told (G-10, DEV-202). One touching safety
+    also needs its hand-off's risk control still verified (G-08, DEV-645): `control_in_force`
+    answers that from the hazard register, which this module cannot read itself."""
     policy.check_receipt(
         decision, actor_public_id=actor_public_id, operation="write:platform",
         organization_public_id=organization_public_id, subject_ref=None,
@@ -247,10 +281,17 @@ def resolve_incident(
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[blocked])
     if row.safety_impact and row.handoff_checked_at is None:       # DEV-590: and it was checked
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["handoff_check"])
+    if row.safety_impact and (not row.handoff_control_ref or control_in_force is None
+                              or not control_in_force(row.handoff_control_ref)):
+        # DEV-645: the control it relies on was withdrawn since (or none was named)
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["handoff_control"])
     notice = _clean(restoration_notice, "restoration_notice", 1000, required=False,
                     multiline=True)
-    if row.severity in (IncidentSeverity.SEV0, IncidentSeverity.SEV1) and len(notice) < 10:
+    serious = row.severity in (IncidentSeverity.SEV0, IncidentSeverity.SEV1)
+    if serious and len(notice) < 10:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["restoration_notice"])
+    if serious and not row.affected:                  # G-10 (DEV-646): who must be told
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["affected"])
     row.restoration_notice = notice
     row.status, row.resolution = IncidentStatus.RESOLVED, note
     row.resolved_on, row.resolved_by_ref = utc_now(clock).date(), actor_public_id
@@ -263,16 +304,88 @@ def resolve_incident(
     log_event(row, "resolved", actor_public_id)
     record(actor_ref=actor_public_id, action="incident.resolve", object_type="incident",
            object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
+    if serious:
+        _send_restoration(row, clock)
     return incident_dict(row)
+
+
+# ------------------------------------------------------------ G-10: who is told (DEV-646)
+def _affected_tenants(affected: list[str]) -> list[dict[str, Any]]:
+    from .services import list_tenants
+
+    others = [t for t in list_tenants() if t["type"] != "platform" and t["status"] == "active"]
+    return others if affected == ["*"] else [t for t in others if t["public_id"] in affected]
+
+
+def set_affected(*, incident_ref: str, affected: object, actor_public_id: str
+                 ) -> dict[str, Any]:
+    """Support says which customers and partners an open incident affects (G-10, DEV-646): their
+    tenant ids, or ["*"] for everyone. A SEV-0 or SEV-1 incident cannot close without it, and when
+    it closes their administrators are told the service is back. The caller checks the role."""
+    from .services import list_tenants
+
+    known = {t["public_id"] for t in list_tenants() if t["type"] != "platform"}
+    if affected == ["*"]:
+        clean = ["*"]
+    elif (isinstance(affected, list) and 1 <= len(affected) <= 500
+          and all(isinstance(a, str) and a in known for a in affected)):
+        clean = sorted(set(affected))
+    else:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["affected"])
+    row = _open_incident(incident_ref)
+    row.affected = clean
+    row.entity_version += 1
+    row.save(update_fields=["affected", "entity_version", "updated_at"])
+    log_event(row, "affected_set", actor_public_id,
+              "everyone" if clean == ["*"] else f"{len(clean)} customers or partners")
+    record(actor_ref=actor_public_id, action="incident.set_affected", object_type="incident",
+           object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
+    return incident_dict(row)
+
+
+def _send_restoration(row: Incident, clock: Clock | None = None) -> None:
+    """Email the administrators (R13, verified addresses) of every organization of every affected
+    customer and partner that the service is restored (G-10, DEV-646), in the same transaction as
+    the close: closed means told. Approved fixed wording, dates only: never what happened. The
+    count of organizations and addresses is kept on the incident and its timeline."""
+    from foundation.mail import queue_email
+
+    from .services import context_for, organization_names, verified_emails_for_role
+
+    since = row.happened_on.isoformat()
+    day = (row.resolved_on or utc_now(clock).date()).isoformat()
+    organizations = addresses = 0
+    for tenant in _affected_tenants(list(row.affected or [])):
+        with tenant_transaction(context_for(tenant["public_id"])):
+            for org in organization_names():
+                sent = verified_emails_for_role(org, "R13", clock)
+                for address in sent:
+                    queue_email(kind="incident_restored", to_address=address,
+                                values={"since": since, "day": day})
+                organizations += 1 if sent else 0
+                addresses += len(sent)
+    row.restoration_sent_at = utc_now(clock)
+    row.restoration_organizations, row.restoration_addresses = organizations, addresses
+    row.save(update_fields=["restoration_sent_at", "restoration_organizations",
+                            "restoration_addresses", "updated_at"])
+    log_event(row, "restoration_sent", "system",
+              f"{organizations} organizations, {addresses} addresses")
+    record(actor_ref="system", action="incident.restoration_sent", object_type="incident",
+           object_ref=row.public_id, outcome=AuditOutcome.ALLOWED,
+           details={"organizations": organizations, "addresses": addresses})
 
 
 def record_handoff(
     *, incident_ref: str, note: object, evidence: object, actor_public_id: str,
+    control_ref: str = "", control_in_force: Callable[[str], bool] | None = None,
 ) -> dict[str, Any]:
     """A safety officer records the hand-off or fallback that covers an incident with a safety
-    impact (G-08, DEV-191), and what shows it is in place (DEV-590). Only for an open incident
-    flagged as touching safety, once until a check refuses it. The caller has already checked the
-    person is a safety officer."""
+    impact (G-08, DEV-191), what shows it is in place (DEV-590), and the verified risk control of
+    the hazard register it rests on (DEV-645). Only for an open incident flagged as touching
+    safety, once until a check refuses it. The caller has already checked the person is a safety
+    officer and that the control is verified."""
+    if not control_ref:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["control"])
     clean = _clean(note, "note", 300, required=True)
     if len(clean) < 3:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
@@ -284,13 +397,23 @@ def record_handoff(
         public_id=incident_ref, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
     if row is None:
         raise ZoikoError(ErrorCode.NOT_FOUND)
-    if row.status != IncidentStatus.OPEN or not row.safety_impact or row.handoff_note:
+    if row.status != IncidentStatus.OPEN or not row.safety_impact:
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+    # Once, unless what it rested on no longer stands (DEV-645): a hand-off with no control (from
+    # before) or one whose control was withdrawn is recorded again, and checked again.
+    stale = bool(row.handoff_note) and (
+        not row.handoff_control_ref or control_in_force is None
+        or not control_in_force(row.handoff_control_ref))
+    if row.handoff_note and not stale:
         raise ZoikoError(ErrorCode.CONFLICT_VERSION)
     row.handoff_note, row.handoff_by_ref, row.handoff_evidence = clean, actor_public_id, shown
+    row.handoff_control_ref = control_ref
+    row.handoff_checked_by_ref, row.handoff_checked_at = "", None
     row.entity_version += 1
     row.save(update_fields=["handoff_note", "handoff_by_ref", "handoff_evidence",
+                            "handoff_control_ref", "handoff_checked_by_ref", "handoff_checked_at",
                             "entity_version", "updated_at"])
-    log_event(row, "handoff", actor_public_id)
+    log_event(row, "handoff_replaced" if stale else "handoff", actor_public_id)
     record(actor_ref=actor_public_id, action="incident.handoff", object_type="incident",
            object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
     return incident_dict(row)
@@ -302,21 +425,13 @@ def record_followup(
     """A safety officer records the post-market follow-up of a closed incident that touched
     patient safety (AT54, DEV-484): what was checked once the fix had been in use. Once, and only
     when one is due; the caller has already checked the person is a safety officer."""
-    clean = _clean(note, "note", 600, required=True, multiline=True)
-    if len(clean) < FOLLOW_UP_NOTE_MIN:
-        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
+    clean = followup_note(note)
     ctx = require_context()
     row = Incident.objects.select_for_update().filter(
         public_id=incident_ref, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
     if row is None:
         raise ZoikoError(ErrorCode.NOT_FOUND)
-    if row.followup_due_on is None or row.followup_at is not None:
-        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
-    row.followup_note, row.followup_by_ref = clean, actor_public_id
-    row.followup_at = utc_now(clock)
-    row.entity_version += 1
-    row.save(update_fields=[
-        "followup_note", "followup_by_ref", "followup_at", "entity_version", "updated_at"])
+    write_followup(row, clean, actor_public_id, clock)
     log_event(row, "followup", actor_public_id)
     record(actor_ref=actor_public_id, action="incident.followup", object_type="incident",
            object_ref=row.public_id, outcome=AuditOutcome.ALLOWED)
@@ -357,8 +472,10 @@ def check_handoff(
         row.handoff_checked_by_ref, row.handoff_checked_at = actor_public_id, utc_now(clock)
     else:
         row.handoff_note, row.handoff_by_ref, row.handoff_evidence = "", "", ""
+        row.handoff_control_ref = ""
     row.entity_version += 1
     row.save(update_fields=["handoff_note", "handoff_by_ref", "handoff_evidence",
+                            "handoff_control_ref",
                             "handoff_checked_by_ref", "handoff_checked_at", "entity_version",
                             "updated_at"])
     log_event(row, "handoff_checked" if in_place else "handoff_refused", actor_public_id, found)
@@ -367,14 +484,19 @@ def check_handoff(
     return incident_dict(row)
 
 
-def followup_summary(clock: Clock | None = None) -> dict[str, int]:
-    """Post-market follow-ups still to record, and how many are late (AT54). Counts only."""
+def _followups_waiting(model: type[Incident] | type[Requalification]) -> Any:
     ctx = require_context()
-    waiting = Incident.objects.filter(
-        cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, followup_due_on__isnull=False,
-        followup_at__isnull=True)
-    return {"waiting": waiting.count(),
-            "overdue": waiting.filter(followup_due_on__lt=utc_now(clock).date()).count()}
+    return model.objects.filter(cell_id=ctx.cell_id, tenant_id=ctx.tenant_id,
+                                followup_due_on__isnull=False, followup_at__isnull=True)
+
+
+def followup_summary(clock: Clock | None = None) -> dict[str, int]:
+    """Post-market follow-ups still to record, and how many are late (AT54). Counts only: those
+    of closed safety incidents (DEV-484) and of passed requalifications (DEV-619) together."""
+    today = utc_now(clock).date()
+    waiting = [_followups_waiting(Incident), _followups_waiting(Requalification)]
+    return {"waiting": sum(w.count() for w in waiting),
+            "overdue": sum(w.filter(followup_due_on__lt=today).count() for w in waiting)}
 
 
 def still_owed() -> dict[str, int]:
@@ -386,8 +508,8 @@ def still_owed() -> dict[str, int]:
     return {"regulator_reports_due": rows.filter(report_due_at__isnull=False,
                                                  reported_at__isnull=True).count(),
             "incidents_open": rows.filter(status=IncidentStatus.OPEN).count(),
-            "followups_waiting": rows.filter(followup_due_on__isnull=False,
-                                             followup_at__isnull=True).count()}
+            "followups_waiting": _followups_waiting(Incident).count()
+            + _followups_waiting(Requalification).count()}
 
 
 def flag_safety(
@@ -475,6 +597,7 @@ def open_platform_incident(
     safety_impact: bool = False,
     clock: Clock | None = None,
     partner_ref: str = "",
+    security: bool = False,
 ) -> dict[str, Any] | None:
     """Open an unassessed platform incident once while an open incident with the same title
     already stands. No-ops safely if no active platform tenant exists."""
@@ -497,5 +620,5 @@ def open_platform_incident(
             return None
         return record_system_incident(
             title=clean_title, details=details, safety_impact=safety_impact, clock=clock,
-            partner_ref=partner_ref,
+            partner_ref=partner_ref, security=security,
         )

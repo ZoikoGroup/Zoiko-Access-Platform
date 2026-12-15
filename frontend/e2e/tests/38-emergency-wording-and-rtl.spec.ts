@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { LOGINS, PLATFORM, signIn } from "../helpers";
+import { APPS as ADDRESS, LOGINS, PLATFORM, signIn } from "../helpers";
 
 // Robot 38: emergency wording in the patient's own language, and a right-to-left layout (DEV-591).
 // The Arabic below is a placeholder ("this is test text, not a translation"), never real guidance.
@@ -82,3 +82,20 @@ test("a country pack can be given wording for a language", async ({ page }) => {
   await box.scrollIntoViewIfNeeded();
   await page.screenshot({ path: "test-results/wording-pack-320.png" });
 });
+
+// TC35 (DEV-628): a language choice on every sign-in page, and a font for the script when written
+// right to left. Only English is approved today (DEV-402), so the list has one entry.
+for (const app of ["patient", "staff", "doctor", "partners", "platform"] as const) {
+  test(`the ${app} sign-in page offers a language and right-to-left uses a font for the script`, async ({ page }) => {
+    await page.goto(ADDRESS[app] + "/");
+    const choice = page.getByLabel("Language");
+    await expect(choice).toBeVisible({ timeout: 60_000 });
+    await expect(choice.locator("option")).toHaveText(["English"]);
+    await page.evaluate(() => localStorage.setItem("zoiko.direction", "rtl"));
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    const font = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+    expect(font).toContain("Noto Sans Arabic");
+    await sound(page);
+  });
+}

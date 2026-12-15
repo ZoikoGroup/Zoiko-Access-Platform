@@ -9,6 +9,7 @@ import { ContactNeedsCard } from "../ContactNeedsCard";
 import { EmailCard } from "../EmailCard";
 import { MessageLanguage } from "./MessageLanguage";
 import { Card } from "../ui";
+import { LanguagePicker } from "@shared/LanguagePicker";
 
 function One({ row, onSaved }: { row: ProfileRow; onSaved: () => Promise<void> }) {
   const [name, setName] = useState(row.name);
@@ -89,6 +90,7 @@ export function Profile({ profiles, onSaved }: { profiles: ProfileRow[]; onSaved
           </Card>
         ))}
         <EmailCard load={getEmailStatus} onSave={setEmail} onResend={resendVerification} />
+        <Card title={t("sh.lang.label")}><LanguagePicker /></Card>
         <ChangePassword onChange={changePassword} />
         <TwoStepCard api={twoStepApi} />
         <MessageLanguage />

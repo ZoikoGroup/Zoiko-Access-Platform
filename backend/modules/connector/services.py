@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import time
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -48,6 +49,7 @@ from .adapters import (
 )
 from .models import (
     FINAL_STATES,
+    WORK_STATES,
     ExternalOperation,
     OperationEvent,
     OperationEventType,
@@ -353,14 +355,81 @@ def _passable(
     return chosen
 
 
-def _circuit_after(key: str, outcome: Any, now: dt.datetime) -> None:
-    """Tell the circuit how the call went. A missing adapter is not the partner's failure."""
+class _Terms:
+    """The contracts' speed terms for one worker pass, read once per partner (DEV-644)."""
+
+    def __init__(self) -> None:
+        self._seen: dict[str, dict[str, int | None]] = {}
+
+    def of(self, key: str) -> dict[str, int | None]:
+        if key not in self._seen:
+            from .certification import contract_terms
+
+            self._seen[key] = contract_terms(key)
+        return self._seen[key]
+
+
+def _timed(call: Any, operation: Any) -> tuple[Any, float]:
+    """Make one call to a partner; return what it gave (or raised) and how long it took, in ms."""
+    started = time.monotonic()
+    try:
+        got: Any = call(operation)
+    except Exception as exc:  # noqa: BLE001 - the caller decides what each failure means
+        got = exc
+    return got, (time.monotonic() - started) * 1000
+
+
+def _circuit_after(key: str, outcome: Any, now: dt.datetime, elapsed_ms: float = 0.0,
+                   terms: _Terms | None = None) -> None:
+    """Tell the circuit how the call went. A missing adapter is not the partner's failure. An
+    answer slower than the contract allows (GHE-18 C-08, DEV-644) counts against the circuit like
+    a failure, though the answer itself is used."""
+    agreed = terms.of(key) if terms is not None else {"max_response_ms": None,
+                                                      "failures_to_open": None}
+    limit, threshold = agreed["max_response_ms"], agreed["failures_to_open"]
     if isinstance(outcome, PartnerResult):
-        circuit.succeeded(key)
+        if limit is not None and elapsed_ms > limit:
+            circuit.failed(key, now, "slow_response", threshold)
+        else:
+            circuit.succeeded(key)
     elif isinstance(outcome, AdapterUnsupported):
         circuit.halt(key, "unsupported")
     elif isinstance(outcome, Exception):
-        circuit.failed(key, now, type(outcome).__name__)
+        circuit.failed(key, now, type(outcome).__name__, threshold)
+
+
+def backlog() -> list[dict[str, Any]]:
+    """GHE-18 C-02 (DEV-639): what is waiting for each partner, so a stalled one's backlog is
+    seen: how many operations are still to be sent or still waiting for the partner's answer, and
+    since when the oldest has waited. Held ones are not counted: they are already with the clinic
+    as work to settle (DEV-607). Partners with nothing waiting are left out. Tenant bound."""
+    from django.db.models import Count, Min
+
+    rows = (ExternalOperation.objects.filter(state__in=WORK_STATES, held_at__isnull=True,
+                                             withdrawn_at__isnull=True, **_scope())
+            .values("connector_key").annotate(waiting=Count("id"), since=Min("created_at"))
+            .order_by("connector_key"))
+    return [{"connector_key": r["connector_key"], "waiting": r["waiting"],
+             "waiting_since": r["since"].isoformat()} for r in rows]
+
+
+def _due_per_connector(now: dt.datetime, limit: int) -> list[ExternalOperation]:
+    """The due operations, taken partner by partner (GHE-18 C-02, DEV-639). A partner whose
+    circuit is open or halted, or that is suspended, gives none; one on trial gives one; every
+    other gives up to `limit`. So however much one stalled partner has queued, the others are
+    still sent: its backlog waits, it does not fill the worker's pass. Oldest first overall."""
+    pending = ExternalOperation.objects.filter(
+        state=OperationState.PENDING, next_attempt_at__lte=now, withdrawn_at__isnull=True,
+        **_scope())
+    keys = sorted(set(pending.values_list("connector_key", flat=True)))
+    found: list[ExternalOperation] = []
+    for key in keys:
+        is_blocked, trial = circuit.blocked(key, now)
+        if is_blocked or _suspended(key):
+            continue
+        found.extend(pending.filter(connector_key=key).select_for_update(skip_locked=True)
+                     .order_by("next_attempt_at")[: 1 if trial else limit])
+    return sorted(found, key=lambda op: op.next_attempt_at)
 
 
 def _claim_due(now: dt.datetime, limit: int) -> list[ExternalOperation]:
@@ -373,16 +442,7 @@ def _claim_due(now: dt.datetime, limit: int) -> list[ExternalOperation]:
         for op in ExternalOperation.objects.select_for_update(skip_locked=True).filter(
                 state=OperationState.PENDING, withdrawn_at__isnull=False, **_scope()):
             _stop(op, now)
-        due = _passable(
-            list(
-                ExternalOperation.objects.select_for_update(skip_locked=True)
-                .filter(state=OperationState.PENDING, next_attempt_at__lte=now,
-                        withdrawn_at__isnull=True, **_scope())
-                .order_by("next_attempt_at")[: limit * 5]
-            ),
-            now,
-            limit,
-        )
+        due = _passable(_due_per_connector(now, limit), now, limit)
         for op in due:
             op.state = OperationState.SENT
             op.attempts += 1
@@ -424,21 +484,20 @@ def send_due(*, clock: Clock | None = None, limit: int = 20) -> int:
     """One worker pass over this tenant's due operations. Returns how many were sent."""
     now = utc_now(clock)
     claimed = _claim_due(now, limit)
+    terms = _Terms()
     for op in claimed:
         adapter = adapters.get(op.connector_key)
         view = _view(op)
-        try:
-            if adapter is None:
-                raise AdapterUnavailable()  # not enabled here: treat as down
-            outcome: Any = adapter.submit(view)  # NOT inside a transaction
-        except (AdapterTimeout, AdapterUnavailable) as exc:
-            outcome = exc
-        except AdapterUnsupported as exc:
-            outcome = exc
-        except Exception as exc:  # noqa: BLE001 - an adapter bug: the outcome is unknown, ask
-            outcome = AdapterTimeout(type(exc).__name__)
+        elapsed = 0.0
+        if adapter is None:
+            outcome: Any = AdapterUnavailable()  # not enabled here: treat as down
+        else:
+            outcome, elapsed = _timed(adapter.submit, view)  # NOT in a transaction
+            if isinstance(outcome, Exception) and not isinstance(
+                    outcome, (AdapterTimeout, AdapterUnavailable, AdapterUnsupported)):
+                outcome = AdapterTimeout(type(outcome).__name__)  # an adapter bug: unknown, ask
         if adapter is not None:
-            _circuit_after(op.connector_key, outcome, utc_now(clock))
+            _circuit_after(op.connector_key, outcome, utc_now(clock), elapsed, terms)
         if isinstance(outcome, AdapterUnsupported):
             # It was refused as a format, not done: it waits (pending) while the connector is
             # halted, and goes again once a person has reset it.
@@ -521,16 +580,15 @@ def reconcile_due(*, clock: Clock | None = None, limit: int = 20) -> int:
             op.polls += 1
             op.next_attempt_at = now + dt.timedelta(seconds=backoff_seconds(op.polls + 2))
             op.save(update_fields=["polls", "next_attempt_at", "updated_at"])
+    terms = _Terms()
     for op in due:
         adapter = adapters.get(op.connector_key)
         answer: PartnerResult | None = None
         if adapter is not None:
-            try:
-                answer = adapter.query(_view(op))
-                _circuit_after(op.connector_key, answer, utc_now(clock))
-            except Exception as exc:  # noqa: BLE001 - no answer this time: try again later
-                answer = None
-                _circuit_after(op.connector_key, exc, utc_now(clock))
+            got, elapsed = _timed(adapter.query, _view(op))
+            # No answer this time (an exception): try again later.
+            answer = None if isinstance(got, Exception) else got
+            _circuit_after(op.connector_key, got, utc_now(clock), elapsed, terms)
         _apply_answer(op.public_id, answer, adapter, utc_now(clock))
     return len(due)
 

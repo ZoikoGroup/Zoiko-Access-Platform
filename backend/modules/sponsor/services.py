@@ -23,6 +23,7 @@ from foundation.crypto import blind_index, encrypt
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
+from modules.jurisdiction import api as jurisdiction
 from modules.policy import api as policy
 
 from .models import CoveragePlan, MemberState, PlanMember, ProgramMember
@@ -43,7 +44,12 @@ def _bad(field: str) -> ZoikoError:
 
 
 def min_group() -> int:
-    return int(getattr(settings, "SPONSOR_MIN_GROUP", 10))
+    """The smallest group a count may show for the CURRENT customer: the platform-wide minimum
+    (10 unless configured), raised, never lowered, by a signed country pack for the customer's
+    market (GHE-16 TC55, DEV-652)."""
+    floor = int(getattr(settings, "SPONSOR_MIN_GROUP", 10))
+    stated = jurisdiction.customer_min_group(require_context().tenant_id)
+    return max(floor, stated or 0)
 
 
 def _receipt(decision: policy.Decision, actor: str, operation: str, org: str) -> None:

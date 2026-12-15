@@ -1,4 +1,6 @@
 import { noteReadOnly, readOnlyMessage } from "@shared/readOnly";
+import type { ResultHandoffData } from "@shared/ResultHandoff";
+import { ssoRequiredMessage } from "@shared/ssoRequired";
 import type { StoredStage } from "@shared/StageList";
 import type { PushApi, PushState } from "@shared/PushCard";
 import type { NewQualification, Privilege, Qualification } from "@shared/Qualifications";
@@ -113,8 +115,10 @@ export async function signIn(organization: string, login: string, password: stri
   if (!(res.headers.get("Content-Type") ?? "").includes("json")) {
     throw new ApiError("Cannot reach the server");
   }
-  const body = (await res.json()) as LoginReply & { title?: string; code?: string };
+  const body = (await res.json()) as LoginReply & { title?: string; code?: string; fields?: string[] };
   if (res.status === 401) throw new ApiError("Wrong organization, login or password.", "UNAUTHENTICATED");
+  const mustUseProvider = ssoRequiredMessage(body);
+  if (mustUseProvider) throw new ApiError(mustUseProvider, "POLICY_DENIED");
   if (!res.ok) throw new ApiError(body.title ?? `Sign-in failed (${res.status})`, body.code);
   return body;
 }
@@ -265,6 +269,8 @@ export const claimWork = (id: string) => post(`staff/work/${encodeURIComponent(i
 export const releaseWork = (id: string) => post(`staff/work/${encodeURIComponent(id)}/release`);
 /** "I have cancelled it in the booking system." */
 export const partnerTold = (id: string) => post(`staff/work/${encodeURIComponent(id)}/partner-told`);
+/** WF-T27 (DEV-649): send the booking system the cancellation; its own answer closes the work. */
+export const sendCancel = (id: string) => post(`staff/work/${encodeURIComponent(id)}/send-cancel`);
 /** Every step of one work item, oldest first (who took it, gave it back, closed it). */
 export const getWorkHistory = (id: string) =>
   v1<BookingHistoryData>(`staff/work/${encodeURIComponent(id)}/history`);
@@ -287,6 +293,8 @@ export async function changePassword(currentPassword: string, newPassword: strin
 export const getSettings = () => v1<ClinicSettings>("staff/settings");
 export const setResponseTarget = (hours: number | null) => post("staff/settings", { hours });
 export const setRegion = (region: string) => post("staff/settings", { region });
+/** The UK nation the site is in ("" clears it): a registration limited to a nation counts only there (DEV-641). */
+export const setNation = (nation: string) => post("staff/settings", { nation });
 export const setPrivilegesEnforced = (on: boolean) => post("staff/settings", { privileges_enforced: on });
 /** The clinic's own waiting-list offer window, 1 to 168 hours, or null for the standard (DEV-366). */
 export const setWaitlistOfferHours = (hours: number | null) =>
@@ -334,8 +342,9 @@ export const createService = (body: {
   mode: string; description: string;
 }) => post("services", body);
 
-export const changeListing = (id: string, action: string, note = "") =>
-  post(`services/${encodeURIComponent(id)}/listing`, { action, note });
+/** forSafety (with "suspend", DEV-643): the listing stays withdrawn until Zoiko's clinical safety officer clears it. */
+export const changeListing = (id: string, action: string, note = "", forSafety = false) =>
+  post(`services/${encodeURIComponent(id)}/listing`, forSafety ? { action, note, for_safety: true } : { action, note });
 export const setServiceStatus = (id: string, status: "active" | "inactive") =>
   post(`services/${encodeURIComponent(id)}/status`, { status });
 
@@ -488,6 +497,11 @@ export interface CrossCase {
   id: string; state: "open" | "confirmed" | "not_same"; factors: string[]; person: string;
   my_answer: "" | "same" | "not_same"; their_answer_given: boolean; other_organization: string | null;
   created_at: string; patient: { initials: string; birth_year: string };
+  /** A guide for the reviewer only (DEV-621): it never links anything. Weights in bits. */
+  score: {
+    total: number; band: "strong" | "possible" | "weak" | "below";
+    reasons: { field: string; outcome: "agree" | "disagree" | "unknown"; weight: number }[];
+  };
 }
 export const getCrossMatching = () =>
   v1<{ active: boolean; can_set: boolean; cases: CrossCase[] }>("staff/cross-matching");
@@ -737,10 +751,30 @@ export const reportContactProblem = (person: string, body: { channel: string; ki
 export interface ContactTask {
   id: string; person: string; name: string; phone: string; notice_kind: string; reason: "asked" | "no_channel";
   status: "open" | "done"; outcome: string; note: string; recorded_by: string;
-  needs: { preferred_way: string; needs: string[]; note: string };
+  needs: { preferred_way: string; needs: string[]; note: string; language?: string };
+  /** DEV-620: needs the app cannot meet itself (braille, interpreters): a person arranges them. */
+  arrange?: string[];
 }
 export const getContactTask = (id: string) =>
   v1<{ task: ContactTask; outcomes: string[] }>(`staff/contact-tasks/${enc(id)}`);
+/** The printable letter for a contact task (DEV-620), in large print or easy read as the patient
+ *  needs. The browser cannot send the login with a plain link, so it is fetched here and shown in
+ *  a new tab to print. Making it is audited. */
+export async function openContactLetter(id: string): Promise<void> {
+  if (!current) throw new ApiError("Not signed in", "UNAUTHENTICATED");
+  const tab = window.open("", "_blank");
+  if (!tab) throw new ApiError("Allow pop-ups for this site to open the letter");
+  try {
+    const res = await fetch(`/api/v1/staff/contact-tasks/${enc(id)}/letter`, { headers: { Authorization: `Bearer ${current.token}` } });
+    if (!res.ok) throw new ApiError(`Could not make the letter (${res.status})`);
+    const url = URL.createObjectURL(new Blob([await res.text()], { type: "text/html" }));
+    tab.location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    tab.close();
+    throw e;
+  }
+}
 export const recordContactTask = (id: string, body: { outcome: string; note: string }) =>
   post<{ task: ContactTask }>(`staff/contact-tasks/${enc(id)}`, body);
 
@@ -881,6 +915,8 @@ export const decideRetentionBatch = (batch: string, step: "approve" | "withdraw"
 export interface BookingSystem {
   system: string; options: { key: string; label: string }[]; can_set: boolean;
   partner_decides: boolean;   // DEV-229: false when the system is down or its market lapsed
+  /** AT-27 (DEV-630): why it is not deciding, so staff are told. "" when it decides or none is chosen. */
+  partner_off_reason?: "" | "down" | "not_certified" | "market";
 }
 export interface PartnerOperation {
   public_id: string; connector_key: string; operation_type: string; subject_ref: string;
@@ -907,7 +943,9 @@ export interface ConnectorCircuit {
   connector_key: string; state: "closed" | "open" | "trial" | "halted";
   failures: number; last_code: string; open_until: string | null;
 }
-export const getCircuits = () => v1<{ circuits: ConnectorCircuit[]; can_act: boolean }>("staff/connector/circuits");
+/** What is waiting for one partner (C-02, DEV-639): still to send, or waiting for its answer. */
+export interface PartnerBacklog { connector_key: string; waiting: number; waiting_since: string }
+export const getCircuits = () => v1<{ circuits: ConnectorCircuit[]; backlog?: PartnerBacklog[]; can_act: boolean }>("staff/connector/circuits");
 export const resetCircuit = (key: string) =>
   post<{ circuit: ConnectorCircuit }>(`staff/connector/circuits/${encodeURIComponent(key)}/reset`);
 
@@ -982,6 +1020,32 @@ export const twoStepApi = makeTwoStepApi(
 export interface TwoStepRule { required: boolean; staff_without_two_step: number; can_set: boolean; mine_on: boolean }
 export const getTwoStepRule = () => v1<TwoStepRule>("staff/two-step-rule");
 export const setTwoStepRule = (required: boolean) => post<TwoStepRule>("staff/two-step-rule", { required });
+/** The customer's rule: organization sign-in required for every staff login (DEV-614). */
+export interface SsoRule {
+  required: boolean; enforced: boolean; providers_offered: number; mine_linked: boolean;
+  staff_without_sso: number; can_set: boolean;
+}
+/** A reviewed result's follow-up nobody accepted in time: the administrator hands it on (DEV-615). */
+export const getResultHandoffs = (id: string) => v1<ResultHandoffData>(`exchange/requests/${encodeURIComponent(id)}/handoff`);
+export const handOnResult = (id: string, body: { to: string; fallback: string; note: string }) =>
+  post<{ handoff: unknown }>(`exchange/requests/${encodeURIComponent(id)}/handoff`, body);
+/** The clinic's patients with contact or access needs (TC39, DEV-617), narrowed to one need or way. */
+export interface ContactNeedsRow {
+  person: string; name: string; preferred_way: string; needs: string[]; note: string; updated_at: string;
+  /** DEV-620: the interpreter's language if recorded, and the needs a person must arrange. */
+  language?: string; arrange?: string[];
+}
+export interface ContactNeedsPage { patients: ContactNeedsRow[]; needs: string[]; ways: string[]; next_cursor?: string | null }
+/** Paged (DEV-620): 50 at a time, newest recorded first; pass the cursor for older ones. */
+export const getContactNeedsList = (need = "", way = "", cursor?: string | null) => {
+  const q = new URLSearchParams();
+  if (need) q.set("need", need);
+  if (way) q.set("way", way);
+  const qs = q.toString();
+  return v1<ContactNeedsPage>(pagePath(`staff/contact-needs${qs ? `?${qs}` : ""}`, cursor));
+};
+export const getSsoRule = () => v1<SsoRule>("staff/sso-rule");
+export const setSsoRule = (required: boolean) => post<SsoRule>("staff/sso-rule", { required });
 
 // ------------------------------------------------------------------ short-term support access (DEV-381)
 export interface SupportAccessRow {

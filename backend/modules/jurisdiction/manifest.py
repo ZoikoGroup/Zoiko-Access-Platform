@@ -50,6 +50,29 @@ def check_identity(pack_ref: str, country: str, service: str) -> None:
         raise _bad("service")
 
 
+MAX_ALTERNATIVES, LABEL_LENGTH = 5, (3, 60)
+
+
+def _alternatives(given: Any) -> list[dict[str, str]]:
+    """GHE-08 AT47 (DEV-654): approved other numbers for when the emergency number cannot be used
+    or is not the right one (a crisis line, a non-emergency medical line), each a short plain label
+    and a number, in the order to show them. A qualified person approves them with the pack."""
+    if not isinstance(given, list) or len(given) > MAX_ALTERNATIVES:
+        raise _bad("settings.emergency_alternatives")
+    out = []
+    for item in given:
+        if not isinstance(item, dict) or set(item) != {"label", "number"}:
+            raise _bad("settings.emergency_alternatives")
+        label = " ".join(str(item["label"]).split())
+        number = str(item["number"]).replace(" ", "")
+        if (not LABEL_LENGTH[0] <= len(label) <= LABEL_LENGTH[1]
+                or any(ch in "<>{}" or not ch.isprintable() for ch in label)
+                or not _NUMBER.match(number)):
+            raise _bad("settings.emergency_alternatives")
+        out.append({"label": label, "number": number})
+    return out
+
+
 def _wordings(given: Any) -> dict[str, str]:
     """Emergency wording per language (GHE-12 WF-T57, DEV-591): plain sentences a qualified person
     wrote or approved. The system never translates them."""
@@ -68,15 +91,33 @@ def _wordings(given: Any) -> dict[str, str]:
     return out
 
 
+# GHE-13 AT-11 (DEV-659): the manifest shapes this code understands. A pack written for a later
+# (or unknown) shape is refused whole, never read as if it were this one. No version stated means
+# version 1, the shape every pack signed so far has.
+SCHEMA_VERSIONS = frozenset({1})
+
+
 def normalize(raw: Any) -> dict[str, Any]:
-    """Return the manifest in one canonical shape, or refuse it. Unknown keys are refused."""
-    if not isinstance(raw, dict) or set(raw) - {"settings", "capabilities", "evidence", "validity"}:
+    """Return the manifest in one canonical shape, or refuse it. Unknown keys are refused, and so
+    is a schema version this code does not support (AT-11)."""
+    if not isinstance(raw, dict) or set(raw) - {
+            "settings", "capabilities", "evidence", "validity", "schema_version"}:
         raise _bad("manifest")
+    version = raw.get("schema_version", 1)
+    if isinstance(version, bool) or not isinstance(version, int) or version not in SCHEMA_VERSIONS:
+        raise _bad("schema_version")
     settings = raw.get("settings") or {}
     if not isinstance(settings, dict) or set(settings) - {
-        "data_request_days", "emergency_number", "default_language", "time_zone", "emergency_text"
+        "data_request_days", "emergency_number", "default_language", "time_zone", "emergency_text",
+        "min_group",                    # GHE-16 TC55 (DEV-652): smallest group a count may show
+        "emergency_alternatives",       # GHE-08 AT47 (DEV-654): other numbers to call
     }:
         raise _bad("settings")
+    alternatives = _alternatives(settings.get("emergency_alternatives") or [])
+    group = settings.get("min_group")
+    if group is not None and (isinstance(group, bool) or not isinstance(group, int)
+                              or not 2 <= group <= 1000):
+        raise _bad("settings.min_group")
     days = settings.get("data_request_days")
     if days is not None and (isinstance(days, bool) or not isinstance(days, int)
                              or not 1 <= days <= 365):
@@ -129,6 +170,10 @@ def normalize(raw: Any) -> dict[str, Any]:
                             "default_language": str(language), "time_zone": str(zone)}
     if wordings:        # left out when empty, so packs signed before keep their fingerprint
         kept["emergency_text"] = wordings
+    if group is not None:                                   # the same: only when it is stated
+        kept["min_group"] = group
+    if alternatives:
+        kept["emergency_alternatives"] = alternatives
     return {
         "settings": kept,
         "capabilities": capabilities, "evidence": evidence, "validity": {"expires_on": expires},

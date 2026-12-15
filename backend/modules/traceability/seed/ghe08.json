@@ -372,8 +372,8 @@
   "req_id": "AT47",
   "group": "Acceptance",
   "title": "Unavailable emergency contact shows approved local alternatives.",
-  "status": "partly",
-  "evidence": "The patient Help page shows the local emergency number only when a signed, current country pack for the clinic's country states one, and nothing when there is none or when packs disagree; the general wording \"not an emergency service, call your local number\" always stays (DEV-185, test_emergency_number.py). There is no list of alternatives (a crisis line, a hospital) and no check that a number is reachable."
+  "status": "met",
+  "evidence": "The patient Help and Emergency pages show the local emergency number only when a signed, current country pack sets it, and now also the pack's approved local alternatives (up to five, labelled), shown only when every applicable pack agrees (DEV-654, test_emergency_number.py)."
  },
  {
   "source": "GHE-08",

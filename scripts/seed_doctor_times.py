@@ -1,7 +1,7 @@
 """Give each demo organization a doctor with appointment times. DEVELOPMENT ONLY.
 
-    Demo Clinic   venkydoctor@gmail.com   demo@123   (already exists)
-    appolo        appolodoctor@gmail.com  demo@123   (created here)
+    Demo Clinic   venkydoctor@example.org   demo@123   (already exists)
+    appolo        appolodoctor@example.org  demo@123   (created here)
 
 Six 30-minute General Physician times are added for each doctor, three days from now, through the
 real staff API as the organization's receptionist. A patient who books one and a receptionist who
@@ -19,8 +19,8 @@ API = "http://127.0.0.1:8000/api/v1/"
 PASSWORD = "demo@123"
 PLAN = (
     # organization, doctor login, receptionist login, create the doctor here?
-    ("Demo Clinic", "venkydoctor@gmail.com", "reception@gmail.com", False),
-    ("appolo", "appolodoctor@gmail.com", "reception@appolo.example.org", True),
+    ("Demo Clinic", "venkydoctor@example.org", "reception@example.org", False),
+    ("appolo", "appolodoctor@example.org", "reception@appolo.example.org", True),
 )
 
 

@@ -22,6 +22,22 @@ export function ApprovedWording({ emergency }: { emergency: Emergency }) {
   );
 }
 
+/** Other approved numbers (AT47, DEV-654), shown only when the country pack lists them. The labels
+ *  are the pack's own words, approved with it; nothing is added here. */
+export function Alternatives({ items }: { items?: { label: string; number: string }[] }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <div>
+      <p>{t("help.otherNumbers")}</p>
+      <ul>
+        {items.map((a) => (
+          <li key={a.number}>{a.label}: <a href={`tel:${a.number.replace(/[^+0-9]/g, "")}`}><bdi dir="ltr">{a.number}</bdi></a></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function EmergencyNumber({ number }: { number: string | null }) {
   if (!number) return null;
   return <p>{t("help.yourNumber")} <a href={`tel:${number.replace(/[^+0-9]/g, "")}`}><bdi dir="ltr"><b>{number}</b></bdi></a>.</p>;

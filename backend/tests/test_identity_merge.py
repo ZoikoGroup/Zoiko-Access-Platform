@@ -134,7 +134,7 @@ def test_a_critical_case_cannot_be_merged_before_the_second_reviewer(reg):
     reg.decide("confirm_same", subject="desk")
     case = reg.case()["public_id"]
     assert merge(reg, case).status_code == 409              # one reviewer so far
-    reg.decide("confirm_same", subject="desk2")
+    reg.decide("confirm_same", subject="boss")              # the administrator agrees (AT-14)
     assert merge(reg, case).status_code == 200
 
 

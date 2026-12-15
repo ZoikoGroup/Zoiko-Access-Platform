@@ -81,6 +81,16 @@ def _withdraw_from_partner(booking_ref: str) -> None:
                   subject_ref=op["public_id"], due_at=_due(op["organization_ref"]))
 
 
+def _cancel_confirmed(operation_ref: str) -> None:
+    """WF-T27 (DEV-649): the booking system itself confirmed that the appointment is cancelled, so
+    the job of telling it is done. Only the partner's own word counts: a person settling the
+    cancellation by hand does not close it here (they record that they told it)."""
+    op = connector.get_operation(operation_ref)
+    if op["operation_type"] != "booking.cancel" or not op["source_confirmed"]:
+        return
+    close_item(kind=Kind.TELL_CANCELLED, subject_ref=op["subject_ref"], actor_ref="system")
+
+
 def on_referral_event(event: PublishedEvent) -> None:
     ref = str(event.payload.get("referral_ref", ""))
     try:
@@ -159,6 +169,8 @@ def on_partner_event(event: PublishedEvent) -> None:
             close_item(kind=Kind.SETTLE_PARTNER_OPERATION, subject_ref=ref)
             if event.event_type == "connector.operation.rejected.v1":    # it holds nothing
                 close_item(kind=Kind.TELL_CANCELLED, subject_ref=ref, status=Status.CANCELLED)
+            elif event.event_type == "connector.operation.confirmed.v1":
+                _cancel_confirmed(ref)
     except ZoikoError as exc:
         _gone(exc)
 

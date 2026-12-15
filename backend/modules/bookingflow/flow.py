@@ -29,6 +29,7 @@ from modules.scheduling import api as scheduling
 from modules.trust import api as trust
 
 OPERATION_TYPE = "booking.confirm"
+CANCEL_TYPE = "booking.cancel"          # WF-T27 (DEV-649): "that appointment is off"
 WRITE_BOOKING = "write:booking"
 MANUAL = "manual_resolution"            # a connector operation a person settled by hand
 LABELS = {"simulator": "Pretend partner (development only)"}
@@ -79,6 +80,23 @@ def partner_decides(organization_ref: str) -> bool:
     staff confirm by hand: the alternate path."""
     system = system_of(organization_ref)
     return bool(system) and not connector.is_down(system) and market_allows(system)
+
+
+def partner_off_reason(organization_ref: str) -> str:
+    """Why a chosen booking system is not deciding, so staff are told (GHE-04 AT-27, DEV-630):
+    "" (it decides, or none is chosen), "down" (paused or halted, DEV-221), "not_certified" (no
+    live certification with an approved contract for bookings in this country, DEV-230, DEV-611)
+    or "market" (the country pack no longer allows partner bookings, DEV-229)."""
+    system = system_of(organization_ref)
+    if not system:
+        return ""
+    if connector.is_down(system):
+        return "down"
+    if connector.is_simulated(system):
+        return ""
+    if not _certified_here(system):
+        return "not_certified"
+    return "" if market_allows(system) else "market"
 
 
 def choose_system(organization_ref: str, system: str, *, by: str,
@@ -133,6 +151,37 @@ def ask_provider(
         requested_by_ref=actor_public_id, decision=decision, authorized_as=WRITE_BOOKING,
         receipt_subject_ref=booking["person_ref"])
     return stages([booking_ref])[booking_ref]
+
+
+def tell_provider_cancelled(
+    *, operation_ref: str, actor_public_id: str, decision: policy.Decision
+) -> dict[str, Any]:
+    """GHE-12 WF-T27 (DEV-649): an appointment was cancelled (or moved) after the clinic's booking
+    system may already have been asked to confirm it (`operation_ref`). Staff send the system a
+    cancellation, through the same connector, instead of only doing it in the partner's own
+    screens. References only: which booking, and the partner's own id for it. The work item to
+    tell the partner closes only when the PARTNER confirms the cancellation (the workflow module
+    listens); a refusal or no answer leaves it with a person. Sending twice sends once."""
+    if decision.role_code not in CONFIRMING_ROLES:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    asked = connector.get_operation(operation_ref)
+    if asked["operation_type"] != OPERATION_TYPE:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    booking = scheduling.get_booking(asked["subject_ref"])
+    org = booking["slot"]["organization_ref"]
+    if asked["organization_ref"] != org:
+        raise ZoikoError(ErrorCode.NOT_FOUND)                      # never another clinic's
+    if booking["status"] != "cancelled":
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)               # it is still wanted
+    request = {"booking_ref": booking["public_id"], "cancels": operation_ref}
+    if asked["partner_ref"]:
+        request["partner_ref"] = asked["partner_ref"]
+    return connector.request_operation(
+        connector_key=asked["connector_key"], operation_type=CANCEL_TYPE,
+        subject_ref=operation_ref, organization_ref=org,
+        idempotency_key=f"cancel-{operation_ref}", request=request,
+        requested_by_ref=actor_public_id, decision=decision, authorized_as=WRITE_BOOKING,
+        receipt_subject_ref=booking["person_ref"])
 
 
 def stages(booking_refs: list[str]) -> dict[str, dict[str, str]]:

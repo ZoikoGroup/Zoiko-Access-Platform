@@ -288,3 +288,38 @@ def test_when_the_key_service_fails_nothing_is_readable_and_nothing_leaks(settin
     with pytest.raises(crypto.CryptoError) as caught:
         crypto.encrypt("hello", tenant_id="t-1", context="x")
     assert str(caught.value) == ""
+
+
+# ------------------------------------------------------------------ cell and digest binding
+def test_the_deploy_gate_refuses_a_release_for_another_cell(world):
+    """GHE-18 F-08 (DEV-633): a release signed for another cell is refused here, even with every
+    signature in place."""
+    rel = release(world, cell="OTHER-01")
+    sign_g3(world, rel)
+    with pytest.raises(CommandError, match="different cell"):
+        gate(release=rel["release_ref"], build=rel["build"])
+
+
+def test_the_deploy_gate_checks_the_signed_digest(world):
+    rel = release(world)
+    sign_g3(world, rel)
+    good = rel["tuple_digest"]
+    assert "approved" in gate(release=rel["release_ref"], build=rel["build"], digest=good)
+    assert "approved" in gate(release=rel["release_ref"], build=rel["build"],
+                              digest=good.upper())
+    with pytest.raises(CommandError, match="different release"):
+        gate(release=rel["release_ref"], build=rel["build"], digest="0" * 64)
+
+
+def test_a_release_record_changed_after_signing_is_refused(world):
+    """The stored digest no longer matches what the record now says: the pack binding is
+    broken, so nothing is deployed even though every signature is in place."""
+    from foundation.cell_context import tenant_transaction
+    from modules.readiness.models import Release
+    rel = release(world)
+    sign_g3(world, rel)
+    with tenant_transaction(world.ctx):
+        Release.objects.filter(release_ref=rel["release_ref"]).update(
+            capabilities=["booking", "prescribing"])
+    with pytest.raises(CommandError, match="no longer matches"):
+        gate(release=rel["release_ref"], build=rel["build"])

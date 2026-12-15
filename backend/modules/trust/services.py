@@ -443,6 +443,29 @@ def region_of(organization_public_id: str) -> str:
     ).values_list("region", flat=True).first() or "")
 
 
+def nation_of(organization_public_id: str) -> str:
+    """The site's UK nation code (DEV-641), or "" when not set."""
+    ctx = require_context()
+    return str(Organization.objects.filter(
+        public_id=organization_public_id, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id
+    ).values_list("nation", flat=True).first() or "")
+
+
+def set_nation(organization_public_id: str, nation: Any, *, by: str) -> str:
+    """The UK nation this site is in, from the fixed list (DEV-641). "" clears it."""
+    from .models import Nation
+
+    if nation not in ("", *Nation.values):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["nation"])
+    with transaction.atomic():
+        org = _own(Organization, organization_public_id)
+        org.nation = nation
+        org.entity_version += 1
+        org.save(update_fields=["nation", "entity_version", "updated_at"])
+        _audit(by, "organization.set_nation", "organization", org.public_id)
+    return str(nation)
+
+
 def set_region(organization_public_id: str, region: Any, *, by: str) -> str:
     """The region this site serves, in the clinic's own words (DEV-368). "" clears it."""
     if not isinstance(region, str) or len(region.strip()) > 60 or any(

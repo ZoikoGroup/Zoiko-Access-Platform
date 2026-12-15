@@ -1,7 +1,7 @@
 // The platform console menu. `live` screens show real backend data; the rest say what they wait for.
 import { t } from "@shared/i18n";
 
-export type PageId = "overview" | "customers" | "partnerchecks" | "purposes" | "incidents" | "inquiries" | "hazards" | "releases" | "packs" | "connectors" | "codemaps" | "attempts" | "egress" | "aipermits" | "responsibilities" | "templates" | "support" | "levels" | "readiness" | "matrix" | "settings" | "account";
+export type PageId = "overview" | "customers" | "partnerchecks" | "purposes" | "incidents" | "inquiries" | "hazards" | "releases" | "packs" | "connectors" | "codemaps" | "safetyholds" | "attempts" | "egress" | "aipermits" | "responsibilities" | "templates" | "support" | "levels" | "readiness" | "matrix" | "settings" | "account";
 
 export interface NavItem {
   id: PageId;
@@ -26,6 +26,7 @@ export const NAV: NavItem[] = [
   { id: "packs", get label() { return t("plat.packs.countryPacks"); }, icon: "compliance", live: true },
   { id: "connectors", get label() { return t("plat.connectors.partnerSystems"); }, icon: "integrations", live: true },
   { id: "codemaps", get label() { return t("plat.codeMaps.codeMapping"); }, icon: "integrations", live: true },
+  { id: "safetyholds", get label() { return t("plat.safetyHolds.title"); }, icon: "shield", live: true },
   { id: "attempts", get label() { return t("plat.deliveryAttempts.deliveryAttempts"); }, icon: "integrations", live: true },
   { id: "egress", get label() { return t("plat.egress.outgoingAddresses"); }, icon: "integrations", live: true },
   { id: "aipermits", get label() { return t("plat.aiPermits.aiPermits"); }, icon: "integrations", live: true },

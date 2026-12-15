@@ -708,6 +708,13 @@ INTERPRETATION_FLAG = {
 
 # An HL7 v2 abnormal flag this system does not know, carried through so that it is not lost.
 HL7_FLAG_SYSTEM = "urn:hl7v2:local:flag"
+# Content that would set a value's priority but could not be read (GHE-08 AT23, DEV-622): a value
+# the lab sent as a number that is not one ("value"), or a normal range in no form we read
+# ("range"). Carried as an interpretation, so the rating below cannot be worked out from it.
+UNREAD_SYSTEM = "urn:zoiko:unread"
+# The flag of a result or value whose priority could not be read: a person must read it. Never
+# routine, never guessed critical (GHE-08 AT23, DEV-622).
+UNREADABLE = "unreadable"
 _RATINGS = {
     **dict.fromkeys(("aa", "hh", "ll", "crit", "critical"), "critical"),
     **dict.fromkeys(("a", "h", "l", "abnormal", "pos", "positive", "high", "low"), "abnormal"),
@@ -732,8 +739,12 @@ def rating_of(resource: dict[str, Any]) -> str | None:
             known = [_RATINGS[code] for c in codings
                      if (code := str(c["code"]).strip().lower()) in _RATINGS]
             found.update(known)
-            # A conclusion may also carry a diagnosis code, which is no rating at all.
-            if codings and not known and (where == "interpretation" or any(
+            # An interpretation is only ever a rating: one code in it we cannot read is enough
+            # (DEV-622), even beside one we can. A conclusion may also carry a diagnosis code,
+            # which is no rating at all.
+            if where == "interpretation" and len(known) < len(codings):
+                unknown = True
+            elif codings and not known and (where == "interpretation" or any(
                     c.get("system") in (None, "", INTERPRETATION_SYSTEM, HL7_FLAG_SYSTEM)
                     for c in codings)):
                 unknown = True
@@ -898,27 +909,62 @@ def report_of(resource: dict[str, Any]) -> dict[str, Any]:
                 if e["resource"].get("resourceType") == "DiagnosticReport")
 
 
-def values_of(resource: dict[str, Any]) -> list[dict[str, Any]]:
-    """The measured values of a valid Bundle, in the order the report lists them: name, SNOMED CT
-    code, value, unit, normal range and the lab's flag. A single report has none."""
+def observations_of(resource: dict[str, Any]) -> list[dict[str, Any]]:
+    """The Observations of a valid Bundle, in the order the report lists them. A single report has
+    none."""
     if resource.get("resourceType") != "Bundle":
         return []
     report = report_of(resource)
     by_id = {e["resource"].get("id"): e["resource"] for e in resource["entry"]
              if e["resource"].get("resourceType") == "Observation"}
+    return [by_id[ref["reference"][len("Observation/"):]] for ref in report.get("result") or []]
+
+
+def unit_of(quantity: Any) -> str:
+    """The unit a quantity is stated in, for checking it (DEV-622): its coded unit (UCUM) when it
+    has one, else the unit as written; "" when it states none. Compared exactly, never guessed."""
+    if not isinstance(quantity, dict):
+        return ""
+    for key in ("code", "unit"):
+        if isinstance(quantity.get(key), str) and quantity[key].strip():
+            return str(quantity[key]).strip()
+    return ""
+
+
+def _value_flag(o: dict[str, Any]) -> str:
+    """One value's flag. A critical code always wins; then a code this system cannot read makes it
+    "unreadable" (GHE-08 AT23): it is never left blank, which would read as nothing wrong."""
+    known: list[str] = []
+    unknown = False
+    for concept in o.get("interpretation") or []:
+        for c in _codings(concept):
+            code = str(c.get("code") or "").strip().lower()
+            if not code:
+                continue
+            flag = INTERPRETATION_FLAG.get(code) or _RATINGS.get(code)
+            if flag is None:
+                unknown = True
+            else:
+                known.append(flag)
+    if "critical" in known:
+        return "critical"
+    if unknown:
+        return UNREADABLE
+    return known[-1] if known else ""
+
+
+def values_of(resource: dict[str, Any]) -> list[dict[str, Any]]:
+    """The measured values of a valid Bundle, in the order the report lists them: name, SNOMED CT
+    code, value, unit, normal range and the lab's flag. A single report has none."""
     out = []
-    for ref in report.get("result") or []:
-        o = by_id[ref["reference"][len("Observation/"):]]
+    for o in observations_of(resource):
         codes = _codings(o.get("code"))
         snomed = next((c["code"] for c in codes if c.get("system") == SNOMED), "")
         name = (o.get("code", {}).get("text") or next(
             (c.get("display") for c in codes if c.get("display")), "") or snomed)[:80]
         q = o.get("valueQuantity") or {}
         rng = (o.get("referenceRange") or [{}])[0]
-        flag = ""
-        for concept in o.get("interpretation") or []:
-            for c in _codings(concept):
-                flag = INTERPRETATION_FLAG.get(str(c.get("code", "")).lower(), flag)
+        flag = _value_flag(o)
         out.append({
             "name": name,
             "code": snomed,

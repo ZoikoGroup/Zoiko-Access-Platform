@@ -53,7 +53,7 @@ export function Handoffs() {
           {data === null ? <div className="empty">{t("common.loading")}</div> : data.incoming.length === 0 ? <div className="empty">{t("clin.hand.nothingWaiting")}</div> : data.incoming.map((h) => (
             <div key={h.id} className="appt">
               <div className="info">
-                <b>{t("clin.hand.fromLine", { patient: h.patient_name || t("clin.hand.aPatient"), from: h.from_name ?? "" })} {h.kind === "discharge" && <Pill kind="info">{t("clin.hand.dischargePill")}</Pill>}</b>
+                <b>{t("clin.hand.fromLine", { patient: h.patient_name || t("clin.hand.aPatient"), from: h.from_name ?? "" })} {h.kind === "discharge" && <Pill kind="info">{t("clin.hand.dischargePill")}</Pill>}{h.kind === "result" && <Pill kind="warn">{t("clin.hand.resultPill")}</Pill>}</b>
                 <small>{h.note}</small>
                 {h.kind === "discharge" && <small>{t("clin.hand.careStartsLine", { date: h.start_date ?? "", contact: h.safeguarding_contact ?? "" })}</small>}
                 <small>{t("clin.hand.answerBy", { when: when(h.due_at) })}</small>

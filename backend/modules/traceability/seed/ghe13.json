@@ -116,8 +116,8 @@
   "req_id": "T-15",
   "group": "Authentication and authorization",
   "title": "Embedded SDK source and sample apps contain no long-lived production secret.",
-  "status": "partly",
-  "evidence": "Every commit is scanned for secrets in the build (CI, gitleaks). There is no embedded SDK or sample app to check."
+  "status": "met",
+  "evidence": "There is no separate SDK: the five web apps and their shared code are the clients that ship to devices. A test scans their source, public files and build settings for cloud and provider keys, private keys, secret-looking values assigned in code and VITE_ settings named as secrets (Vite puts every VITE_ value in the bundle), and proves the scanner catches each kind (DEV-653, test_no_client_secrets.py). Sign-in tokens are short-lived and come from the server at run time."
  },
  {
   "source": "GHE-13",
@@ -332,8 +332,8 @@
   "req_id": "T-42",
   "group": "Sandbox and certification",
   "title": "Mock server produces reproducible signature/timeout/duplicate/mismatch cases.",
-  "status": "partly",
-  "evidence": "test_webhooks.py, test_partner_events.py: the tests use a fake partner that produces signature, timeout, duplicate and mismatch cases repeatably. No mock server is shipped."
+  "status": "met",
+  "evidence": "A partner mock server ships: `backend/tools/partner_mock.py`, standard library only (DEV-627). `serve` stands in for `POST /api/v1/partner-events` and answers exactly as Zoiko does (413, one 401 for every identity failure including a v2 audience for another region and a 5-minute clock limit, 202, 202 duplicate, 409 mismatch, 422 held); a header forces a timeout, a 503 or a 429. `send` posts signed webhooks to the partner's receiver: valid, duplicate, mismatch, bad signature, stale and unknown key, with fixed time and seed so every run is the same. Its signing is checked against Zoiko's own code (test_partner_mock.py, 20 tests)."
  },
  {
   "source": "GHE-13",
@@ -356,8 +356,8 @@
   "req_id": "T-45",
   "group": "Sandbox and certification",
   "title": "Missing or failed clinical hazard test blocks activation for affected feature.",
-  "status": "partly",
-  "evidence": "A hazard cannot be accepted without a verified control naming a test that exists, and a test that disappears shows as a gap (test_hazard_controls.py). A failing test does not itself switch a feature off."
+  "status": "met",
+  "evidence": "Activation needs the named hazard test to exist (DEV-382, DEV-143). Accepting a hazard now also needs the latest CI result of every verified control's test to be passed: a failed latest run blocks acceptance, a test never run in CI does not (DEV-656, test_hazard_controls.py). The platform Hazards page shows each control's CI result."
  },
  {
   "source": "GHE-13",
@@ -452,8 +452,8 @@
   "req_id": "T-57",
   "group": "Clinical safety and user-facing claims",
   "title": "Patient status distinguishes received / accepted / in progress / clinician reviewed / handoff accepted.",
-  "status": "partly",
-  "evidence": "A request between a clinic and a partner moves through requested, accepted, in progress, result available and reviewed by a clinician as separate states, and delivery is never treated as review. The clinic, its doctors, the partner and now the patient (in the patient app) each see the status in words that do not overstate it: a ready result is described as not yet reviewed (test_exchange.py, browser robot 21). The clinical hand-off acknowledgement step is not built."
+  "status": "met",
+  "evidence": "A request between a clinic and a partner moves through requested, accepted, in progress, result available and reviewed by a clinician as separate states, and delivery is never treated as review. The clinic, its doctors, the partner and now the patient (in the patient app) each see the status in words that do not overstate it: a ready result is described as not yet reviewed (test_exchange.py, browser robot 21). After the review, a doctor may hand the follow-up to a named colleague, who accepts it; the patient sees \"follow-up accepted by\" only once it is accepted, and an unaccepted hand-off goes to the clinic administrator after 24 hours (DEV-615, test_result_handoff.py)."
  },
  {
   "source": "GHE-13",
@@ -492,8 +492,8 @@
   "req_id": "T-62",
   "group": "Clinical safety and user-facing claims",
   "title": "Local market or capability suspension stops new operations and invokes configured human fallback.",
-  "status": "partly",
-  "evidence": "A workflow whose definition needs country-pack capabilities stops moving forward when the pack that allowed it is suspended or expires (403 JURISDICTION_INACTIVE, nothing moves); it can still be cancelled or blocked, and one that needs no pack is untouched (test_workflow_packs.py). Nothing assigns the stopped work to a person automatically: the human fallback is the existing cancel, block and escalation steps."
+  "status": "met",
+  "evidence": "A workflow whose definition needs country-pack capabilities cannot start or move forward when its market no longer has them (DEV-156), but can still be cancelled. The worker now hands each such live workflow to a person: it is marked at risk, one escalation opens for its owner (or someone present), who is emailed with the approved workflow_stopped message, and it is never escalated twice (DEV-661, test_workflow_packs.py)."
  },
  {
   "source": "GHE-13",

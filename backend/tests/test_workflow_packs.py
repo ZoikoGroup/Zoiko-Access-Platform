@@ -216,3 +216,36 @@ def test_a_workflow_that_needs_no_pack_is_never_stopped_by_one(world, p):
     define(p, None, key="plain-flow")
     inst = json.loads(start(p, key="plain-flow").content)["instance"]
     assert advance_to(p, inst, "validated").status_code == 200
+
+
+# ------------------------------------------------------------------ T-62: handed to a person
+def stops(p):
+    from modules.orchestration import api as orchestration
+    with tenant_transaction(p.clinic.ctx):
+        return orchestration.escalate_market_stops()
+
+
+def test_a_stopped_workflow_is_marked_at_risk_and_its_owner_is_told_once(world, p):
+    from tests.test_orchestration import escalations
+    from tests.test_overdue_alert import give_address, mail
+    define(p, ["booking"])
+    pack = signed(world, ref="gb-care-navigation", manifest=manifest_with("booking"))
+    set_country(world, p, "GB")
+    inst = json.loads(start(p).content)["instance"]
+    give_address(p, p.desk, "desk@clinic.example")
+    assert stops(p) == 0                                                # the pack is in force
+    step(world, pack, "suspend", "iyer", note="Regulator query")
+    assert stops(p) == 1
+    assert stops(p) == 0                                                # not escalated twice
+    [esc] = escalations(p)
+    assert esc["status"] == "open" and esc["alerted_at"]
+    assert fetch(p, inst, who="ops")["instance"]["overlay"] == "at_risk"
+    [(to, kind, body)] = mail(p)
+    assert (to, kind) == ("desk@clinic.example", "workflow_stopped")
+    assert "subject-0001" not in body
+
+
+def test_a_workflow_that_needs_no_pack_is_never_escalated_for_one(world, p):
+    define(p, None, key="plain-flow")
+    start(p, key="plain-flow")
+    assert stops(p) == 0

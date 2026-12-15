@@ -151,6 +151,34 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "Sign in to see it: {app_url}/?page=incidents" + _SIGN,
         {"app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
     EmailTemplate(
+        "workflow_overdue", ADMIN, "staff", "A step you are responsible for is overdue",
+        "Hello,\n\nA step in a care journey at {name} that you are responsible for has been "
+        "overdue since {day}. Please take it, or hand it to someone who can, in the staff app: "
+        "{app_url}" + _SIGN,
+        {"name": _NAME, "day": _DAY,
+         "app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
+    EmailTemplate(
+        "workflow_stopped", ADMIN, "staff", "A care journey you are responsible for has stopped",
+        "Hello,\n\nSince {day}, a care journey at {name} that you are responsible for cannot move "
+        "forward, because the country rules that allowed it are no longer in force. Please decide "
+        "what should happen to it, in the staff app: {app_url}" + _SIGN,
+        {"name": _NAME, "day": _DAY,
+         "app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
+    EmailTemplate(
+        "workflow_unreachable", ADMIN, "staff", "Nobody could be reached for an overdue care step",
+        "Hello,\n\nSince {day}, a care step at {name} has been overdue, and neither the person "
+        "responsible nor their backup could be reached. Please make sure someone takes it on, in "
+        "the staff app: {app_url}" + _SIGN,
+        {"name": _NAME, "day": _DAY,
+         "app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
+    EmailTemplate(
+        "incident_restored", ADMIN, "staff", "Zoiko Access: service restored",
+        "Hello,\n\nAn incident that affected your organization's use of Zoiko Access, starting "
+        "on {since}, was resolved on {day}. The service is working normally again.\n\n"
+        "If you see anything still wrong, or want to know more, contact Zoiko support."
+        + _SIGN,
+        {"since": _DAY, "day": _DAY}),
+    EmailTemplate(
         "incident_unattended", ADMIN, "staff", "A Zoiko incident has nobody answering for it",
         "Hello,\n\nA serious incident has not been acknowledged by anyone. "
         "Sign in and take it: {app_url}/?page=incidents" + _SIGN,
@@ -221,6 +249,21 @@ def render_email(key: str, values: dict[str, str] | None = None,
     return template, subject, body
 
 
+def text_length(key: str, wording: str, variables: dict[str, re.Pattern[str]]
+                ) -> dict[str, object]:
+    """How many parts a text takes at its longest (each value at its longest allowed shape, with
+    the direction marks a right-to-left translation carries), for the approval screen (TC35,
+    DEV-628). `fits` is False when it would be sent in English instead."""
+    from foundation.sms_length import MAX_PARTS, measure
+    from foundation.texts import _body
+
+    longest = {name: "8" * 8 for name in variables}       # today's only value is a 4-8 digit code
+    body = _body(key, wording, longest)
+    found = measure(body)
+    return {**found.as_dict(), "max_parts": MAX_PARTS,
+            "fits": found.parts <= MAX_PARTS and len(body) <= 320}
+
+
 def catalogue() -> list[dict[str, object]]:
     """Every message Zoiko can send, emails and texts, with its current version and wording."""
     from foundation.texts import TEMPLATES as TEXTS
@@ -235,7 +278,8 @@ def catalogue() -> list[dict[str, object]]:
         out.append({"key": key, "channel": "text", "class": TEXT_CLASSES.get(key, SERVICE),
                     "audience": "any", "subject": "", "body": wording,
                     "variables": sorted(variables), "exposure": "none",
-                    "version": version_of("text", wording, variables)})
+                    "version": version_of("text", wording, variables),
+                    "length": text_length(key, wording, variables)})
     # Translations (DEV-408): each its own entry, approved on its own wording.
     from foundation.message_locales import translated_keys
     from foundation.texts import localized_text
@@ -255,7 +299,8 @@ def catalogue() -> list[dict[str, object]]:
                             "class": TEXT_CLASSES.get(key, SERVICE), "audience": "any",
                             "subject": "", "body": wording, "variables": sorted(variables),
                             "exposure": "none", "version": version_of("text", wording, variables),
-                            "language": lang})
+                            "language": lang,
+                            "length": text_length(text_key, wording, variables)})
     from foundation.measures import catalogue_rows  # report measures (DEV-389)
 
     out.extend(catalogue_rows())

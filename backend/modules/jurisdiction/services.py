@@ -17,6 +17,7 @@ Only Zoiko's own platform staff can use this. The steps and who may take them:
 from __future__ import annotations
 
 import datetime as dt
+import json
 from typing import Any
 
 from django.db import transaction
@@ -54,6 +55,17 @@ def _expired(pack: CountryPack, today: dt.date) -> bool:
     return bool(expires) and dt.date.fromisoformat(str(expires)) < today
 
 
+EXPIRY_WARN_DAYS = 30      # warn this long before a pack's review date (AT-28, DEV-616)
+
+
+def _days_left(pack: CountryPack, today: dt.date) -> int | None:
+    expires = (pack.manifest.get("validity") or {}).get("expires_on")
+    try:
+        return (dt.date.fromisoformat(str(expires)) - today).days if expires else None
+    except ValueError:
+        return None
+
+
 def _in_force(pack: CountryPack, today: dt.date) -> bool:
     """A SIGNED pack counts only while unexpired AND its signature checks out against the exact row
     (DEV-210). A row edited or marked signed in the database by hand counts for nothing."""
@@ -63,6 +75,7 @@ def _in_force(pack: CountryPack, today: dt.date) -> bool:
 def pack_dict(pack: CountryPack, clock: Clock | None = None) -> dict[str, Any]:
     approvals = {a.role: a for a in PackApproval.objects.filter(pack=pack, **_scope())}
     today = utc_now(clock).date()
+    left = _days_left(pack, today) if pack.status == PackStatus.SIGNED else None
     return {
         "public_id": pack.public_id, "pack_ref": pack.pack_ref, "country": pack.country,
         "service": pack.service, "revision": pack.revision, "status": pack.status,
@@ -73,6 +86,8 @@ def pack_dict(pack: CountryPack, clock: Clock | None = None) -> dict[str, Any]:
         "missing": ready_to_sign(pack.manifest) if pack.status in (
             PackStatus.DRAFT, PackStatus.VALIDATED) else [],
         "expired": pack.status == PackStatus.SIGNED and _expired(pack, today),
+        "days_left": left,
+        "expires_soon": left is not None and 0 <= left <= EXPIRY_WARN_DAYS,
         "signature": {"key_id": pack.signing_key_id, "valid": signing.is_valid(pack)}
         if pack.status == PackStatus.SIGNED else None,
     }
@@ -253,8 +268,39 @@ def approve(
                object_type="country_pack", object_ref=row.public_id, outcome=AuditOutcome.ALLOWED,
                details=_features(row))
         if len(existing) + 1 == len(APPROVAL_ROLES):
+            clashes = conflicts(row)
+            if clashes:                       # AT-16: it would contradict a pack in force
+                raise ZoikoError(ErrorCode.VALIDATION_FAILED,
+                                 fields=[f"conflict.{name}" for name in clashes])
             _move(row, PackStatus.SIGNED, actor_public_id, "signed")
         return pack_dict(row)
+
+
+# GHE-13 AT-16 (DEV-660): what two packs for one country must not disagree on. For these a
+# patient would be shown nothing (a wrong number in an emergency is worse than none), so the second
+# pack cannot be signed while it contradicts one in force. Deadlines and the smallest group are not
+# here: for them the strictest pack already wins.
+MUST_AGREE = ("emergency_number", "emergency_alternatives")
+
+
+def conflicts(pack: CountryPack, clock: Clock | None = None) -> list[str]:
+    """The settings on which this pack contradicts another signed, current pack for its country:
+    both state one and they differ (for emergency wording, both state the same language)."""
+    today = utc_now(clock).date()
+    mine = pack.manifest.get("settings", {})
+    out: set[str] = set()
+    for other in CountryPack.objects.filter(
+            country=pack.country, status=PackStatus.SIGNED, **_scope()).exclude(pk=pack.pk):
+        if not _in_force(other, today):
+            continue
+        theirs = other.manifest.get("settings", {})
+        for name in MUST_AGREE:
+            if mine.get(name) and theirs.get(name) and mine[name] != theirs[name]:
+                out.add(name)
+        mine_text, their_text = mine.get("emergency_text") or {}, theirs.get("emergency_text") or {}
+        if any(mine_text[lang] != their_text[lang] for lang in set(mine_text) & set(their_text)):
+            out.add("emergency_text")
+    return sorted(out)
 
 
 def suspend(
@@ -330,6 +376,37 @@ def data_request_days(country: str, clock: Clock | None = None) -> tuple[int, st
     return min(found) if found else None
 
 
+def min_group(country: str, clock: Clock | None = None) -> tuple[int, str] | None:
+    """GHE-16 TC55 (DEV-652): the smallest group an aggregate count may show in this country, set
+    by a SIGNED, current pack, with the pack and revision it came from; None when none states one.
+    If several disagree the strictest (largest) wins. Call with the PLATFORM tenant bound."""
+    if not country:
+        return None
+    today = utc_now(clock).date()
+    found = [
+        (p.manifest["settings"]["min_group"], f"{p.pack_ref}@{p.revision}")
+        for p in CountryPack.objects.filter(country=country, status=PackStatus.SIGNED, **_scope())
+        if p.manifest["settings"].get("min_group") and _in_force(p, today)
+    ]
+    return max(found) if found else None
+
+
+def customer_min_group(tenant_id: Any, clock: Clock | None = None) -> int | None:
+    """The country pack's minimum group for this customer's market (TC55), read in the platform's
+    space like `customer_capabilities`; None when its country's packs state none."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    country = trust.tenant_country(tenant_id)
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if not country or platform is None:
+        return None
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        found = min_group(country, clock)
+    return found[0] if found else None
+
+
 def emergency_number(country: str, clock: Clock | None = None) -> tuple[str, str] | None:
     """The local emergency number a SIGNED, unexpired pack states for this country, with the pack
     that said so, or None (DEV-185). If several packs state different numbers there is no answer:
@@ -347,6 +424,21 @@ def emergency_number(country: str, clock: Clock | None = None) -> tuple[str, str
     if len(numbers) != 1:
         return None
     return next(iter(numbers)), sorted(source for _, source in stated)[0]
+
+
+def emergency_alternatives(country: str, clock: Clock | None = None) -> list[dict[str, str]]:
+    """GHE-08 AT47 (DEV-654): the other numbers SIGNED, unexpired packs for this country approve,
+    in their order. Packs that state different lists give none: a wrong number in a crisis is
+    worse than none, so nothing is merged or guessed. Platform tenant bound."""
+    if not country:
+        return []
+    today = utc_now(clock).date()
+    stated = {
+        json.dumps(p.manifest["settings"]["emergency_alternatives"], sort_keys=True)
+        for p in CountryPack.objects.filter(country=country, status=PackStatus.SIGNED, **_scope())
+        if p.manifest["settings"].get("emergency_alternatives") and _in_force(p, today)
+    }
+    return json.loads(stated.pop()) if len(stated) == 1 else []
 
 
 def emergency_text(country: str, languages: list[str],
@@ -428,8 +520,55 @@ def preflight(ref: str, clock: Clock | None = None) -> dict[str, Any]:
         "status": found.status, "missing": ready_to_sign(found.manifest),
         "would_enable": would, "already_enabled": sorted(today_on),
         "newly_enabled": sorted(set(would) - today_on),
+        "conflicts": conflicts(found, clock),                  # AT-16: signing would be refused
+        "rehearsal": _rehearse(found, clock),
         "changes_nothing": True,
     }
+
+
+class _RollBack(Exception):
+    """Raised inside the rehearsal's savepoint so that everything it did is undone."""
+
+
+def _market(country: str, clock: Clock | None) -> dict[str, Any]:
+    days = data_request_days(country, clock)
+    number = emergency_number(country, clock)
+    group = min_group(country, clock)
+    return {"capabilities": sorted(enabled_capabilities(country, clock)),
+            "emergency_number": number[0] if number else None,
+            "data_request_days": days[0] if days else None,
+            "min_group": group[0] if group else None,
+            "emergency_alternatives": len(emergency_alternatives(country, clock))}
+
+
+def _rehearse(pack: CountryPack, clock: Clock | None) -> dict[str, Any]:
+    """GHE-13 AT-14 (DEV-658): really activate the pack, then undo it. Inside a savepoint the pack
+    is marked signed and really signed, as the second approval would leave it, and the market is
+    read back as every customer would then see it: capabilities, emergency number, data-request
+    deadline, smallest group. Then the savepoint is rolled back, and the market is read again to
+    prove nothing stayed changed. Customers are counted, never named."""
+    from modules.trust import api as trust
+
+    before = _market(pack.country, clock)
+    after: dict[str, Any] = {}
+    try:
+        with transaction.atomic():
+            row = CountryPack.objects.select_for_update().get(pk=pack.pk)
+            row.status = PackStatus.SIGNED
+            signing.sign(row)                # signed for real, as the second approval would
+            row.save(update_fields=["status", "signature", "signing_key_id"])
+            after = _market(pack.country, clock)
+            raise _RollBack
+    except _RollBack:
+        pass
+    unchanged = _market(pack.country, clock) == before and CountryPack.objects.filter(
+        pk=pack.pk, status=pack.status).exists()
+    customers = sum(1 for t in trust.list_tenants()
+                    if t["type"] != "platform" and t["country"] == pack.country
+                    and t["status"] == "active")
+    return {"before": before, "after": after, "customers": customers,
+            "changed": sorted(k for k in before if before[k] != after.get(k)),
+            "rolled_back": unchanged}
 
 
 def list_packs(clock: Clock | None = None) -> list[dict[str, Any]]:

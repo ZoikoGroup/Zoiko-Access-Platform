@@ -108,8 +108,8 @@
   "req_id": "AT-14",
   "group": "Acceptance",
   "title": "Reviewer tries approve own critical match decision",
-  "status": "partly",
-  "evidence": "A critical case needs two different reviewers, a second can overrule the first, and nobody can decide a case about themselves (DEV-180, test_identity.py). There is no separate approver role for critical matches, only \"two different staff\"."
+  "status": "met",
+  "evidence": "A critical case needs two different reviewers, a second can overrule the first, and nobody can decide a case about themselves. The second, deciding confirmation must now come from a clinic administrator or clinician (R13 or R03); front-desk staff can give only the first review, and the console hides the confirm button from them (DEV-655, test_identity.py, test_identity_merge.py)."
  },
  {
   "source": "GHE-06",
@@ -301,15 +301,15 @@
   "group": "Acceptance",
   "title": "Identity provider outage during urgent care",
   "status": "partly",
-  "evidence": "With an outside sign-in provider unreachable, the password still signs a person in (test_identity_failures.py). There is no urgent-care mode, and a person with no password has no other way in."
+  "evidence": "With an outside sign-in provider unreachable, the password still signs a person in (test_identity_failures.py). There is no urgent-care mode, and a person with no password has no other way in. Not for a customer that requires organization sign-in for staff (DEV-614): there staff have no password fallback until the rule is turned off; awaiting a clinical-safety decision."
  },
  {
   "source": "GHE-06",
   "req_id": "AT-39",
   "group": "Acceptance",
   "title": "Unauthorized reviewer exports identity-match evidence",
-  "status": "partly",
-  "evidence": "Only clinic staff can see or decide cases, another clinic cannot, the review screen shows masked details only, and the fingerprints hold nothing readable (DEV-180, test_identity.py). There is no export feature, so there is nothing to export; a role-specific export rule is not defined."
+  "status": "met",
+  "evidence": "Only clinic staff can see or decide cases, another clinic cannot, and the review screen shows masked details only. Evidence of a case can now be exported (staff/matches/<case>/export) only by a clinician or the clinic administrator, with a recent second step, never by one of the two patients: masked details, the decision chain and whether it is intact, and the evidence fingerprint. Every export and every refused export is audited (DEV-665, test_identity.py)."
  },
  {
   "source": "GHE-06",

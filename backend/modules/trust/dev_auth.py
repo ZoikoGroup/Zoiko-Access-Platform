@@ -17,7 +17,7 @@ from foundation.cell_context import CellContext, build_context, tenant_transacti
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import utc_now
 
-from .auth import TOKEN_PREFIX, authenticate_token
+from .auth import SIGN_IN_STATUSES, TOKEN_PREFIX, authenticate_token, may_sign_in
 from .models import Actor, Status, Tenant
 from .services import active_roles
 
@@ -39,6 +39,8 @@ class Authenticated:
     two_step_on: bool = False
     must_set_up_two_step: bool = False
     session_ref: str = ""     # the sign-in session of a signed token (DEV-440); empty otherwise
+    # AT-30 (DEV-657): a patient of a SUSPENDED customer: only their data requests are reachable.
+    limited: bool = False
 
 
 def authenticate(authorization_header: str | None) -> Authenticated:
@@ -58,7 +60,7 @@ def authenticate(authorization_header: str | None) -> Authenticated:
     tenant_public_id, issuer, subject = parts
 
     tenant = Tenant.objects.filter(
-        public_id=tenant_public_id, cell_id=settings.ZOIKO_CELL_ID, status=Status.ACTIVE
+        public_id=tenant_public_id, cell_id=settings.ZOIKO_CELL_ID, status__in=SIGN_IN_STATUSES
     ).first()
     if tenant is None:
         raise ZoikoError(ErrorCode.UNAUTHENTICATED)
@@ -74,8 +76,10 @@ def authenticate(authorization_header: str | None) -> Authenticated:
 
             if login_of_deceased(actor):  # DEV-335: the patient is recorded as having died
                 actor = None
+            elif not may_sign_in(tenant, actor):          # AT-30: staff of a suspended customer
+                actor = None
     if actor is None:
         raise ZoikoError(ErrorCode.UNAUTHENTICATED)  # same answer for every failure: no hints
     return Authenticated(
         ctx, actor.public_id, actor.actor_type, tenant.name, tenant.type, roles,
-        second_step_at=int(utc_now().timestamp()))
+        second_step_at=int(utc_now().timestamp()), limited=tenant.status == Status.SUSPENDED)

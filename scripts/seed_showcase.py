@@ -82,7 +82,7 @@ for email, *_ in PATIENTS:
     dev("link-person", tenant=tenant, person=person, actor=actor)
 print("created 2 doctors and 4 patients")
 
-desk = login("reception@gmail.com")
+desk = login("reception@example.org")
 tokens = {email: login(email) for email, *_ in PATIENTS}
 docs = {email: login(email) for email in DOCTORS}
 
@@ -155,7 +155,7 @@ print("created referrals, a waiting-list entry and a family request")
 
 print("""
 Done. Sign in (organization Demo Clinic, password demo@123):
-  Staff console  http://localhost:5173/   reception@gmail.com or clinicadmin@gmail.com
+  Staff console  http://localhost:5173/   reception@example.org or clinicadmin@example.org
   Doctor app     http://localhost:5176/   dr.mehta@example.org or dr.sharma@example.org
   Patient app    http://localhost:5174/   ravi.menon@example.org, priya.nair@example.org,
                                           arjun.iyer@example.org, fatima.khan@example.org
