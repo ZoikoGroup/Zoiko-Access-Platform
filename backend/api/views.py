@@ -1275,6 +1275,7 @@ def staff_dashboard(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
 
         attention["care_tasks_overdue"] = careplan.overdue_count(org) if org else 0
         attention["urgent_unreached"] = len(urgent)
+        attention["on_call_gap"] = int(bool(org) and trust.clinic_rota()["stale"])   # TC45
         urgent_contact = trust.urgent_contact_of(org) if org else None
     return JsonResponse(
         {
@@ -2002,6 +2003,38 @@ def staff_audit_event(request: HttpRequest, auth: trust.Authenticated, seq: int)
                         object_type="audit", object_ref=str(seq),
                         outcome=evidence.AuditOutcome.ALLOWED)
     return JsonResponse({"event": event})
+
+
+@endpoint("GET", "POST")
+def staff_on_call(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The clinic's on-call rota (TC45). POST {owner, starts_at, ends_at} adds a shift; the
+    clinic's administrator only."""
+    org = _staff_only(auth)
+    if request.method == "POST":
+        _authorize(auth, "write:staff", organization_public_id=org)
+        body = json_body(request)
+        with tenant_transaction():
+            shift = trust.add_clinic_shift(
+                owner_ref=text(body, "owner"), starts_at=body.get("starts_at"),
+                ends_at=body.get("ends_at"), actor_ref=auth.actor_public_id)
+        return JsonResponse({"shift": shift}, status=201)
+    _authorize(auth, "read:directory", organization_public_id=org)
+    with tenant_transaction():
+        rota = trust.clinic_rota()
+        people = [{"id": k, "name": v} for k, v in trust.clinic_people().items()]
+    return JsonResponse({**rota, "people": people, "can_manage": "R13" in auth.roles})
+
+
+@endpoint("POST")
+def staff_on_call_end(
+    request: HttpRequest, auth: trust.Authenticated, shift_id: str
+) -> HttpResponse:
+    """End a shift now, or take a coming one off the rota."""
+    org = _staff_only(auth)
+    _authorize(auth, "write:staff", organization_public_id=org)
+    with tenant_transaction():
+        shift = trust.end_on_call_shift(shift_ref=shift_id, actor_ref=auth.actor_public_id)
+    return JsonResponse({"shift": shift})
 
 
 @endpoint("GET")

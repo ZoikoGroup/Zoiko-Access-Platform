@@ -190,6 +190,7 @@ UNGATED: dict[str, str] = {
         "staff/ai/permits/<str:permit_id>/advance", "staff/ai/permits/<str:permit_id>/sign")},
     **{r: _ADMIN for r in (
         "staff/dashboard", "staff/directory", "staff/members",
+        "staff/on-call", "staff/on-call/<str:shift_id>/end",
         "staff/members/<str:member_id>/resend-invite",
         "staff/members/<str:member_id>/reset-two-step",
         "staff/members/<str:member_id>/roles",

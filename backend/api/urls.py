@@ -339,6 +339,8 @@ urlpatterns = [
          views.staff_incident_notice_acknowledge),
     path("platform/customers", views.platform_customers),
     path("staff/departed-work", views.staff_departed_work),
+    path("staff/on-call", views.staff_on_call),
+    path("staff/on-call/<str:shift_id>/end", views.staff_on_call_end),
     path("staff/members", views.staff_invite),
     path("staff/members/<str:member_id>/status", views.staff_member_status),
     path("staff/members/<str:member_id>/roles", views.staff_member_role_add),

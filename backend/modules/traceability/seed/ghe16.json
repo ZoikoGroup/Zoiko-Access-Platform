@@ -356,8 +356,8 @@
   "req_id": "TC45",
   "group": "Acceptance",
   "title": "On-call roster becomes stale",
-  "status": "partly",
-  "evidence": "The staff Dashboard flags the clinic's urgent contact as unset or not confirmed for 30 days (test_safety_gaps.py, DEV-567). There is no on-call roster, only that one contact."
+  "status": "met",
+  "evidence": "A clinic keeps an on-call rota; when it runs out, or the person on it can no longer act, the staff dashboard and the Team page say nobody is on call. The clinic's urgent contact is also flagged when not confirmed for 30 days (test_clinic_on_call.py, test_safety_gaps.py, robot 66, DEV-567, DEV-629)."
  },
  {
   "source": "GHE-16",

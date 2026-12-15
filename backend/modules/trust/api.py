@@ -17,6 +17,7 @@ from .auth import (
     revoke_sessions,
     set_password,
 )
+from .clinic_oncall import add_clinic_shift, clinic_people, clinic_rota
 from .death import death_dates, death_of, record_death, withdraw_death
 from .dev_auth import Authenticated, authenticate
 from .directory import actor_labels, counts, inactive_actors, patient_registry, staff_directory
@@ -238,6 +239,7 @@ __all__ = [
     "actors_with_role",
     "acknowledge_notice", "list_received_notices", "list_reporting_limits", "list_sent_notices",
     "mark_reported", "send_notice", "set_incident_country", "set_reporting_limit",
+    "add_clinic_shift", "clinic_people", "clinic_rota",                  # TC45
     "acknowledge_incident", "assign_incident", "incident_timeline", "on_call_staff",
     "add_on_call_shift", "check_handoff", "end_on_call_shift", "flag_safety", "on_call_rota",
     "add_member_role", "end_member_role", "roles_allowed_here",

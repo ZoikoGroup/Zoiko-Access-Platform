@@ -5634,3 +5634,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** there is no public status page.
 - **Checked:** test_service_restored.py, API description and contract tests, robot 65, four apps type-checked. No migration.
 
+### DEV-629 A clinic on-call rota that says when it is stale
+
+- **Gap:** a clinic had one urgent contact and no rota, so nothing could say a rota had gone out of date.
+- **Built:** shifts of one person each (up to 31 days, no overlap), on the Team page; the administrator edits them. The dashboard shows "nobody is on call now" once a clinic has a rota that no longer covers this moment, including when its person has left or been switched off.
+- **Choice made:** a clinic that never made a rota is not warned; its urgent contact is its cover. Alerts are not rerouted by the rota.
+- **Checked:** test_clinic_on_call.py, test_attention.py, API description, robot 66. No migration (the existing shift table, kept apart by customer).
+
