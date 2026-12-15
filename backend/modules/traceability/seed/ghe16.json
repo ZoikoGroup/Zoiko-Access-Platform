@@ -484,8 +484,8 @@
   "req_id": "TC61",
   "group": "Acceptance",
   "title": "Deploy service with no approved safety evidence",
-  "status": "partly",
-  "evidence": "test_readiness.py: a release is not ready without its signed requirements. It records a decision and blocks nothing."
+  "status": "met",
+  "evidence": "The deploy's migration task runs `manage.py release_gate` before `migrate` (deploy/aws/app.tf, deploy/gcp/run.tf, tests/test_named_roles.py), and CI fails if a migration task does not (test_pipeline_checks.py, DEV-634). It refuses a release without its signed safety requirements (test_readiness.py). Someone with deploy rights who updates a running service directly, without the migration task, is not stopped by this."
  },
  {
   "source": "GHE-16",

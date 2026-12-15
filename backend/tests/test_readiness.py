@@ -116,7 +116,7 @@ def bare():
 
 
 def make(w, ref="rel-2026-11-1", caps=("booking",), country="GB", who="sam", **over):
-    body = {"release_ref": ref, "build": "build-2026.11.1", "cell": "DEV-01", "country": country,
+    body = {"release_ref": ref, "build": "build-2026.11.1", "cell": "TEST-01", "country": country,
             "capabilities": list(caps), **over}
     return call(w, "POST", "platform/readiness", body, who)
 

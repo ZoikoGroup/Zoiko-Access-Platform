@@ -261,6 +261,75 @@ jobs:
           path: sbom/
           retention-days: 90
 
+  # The infrastructure files break no rule before anyone plans or applies them (GHE-18 A-06,
+  # DEV-633): nothing open to the whole internet, nothing sent out on any port but HTTPS, storage and
+  # databases private and encrypted, release tags that cannot move. An exception is written beside
+  # the line as "# approved: <reason>". The files must also be valid Terraform.
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Infrastructure policy
+        run: python scripts/check_iac.py
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: Terraform is valid
+        run: |
+          for dir in deploy/aws deploy/gcp; do
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+          done
+
+  # The production image builds, and has no known fixable critical flaw (GHE-18 B-02, DEV-633). Its
+  # own bill of materials is kept for the release gate. Nothing is pushed from here.
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the production image
+        run: docker build -f backend/Dockerfile.production -t zoiko-app:ci backend
+      - name: Known flaws in the image (fails on a critical one that has a fix)
+        run: >-
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1
+          image --exit-code 1 --severity CRITICAL --ignore-unfixed --no-progress zoiko-app:ci
+      - name: Bill of materials of the image (CycloneDX)
+        run: |
+          mkdir -p image-sbom
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/image-sbom:/out" \
+            aquasec/trivy:0.58.1 image --format cyclonedx --output /out/image.cdx.json zoiko-app:ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-sbom
+          path: image-sbom/
+          retention-days: 90
+
+  # What a release needs before it is promoted (GHE-18 B-01, B-02, B-03, DEV-633): a bill of
+  # materials for the server, each app and the image, and no deploy credential past its date. At
+  # release time the person deploying runs the same script with --image and --require-credentials
+  # (docs/DEPLOYMENT-AWS.md).
+  release-gate:
+    needs: [security, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: sbom
+          path: sbom
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-sbom
+          path: image-sbom
+      - name: Release gate
+        run: python scripts/release_gate.py --sbom sbom --image-sbom image-sbom/image.cdx.json
+
   # UK Core conformance (A9): every kind of FHIR message Zoiko sends or accepts, made by the code real
   # messages use, checked by the official HL7 FHIR validator against the pinned UK Core package
   # (fhir.r4.ukcore.stu2 2.0.2). Zoiko's own checker holds only the rules we are sure of; this

@@ -193,6 +193,29 @@ def test_the_deploy_gate_passes_only_an_approved_release_for_its_own_build(world
         gate(release=rel["release_ref"], build=rel["build"], country="GB")
 
 
+def test_the_deploy_gate_refuses_a_release_made_for_another_cell(world):
+    """GHE-18 F-08 (DEV-634): an approval for one cell cannot start another."""
+    here = release(world)
+    sign_g3(world, here)
+    assert "approved" in gate(release=here["release_ref"], build=here["build"])
+    other = release(world, ref="rel-2026-11-2", cell="UK-02")
+    sign_g3(world, other)
+    with pytest.raises(CommandError, match="different cell"):
+        gate(release=other["release_ref"], build=other["build"])
+
+
+def test_the_first_run_passes_only_while_there_is_no_register(world):
+    """DEV-634: an empty database has nothing to check yet; once the register exists the
+    exception is gone, so it cannot be used to skip the gate later."""
+    with pytest.raises(CommandError, match="not the first run"):
+        gate(release="rel-x", build="b", first_run=True)
+    from unittest import mock
+
+    from django.db import connection
+    with mock.patch.object(connection.introspection, "table_names", return_value=[]):
+        assert "first run" in gate(release="rel-x", build="b", first_run=True)
+
+
 def test_without_the_training_record_the_country_deploy_is_refused(world):
     """GHE-08 AT49 (DEV-488): no country go-live while staff training is not documented, even
     with every other requirement, the clinical sign-offs and a signed pack in place."""

@@ -116,8 +116,8 @@
   "req_id": "AT-15",
   "group": "Verification",
   "title": "G3 production enable cannot occur with any required gate PENDING/UNKNOWN.",
-  "status": "partly",
-  "evidence": "test_readiness.py: a release stays 'not ready' while any requirement is missing. This records a decision and blocks nothing."
+  "status": "met",
+  "evidence": "The deploy's migration task runs `manage.py release_gate` before `migrate` (deploy/aws/app.tf, deploy/gcp/run.tf, tests/test_named_roles.py), and CI fails if a migration task does not (test_pipeline_checks.py, DEV-634). It refuses production while any required gate is pending (test_readiness.py). Someone with deploy rights who updates a running service directly, without the migration task, is not stopped by this."
  },
  {
   "source": "GHE-04",
