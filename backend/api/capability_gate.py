@@ -321,7 +321,13 @@ def check(request: HttpRequest, auth: trust.Authenticated) -> None:
     if needed is None:
         return
     if needed in jurisdiction.customer_capabilities(auth.context.tenant_id):
-        return
+        users = jurisdiction.users_allowed(needed)      # GHE-08 AT07: who it was approved for
+        if not users or users & set(auth.roles):
+            return
+        if current == REPORT:
+            log.warning("pack_gating would_refuse user capability=%s route=%s", needed, route)
+            return
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=[needed])
     if current == REPORT:
         log.warning("pack_gating would_refuse capability=%s route=%s", needed, route)
         return

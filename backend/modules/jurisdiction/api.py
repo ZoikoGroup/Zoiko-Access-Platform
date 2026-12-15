@@ -24,11 +24,12 @@ from .services import (
     revalidate,
     submit,
     suspend,
+    users_allowed,
     validate,
 )
 
 __all__ = ["CAPABILITIES", "drift", "expiry",
-           "approve", "approved_markets", "create_pack", "customer_capabilities",
+           "approve", "approved_markets", "create_pack", "customer_capabilities", "users_allowed",
            "data_request_days",
            "edit_pack",
            "emergency_alternatives", "emergency_number", "emergency_text",

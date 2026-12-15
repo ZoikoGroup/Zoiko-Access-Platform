@@ -13,6 +13,9 @@ const STATUS = translated({
   superseded: { text: "plat.purposes.replaced", kind: "info" }, retired: { text: "claims.withdrawn", kind: "bad" },
 } as const);
 
+const ROLES = ["R01", "R02", "R03", "R04", "R05", "R06", "R09", "R13"] as const;
+const roleName = (code: string) => t(`plat.purposes.role.${code as (typeof ROLES)[number]}`);
+
 function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
   return code === "VALIDATION_FAILED" ? t("plat.purposes.checkTheFormA")
@@ -28,7 +31,7 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ capability: "", statement: "", classification: "", intended_users: "", legal_manufacturer: "", rto: "" });
+  const [form, setForm] = useState({ capability: "", statement: "", classification: "", intended_users: "", legal_manufacturer: "", rto: "", allowed_roles: [] as string[] });
   const [reason, setReason] = useState<{ id: string; value: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -53,7 +56,7 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
       <div className="grid">
         {canPropose && (
           <Card title={t("plat.purposes.proposeAStatement")}>
-            <form className="profile-form" onSubmit={(e) => { e.preventDefault(); void run(() => proposePurpose({ ...form, rto_minutes: form.rto ? Number(form.rto) : null }), t("plat.purposes.proposedASafetyOfficer"), () => setForm({ ...form, statement: "" })); }}>
+            <form className="profile-form" onSubmit={(e) => { e.preventDefault(); void run(() => proposePurpose({ ...form, rto_minutes: form.rto ? Number(form.rto) : null }), t("plat.purposes.proposedASafetyOfficer"), () => setForm({ ...form, statement: "", allowed_roles: [] })); }}>
               <label>{t("plat.purposes.capability")}<select value={form.capability} onChange={(e) => setForm({ ...form, capability: e.target.value })} required>
                   <option value="">{t("plat.purposes.chooseOne")}</option>{caps.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
@@ -66,6 +69,9 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
               <label>{t("plat.purposes.whatItIsFor")}<textarea rows={3} maxLength={500} value={form.statement} onChange={(e) => setForm({ ...form, statement: e.target.value })} required />
               </label>
               <label>{t("plat.purposes.whoUsesIt")}<input maxLength={200} value={form.intended_users} onChange={(e) => setForm({ ...form, intended_users: e.target.value })} required /></label>
+              <fieldset style={{ minWidth: 0 }}><legend>{t("plat.purposes.onlyThese")}</legend>
+                {ROLES.map((code) => <label key={code} style={{ display: "flex", flexDirection: "row", gap: 8, alignItems: "center" }}><input type="checkbox" style={{ width: "auto" }} checked={form.allowed_roles.includes(code)} onChange={(e) => setForm({ ...form, allowed_roles: e.target.checked ? [...form.allowed_roles, code] : form.allowed_roles.filter((r) => r !== code) })} />{roleName(code)}</label>)}
+              </fieldset>
               <label>{t("plat.purposes.legalManufacturerNeededTo")}<input maxLength={120} value={form.legal_manufacturer} onChange={(e) => setForm({ ...form, legal_manufacturer: e.target.value })} /></label>
               <label>{t("plat.purposes.rto")}<input type="number" min={1} max={10080} value={form.rto} required={form.classification === "clinical_support" || form.classification === "regulated"} onChange={(e) => setForm({ ...form, rto: e.target.value })} /></label>
               <div><button className="btn" type="submit" disabled={busy}>{t("plat.egress.propose")}</button></div>
@@ -80,7 +86,7 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
               <b>{r.capability} <small>version {r.version}</small> <Pill kind={STATUS[r.status].kind}>{STATUS[r.status].text}</Pill> <Pill kind={r.classification === "regulated" ? "bad" : "info"}>{r.classification.replace("_", " ")}</Pill>{r.reclassifies && <> <Pill kind="warn">{t("plat.purposes.changesTheClass")}</Pill></>}</b>
               <span style={{ whiteSpace: "pre-wrap" }}>{r.statement}</span>
               {r.status === "draft" && r.reclassifies && <span className="sub">This changes what the capability is classed as, so two different safety officers must review it. Reviews so far: {r.reviews} of {r.reviews_needed}.</span>}
-              <span className="sub">For {r.intended_users}.{r.legal_manufacturer ? t("plat.purposes.legalManufacturerLegalManufacturer", { legal_manufacturer: r.legal_manufacturer }) : ""}{r.note ? t("plat.purposes.withdrawnNote", { note: r.note }) : ""}{r.rto_minutes ? t("plat.purposes.rtoShown", { minutes: r.rto_minutes }) : ""}</span>
+              <span className="sub">For {r.intended_users}.{r.allowed_roles?.length ? t("plat.purposes.limitedTo", { roles: r.allowed_roles.map(roleName).join(", ") }) : ""}{r.legal_manufacturer ? t("plat.purposes.legalManufacturerLegalManufacturer", { legal_manufacturer: r.legal_manufacturer }) : ""}{r.note ? t("plat.purposes.withdrawnNote", { note: r.note }) : ""}{r.rto_minutes ? t("plat.purposes.rtoShown", { minutes: r.rto_minutes }) : ""}</span>
               {canDecide && (r.status === "draft" || r.status === "approved") && (reason?.id === r.public_id ? (
                 <span className="form-row">
                   <input aria-label={t("plat.purposes.whyWithdrawCapabilityVersion", { capability: r.capability, version: r.version })} placeholder={t("plat.purposes.why3To300")} maxLength={300} value={reason.value} onChange={(e) => setReason({ id: r.public_id, value: e.target.value })} />
