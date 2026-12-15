@@ -1,4 +1,5 @@
-import { getDashboard, getOverview } from "../api";
+import { ServiceNotices } from "@shared/ServiceNotices";
+import { getDashboard, getOverview, getServiceNotices } from "../api";
 import type { Dashboard, PortalRole } from "../types";
 import { Card, Pill, StatCard, Table } from "../ui";
 import { t } from "@shared/i18n";
@@ -72,6 +73,7 @@ export function Home() {
         <h1>{t("part.nav.home")}</h1>
         <p>{t("part.home.lead")}</p>
       </div></div>
+      <ServiceNotices load={getServiceNotices} />
       <Gate result={numbers}>{(d) => <Numbers d={d} />}</Gate>
       <Gate result={result}>
         {(o) => (

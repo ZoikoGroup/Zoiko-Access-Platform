@@ -18030,10 +18030,12 @@
        "application/json": {
         "schema": {
          "properties": {
-          "incident": {}
+          "incident": {},
+          "told": {}
          },
          "required": [
-          "incident"
+          "incident",
+          "told"
          ],
          "type": "object"
         }
@@ -24732,6 +24734,62 @@
      }
     ],
     "summary": "rights withdraw"
+   }
+  },
+  "/service-notices": {
+   "get": {
+    "operationId": "get_service_notices",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "notices": {}
+         },
+         "required": [
+          "notices"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "What Zoiko has said about serious problems it has fixed (G-10), for staff, doctors and     partners."
    }
   },
   "/services": {

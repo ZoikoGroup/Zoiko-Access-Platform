@@ -3106,6 +3106,8 @@ export const en = {
   "ops.matches.accessNotCarriedOne": "{count} guardian or doctor access grant must be approved again for the surviving record.",
   "ops.matches.accessNotCarriedMany": "{count} guardian or doctor access grants must be approved again for the surviving record.",
   "ops.matches.mergedLead": "The two records are now one.",
+  "shared.restored.title": "Service restored",
+  "plat.incidents.closingSendsNotice": "Closing this emails every customer's administrators and partners that service is restored, and shows the notice above to their staff. Write no patient detail in it.",
   "ops.matches.repairLead": "These were added to record {ref} while the two records were merged. Check whose each one is:",
   "ops.matches.repairLine": "{kind}: {count}",
   "ops.matches.repairDone": "I have checked these",

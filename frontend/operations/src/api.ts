@@ -585,6 +585,8 @@ export const setReferralInbox = (owner: string, fallback: string) =>
   post<ReferralInbox>("staff/referral-inbox", { owner, fallback });
 export const getMe = () => v1<Me>("me");
 export const getDashboard = () => v1<Dashboard>("staff/dashboard");
+export const getServiceNotices = async () =>
+  (await v1<{ notices: { day: string; notice: string }[] }>("service-notices")).notices;
 /** The next four weeks, missed visits and the waiting list (DEV-375). Counts only. */
 export interface ForecastData {
   method: string;

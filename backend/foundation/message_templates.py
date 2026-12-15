@@ -152,6 +152,11 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "waiting).\n\nOpen the staff app: {app_url}\n",
         {"name": _NAME, "day": _DAY, "requests": _REQUESTS, "app_url": _URL}),
     EmailTemplate(
+        "service_restored", ADMIN, "staff", "Zoiko Access service restored on {day}",
+        "Hello,\n\nThe problem with Zoiko Access was resolved on {day}. Sign in to read what "
+        "happened: {app_url}" + _SIGN,
+        {"day": _DAY, "app_url": _URL}),
+    EmailTemplate(
         "incident_escalation", ADMIN, "staff", "A Zoiko incident needs you",
         "Hello,\n\nAn incident you are deputy for was not acknowledged in time. "
         "Sign in to see it: {app_url}/?page=incidents" + _SIGN,

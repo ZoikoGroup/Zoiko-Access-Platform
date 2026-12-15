@@ -3100,7 +3100,26 @@ def platform_incident_resolve(
             restoration_notice=body.get("restoration_notice", ""),   # G-10, DEV-202
         )
         labels = trust.actor_labels()
-    return JsonResponse({"incident": _incident_json(made, labels)})
+        told = 0
+        if made["severity"] in ("sev0", "sev1"):          # DEV-628: and it is sent
+            told = comms.tell_service_restored(made["resolved_on"])
+    return JsonResponse({"incident": _incident_json(made, labels), "told": told})
+
+
+@endpoint("GET")
+def service_notices(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """What Zoiko has said about serious problems it has fixed (G-10), for staff, doctors and
+    partners."""
+    if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) not in (
+            "operations", "clinician", "partner"):
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    notices: list[dict[str, str]] = []
+    if platform is not None:
+        with tenant_transaction(trust.context_for(platform["public_id"])):
+            notices = trust.recent_restorations()
+    return JsonResponse({"notices": notices})
 
 
 @endpoint("POST")

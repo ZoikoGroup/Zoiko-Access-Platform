@@ -126,6 +126,7 @@ UNGATED: dict[str, str] = {
         "my/phone-check/confirm", "my/contact-problem",
         "my/emergency")},
     **{r: _PUBLIC for r in ("openapi.json", "asyncapi.json", "version")},
+    "service-notices": "Zoiko telling its customers a fault is fixed: no patient data",
     # DEV-451: the public website's demo form, and which clinics let patients sign up themselves.
     **{r: "the public website: no account, no patient data" for r in (
         "public/inquiries", "public/clinics", "public/capabilities")},

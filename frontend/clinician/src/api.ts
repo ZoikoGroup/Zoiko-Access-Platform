@@ -479,3 +479,6 @@ export const setPushSubscription = (subscription: PushSubscriptionJSON, label: s
 export const turnPushOff = (device: string) =>
   v1<PushState>("my/push", { method: "POST", body: JSON.stringify({ off: device }) });
 export const pushApi: PushApi = { get: getPush, subscribe: setPushSubscription, off: turnPushOff };
+
+export const getServiceNotices = async () =>
+  (await v1<{ notices: { day: string; notice: string }[] }>("service-notices")).notices;

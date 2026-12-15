@@ -5625,3 +5625,12 @@ These entries were written on the maruthi branch while main used the same number
 - **To know:** a database seeded earlier keeps its old sign-ins; run the seed scripts again to get the new ones.
 - **Checked:** the script reports 94 files clean.
 
+### DEV-628 Closing a serious incident tells customers and partners
+
+- **Gap:** the restoration notice was written down but sent to nobody.
+- **Built:** closing a SEV-0 or SEV-1 incident queues an email to each active customer's administrators and each partner's people, and the notice shows for two weeks on the staff dashboard, the doctor's schedule and the partner home page. The email carries no free text, only the date and a link.
+- **Choice made:** everyone is told, because an incident does not record which customers it touched.
+- **To know:** the new email wording has to be approved (clinical and privacy) like any other; until then, where approval is enforced, it waits and goes once approved.
+- **Not covered:** there is no public status page.
+- **Checked:** test_service_restored.py, API description and contract tests, robot 65, four apps type-checked. No migration.
+

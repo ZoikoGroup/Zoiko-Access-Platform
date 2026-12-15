@@ -85,6 +85,7 @@ from .incidents import (
     incidents_at_once,
     list_incidents,
     open_platform_incident,
+    recent_restorations,
     record_followup,
     record_handoff,
     record_system_incident,
@@ -254,7 +255,7 @@ __all__ = [
     "add_incident", "assess_incident", "get_incident", "list_incidents",
     "incident_ever_opened", "open_platform_incident",
     "incidents_at_once",                                                     # G-04, DEV-479
-    "record_followup", "followup_summary",
+    "recent_restorations", "record_followup", "followup_summary",
     "record_handoff",
     "record_system_incident", "resolve_incident", "serious_incident_summary", "still_owed",
     "cancel_change", "decide_change", "list_changes", "request_change",

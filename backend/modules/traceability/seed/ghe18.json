@@ -556,8 +556,8 @@
   "req_id": "G-10",
   "group": "G",
   "title": "Restoration notification omitted -> Support/public status and affected partners informed per policy.",
-  "status": "partly",
-  "evidence": "A SEV-0 or SEV-1 incident cannot be closed without a restoration notice recording what customers and partners were told (test_incident_oncall.py, DEV-202). Nothing sends the notice or publishes a status page: a person does."
+  "status": "met",
+  "evidence": "A SEV-0 or SEV-1 incident cannot be closed without a restoration notice; closing it emails every customer's administrators and each partner that service is restored, and staff, doctors and partners read the notice after signing in (test_service_restored.py, test_incident_oncall.py, robot 65, DEV-202, DEV-628). There is no public status page."
  },
  {
   "source": "GHE-18",

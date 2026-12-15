@@ -208,6 +208,22 @@ def get_incident(incident_ref: str) -> dict[str, Any]:
     return incident_dict(row)
 
 
+RESTORATION_SHOWN_DAYS = 14
+
+
+def recent_restorations(clock: Clock | None = None) -> list[dict[str, str]]:
+    """The restoration notices customers and partners read (G-10, DEV-628): serious incidents
+    closed in the last two weeks, newest first. Call with the platform tenant bound."""
+    ctx = require_context()
+    since = utc_now(clock).date() - dt.timedelta(days=RESTORATION_SHOWN_DAYS)
+    rows = Incident.objects.filter(
+        cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, status=IncidentStatus.RESOLVED,
+        severity__in=(IncidentSeverity.SEV0, IncidentSeverity.SEV1),
+        resolved_on__gte=since).exclude(restoration_notice="").order_by("-resolved_on")
+    return [{"day": r.resolved_on.isoformat(), "notice": r.restoration_notice}
+            for r in rows[:10] if r.resolved_on]
+
+
 def resolve_incident(
     *,
     incident_ref: str,
