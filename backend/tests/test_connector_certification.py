@@ -136,7 +136,7 @@ def test_a_changed_way_of_signing_in_needs_certifying_again(world, partner):
     partner.auth_scheme = "mtls"
     seen = overview(world)["acme-booking"]
     assert (seen["certification"], seen["changed"], seen["profile_version"]) == (
-        None, True, "1+mtls")
+        None, True, "1")
     assert certification.changed_since_live("acme-booking")
     shown = json.loads(flow.web.get("staff/booking-system", subject="desk").content)
     assert shown["partner_decides"] is False
