@@ -316,7 +316,7 @@
   "req_id": "AT-40",
   "group": "Acceptance",
   "title": "Patient challenges identity association",
-  "status": "partly",
-  "evidence": "A patient can say a result is not theirs and it is withheld (test_result_holds.py). Challenging which record a login is linked to is not built."
+  "status": "met",
+  "evidence": "A patient can report that something in their record is about someone else; the clinic gets it as a data request, and while it is open their results are held: not shown, not reviewable, and new lab reports wait for a person (test_identity_challenge.py, DEV-619). Correcting the record itself is done by the clinic."
  }
 ]

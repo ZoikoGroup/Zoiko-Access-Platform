@@ -53,7 +53,7 @@
   "group": "Acceptance",
   "title": "Unapproved use population, clinician specialty or intended user blocked.",
   "status": "partly",
-  "evidence": "Each capability states its intended users in an approved statement (test_purposes.py, DEV-184). Nothing blocks a user outside them."
+  "evidence": "An approved statement can name the roles that may use a capability, and a real server refuses everyone else (test_intended_users.py, DEV-620). Patient population and clinician specialty are not modelled."
  },
  {
   "source": "GHE-08",

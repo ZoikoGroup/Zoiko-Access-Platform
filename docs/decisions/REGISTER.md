@@ -5180,3 +5180,19 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** the deputy is the one timer escalations already use (DEV-500). The journey is marked at risk so it stays on the workbench. A tampered history is left for a person.
 - **Not covered:** no clinic on-call rota; an incident owner named on a block who leaves, while the journey owner stays, is not replaced.
 - **Checked:** the new and existing workflow tests, robot 62. No migration.
+
+### DEV-619: a patient can challenge what is in their record (GHE-06 AT-40)
+
+- **Why:** a patient could dispute one result, but had no way to say their record holds somebody else's details.
+- **What:** a new kind of data request, "something in my record is about someone else". While it is open their results are held, as during a duplicate-record check.
+- **Choices made:** it is a data request, so it has a reference, an owner, a deadline and an outcome without anything new to learn. Closing it in any way lifts the hold.
+- **Not covered:** bookings and messages are not held, and the record is corrected by hand.
+- **Checked:** the new tests, data requests, held results, robot 63. Migration rights 0006 (choices only).
+
+### DEV-620: a capability can be limited to named roles (GHE-08 AT07)
+
+- **Why:** intended users were written down as free text that nothing checked.
+- **What:** a purpose statement may list the roles that may use the capability; everyone else is refused once it is approved.
+- **Choices made:** an empty list means no limit, so nothing changes until a safety officer sets one. It follows the country-pack setting: report only logs, enforce refuses.
+- **Not covered:** patient population and clinician specialty. The check made inside a request (lab orders) does not apply it.
+- **Checked:** the new tests, purposes, the gate, robot 63. Migration safety 0006 (adds one column).

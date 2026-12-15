@@ -204,8 +204,8 @@
   "req_id": "T-26",
   "group": "Healthcare interoperability",
   "title": "HL7 v2 ACK updates transport receipt only, not clinical acceptance.",
-  "status": "partly",
-  "evidence": "HL7 v2 ORU results are converted to a valid FHIR bundle and an unreadable message is refused clearly (tests/test_hl7.py). Acknowledgement handling, so that an ACK updates only transport receipt, is not built."
+  "status": "met",
+  "evidence": "An HL7 acknowledgement sent to the lab intake is refused before anything is read, so it never counts as a result or clinical acceptance (test_hl7.py). Zoiko sends no HL7 messages, so there is no transport receipt of ours for it to update."
  },
  {
   "source": "GHE-13",
