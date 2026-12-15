@@ -92,8 +92,8 @@
   "req_id": "TC12",
   "group": "Acceptance",
   "title": "Employer requests employee-level message export",
-  "status": "partly",
-  "evidence": "The employer role has no right to messages under the default-deny rules (test_prohibitions.py). No export exists to test."
+  "status": "met",
+  "evidence": "An employer login is refused every message route and there is no export of messages (test_access_boundaries.py, test_policy.py, DEV-625)."
  },
  {
   "source": "GHE-16",

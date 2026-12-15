@@ -36,8 +36,8 @@
   "req_id": "AT-05",
   "group": "Acceptance",
   "title": "Workload token used as human proxy",
-  "status": "partly",
-  "evidence": "A partner's credential can only post signed partner messages and cannot act as a person (test_partner_events.py)."
+  "status": "met",
+  "evidence": "A partner's credential is refused on every route a signed-in person uses; it can only call the partner interfaces (test_access_boundaries.py, test_partner_events.py, DEV-625)."
  },
  {
   "source": "GHE-06",

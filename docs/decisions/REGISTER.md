@@ -5603,3 +5603,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** someone who deletes the checkpoint row altogether starts a new proven point; a copy of the signatures kept elsewhere would be needed to notice that. Keep an old field key until the daily check has run after a rotation.
 - **Checked:** test_audit_signed.py, test_audit_checkpoint.py, test_audit.py. Migration evidence 0005.
 
+### DEV-625 An employer login cannot read patient messages
+
+- **Found while testing TC12:** the employer role held read access to messages across its organisation, so an employer login at a clinic could open a patient's message thread by its address.
+- **Fixed:** the right is removed and messages are now on the role's "never" list, checked before any rule.
+- **Not covered:** nothing else used it; there is no employer screen for messages.
+- **Also proven by new tests:** a partner credential is refused on every signed-in route (AT-05), a doctor cannot reach an unlinked patient (TC04), a removed guardian cannot open an earlier notice (TC10), and measurements and logs carry no patient detail (AT30). No migration.
+
