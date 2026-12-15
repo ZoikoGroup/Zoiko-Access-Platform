@@ -12,6 +12,7 @@ from django.conf import settings
 from django.db import IntegrityError, connection, transaction
 from django.db.models import QuerySet
 
+from foundation import crypto
 from foundation.cell_context import CellContext, require_context
 from foundation.payloads import check_reference_payload
 from foundation.request_context import get_audit_extra, get_origin, get_request_id
@@ -202,6 +203,10 @@ def _existing(ctx: CellContext) -> AuditCheckpoint | None:
         cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
 
 
+def _existing_unlocked(ctx: CellContext) -> AuditCheckpoint | None:
+    return AuditCheckpoint.objects.filter(cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
+
+
 def _checkpoint(ctx: CellContext) -> AuditCheckpoint:
     """This customer's checkpoint, locked. Two requests at once (the platform app asks for its
     overview twice as it opens) may both find none: the first creates it, the second, refused by
@@ -218,11 +223,22 @@ def _checkpoint(ctx: CellContext) -> AuditCheckpoint:
         cell_id=ctx.cell_id, tenant_id=ctx.tenant_id)
 
 
+def signature_of(tenant_id: object, seq: int, event_hash: str) -> str:
+    """The signature of a proven point (TC64, DEV-623)."""
+    return crypto.seal("audit", str(tenant_id), str(seq), event_hash)
+
+
+def _signed(point: AuditCheckpoint, ctx: CellContext) -> bool:
+    return crypto.seal_ok(point.signature, "audit", str(ctx.tenant_id), str(point.verified_seq),
+                          point.verified_hash)
+
+
 def _advance(point: AuditCheckpoint, ctx: CellContext, seq: int) -> None:
     """Move the proven point to event `seq`, which was just checked."""
     found = _chain(ctx).filter(chain_seq=seq).values_list("event_hash", flat=True).first()
     if found is not None:
         point.verified_seq, point.verified_hash = seq, found
+        point.signature = signature_of(ctx.tenant_id, seq, found)
         point.save()
 
 
@@ -236,6 +252,9 @@ def verify_since_checkpoint() -> ChainReport:
         if not point.full_ok:
             return ChainReport(False, 0, point.full_bad_seq, "the daily full check failed")
         if point.verified_seq:
+            if not _signed(point, ctx):
+                return ChainReport(False, 0, point.verified_seq,
+                                   "the proven point is not signed by us")
             row = _chain(ctx).filter(chain_seq=point.verified_seq).first()
             if row is None or row.event_hash != point.verified_hash or \
                     compute_hash(row) != row.event_hash:
@@ -256,9 +275,17 @@ def chain_length() -> int:
 
 def full_check(clock: Clock | None = None) -> ChainReport:
     """The whole chain of the current tenant, from the first event (the worker, daily). The result
-    is kept on the checkpoint, and a pass moves the proven point to the end."""
+    is kept on the checkpoint, and a pass moves the proven point to the end. A point we signed
+    must still match the chain: a chain rewritten from the start fails here."""
     ctx = require_context()
     report = verify_chain()
+    held = _existing_unlocked(ctx)
+    if report.ok and held is not None and held.verified_seq:
+        kept = (_chain(ctx).filter(chain_seq=held.verified_seq)
+                .values_list("event_hash", flat=True).first())
+        if not _signed(held, ctx) or kept != held.verified_hash:
+            report = ChainReport(False, report.checked, held.verified_seq,
+                                 "the signed point no longer matches")
     with transaction.atomic():
         point = _checkpoint(ctx)
         point.full_checked_at, point.full_ok = utc_now(clock), report.ok

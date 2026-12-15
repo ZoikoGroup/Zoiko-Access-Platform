@@ -5596,3 +5596,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** a caller that sends no key is still accepted, as for other requests (DEV-148).
 - **Checked:** test_order_retry.py, both screens type-checked. No migration.
 
+### DEV-623 The audit chain is signed
+
+- **Gap:** each audit entry carries the hash of the one before it, so someone with full database access could rewrite the whole chain and recompute the hashes.
+- **Built:** the proven point of each customer's chain is signed (HMAC with a key derived from the field keys, which are not in the database). The screens' fast check and the daily full check both refuse an unsigned or non-matching point. The migration signs the points already there.
+- **Not covered:** someone who deletes the checkpoint row altogether starts a new proven point; a copy of the signatures kept elsewhere would be needed to notice that. Keep an old field key until the daily check has run after a rotation.
+- **Checked:** test_audit_signed.py, test_audit_checkpoint.py, test_audit.py. Migration evidence 0005.
+

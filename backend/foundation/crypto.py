@@ -141,6 +141,29 @@ def _aad(tenant_id: uuid.UUID | str, context: str) -> bytes:
     return f"{tenant_id}|{context}".encode()
 
 
+_SEAL_INFO = b"zoiko-access-seal-v1"
+
+
+def _seal_digest(key_id: str, parts: tuple[str, ...]) -> str:
+    key = HKDF(algorithm=hashes.SHA256(), length=KEY_BYTES, salt=None,
+               info=_SEAL_INFO).derive(_keys()[key_id])
+    return hmac.new(key, "\x1f".join(parts).encode(), hashlib.sha256).hexdigest()
+
+
+def seal(*parts: str) -> str:
+    """A signature over some text, made with a key kept outside the database: "key id:hex". Someone
+    who can change the database cannot make a matching one."""
+    key_id = current_key_id()
+    return f"{key_id}:{_seal_digest(key_id, parts)}"
+
+
+def seal_ok(token: str, *parts: str) -> bool:
+    key_id, _, digest = token.partition(":")
+    if key_id not in _keys():
+        return False
+    return hmac.compare_digest(digest, _seal_digest(key_id, parts))
+
+
 def encrypt(value: str, *, tenant_id: uuid.UUID | str, context: str) -> str:
     """Encrypt text for this customer. `context` names the field and row, for example
     `person:<public id>:legal_name`; the same context must be given to decrypt."""

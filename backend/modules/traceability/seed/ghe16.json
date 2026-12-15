@@ -508,7 +508,7 @@
   "req_id": "TC64",
   "group": "Acceptance",
   "title": "Review signed audit chain after corrections/cancellations",
-  "status": "partly",
-  "evidence": "The audit chain is checked end to end and corrections are new entries (test_audit.py)."
+  "status": "met",
+  "evidence": "The audit chain is hash-linked, the proven point is signed with a key kept outside the database, corrections and cancellations are new entries, and a chain rewritten to look whole is still caught (test_audit.py, test_audit_checkpoint.py, test_audit_signed.py, DEV-623)."
  }
 ]
