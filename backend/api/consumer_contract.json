@@ -132,7 +132,6 @@
   "GET /staff/integrations/partners",
   "GET /staff/integrations/webhooks",
   "GET /staff/matches",
-  "GET /staff/on-call",
   "GET /staff/patients",
   "GET /staff/providers",
   "GET /staff/providers/{x}/qualifications",

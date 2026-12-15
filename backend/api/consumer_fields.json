@@ -270,14 +270,6 @@
    "can_decide",
    "cases"
   ],
-  "GET /staff/on-call": [
-   "can_manage",
-   "covered_now",
-   "covered_until",
-   "people",
-   "shifts",
-   "stale"
-  ],
   "GET /staff/patients": [
    "patients"
   ],
