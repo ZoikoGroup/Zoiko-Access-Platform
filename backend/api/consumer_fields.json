@@ -45,6 +45,9 @@
    "devices",
    "public_key"
   ],
+  "GET /service-notices": [
+   "notices"
+  ],
   "GET /services": [
    "services"
   ],
@@ -97,6 +100,9 @@
   ],
   "GET /referrals/incoming": [
    "referrals"
+  ],
+  "GET /service-notices": [
+   "notices"
   ],
   "GET /services?all=1": [
    "services"
@@ -264,6 +270,14 @@
    "can_decide",
    "cases"
   ],
+  "GET /staff/on-call": [
+   "can_manage",
+   "covered_now",
+   "covered_until",
+   "people",
+   "shifts",
+   "stale"
+  ],
   "GET /staff/patients": [
    "patients"
   ],
@@ -400,6 +414,9 @@
   ],
   "GET /programme/codes": [
    "codes"
+  ],
+  "GET /service-notices": [
+   "notices"
   ],
   "GET /services?all=1": [
    "services"
