@@ -414,8 +414,8 @@ export interface PartnerChoice { id: string; name: string }
 export const getPartners = async () =>
   (await v1<{ partners: (PartnerChoice & { disconnected?: boolean })[] }>("exchange/partners")).partners
     .filter((p) => !p.disconnected);                       // T-39 (DEV-610): no new requests to it
-export const placeOrder = async (o: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string; order_code?: string }) =>
-  (await v1<{ request: PartnerRequest }>("exchange/requests", { method: "POST", body: JSON.stringify(o) })).request;
+export const placeOrder = async (o: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string; order_code?: string }, key: string) =>
+  (await v1<{ request: PartnerRequest }>("exchange/requests", { method: "POST", body: JSON.stringify(o), headers: { "Idempotency-Key": key } })).request;
 
 
 // The lab's summary of a delivered result (encrypted at rest; opening it is recorded).

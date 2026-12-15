@@ -777,8 +777,9 @@ export const listExchangeRequests = async () =>
   (await v1<{ requests: ExchangeRequest[] }>("exchange/requests")).requests;
 export const listExchangeRequestsPage = (cursor?: string | null) =>
   v1<{ requests: ExchangeRequest[]; next_cursor?: string | null }>(pagePath("exchange/requests", cursor));
-export const sendExchangeRequest = async (body: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string }) =>
-  (await post<{ request: ExchangeRequest }>("exchange/requests", body)).request;
+export const sendExchangeRequest = async (body: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string }, key: string) =>
+  (await v1<{ request: ExchangeRequest }>("exchange/requests",
+    { method: "POST", body: JSON.stringify(body), headers: { "Idempotency-Key": key } })).request;
 export const listClaimPayers = async () =>
   (await v1<{ payers: { id: string; name: string }[] }>("claims/payers")).payers;
 export const listClaims = async () => (await v1<{ claims: Claim[] }>("claims/sent")).claims;

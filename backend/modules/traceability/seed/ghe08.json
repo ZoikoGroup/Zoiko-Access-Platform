@@ -188,8 +188,8 @@
   "req_id": "AT24",
   "group": "Acceptance",
   "title": "Duplicate retry/replay cannot create duplicate test/clinical action.",
-  "status": "partly",
-  "evidence": "A repeated request with the same key has one effect (test_idempotency.py, test_orchestration.py)."
+  "status": "met",
+  "evidence": "A booking, a message and an order to a laboratory sent again with the same Idempotency-Key have one effect, and our screens send one; the same key with a different request is refused (test_idempotency.py, test_orchestration.py, test_order_retry.py, DEV-622)."
  },
  {
   "source": "GHE-08",

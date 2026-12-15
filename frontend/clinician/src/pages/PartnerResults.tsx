@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { decidePartnerDispute, downloadAttachment, getAttachments, getPartnerRequestsPage, getPartners, getPatients, getResultSummary, getTrend, type Attachment, placeOrder, reviewPartnerResult, acceptFollowup, type PartnerChoice, type TrendPoint } from "../api";
 import type { PartnerRequest, PatientRow, ResultSummary, ResultValue } from "../types";
 import { Card, Pill } from "../ui";
@@ -162,11 +162,19 @@ function NewOrder({ onSent }: { onSent: (message: string) => void }) {
     getPatients().then(setPatients).catch(() => setPatients([]));
   }, []);
   const set = (k: string, v: string) => setF((cur) => ({ ...cur, [k]: v }));
+  // The same key and order number are used again until this exact order is known to be sent, so
+  // pressing send again after a lost connection cannot place it twice (DEV-622).
+  const attempt = useRef<{ form: string; key: string; token: string } | null>(null);
   async function send() {
     setBusy(true); setError("");
-    const token = `DR-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const form = JSON.stringify(f);
+    if (attempt.current?.form !== form) {
+      const token = `DR-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      attempt.current = { form, token, key: crypto.randomUUID() };
+    }
     try {
-      await placeOrder({ ...f, token });
+      await placeOrder({ ...f, token: attempt.current.token }, attempt.current.key);
+      attempt.current = null;
       onSent(t("clin.res.orderSent"));
     } catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(false); }

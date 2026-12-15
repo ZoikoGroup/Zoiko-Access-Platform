@@ -488,6 +488,15 @@ def send(
         return clinic_dict(row)
 
 
+def sent_one(request_ref: str, tenant_ref: str) -> dict[str, Any]:
+    """One request this clinic sent, as the clinic sees it."""
+    row = ExchangeRequest.objects.filter(
+        public_id=request_ref, from_tenant_ref=tenant_ref, **_scope()).first()
+    if row is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    return clinic_dict(row)
+
+
 def _sent_rows(tenant_ref: str, person_refs: list[str] | None, state: str | None) -> Any:
     rows = ExchangeRequest.objects.filter(from_tenant_ref=tenant_ref, **_scope())
     if person_refs is not None:

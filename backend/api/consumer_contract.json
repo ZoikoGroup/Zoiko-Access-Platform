@@ -150,6 +150,7 @@
   "POST /auth/display-name",
   "POST /auth/email",
   "POST /auth/resend-verification",
+  "POST /exchange/requests",
   "POST /my/push",
   "POST /staff/alert-phone",
   "POST /staff/alert-phone/confirm",

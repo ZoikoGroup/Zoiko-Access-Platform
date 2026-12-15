@@ -4059,38 +4059,48 @@ def exchange_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
         )
         if target is None:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["partner"])
-        with tenant_transaction(_platform_context()):
-            made = exchange.send(
-                from_tenant_ref=mine,
-                from_name=auth.tenant_name,
-                to_tenant_ref=target["public_id"],
-                to_name=target["name"],
-                kind=body.get("kind"),
-                subject_token=body.get("token"),
-                person_ref=person,
-                label=body.get("label"),
-                urgency=body.get("urgency") or "routine",
-                actor_ref=auth.actor_public_id,
-                order_code=body.get("order_code") or "",
-            )
+
+        def send() -> dict[str, Any]:
+            with tenant_transaction(_platform_context()):
+                made = exchange.send(
+                    from_tenant_ref=mine,
+                    from_name=auth.tenant_name,
+                    to_tenant_ref=target["public_id"],
+                    to_name=target["name"],
+                    kind=body.get("kind"),
+                    subject_token=body.get("token"),
+                    person_ref=person,
+                    label=body.get("label"),
+                    urgency=body.get("urgency") or "routine",
+                    actor_ref=auth.actor_public_id,
+                    order_code=body.get("order_code") or "",
+                )
+            with tenant_transaction():
+                evidence.record(
+                    actor_ref=auth.actor_public_id,
+                    action="exchange.send",
+                    object_type="exchange_request",
+                    object_ref=made["id"],
+                    outcome=evidence.AuditOutcome.ALLOWED,
+                )
+                evidence.record_disclosure(
+                    person_ref=person, kind="request", record_ref=made["id"],
+                    recipient_ref=made["partner_ref"], recipient_name=made["partner"],
+                    organization_ref=org, actor_ref=auth.actor_public_id)
+                exchange.announce_consent_needed(
+                    request_ref=made["id"], person_ref=person, kind=made["kind"]
+                )
+            return {"id": made["id"]}
+
+        # AT24 (DEV-622): a retried send with the same Idempotency-Key makes no second order.
         with tenant_transaction():
-            evidence.record(
-                actor_ref=auth.actor_public_id,
-                action="exchange.send",
-                object_type="exchange_request",
-                object_ref=made["id"],
-                outcome=evidence.AuditOutcome.ALLOWED,
-            )
-            evidence.record_disclosure(
-                person_ref=person, kind="request", record_ref=made["id"],
-                recipient_ref=made["partner_ref"], recipient_name=made["partner"],
-                organization_ref=org, actor_ref=auth.actor_public_id)
-            exchange.announce_consent_needed(
-                request_ref=made["id"], person_ref=person, kind=made["kind"]
-            )
-        out = [made]
+            outcome = _once(request, auth, scope="POST /exchange/requests", body=body, work=send)
+        with tenant_transaction(_platform_context()):
+            out = [exchange.sent_one(str(outcome.result["id"]), mine)]
         _add_names(auth, out, "patient")  # runs a policy check: outside a transaction
-        return JsonResponse({"request": out[0]}, status=201)
+        response = JsonResponse({"request": out[0]}, status=200 if outcome.replayed else 201)
+        response["Idempotent-Replayed"] = "true" if outcome.replayed else "false"
+        return response
     if not _is_doctor(auth):
         _authorize(auth, "read:referral", organization_public_id=org)
     persons = None
