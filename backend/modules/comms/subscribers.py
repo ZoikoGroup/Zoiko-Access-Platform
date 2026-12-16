@@ -14,6 +14,7 @@ from django.conf import settings
 from foundation.dispatch import subscribe, subscriptions
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.mail import queue_email
+from foundation.message_templates import render_inapp, safe_name
 from foundation.outbox import PublishedEvent
 from foundation.texts import queue_text
 from foundation.timeutil import utc_now
@@ -86,11 +87,14 @@ def _deceased(person_ref: str) -> bool:
     return bool(person_ref) and bool(trust.death_dates([person_ref]))
 
 
-def _notify(**fields: Any) -> Notification | None:
-    """Create the patient's notification, unless they are recorded as having died."""
+def _notify(*, template: str, values: dict[str, str] | None = None,
+            **fields: Any) -> Notification | None:
+    """Create the patient's notification from an approved in-app template (GHE-16 TC49: its
+    wording is fixed and only its named gaps vary), unless they are recorded as having died."""
     if _deceased(str(fields.get("person_ref", ""))):
         return None
-    return Notification.objects.create(**fields)
+    title, body = render_inapp(template, values)
+    return Notification.objects.create(title=title, body=body, **fields)
 
 
 def _email_the_patient(person_ref: str, kind: str) -> None:
@@ -250,7 +254,7 @@ def on_booking_event(event: PublishedEvent) -> None:
                 else " The clinic will confirm the new time.")),
     }[kind]
     _notify(
-        person_ref=booking["person_ref"], kind=kind, title=title, body=body[:300],
+        template=kind, values=values, person_ref=booking["person_ref"], kind=kind,
         booking_ref=booking["public_id"], source_event_id=event.event_id)
     _email_the_patient(booking["person_ref"], kind)
     _email_the_guardians(booking["person_ref"], kind)
@@ -259,12 +263,8 @@ def on_booking_event(event: PublishedEvent) -> None:
 
 
 REFERRAL_CONSUMER = "comms.referral_notifier"
-_REFERRAL_STATES = {
-    "issued": ("referral_issued", "Referral sent"),
-    "accepted": ("referral_accepted", "Referral accepted by the clinic"),
-    "needs_info": ("referral_needs_info", "Referral needs more information"),
-    "declined": ("referral_declined", "Referral declined"),
-}
+_REFERRAL_STATES = {"issued": "referral_issued", "accepted": "referral_accepted",
+                    "needs_info": "referral_needs_info", "declined": "referral_declined"}
 
 
 def on_referral_event(event: PublishedEvent) -> None:
@@ -278,7 +278,7 @@ def on_referral_event(event: PublishedEvent) -> None:
     # The state AT THE TIME of the event (it carries no personal detail), not the current one:
     # if the worker is behind, each step must still be told as it happened.
     state = str(event.payload.get("state") or found["state"])
-    kind, title = _REFERRAL_STATES.get(state, ("", ""))
+    kind = _REFERRAL_STATES.get(state, "")
     if not kind:
         return
     service = catalog.get_service(found["service_ref"])["name"]
@@ -308,11 +308,8 @@ def on_claim_event(event: PublishedEvent) -> None:
     person = str(event.payload.get("person_ref", ""))
     if not person:
         return
-    _notify(
-        person_ref=person, kind="claim_consent", title="A claim needs your agreement",
-        body="Your clinic has asked your insurer to cover something. It can only be sent if "
-             "you agree. Open My Claims to see what would be sent and answer."[:300],
-        source_event_id=event.event_id)
+    _notify(template="claim_consent", person_ref=person, kind="claim_consent",
+            source_event_id=event.event_id)
     _email_the_patient(person, "claim_consent")
 
 
@@ -332,33 +329,19 @@ def on_exchange_event(event: PublishedEvent) -> None:
     thing = _EXCHANGE_THING.get(str(event.payload.get("kind")), "request")
     if event.event_type == "exchange.consent_needed.v1":
         # said from the event alone: no partner name, no order, nothing about the person (DEV-302)
-        _notify(
-            person_ref=person, kind="exchange_consent", title="A request needs your agreement",
-            body=f"Your clinic asked for a {thing} for you. It can only go ahead if you agree to "
-                 "tell the service your name and date of birth. Open My Tests & Requests to "
-                 "answer."[:300],
-            source_event_id=event.event_id)
+        _notify(template="exchange_consent", values={"thing": thing}, person_ref=person,
+                kind="exchange_consent", source_event_id=event.event_id)
         _email_the_patient(person, "exchange_consent")
         return
-    _notify(
-        person_ref=person, kind="exchange_reviewed", title="Your doctor reviewed a result",
-        body=f"Your doctor has reviewed the result of your {thing}. "
-             "Open My Tests & Requests to see where it stands."[:300],
-        source_event_id=event.event_id)
+    _notify(template="exchange_reviewed", values={"thing": thing}, person_ref=person,
+            kind="exchange_reviewed", source_event_id=event.event_id)
     _email_the_patient(person, "exchange_reviewed")
 
 
 PARTNER_NOTICE_CONSUMER = "comms.partner_notice_notifier"
 # GHE-16 TC57 (DEV-450): the partner picks which notice; Zoiko words it. Nothing names the partner,
 # the order or the patient, so a notice seen over a shoulder says no more than a reminder would.
-_PARTNER_NOTICE = {
-    "sample_needed": ("A sample is needed",
-                      "The service doing your {thing} needs a sample from you."),
-    "appointment_needed": ("A visit needs booking",
-                           "The service doing your {thing} needs you to book a visit."),
-    "please_contact": ("Please get in touch",
-                       "The service doing your {thing} asked you to contact them."),
-}
+_PARTNER_NOTICE = frozenset({"sample_needed", "appointment_needed", "please_contact"})
 
 
 def on_partner_notice(event: PublishedEvent) -> None:
@@ -367,15 +350,12 @@ def on_partner_notice(event: PublishedEvent) -> None:
     if event.event_type != "integration.partner_notice.v1":
         return
     person = str(event.payload.get("person_ref", ""))
-    wording = _PARTNER_NOTICE.get(str(event.payload.get("notice", "")))
-    if not person or wording is None:
+    notice = str(event.payload.get("notice", ""))
+    if not person or notice not in _PARTNER_NOTICE:
         return
     thing = _EXCHANGE_THING.get(str(event.payload.get("kind")), "request")
-    title, sentence = wording
-    if _notify(person_ref=person, kind="partner_notice", title=title,
-               body=(sentence.format(thing=thing)
-                     + " Open My Tests & Requests to see which one, or ask your clinic.")[:300],
-               source_event_id=event.event_id) is not None:
+    if _notify(template=f"partner_notice_{notice}", values={"thing": thing}, person_ref=person,
+               kind="partner_notice", source_event_id=event.event_id) is not None:
         _email_the_patient(person, "partner_notice")
 
 
@@ -422,17 +402,8 @@ def on_family_event(event: PublishedEvent) -> None:
     own = trust.own_person_of(grant["delegate_ref"])
     if not own:
         return                                    # the requester no longer has a patient record
-    title, body = {
-        "approved": ("Family request approved",
-                     "The clinic approved your request. You can now book and see appointments "
-                     "for that person under Find Healthcare."),
-        "rejected": ("Family request not approved",
-                     "The clinic could not approve your request. Please speak to the clinic "
-                     "and bring proof of identity."),
-    }[outcome]
-    _notify(
-        person_ref=own, kind=f"family_{outcome}", title=title, body=body,
-        source_event_id=event.event_id)
+    _notify(template=f"family_{outcome}", person_ref=own, kind=f"family_{outcome}",
+            source_event_id=event.event_id)
 
 
 MESSAGE_CONSUMER = "comms.message_notifier"
@@ -450,9 +421,8 @@ def on_message_event(event: PublishedEvent) -> None:
         return
     org = (trust.get_organization(thread["organization_ref"]) or {}).get("name", "the clinic")
     _notify(
-        person_ref=thread["person_ref"], kind="message_received", title="New message",
-        body=f"{org} sent you a message. Open Messages to read it."[:300],
-        source_event_id=event.event_id)
+        template="message_received", values={"org": org}, person_ref=thread["person_ref"],
+        kind="message_received", source_event_id=event.event_id)
     _email_the_patient(thread["person_ref"], "message_received")
 
 
@@ -467,10 +437,8 @@ def on_reference_event(event: PublishedEvent) -> None:
     org = (trust.get_organization(str(event.payload["organization_ref"])) or {}).get(
         "name", "Your clinic")
     _notify(
+        template="reference_erased", values={"org": org},
         person_ref=str(event.payload["person_ref"]), kind="reference_erased",
-        title="Record pointers removed",
-        body=(f"{org} removed pointers to records it keeps about you, because the agreed keeping "
-              "period ended. Ask the clinic if you need a copy.")[:300],
         source_event_id=event.event_id)
 
 

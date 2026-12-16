@@ -5707,3 +5707,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** a clinic with a single administrator who also gave the first opinion cannot finish the case; a second person with the role is needed. No migration.
 - **Checked:** `tests/test_identity.py`, `tests/test_identity_merge.py`.
 
+### DEV-641: in-app notices are approved templates too (GHE-16 TC49)
+
+- **Why:** emails and texts had approved wording with named, shape-checked gaps; the notices a patient reads in the app were sentences built in code.
+- **What:** every in-app notice is now a template (`INAPP_TEMPLATES`) with named gaps and a shape for each. A value the template does not name, a missing one, or a wrong shape is refused; names from the data are cleaned before they go in; the templates are on the approval screen's list as `in_app`. No notice is worded anywhere else (a test fails if one is).
+- **Not covered:** in-app templates are listed but not held for sign-off the way emails and texts are, because nothing queues them. Their wording changes only through reviewed code. No migration.
+- **Checked:** `tests/test_inapp_templates.py` and the notice tests.
+

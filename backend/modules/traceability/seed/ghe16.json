@@ -388,8 +388,8 @@
   "req_id": "TC49",
   "group": "Acceptance",
   "title": "Unapproved template variable introduced",
-  "status": "partly",
-  "evidence": "A text with a value its template does not name, a missing value, or a value of the wrong shape is refused before it is queued (DEV-194, test_texts.py). Only text messages have templates; email and in-app notices use fixed wording in code."
+  "status": "met",
+  "evidence": "Emails, texts and the notices a patient reads in the app are all approved wording with named gaps: a value the template does not name, a missing one, or one of the wrong shape is refused before anything is queued or shown, a change of wording is a new version, and every template is on the approval screen (test_message_templates.py, test_texts.py, test_inapp_templates.py, DEV-194, DEV-386, DEV-641)."
  },
  {
   "source": "GHE-16",

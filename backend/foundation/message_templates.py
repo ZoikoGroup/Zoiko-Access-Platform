@@ -5,8 +5,9 @@ A template is fixed wording with named gaps. Only the gaps vary, and each gap ha
 free text from a request. Its VERSION is a fingerprint of the wording and the gaps, so any change
 to the words is a new version, which must be approved again before it is sent (foundation/mail.py).
 
-Texts have their own list (foundation/texts.py TEMPLATES); `catalogue()` lists both, so the
-approval screen covers every message.
+Texts have their own list (foundation/texts.py TEMPLATES) and so do the notices a patient reads in
+the app (INAPP_TEMPLATES below); `catalogue()` lists all three, so the approval screen covers every
+message.
 
 Changing this list is a reviewed code change, never data.
 """
@@ -190,6 +191,129 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
 )}
 
 
+@dataclass(frozen=True)
+class InAppTemplate:
+    key: str
+    klass: str
+    title: str
+    body: str
+    variables: dict[str, re.Pattern[str]] = field(default_factory=dict)
+
+    @property
+    def version(self) -> str:
+        return version_of("in_app", self.title + "\n" + self.body, self.variables)
+
+
+# The gaps of an in-app notice (GHE-16 TC49): a name, a time, a thing from a fixed list, or one
+# of a few fixed sentences. Nothing else can be put into a notice a patient reads.
+_WHEN = re.compile(r"^[A-Za-z0-9 ,:()/+_-]{3,80}$")
+_THING = re.compile(r"^(test or scan|pharmacy request|request)$")
+_WHY = re.compile(r"^( The clinic said: [a-z ,]{3,80}\.)?$")
+_RESCHEDULED = re.compile(r"^ (It is confirmed\.|The clinic will confirm the new time\.)$")
+_BOOKING = {"service": _NAME, "org": _NAME, "when": _WHEN}
+_REFERRAL = {"service": _NAME, "org": _NAME}
+_TESTS = "Open My Tests & Requests to see which one, or ask your clinic."
+
+
+def _inapp(
+    *rows: tuple[str, str, str, str, dict[str, re.Pattern[str]]]
+) -> dict[str, InAppTemplate]:
+    return {k: InAppTemplate(k, klass, title, body, variables)
+            for k, klass, title, body, variables in rows}
+
+
+INAPP_TEMPLATES: dict[str, InAppTemplate] = _inapp(
+    ("booking_requested", SERVICE, "Appointment requested",
+     "Your request for {service} at {org} on {when} was sent. The clinic will confirm it.",
+     _BOOKING),
+    ("booking_confirmed", SERVICE, "Appointment confirmed",
+     "{org} confirmed your {service} on {when}.", _BOOKING),
+    ("booking_cancelled", SERVICE, "Appointment cancelled",
+     "Your {service} on {when} at {org} was cancelled.{reason}", {**_BOOKING, "reason": _WHY}),
+    ("booking_reminder", SERVICE, "Appointment reminder",
+     "Reminder: your {service} at {org} is on {when}.", _BOOKING),
+    ("booking_attended", SERVICE, "Visit recorded",
+     "{org} recorded that you attended your {service} on {when}.", _BOOKING),
+    ("booking_no_show", SERVICE, "Missed appointment",
+     "{org} recorded that you did not attend your {service} on {when}. "
+     "Contact the clinic to book again.", _BOOKING),
+    ("booking_rescheduled", SERVICE, "Appointment moved",
+     "Your {service} at {org} was moved to {when}.{outcome}",
+     {**_BOOKING, "outcome": _RESCHEDULED}),
+    ("referral_issued", SERVICE, "Referral sent",
+     "Your doctor referred you to {service} at {org}. They will review it.", _REFERRAL),
+    ("referral_accepted", SERVICE, "Referral accepted by the clinic",
+     "{org} accepted your referral to {service}.", _REFERRAL),
+    ("referral_needs_info", SERVICE, "Referral needs more information",
+     "{org} needs more information about your referral to {service}.", _REFERRAL),
+    ("referral_declined", SERVICE, "Referral declined",
+     "{org} could not accept your referral to {service}. Ask your doctor.", _REFERRAL),
+    ("claim_consent", SERVICE, "A claim needs your agreement",
+     "Your clinic has asked your insurer to cover something. It can only be sent if you agree. "
+     "Open My Claims to see what would be sent and answer.", {}),
+    ("exchange_consent", SERVICE, "A request needs your agreement",
+     "Your clinic asked for a {thing} for you. It can only go ahead if you agree to tell the "
+     "service your name and date of birth. Open My Tests & Requests to answer.",
+     {"thing": _THING}),
+    ("exchange_reviewed", SERVICE, "Your doctor reviewed a result",
+     "Your doctor has reviewed the result of your {thing}. "
+     "Open My Tests & Requests to see where it stands.", {"thing": _THING}),
+    ("partner_notice_sample_needed", SERVICE, "A sample is needed",
+     "The service doing your {thing} needs a sample from you. " + _TESTS, {"thing": _THING}),
+    ("partner_notice_appointment_needed", SERVICE, "A visit needs booking",
+     "The service doing your {thing} needs you to book a visit. " + _TESTS, {"thing": _THING}),
+    ("partner_notice_please_contact", SERVICE, "Please get in touch",
+     "The service doing your {thing} asked you to contact them. " + _TESTS, {"thing": _THING}),
+    ("waitlist_offer", SERVICE, "A time opened up",
+     "A time opened up for {service} at {org}. Book it soon, before it is taken.", _REFERRAL),
+    ("family_approved", SERVICE, "Family request approved",
+     "The clinic approved your request. You can now book and see appointments for that person "
+     "under Find Healthcare.", {}),
+    ("family_rejected", SERVICE, "Family request not approved",
+     "The clinic could not approve your request. Please speak to the clinic and bring proof of "
+     "identity.", {}),
+    ("message_received", SERVICE, "New message",
+     "{org} sent you a message. Open Messages to read it.", {"org": _NAME}),
+    ("reference_erased", SERVICE, "Record pointers removed",
+     "{org} removed pointers to records it keeps about you, because the agreed keeping period "
+     "ended. Ask the clinic if you need a copy.", {"org": _NAME}),
+    ("clinic_notice_clinic_closed", SERVICE, "Your clinic will be closed for a time",
+     "Your clinic will be closed for a time. Check your appointments and messages: the clinic "
+     "will tell you there if anything of yours changes.", {}),
+    ("clinic_notice_contact_clinic", SERVICE, "Please contact your clinic",
+     "Your clinic has asked you to get in touch. Send them a message or call them.", {}),
+    ("clinic_notice_service_change", SERVICE, "News from your clinic",
+     "Your clinic has changed something about its services. Sign in to see what is new.", {}),
+    ("clinic_notice_clinic_news", SERVICE, "News and offers from your clinic",
+     "Your clinic has shared news and offers. Sign in to see them.", {}),
+)
+
+
+def render_inapp(key: str, values: dict[str, str] | None = None) -> tuple[str, str]:
+    """(title, body) of an in-app notice. Refuses an unknown template, a missing or extra value,
+    or a value that does not have its gap's shape (GHE-16 TC49), as emails and texts do."""
+    template = INAPP_TEMPLATES.get(key)
+    if template is None:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["template"])
+    given = values or {}
+    if set(given) != set(template.variables):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["values"])
+    for name, pattern in template.variables.items():
+        if not isinstance(given[name], str) or not pattern.match(given[name]):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[f"values.{name}"])
+    title, body = template.title, template.body
+    for name, value in given.items():                   # inserted literally, never formatted
+        body = body.replace("{" + name + "}", value)
+    return title[:120], body[:300]
+
+
+def safe_name(value: object, fallback: str = "the clinic") -> str:
+    """A clinic, service or role name as a gap accepts it: control characters and the characters
+    a template could misread are dropped, and it is cut at 120 characters."""
+    cleaned = re.sub(r"[\x00-\x1f<>{}]", "", str(value or "")).strip()[:120]
+    return cleaned or fallback
+
+
 def localized(key: str, language: str = "") -> EmailTemplate:
     """The template in the recipient's language (DEV-408): the translation, as its own template
     "<key>:<language>" with its own version, or else the English one."""
@@ -267,6 +391,9 @@ def catalogue() -> list[dict[str, object]]:
                             "subject": "", "body": wording, "variables": sorted(variables),
                             "exposure": "none", "version": version_of("text", wording, variables),
                             "language": lang})
+    out.extend({"key": t.key, "channel": "in_app", "class": t.klass, "audience": "patient",
+                "subject": t.title, "body": t.body, "variables": sorted(t.variables),
+                "exposure": "none", "version": t.version} for t in INAPP_TEMPLATES.values())
     from foundation.measures import catalogue_rows  # report measures (DEV-389)
 
     out.extend(catalogue_rows())
