@@ -109,7 +109,7 @@
   "group": "Keys, access and release supply chain",
   "title": "Unresolved critical launch vulnerability -> Release veto, exception signoff not silently assumed.",
   "status": "met",
-  "evidence": "The CI security job reads `backend/security/vulnerability_exceptions.json` through `python -m foundation.vuln_exceptions --check`. Each exception needs an id and package, a reason of at least 20 characters, sign-off by two different people, and a decision date with an expiry no more than 90 days later; an incomplete or expired entry fails the release. Only complete, in-date exceptions are passed to pip-audit as ignores, so an unresolved finding blocks the release unless two named people have signed it off (DEV-472)."
+  "evidence": "The CI security job reads `backend/security/vulnerability_exceptions.json` through `python -m foundation.vuln_exceptions --check`. Each exception needs an id and package, a reason of at least 20 characters, sign-off by two different people, and a decision date with an expiry no more than 90 days later; an incomplete or expired entry fails the release. Only complete, in-date exceptions are passed to pip-audit as ignores, so an unresolved finding blocks the release unless two named people have signed it off (test_vuln_exceptions.py, DEV-472)."
  },
  {
   "source": "GHE-18",
@@ -253,7 +253,7 @@
   "group": "Backups, DR and lawful failover",
   "title": "Restore copy lacks decryption key -> Exercise fails rather than claiming recoverability.",
   "status": "met",
-  "evidence": "The recovery drill (`scripts/recovery_drill.py`) reads which key ids the restored data needs, from every text column of every customer table whatever it is called (`readiness/restore_check.key_ids_in_use`), and fails if this environment does not hold one of them, naming the missing id; it never decrypts or prints a value. First run: 112,736 encrypted values on 1 key, all held (`docs/evidence/recovery-drill-2026-12-09.md`). Development scale; a production restore needs the hosting decisions (DEV-478)."
+  "evidence": "The recovery drill (`scripts/recovery_drill.py`) reads which key ids the restored data needs, from every text column of every customer table whatever it is called (`readiness/restore_check.key_ids_in_use`), and fails if this environment does not hold one of them, naming the missing id; it never decrypts or prints a value. First run: 112,736 encrypted values on 1 key, all held (`docs/evidence/recovery-drill-2026-12-09.md`). Development scale; a production restore needs the hosting decisions (test_restore_check.py, DEV-478)."
  },
  {
   "source": "GHE-18",
@@ -509,7 +509,7 @@
   "group": "G",
   "title": "Multiple simultaneous outages hit same cell -> Incident commander prioritizes safety/data isolation.",
   "status": "met",
-  "evidence": "When several incidents are open at once, the platform incident list puts them in the order to work them: patient-safety impact first, then security incidents (keeping customers' data apart), then the rest by severity, with an unassessed one just after SEV-0; within each, the one waiting longest first. Each open incident carries its priority and reason, and the list says how many are open together and which to work first (\"Work X first (patient safety)\"). The order is advice to the incident commander, not automation: nothing is paused or closed by it (DEV-479)."
+  "evidence": "When several incidents are open at once, the platform incident list puts them in the order to work them: patient-safety impact first, then security incidents (keeping customers' data apart), then the rest by severity, with an unassessed one just after SEV-0; within each, the one waiting longest first. Each open incident carries its priority and reason, and the list says how many are open together and which to work first (\"Work X first (patient safety)\"). The order is advice to the incident commander, not automation: nothing is paused or closed by it (test_incident_priority.py, DEV-479)."
  },
  {
   "source": "GHE-18",
@@ -573,7 +573,7 @@
   "group": "H",
   "title": "Budget cap hits during urgent workload -> Safety-critical processing not hard-stopped by cost automation.",
   "status": "met",
-  "evidence": "The only cost automation so far is the monthly text budget per customer (`ZOIKO_TEXT_MONTHLY_CAP`, off by default), and it was built with the exemption: the budget is counted down text by text, and once it is used up only routine texts (reminders, clinic news) are held back (cancelled, marked over_budget, taken out of the queue so they never stand in front of others). Urgent results, sign-in codes and every other text are still sent over the budget. Support gets one platform incident with counts only. Any later cost control (cloud spend caps) needs the same rule; there is no cloud budget automation yet (DEV-480)."
+  "evidence": "The only cost automation so far is the monthly text budget per customer (`ZOIKO_TEXT_MONTHLY_CAP`, off by default), and it was built with the exemption: the budget is counted down text by text, and once it is used up only routine texts (reminders, clinic news) are held back (cancelled, marked over_budget, taken out of the queue so they never stand in front of others). Urgent results, sign-in codes and every other text are still sent over the budget. Support gets one platform incident with counts only. Any later cost control (cloud spend caps) needs the same rule; there is no cloud budget automation yet (test_text_budget.py, DEV-480)."
  },
  {
   "source": "GHE-18",

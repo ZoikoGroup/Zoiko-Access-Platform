@@ -25,12 +25,15 @@ def limit(world, *roles):
 def test_only_the_named_roles_may_use_it(world, p):
     set_country(world, p, "GB")
     pack(world, "booking")
-    assert p.get("bookings", subject="pat").status_code == 200       # no limit stated
+    # Seeing a booking is never switched off (DEV-645), so the probe is one that keeps one: past
+    # the gate it finds no such booking (404), which is not a refusal.
+    keep = "bookings/NOPE/keep"
+    assert p.post(keep, {}, subject="pat").status_code == 404        # no limit stated
     limit(world, "R04")
-    r = p.get("bookings", subject="pat")
+    r = p.post(keep, {}, subject="pat")
     assert r.status_code == 403 and code_of(r)["code"] == "POLICY_DENIED"
     limit(world, "R01", "R04")
-    assert p.get("bookings", subject="pat").status_code == 200
+    assert p.post(keep, {}, subject="pat").status_code == 404
 
 
 def test_a_statement_takes_only_real_user_roles(world):

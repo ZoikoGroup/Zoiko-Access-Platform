@@ -17,3 +17,13 @@ f5dad9671a9314378adcad71bad29af0a990f656:backend/tests/test_release_check.py:gen
 4ff2c75678079e8c7ec5c2fa2b87ac79e7d21b31:backend/tests/test_mail_providers.py:generic-api-key:148
 4ff2c75678079e8c7ec5c2fa2b87ac79e7d21b31:backend/tests/test_mail_providers.py:generic-api-key:308
 4ff2c75678079e8c7ec5c2fa2b87ac79e7d21b31:backend/tests/test_mail_providers.py:generic-api-key:309
+# DEV-636 and DEV-637 tests: made-up tokens, AWS key ids and a private-key header that the log
+# scrubber and the secret scan must recognise. Checked by hand: all fake, none a real secret.
+687c7162bb339bd951dd63d65b5d1509fde92783:backend/tests/test_secret_scan.py:generic-api-key:20
+687c7162bb339bd951dd63d65b5d1509fde92783:backend/tests/test_secret_scan.py:jwt:18
+687c7162bb339bd951dd63d65b5d1509fde92783:backend/tests/test_secret_scan.py:aws-access-token:16
+687c7162bb339bd951dd63d65b5d1509fde92783:backend/tests/test_secret_scan.py:aws-access-token:45
+687c7162bb339bd951dd63d65b5d1509fde92783:backend/tests/test_secret_scan.py:aws-access-token:52
+693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:jwt:87
+693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:private-key:90
+693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:aws-access-token:89
