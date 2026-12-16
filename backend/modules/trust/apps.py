@@ -59,3 +59,21 @@ class TrustConfig(AppConfig):
             return flag_overdue_all()
 
         periodic.register("trust.report_deadlines", 15 * 60, _report_deadlines)
+
+        # A secret caught by the log filter opens a security incident (B-05, DEV-625).
+        from foundation import log_redaction
+
+        from . import leaked_secrets
+
+        log_redaction.set_reporter(leaked_secrets.report)
+        periodic.register("trust.leaked_secrets", leaked_secrets.REPORT_EVERY_SECONDS,
+                          leaked_secrets.flush)
+
+        # Work refused for another cell is audited in this one (AT-22, DEV-635).
+        from foundation import cell_context
+
+        from . import cross_cell
+
+        cell_context.set_refusal_reporter(cross_cell.report)
+        periodic.register("trust.cross_cell_refused", cross_cell.REPORT_EVERY_SECONDS,
+                          cross_cell.flush)

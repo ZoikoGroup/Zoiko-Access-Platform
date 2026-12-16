@@ -373,10 +373,10 @@ def _validate_seeds() -> None:
             elif not cta.url.startswith("/") or cta.status != "ACTIVE":
                 problems.append(f"{article.article_id}: CTA {cta_id} not an active site path")
     for intent_id, article_id in ARTICLES_BY_INTENT.items():
-        article = ARTICLES.get(article_id)
-        if article is None:
+        listed = ARTICLES.get(article_id)
+        if listed is None:
             problems.append(f"intent {intent_id}: missing article {article_id}")
-        elif intent_id not in article.intent_ids:
+        elif intent_id not in listed.intent_ids:
             problems.append(f"intent {intent_id}: article {article_id} does not list it")
     if problems:
         raise RuntimeError("Careiko seed knowledge invalid: " + "; ".join(sorted(problems)))

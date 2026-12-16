@@ -20,6 +20,8 @@ class Kind(models.TextChoices):
     SETTLE_PARTNER_OPERATION = "settle_partner_op", "Settle a partner operation"   # DEV-226
     TELL_CANCELLED = "tell_cancelled", "Cancel it in the booking system"           # DEV-589
     CONTACT_PATIENT = "contact_patient", "Contact a patient another way"     # TC39, DEV-449
+    # A reviewed result's follow-up nobody accepted in time (GHE-13 T-57, DEV-615)
+    FOLLOW_UP_RESULT = "follow_up_result", "Find someone to follow up a reviewed result"
 
 
 class Status(models.TextChoices):
@@ -110,6 +112,10 @@ class Handoff(CellScopedModel):
     decided_at = models.DateTimeField(null=True, blank=True)
     start_date = models.DateField(null=True, blank=True)
     safeguarding_contact = models.CharField(max_length=120, blank=True, default="")
+    # A "result" handoff (DEV-615): the reviewed partner request whose follow-up is handed on, and
+    # when nobody accepted it in time and it went to the clinic administrator.
+    result_ref = models.CharField(max_length=22, blank=True, default="")
+    escalated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         indexes = [

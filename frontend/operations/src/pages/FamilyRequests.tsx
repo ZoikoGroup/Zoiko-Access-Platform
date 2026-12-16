@@ -56,6 +56,8 @@ function Request({ r, onDone }: { r: FamilyRequest; onDone: () => Promise<void> 
   }
 
   const adultProofKey = PROOF_KINDS.find(([v]) => v === ADULT_PROOF[r.relationship])?.[1];
+  // AT-15: for a child only the documents that fit the relationship are offered.
+  const offered = r.child_proof ? PROOF_KINDS.filter(([v]) => r.child_proof?.includes(v)) : PROOF_KINDS;
 
   return (
     <div className="appt">
@@ -67,6 +69,7 @@ function Request({ r, onDone }: { r: FamilyRequest; onDone: () => Promise<void> 
           rel: RELATIONSHIP[r.relationship] ? t(RELATIONSHIP[r.relationship]) : r.relationship,
         })}</small>
         {ADULT_PROOF[r.relationship] && <small><b>{t("ops.family.anAdultPrefix")}</b>{t("ops.family.anAdultBody", { proof: adultProofKey ? t(adultProofKey) : "" })}</small>}
+        {r.child_proof && <small><b>{t("ops.family.aChildPrefix")}</b>{t("ops.family.aChildBody", { proof: offered.map(([, key]) => t(key)).join(", ") })}</small>}
         <small>{t("ops.family.askedOn", { date: r.requested_at.slice(0, 10) })}</small>
         <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
           <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
@@ -76,7 +79,7 @@ function Request({ r, onDone }: { r: FamilyRequest; onDone: () => Promise<void> 
           {t("ops.family.whatProof")}
           <select value={proofKind} onChange={(e) => setProofKind(e.target.value)}>
             <option value="">{t("ops.family.choose")}</option>
-            {PROOF_KINDS.map(([v, key]) => <option key={v} value={v}>{t(key)}</option>)}
+            {offered.map(([v, key]) => <option key={v} value={v}>{t(key)}</option>)}
           </select>
         </label>
         <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>

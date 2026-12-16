@@ -28,6 +28,7 @@ from modules.safety import api as safety
 from .models import Release, SafetyTestRun
 
 SAFETY_TESTS = "safety_tests"
+KIND = "safety"
 PASSED, FAILED, SKIPPED, NOT_RUN = "passed", "failed", "skipped", "not_run"
 _WORST = {PASSED: 0, SKIPPED: 1, FAILED: 2}
 _PARAMS = re.compile(r"\[.*\]$")
@@ -80,7 +81,7 @@ def record_run(*, release_ref: str, build: str, report: bytes, actor_ref: str) -
     results = {ref: every.get(ref, NOT_RUN) for ref in needed}
     run = SafetyTestRun.objects.create(
         release=rel, build=build, results=results, total_tests=len(every),
-        report_digest=hashlib.sha256(report).hexdigest(), recorded_by_ref=actor_ref[:40],
+        report_digest=hashlib.sha256(report).hexdigest(), recorded_by_ref=actor_ref[:40], kind=KIND,
         cell_id=rel.cell_id, tenant_id=rel.tenant_id)
     bad = sorted(ref for ref, outcome in results.items() if outcome != PASSED)
     record(actor_ref=actor_ref, action="readiness.safety_tests_recorded", object_type="release",
@@ -90,6 +91,17 @@ def record_run(*, release_ref: str, build: str, report: bytes, actor_ref: str) -
                     "total_tests": len(every)})
     return {"run": run.public_id, "safety_tests": len(results), "not_passed": bad,
             "total_tests": len(every)}
+
+
+def latest_result(test_ref: str) -> str | None:
+    """GHE-22 T-45 (DEV-656): this safety test's result in the latest test run recorded for any
+    build, or None when no run has been recorded at all (a development or test system where the
+    deploy step never runs). A run that did not include the test says "not_run". Call with the
+    platform tenant bound."""
+    run = SafetyTestRun.objects.filter(kind=KIND).order_by("-created_at").first()
+    if run is None:
+        return None
+    return str(run.results.get(test_ref, NOT_RUN))
 
 
 def state(rel: Release) -> dict[str, Any]:
@@ -102,7 +114,7 @@ def state(rel: Release) -> dict[str, Any]:
 
     if not needed:
         return row(True, "no safety test named yet")
-    run = (SafetyTestRun.objects.filter(release=rel, build=rel.build)
+    run = (SafetyTestRun.objects.filter(release=rel, build=rel.build, kind=KIND)
            .order_by("-created_at").first())
     if run is None:
         return row(False, f"no test run recorded for build {rel.build}")
@@ -117,7 +129,7 @@ def safety_record(rel: Release) -> dict[str, Any]:
     and its fingerprint, the test run recorded for that build, and for every verified control its
     hazard, the residual risk, the test that proves it, the build it was verified on and the
     test's result in this build's run."""
-    run = (SafetyTestRun.objects.filter(release=rel, build=rel.build)
+    run = (SafetyTestRun.objects.filter(release=rel, build=rel.build, kind=KIND)
            .order_by("-created_at").first())
     results = run.results if run is not None else {}
     chain = []

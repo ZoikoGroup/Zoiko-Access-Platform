@@ -8,6 +8,8 @@ and security emails and messages to staff are not patient content and are not he
 """
 from __future__ import annotations
 
+from typing import Any
+
 from django.conf import settings
 
 from foundation.cell_context import require_context
@@ -16,14 +18,21 @@ from modules.jurisdiction import api as jurisdiction
 CAPABILITY = "messaging"
 
 
-def _allowed(setting: str, real: tuple[str, ...]) -> bool:
-    if getattr(settings, setting, "") not in real:
+def _allowed(setting: str, real: tuple[str, ...], tenant_id: Any = None) -> bool:
+    if getattr(settings, setting, "") not in real:      # only real providers are held back
         return True
-    return CAPABILITY in jurisdiction.customer_capabilities(require_context().tenant_id)
+    tenant = tenant_id if tenant_id is not None else require_context().tenant_id
+    return CAPABILITY in jurisdiction.customer_capabilities(tenant)
 
 
 def texts_allowed() -> bool:
     return _allowed("TEXT_PROVIDER", ("twilio", "sns"))
+
+
+def market_open(tenant_id: Any) -> bool:
+    """For one customer by id, also outside its space: the text worker asks it again for every
+    text it picks up, so a text queued before the pack changed is withdrawn (TC07, DEV-650)."""
+    return _allowed("TEXT_PROVIDER", ("twilio", "sns"), tenant_id)
 
 
 def emails_allowed() -> bool:

@@ -311,3 +311,58 @@ def test_a_member_number_is_never_stored_in_the_clear_but_can_still_be_checked(p
     assert check(payer, member_id="PAYER-998877")["covered"] is True
     assert check(payer, member_id="PAYER-998878")["reason"] == "no_member"
     assert member(payer, member_id="PAYER-998877").status_code == 409     # still unique
+
+
+# ------------------------------------------------------------------ TC55 (DEV-652)
+@pytest.fixture
+def packs():
+    from tests.test_platform import Platform
+
+    w = Platform()
+    for subject, role in (("sam", "R11"), ("tess", "R11"), ("iyer", "R12"), ("noor", "R12")):
+        w.staff(subject, role)
+    return w
+
+
+def gb_pack(packs, group):
+    from tests.test_packs import full, signed
+
+    manifest = full()
+    manifest["settings"]["min_group"] = group
+    return signed(packs, manifest=manifest)
+
+
+def test_a_country_pack_raises_the_minimum_group_for_its_market(c, packs):
+    from tests.test_emergency_number import set_country
+
+    c.login("hr", EMP, "R08")
+    enrol(c, refs(12))
+    assert summary(c)["enrolled"] == {"value": 12, "hidden": False}
+    set_country(packs, c, "GB")
+    gb_pack(packs, 20)
+    s = summary(c)
+    assert s["min_group"] == 20 and s["enrolled"] == {"value": None, "hidden": True}
+
+
+def test_a_pack_can_never_lower_the_platform_minimum(c, packs):
+    from tests.test_emergency_number import set_country
+
+    c.login("hr", EMP, "R08")
+    enrol(c, refs(5))
+    set_country(packs, c, "GB")
+    gb_pack(packs, 3)
+    s = summary(c)
+    assert s["min_group"] == 10 and s["enrolled"] == {"value": None, "hidden": True}
+
+
+@pytest.mark.parametrize("bad", [1, 1001, "20", True])
+def test_the_pack_value_must_be_a_sensible_whole_number(bad):
+    from foundation.errors import ZoikoError
+    from modules.jurisdiction.manifest import normalize
+    from tests.test_packs import full
+
+    manifest = full()
+    manifest["settings"]["min_group"] = bad
+    with pytest.raises(ZoikoError) as refused:
+        normalize(manifest)
+    assert list(refused.value.fields) == ["settings.min_group"]

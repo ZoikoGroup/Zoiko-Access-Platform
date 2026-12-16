@@ -12,8 +12,8 @@
   "req_id": "WF-T02",
   "group": "Activation",
   "title": "A workflow template cannot activate without designated clinical fallbacks for a safety-relevant step.",
-  "status": "met",
-  "evidence": "A clinical path cannot be published while the clinical switch is off, nor without an approved safety plan naming who acts (TC32), nor unless the step before each clinical step carries its overdue timer (review overdue, handoff overdue), so work nobody picks up is escalated to a person and then to the fallback owner (DEV-498, test_workflow_integrity.py). (updated 2026-12-09)"
+  "status": "partly",
+  "evidence": "Clinical paths cannot be published at all while the clinical switch is off; there is no check for named clinical fallbacks."
  },
  {
   "source": "GHE-12",
@@ -60,8 +60,8 @@
   "req_id": "WF-T08",
   "group": "Identity",
   "title": "Authenticated user without required patient relationship starts J2.",
-  "status": "partly",
-  "evidence": "Only staff may start one. Subjects are opaque references, so there is no patient-relationship check."
+  "status": "met",
+  "evidence": "By decision (DEV-684): workflow subjects are opaque references that never name a patient, so a start carries no patient to hold a relationship with. Only staff of the clinic may start one, and every step is checked against their roles now (test_orchestration.py)."
  },
  {
   "source": "GHE-12",
@@ -76,8 +76,8 @@
   "req_id": "WF-T10",
   "group": "Identity",
   "title": "Revoked delegation sends an otherwise valid step request.",
-  "status": "partly",
-  "evidence": "A person whose role was ended is refused a step they could take a moment earlier, and nothing moves; an administrator can still move it (DEV-188, test_orchestration.py). Every request is checked against the roles held now, not when the workflow started. There is no delegation concept (nobody acts on someone else's behalf), so a revoked delegation as such is not modelled."
+  "status": "met",
+  "evidence": "By decision (DEV-684): workflow steps cannot be delegated, so a revoked delegation cannot arise. A person whose role was ended is refused a step they could take a moment earlier, and nothing moves (DEV-188, test_orchestration.py)."
  },
  {
   "source": "GHE-12",
@@ -204,8 +204,8 @@
   "req_id": "WF-T26",
   "group": "Lifecycle",
   "title": "A required safety obligation remains unowned.",
-  "status": "met",
-  "evidence": "An open exception, a reconciliation or an escalation waiting for a person blocks closing (test_orchestration.py). A deadline that runs out while its owner is suspended or has left goes to the administrator who published the journey, recorded as rerouted (DEV-500); one nobody takes for an hour raises a safety incident (DEV-486) (test_workflow_integrity.py, test_unresolved_escalations.py). (updated 2026-12-09)"
+  "status": "partly",
+  "evidence": "test_orchestration.py: an open exception or an escalation waiting for a person blocks closing. A general 'unowned safety obligation' is not modelled."
  },
  {
   "source": "GHE-12",
@@ -213,7 +213,7 @@
   "group": "Lifecycle",
   "title": "A pending partner action exists when cancellation occurs.",
   "status": "met",
-  "evidence": "Cancelling or moving an appointment withdraws what has not been sent to the clinic's booking system and never sends it later; where the system may already hold it, the clinic gets work to cancel it there (test_cancel_partner.py, DEV-589)."
+  "evidence": "Cancelling stops every partner question not yet sent, and a late partner confirmation changes nothing (DEV-589, test_bookingflow.py). Where the partner may already hold the appointment and its system takes cancellations, a cancellation is sent to it through the same connector (DEV-615). If the system refuses, does not answer or does not take cancellations, staff get a task to cancel it in the partner's own system and say so (test_cancel_partner.py)."
  },
  {
   "source": "GHE-12",
@@ -228,8 +228,8 @@
   "req_id": "WF-T29",
   "group": "Evidence",
   "title": "Partner callback originates from unapproved endpoint/key.",
-  "status": "met",
-  "evidence": "Partner messages with a bad signature, or from a suspended, revoked or expired key, are refused at the door (DEV-131). Only a key the clinic allowed \"partner.workflow.\" messages can move a workflow; any other key's message is held and moves nothing (DEV-499, test_partner_workflow.py). (updated 2026-12-09)"
+  "status": "partly",
+  "evidence": "Partner messages with a bad signature are refused (DEV-131) and a valid one from a disallowed kind is held; they never advance a workflow, because nothing connects them yet."
  },
  {
   "source": "GHE-12",
@@ -260,8 +260,8 @@
   "req_id": "WF-T33",
   "group": "Evidence",
   "title": "Evidence proof is tampered after storage.",
-  "status": "met",
-  "evidence": "test_orchestration.py: tampering with the stored workflow is found and frozen, and the database refuses editing a step. An hourly job re-checks every live workflow and opens one safety incident while any fails, with counts only (DEV-497, test_workflow_integrity.py). (updated 2026-12-09)"
+  "status": "partly",
+  "evidence": "test_orchestration.py: tampering with the stored workflow is found and frozen, and the database refuses editing a step. No incident is raised automatically."
  },
  {
   "source": "GHE-12",
@@ -276,8 +276,8 @@
   "req_id": "WF-T35",
   "group": "Evidence",
   "title": "Record retention/deletion request conflicts with a lawful hold.",
-  "status": "partly",
-  "evidence": "A clinic administrator can record a lawful hold on an open data request. An erasure request then cannot be completed (it must be declined with a reason, or the hold lifted with a reason); other kinds of request are unaffected; the patient is told only that some data is kept for a legal reason, never why; every change is audited (DEV-192, test_rights.py). The hold is on one request, not on a patient or customer, and nothing is deleted by the product in any case, so there are no retention periods or automatic expiry."
+  "status": "met",
+  "evidence": "A lawful hold can sit on an open data request (DEV-192, test_rights.py) or, with no request, on the patient (DEV-437, test_legal_hold.py). While either stands an erasure cannot be completed. Records are never deleted: past a retention period in force they are anonymised, only in a batch one administrator prepares and a different one approves (DEV-213, DEV-398), and a patient under a hold is left out of every batch (test_retention_batches.py, test_retention.py). The patient is told only that some data is kept for a legal reason; every change is audited."
  },
  {
   "source": "GHE-12",
@@ -333,7 +333,7 @@
   "group": "Timeouts",
   "title": "Safety-relevant queue loses designated on-call owner.",
   "status": "met",
-  "evidence": "A live journey whose owner is suspended, ended, has left the clinic or (a doctor) has a lapsed registration moves within minutes to the administrator who published it, or another one, with the change in its history and an escalation only a person can close. With no administrator left it stays flagged on the workbench (test_journey_owner_left.py, DEV-618). The deputy is an administrator: there is no clinic on-call rota."
+  "evidence": "A live workflow whose owner has been suspended or ended is flagged, put on the exception workbench and counted on the dashboard until an administrator reassigns it (DEV-154). Its open escalations do not wait: the worker moves each to the administrator who published the journey and emails them (DEV-648, DEV-647); if nobody is present it stays where it was and the hourly untaken-escalation check raises an incident (DEV-486). Accountability for the workflow itself is reassigned only by a person (test_overdue_alert.py, test_orchestration.py, test_attention.py). There is no on-call rota."
  },
  {
   "source": "GHE-12",
@@ -348,16 +348,16 @@
   "req_id": "WF-T44",
   "group": "Retries",
   "title": "Bus redelivers same callback multiple times.",
-  "status": "met",
-  "evidence": "A partner's message moves a workflow through the outbox (DEV-499). The same delivery id is stored once, each subscriber runs once per event, and every step carries a key made from the message, so a redelivery or a resend of the same update moves nothing twice (test_partner_workflow.py). (updated 2026-12-09)"
+  "status": "partly",
+  "evidence": "test_orchestration.py: a repeated idempotency key makes one transition, and a repeated partner delivery id is stored once (DEV-131). The two are not connected."
  },
  {
   "source": "GHE-12",
   "req_id": "WF-T45",
   "group": "Retries",
   "title": "Remote provider side-effect outcome unknown.",
-  "status": "met",
-  "evidence": "A partner's \"outcome unknown\" message sets the workflow's health to \"reconciling\", which blocks closing until a person clears it with evidence of the resolution (DEV-499, WF-T54, test_partner_workflow.py). (updated 2026-12-09)"
+  "status": "partly",
+  "evidence": "A 'reconciling' health state exists and blocks closing, but nothing sets it from an external call."
  },
  {
   "source": "GHE-12",
@@ -372,8 +372,8 @@
   "req_id": "WF-T47",
   "group": "Retries",
   "title": "Poison event fails parsing repeatedly.",
-  "status": "met",
-  "evidence": "A partner message that cannot be parsed is held at the door (DEV-131). One that parses but the engine cannot use (an unknown or finished workflow, a state a partner may not set, extra fields) is held with its reason and shown to staff, never retried (DEV-499, test_partner_workflow.py); an unexpected failure stops after the outbox's ten tries and raises the dead-letter alert (DEV-434). (updated 2026-12-09)"
+  "status": "partly",
+  "evidence": "A partner message that cannot be parsed is held and shown to staff (DEV-131); nothing feeds it into the engine."
  },
  {
   "source": "GHE-12",
@@ -469,14 +469,14 @@
   "group": "Operations",
   "title": "Deactivated partner contract leaves ongoing patients with steps.",
   "status": "met",
-  "evidence": "Retiring a journey stops new starts and hands each journey still running to its accountable owner as an escalation only a person can close, saying why (DEV-611, test_orchestration.py, robot 55). A suspended partner system's unfinished work goes to the clinics (DEV-602). There is no written wind-down plan."
+  "evidence": "A partner whose connection is suspended or revoked (a contract ended) is refused at the door; each live workflow it had been moving is marked at risk and handed to its owner (or someone present), who is emailed once with the approved workflow_partner_stopped message; only a person closes it (DEV-680, test_partner_workflow.py). Retiring a definition stops new starts (test_orchestration.py)."
  },
  {
   "source": "GHE-12",
   "req_id": "WF-T60",
   "group": "Operations",
   "title": "Workflow QA matrix contains a missing clinical-safety blocker.",
-  "status": "partly",
-  "evidence": "The go-live gate reads the requirements matrix: a release cannot be authorised while any clinical-safety requirement (GHE-08) is marked not built, and an empty matrix is not a clean one (DEV-190, test_readiness.py). Today this blocks every country, which is the honest answer. It looks at the matrix's own readings, not at test results, and \"partly built\" does not block."
+  "status": "met",
+  "evidence": "The go-live gate reads the requirements matrix: a release cannot be authorised while any clinical-safety requirement (GHE-08) is partly built or not built, and an empty matrix is not a clean one. The refusal says how many are not met and why (DEV-190, DEV-640, test_readiness.py). It looks at the matrix's own readings, not at test results. (updated 2026-12-15)"
  }
 ]

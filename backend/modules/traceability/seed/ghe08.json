@@ -28,8 +28,8 @@
   "req_id": "AT04",
   "group": "Acceptance",
   "title": "Expired market pack blocks clinically consequential use.",
-  "status": "met",
-  "evidence": "An expired pack gives nothing (test_packs.py) and a release is not authorised without a signed pack (test_readiness.py). Starting clinical work checks the country pack in production's enforce mode: a lab order needs `diagnostics`, sending to a partner `record_exchange`, emergency access `emergency_access` (DEV-365). test_expired_pack_clinical.py: a lab order runs while the pack is current and is refused once its validity date passes; reading what exists is not blocked (DEV-496) (updated 2026-12-09)."
+  "status": "partly",
+  "evidence": "An expired pack gives nothing (test_packs.py) and a release is not authorised without a signed pack (test_readiness.py). No clinical use is gated."
  },
  {
   "source": "GHE-08",
@@ -164,8 +164,8 @@
   "req_id": "AT21",
   "group": "Acceptance",
   "title": "Unavailable primary provider route raises unresolved escalation incident.",
-  "status": "met",
-  "evidence": "test_unresolved_escalations.py: an escalation that waits more than an hour with nobody reached (including after a failed try) opens one platform incident touching patient safety, of unknown severity until a safety officer assesses it, with counts only; one someone took raises nothing; while it stands no second one is opened (updated 2026-12-09)."
+  "status": "partly",
+  "evidence": "test_orchestration.py: an overdue step opens an escalation for a named owner; the incident register (test_incidents.py) is separate."
  },
  {
   "source": "GHE-08",
@@ -189,7 +189,7 @@
   "group": "Acceptance",
   "title": "Duplicate retry/replay cannot create duplicate test/clinical action.",
   "status": "met",
-  "evidence": "A booking, a message and an order to a laboratory sent again with the same Idempotency-Key have one effect, and our screens send one; the same key with a different request is refused (test_idempotency.py, test_orchestration.py, test_order_retry.py, DEV-622)."
+  "evidence": "A repeated request with the same key has one effect, and a replayed critical result or event alerts once (test_idempotency.py, test_orchestration.py, DEV-637, DEV-638)."
  },
  {
   "source": "GHE-08",
@@ -213,7 +213,7 @@
   "group": "Acceptance",
   "title": "Expired physician affiliation invalidates task ownership/attestation.",
   "status": "met",
-  "evidence": "A review is bound to the version read (test_exchange.py); where credentials are enforced, an expired or withdrawn registration blocks it (test_safety_gaps.py), the doctor is offered no new hand-off, waiting hand-offs and work move on, and the rest is listed for the administrator (test_lapsed_registration.py)."
+  "evidence": "An expired or withdrawn registration blocks reviewing, signing and attesting where the clinic enforces credentials (DEV-378, DEV-487); an overdue review or handoff already given to that doctor is taken back to the administrator who published the journey, audited as registration_lapsed (DEV-681, test_overdue_alert.py, test_revoked_attestation.py). External affiliation feeds are not connected."
  },
  {
   "source": "GHE-08",
@@ -260,8 +260,8 @@
   "req_id": "AT33",
   "group": "Acceptance",
   "title": "Any clinical policy cache stale -> deny, not allow.",
-  "status": "partly",
-  "evidence": "There is no policy cache to go stale: every access decision is worked out at request time from the roles and care relationships held at that moment, so an ended role is refused on the very next request (test_policy.py ended assignment, test_orchestration.py revoked role, DEV-188). No clinical policy exists yet, and nothing tests a cache because none is built."
+  "status": "met",
+  "evidence": "There is no policy cache to go stale: every access decision is worked out at request time from the roles and care links held at that moment, so an ended role is refused on the next request (test_orchestration.py, test_clinician.py)."
  },
  {
   "source": "GHE-08",
@@ -276,16 +276,16 @@
   "req_id": "AT35",
   "group": "Acceptance",
   "title": "Rollback cannot silently reinstate a retired unsafe feature.",
-  "status": "met",
-  "evidence": "A suspended pack returns only as a new draft revision, never by rolling back (test_packs.py). A capability whose approved purpose was retired vetoes every release carrying it, production or country, old or new, so `release_gate` refuses a rollback to an earlier approved release; only a new statement approved by another safety officer brings it back (DEV-491, test_retired_feature.py) (updated 2026-12-09)."
+  "status": "partly",
+  "evidence": "test_packs.py: a suspended pack returns only as a new draft revision, never by rolling back."
  },
  {
   "source": "GHE-08",
   "req_id": "AT36",
   "group": "Acceptance",
   "title": "Unsigned/modified manifest rejected on regional startup.",
-  "status": "met",
-  "evidence": "A pack's signature is checked on every read (DEV-210, test_pack_signing.py), and the region's start runs `pack_check` after migrating (DEPLOYMENT.md): it refuses while any signed pack was changed after signing or signed with another key, naming each and never the key (DEV-489, test_pack_drift.py) (updated 2026-12-09)."
+  "status": "partly",
+  "evidence": "A pack marked signed or edited by hand switches nothing on (test_pack_signing.py). Packs are checked when read, not at a regional start-up."
  },
  {
   "source": "GHE-08",
@@ -308,8 +308,8 @@
   "req_id": "AT39",
   "group": "Acceptance",
   "title": "Incident preserved after feature suspension or decommission.",
-  "status": "met",
-  "evidence": "test_incident_preserved.py: an incident about a partner is unchanged, with its timeline, after that partner is suspended and can still be closed; the database refuses to delete an incident or its history; a cell decommission check holds while any incident is open or a post-market follow-up is owed, and closed incidents stay on the record (updated 2026-12-09)."
+  "status": "partly",
+  "evidence": "test_incidents.py: an incident is never deleted. Decommissioning is not modelled."
  },
  {
   "source": "GHE-08",
@@ -332,8 +332,8 @@
   "req_id": "AT42",
   "group": "Acceptance",
   "title": "Unaccepted residual risk vetoes live release.",
-  "status": "met",
-  "evidence": "A release is held at 'no go' while any hazard is open, verified but not accepted, or rejected (or the register is empty), and the deploy step's `release_gate` refuses it until the risk is accepted (test_readiness.py; test_named_roles.py::test_an_unaccepted_residual_risk_stops_the_deploy, DEV-494) (updated 2026-12-09)."
+  "status": "partly",
+  "evidence": "test_readiness.py: a release is held at 'not ready' while any hazard is open, verified but not accepted, or rejected (or the register is empty), and any veto blocks it. It records a decision and stops no real release."
  },
  {
   "source": "GHE-08",
@@ -373,7 +373,7 @@
   "group": "Acceptance",
   "title": "Unavailable emergency contact shows approved local alternatives.",
   "status": "met",
-  "evidence": "A signed, current country pack can list up to 5 approved places to call (a name and a number each); the patient Help page, and the suspended-clinic page, show them under the local emergency number as \"If you cannot get through\" (DEV-606, test_emergency_number.py, robot 50). A pack with a list cannot be signed without clinical evidence, and packs that list different numbers show none. They are always shown, since nothing checks whether a number is reachable."
+  "evidence": "The patient Help and Emergency pages show the local emergency number only when a signed, current country pack sets it, and now also the pack's approved local alternatives (up to five, labelled), shown only when every applicable pack agrees (DEV-654, test_emergency_number.py)."
  },
  {
   "source": "GHE-08",
@@ -420,8 +420,8 @@
   "req_id": "AT53",
   "group": "Acceptance",
   "title": "Feature activation request and approval recorded in cell-local audit.",
-  "status": "met",
-  "evidence": "A feature is switched on for a country only by a signed country pack. Its request (submitted), both approvals and signing are in the cell's own audit trail with the country, revision and features asked for; every status change also records what it switched on or off for that country (DEV-492, test_feature_activation_audit.py, test_packs.py) (updated 2026-12-09)."
+  "status": "partly",
+  "evidence": "Every change is in the audit trail (test_audit.py). There is no feature activation to record."
  },
  {
   "source": "GHE-08",

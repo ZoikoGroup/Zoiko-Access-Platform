@@ -245,6 +245,11 @@
    "missed",
    "waitlist"
   ],
+  "GET /staff/identity-rule": [
+   "can_set",
+   "patients_unchecked",
+   "required"
+  ],
   "GET /staff/incident-notices": [
    "notices"
   ],
@@ -312,6 +317,14 @@
    "reminder_lead_hours",
    "response_target_hours",
    "waitlist_offer_hours"
+  ],
+  "GET /staff/sso-rule": [
+   "can_set",
+   "enforced",
+   "mine_linked",
+   "providers_offered",
+   "required",
+   "staff_without_sso"
   ],
   "GET /staff/support-access": [
    "access",
@@ -646,9 +659,16 @@
   "GET /platform/reporting-limits": [
    "limits"
   ],
+  "GET /platform/requalifications": [
+   "requalifications"
+  ],
   "GET /platform/responsibilities": [
    "hospitals",
    "zoiko"
+  ],
+  "GET /platform/safety-holds": [
+   "can_clear",
+   "holds"
   ],
   "GET /platform/slo": [
    "limits",
@@ -675,6 +695,12 @@
    "can_write",
    "requirements",
    "summary"
+  ],
+  "GET /platform/units": [
+   "can_decide",
+   "can_propose",
+   "me",
+   "units"
   ]
  }
 }

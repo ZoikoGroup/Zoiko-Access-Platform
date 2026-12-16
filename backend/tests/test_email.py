@@ -18,6 +18,7 @@ from foundation.timeutil import FixedClock, utc_now
 from modules.evidence.models import AuditEvent
 from modules.trust import api as trust
 from modules.trust.models import AuthToken, Credential
+from tests.signup import signed_up
 from tests.test_policy import World
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
@@ -46,9 +47,19 @@ def post(path, **body):
 
 
 def sign_up(site, email="new.patient@example.org", password=PASSWORD):
-    r = post("register", organization=site.tenant_name, login=email, password=password)
-    assert r.status_code == 201
-    return r.json()["token"]
+    """A signed-in patient whose email address is not confirmed yet, with its confirmation email
+    waiting. Since AT-28 (DEV-669) a sign-up is finished from a link sent to the address, which
+    confirms it, so here the address is then made unconfirmed again, as it is after the patient
+    changes it, and only the confirmation email is left waiting."""
+    token = signed_up(site.tenant_name, email, password).json()["token"]
+    with tenant_transaction(site.ctx):
+        cred = Credential.objects.select_related("actor").get(login=email)
+        Credential.objects.filter(pk=cred.pk).update(email_verified_at=None)
+        AuthToken.objects.filter(actor=cred.actor).delete()
+    QueuedEmail.objects.all().delete()               # the finish-sign-up email, already used
+    with tenant_transaction(site.ctx):
+        assert trust.send_verification(cred.actor.public_id) is True
+    return token
 
 
 def token_from(message):

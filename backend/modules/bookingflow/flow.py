@@ -94,6 +94,23 @@ def partner_decides(organization_ref: str) -> bool:
     return bool(system) and not connector.is_down(system) and market_allows(system)
 
 
+def partner_off_reason(organization_ref: str) -> str:
+    """Why a chosen booking system is not deciding, so staff are told (GHE-04 AT-27, DEV-630):
+    "" (it decides, or none is chosen), "down" (paused or halted, DEV-221), "not_certified" (no
+    live certification with an approved contract for bookings in this country, DEV-230, DEV-611)
+    or "market" (the country pack no longer allows partner bookings, DEV-229)."""
+    system = system_of(organization_ref)
+    if not system:
+        return ""
+    if connector.is_down(system):
+        return "down"
+    if connector.is_simulated(system):
+        return ""
+    if not _certified_here(system):
+        return "not_certified"
+    return "" if market_allows(system) else "market"
+
+
 def choose_system(organization_ref: str, system: str, *, by: str,
                   capabilities: frozenset[str] = frozenset()) -> str:
     """Set the clinic's booking system. Only a connector this deployment actually has may be

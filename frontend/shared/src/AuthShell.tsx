@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "./i18n";
 import { Icon } from "./ui";
+import { LanguagePicker } from "./LanguagePicker";
 
 export interface AuthTab { id: string; label: string }
 export type AuthPoint = string | { title: string; sub?: string; icon?: string };
@@ -68,6 +69,7 @@ export function AuthShell({
             <span>{t("sh.auth.accessibility")}</span><span aria-hidden="true">•</span><span>{t("sh.auth.help")}</span>
             <span className="copy">© 2026 Zoiko Tech Inc.</span>
           </div>
+          <LanguagePicker compact />
         </div>
       </main>
     </div>

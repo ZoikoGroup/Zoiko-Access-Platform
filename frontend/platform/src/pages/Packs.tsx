@@ -91,6 +91,9 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
     <>
       <label>{t("plat.packs.daysAllowedToAnswer")}<input type="number" min={1} max={365} value={m.settings.data_request_days ?? ""} onChange={(e) => set({ data_request_days: e.target.value ? Number(e.target.value) : null })} />
       </label>
+      <label>{t("plat.packs.minGroup")}<input type="number" min={2} max={1000} value={m.settings.min_group ?? ""} onChange={(e) => set({ min_group: e.target.value ? Number(e.target.value) : undefined })} />
+        <small>{t("plat.packs.minGroupSub")}</small>
+      </label>
       <label>{t("plat.packs.emergencyNumber")}<input value={m.settings.emergency_number} onChange={(e) => set({ emergency_number: e.target.value })} placeholder="112" /></label>
       <Alternatives list={m.settings.emergency_alternatives ?? []} onChange={(emergency_alternatives) => set({ emergency_alternatives })} />
       <label>{t("plat.packs.defaultLanguage")}<input value={m.settings.default_language} onChange={(e) => set({ default_language: e.target.value })} placeholder={t("plat.packs.enGb")} /></label>
@@ -159,6 +162,11 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
               <li>{t("plat.packs.switchedOnFor", { country: preview.country, list: preview.would_enable.length ? preview.would_enable.map((c) => c.replace(/_/g, " ")).join(", ") : t("plat.packs.nothing") })}</li>
               <li>{t("plat.packs.newFor", { country: preview.country, list: preview.newly_enabled.length ? preview.newly_enabled.map((c) => c.replace(/_/g, " ")).join(", ") : t("plat.packs.nothingNewEverythingIt") })}</li>
               {preview.missing.length > 0 && <li>{t("plat.packs.stillNeeds", { list: preview.missing.join(", ") })}</li>}
+              {(preview.conflicts?.length ?? 0) > 0 && <li><b>{t("plat.packs.conflicts", { list: (preview.conflicts ?? []).map((c) => c.replace(/_/g, " ")).join(", ") })}</b></li>}
+              {preview.rehearsal && <li>{t("plat.packs.rehearsed", {
+                customers: preview.rehearsal.customers,
+                changed: preview.rehearsal.changed.length ? preview.rehearsal.changed.map((c) => c.replace(/_/g, " ")).join(", ") : t("plat.packs.nothing"),
+              })} {preview.rehearsal.rolled_back ? t("plat.packs.rehearsalUndone") : t("plat.packs.rehearsalNotUndone")}</li>}
             </ul>
             <button className="btn ghost" onClick={() => setPreview(null)}>{t("notes.close")}</button>
           </div>

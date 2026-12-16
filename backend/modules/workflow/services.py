@@ -111,6 +111,25 @@ def _own(item_ref: str, organization_ref: str) -> WorkItem:
     return found
 
 
+def assign_open_item(*, kind: str, subject_ref: str, to_ref: str) -> int:
+    """The system gives open, untaken work for this subject to a named person (DEV-615: a result
+    follow-up nobody accepted goes to the clinic administrator). Work someone took stays theirs."""
+    moved = 0
+    with transaction.atomic():
+        for item in WorkItem.objects.select_for_update().filter(
+                kind=kind, subject_ref=subject_ref, status=Status.OPEN, assigned_to_ref="",
+                **_scope()):
+            item.assigned_to_ref = to_ref
+            item.entity_version += 1
+            item.save(update_fields=["assigned_to_ref", "entity_version", "updated_at"])
+            record(actor_ref="system", action="workitem.assign", object_type="workitem",
+                   object_ref=item.public_id, outcome=AuditOutcome.ALLOWED,
+                   reason_code="administrator")
+            log_event(item, ItemEventType.CLAIMED, actor_ref="system")
+            moved += 1
+    return moved
+
+
 def claim(item_ref: str, organization_ref: str, actor_public_id: str) -> dict[str, Any]:
     """Take an open item. Taking one somebody else holds is refused (they must release it)."""
     with transaction.atomic():

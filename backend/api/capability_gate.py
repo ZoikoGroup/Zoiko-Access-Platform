@@ -154,6 +154,7 @@ UNGATED: dict[str, str] = {
         "exchange/partners/<str:partner_id>/<str:step>",                  # T-39, DEV-610
         "exchange/mine/<str:request_id>/dispute", "exchange/requests/<str:request_id>/dispute",
         "exchange/requests/<str:request_id>/<str:step>",
+        "exchange/requests/<str:request_id>/handoff",                     # T-57, DEV-615
         "exchange/requests/<str:request_id>/attachments",
         "exchange/requests/<str:request_id>/attachments/<str:attachment_id>",
         "exchange/requests/<str:request_id>/history", "exchange/requests/<str:request_id>/result",
@@ -163,7 +164,9 @@ UNGATED: dict[str, str] = {
     **{r: _SAFETY for r in (
         "people/<str:person_id>/coverage", "people/<str:person_id>/death",
         "people/<str:person_id>/contact-problems",
-        "people/<str:person_id>/contact-needs", "staff/contact-tasks/<str:task_id>",   # TC39
+        "people/<str:person_id>/contact-needs", "staff/contact-tasks/<str:task_id>",
+        "staff/contact-needs",   # TC39
+        "staff/contact-tasks/<str:task_id>/letter",                                   # DEV-620
         "staff/incident-notices",                                                     # AT40
         "staff/incident-notices/<str:notice_id>/acknowledge",
         "people/<str:person_id>/legal-hold", "people/<str:person_id>/legal-hold/lift",   # TC54
@@ -171,6 +174,7 @@ UNGATED: dict[str, str] = {
         "people/<str:person_id>/identity/check", "people/<str:person_id>/identity/withdraw",
         "people/<str:person_id>/profile", "staff/patients", "staff/matches",
         "staff/matches/<str:case_id>/decide", "staff/matches/<str:case_id>/merge",
+        "staff/matches/<str:case_id>/export",
         "staff/matches/<str:case_id>/unmerge", "staff/family-requests",
         "staff/family-requests/<str:grant_id>/approve",
         "staff/family-requests/<str:grant_id>/proof-needed",
@@ -201,7 +205,7 @@ UNGATED: dict[str, str] = {
         "staff/critical-cover/protocols/<str:protocol_id>/end",
         "staff/settings", "staff/business-hours", "staff/compliance", "staff/reports",
         "staff/audit", "staff/audit/<int:seq>",
-        "staff/two-step-rule", "staff/support-access",
+        "staff/two-step-rule", "staff/sso-rule", "staff/identity-rule", "staff/support-access",
         "staff/support-access/<str:access_id>/<str:step>", "staff/insurance-status")},
     **{r: _MONEY for r in (
         "billing/invoices", "billing/invoices/<str:invoice_id>/payments",
@@ -217,7 +221,10 @@ UNGATED: dict[str, str] = {
         "coverage/sharing", "staff/billing/fees", "staff/billing/invoices",
         "staff/billing/invoices/<str:invoice_id>",
         "staff/billing/invoices/<str:invoice_id>/<str:action>", "staff/billing/payments",
-        "programme/activity", "programme/codes", "programme/codes/<str:member_ref>/revoke",
+        "programme/activity", "programme/benefits", "programme/codes",
+        "programme/handoffs", "programme/handoffs/<str:handoff_id>/<str:step>",
+        "programme/mine/<str:link_id>/occupational-health/<str:step>",
+        "programme/codes/<str:member_ref>/revoke",
         "programme/mine", "programme/mine/<str:link_id>/leave", "programme/redeem")},
     **{r: _PARTNER for r in (
         "partner-events", "portal/dashboard", "portal/entitlement", "portal/members",
@@ -334,3 +341,4 @@ def check(request: HttpRequest, auth: trust.Authenticated) -> None:
         log.warning("pack_gating would_refuse capability=%s route=%s", needed, route)
         return
     raise ZoikoError(ErrorCode.JURISDICTION_INACTIVE, fields=[needed])
+

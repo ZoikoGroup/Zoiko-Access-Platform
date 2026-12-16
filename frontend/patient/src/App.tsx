@@ -1,4 +1,5 @@
 import { ReadOnlyBanner } from "@shared/readOnly";
+import { LostLinkNotice } from "@shared/lostLink";
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
 import { ApiError, downloadMyData, resendVerification, getBookings, getCoverage, getMe, getAllProfiles, getActingFor, getProfiles, setActingFor, getReferrals, getWaitlist, getNotifications, loadSession, setSession, signOutEverywhere, type Booking, type Me, type Notice, type CoverageRow, type ProfileRow, type Referral, type Session, type WaitEntry } from "./api";
@@ -16,6 +17,7 @@ import { Notifications } from "./pages/Notifications";
 import { Planned } from "./pages/Planned";
 import { Bills } from "./pages/Bills";
 import { Privacy } from "./pages/Privacy";
+import { RightsRequests } from "./pages/RightsRequests";
 import { Profile } from "./pages/Profile";
 import { Help } from "./pages/Help";
 import { Referrals } from "./pages/Referrals";
@@ -26,7 +28,6 @@ import { MyProgramme } from "./pages/MyProgramme";
 import { Results } from "./pages/Results";
 import { MyRequests } from "./pages/MyRequests";
 import { SignIn } from "./pages/SignIn";
-import { RightsRequests } from "./pages/RightsRequests";
 import { QuickSearch } from "./QuickSearch";
 import { Doctors } from "./pages/Doctors";
 import { Icon, Logo } from "./ui";
@@ -253,7 +254,7 @@ export default function App() {
           <div className="cell">{me?.cell ?? "…"}</div>
         </div>
       </nav>
-      <main className="content" id="main" tabIndex={0}><ReadOnlyBanner />
+      <main className="content" id="main" tabIndex={0}><ReadOnlyBanner /><LostLinkNotice />
         {me?.email?.email && !me.email.verified && <VerifyBanner address={me.email.email} />}
         {error && (
           <div className="error" role="alert">

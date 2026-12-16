@@ -212,7 +212,7 @@ _ACTIONS = {"request", "return", "review", "publish", "suspend", "restart"}
 
 def change_listing(
     service_ref: str, action: str, *, note: str = "", actor_public_id: str,
-    decision: policy.Decision,
+    decision: policy.Decision, for_safety: bool = False,
 ) -> dict[str, Any]:
     """Move a service along DRAFT, EVIDENCE_PENDING, REVIEWED, PUBLISHED (GHE-14 WF-04).
 
@@ -220,9 +220,12 @@ def change_listing(
     review / return: a clinic administrator who is NOT the one who asked reviews it, or sends it
     back with a reason. publish: a clinic administrator who did not ask publishes a reviewed
     service. suspend: a clinic administrator withdraws a listing with a reason; restart makes it
-    a draft again."""
+    a draft again. A suspension `for_safety` (GHE-18 C-10, DEV-643) holds the restart until Zoiko's
+    clinical safety officer records a clearance (`clear_safety_hold`)."""
     if action not in _ACTIONS:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["action"])
+    if for_safety is not False and (for_safety is not True or action != "suspend"):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["for_safety"])
     note = (note or "").strip()
     with transaction.atomic():
         row = _own(Service, service_ref)
@@ -257,17 +260,65 @@ def change_listing(
                     raise ZoikoError(ErrorCode.CONFLICT_VERSION)
                 row.listing_state, row.published_by_ref = ListingState.PUBLISHED, actor_public_id
             elif action == "suspend":
-                if state not in (ListingState.PUBLISHED, ListingState.REVIEWED):
+                # An ordinary suspension needs a live listing; one for safety may also be added
+                # to a listing already suspended (a safety problem found after the fact).
+                allowed = [ListingState.PUBLISHED, ListingState.REVIEWED]
+                if for_safety:
+                    allowed.append(ListingState.SUSPENDED)
+                if state not in allowed:
                     raise ZoikoError(ErrorCode.CONFLICT_VERSION)
                 row.listing_state = ListingState.SUSPENDED
+                if for_safety:
+                    row.safety_hold_at, row.safety_hold_by_ref = utc_now(), actor_public_id
+                    row.safety_hold_reason = note
+                    row.safety_cleared_at, row.safety_cleared_by_ref = None, ""
+                    row.safety_clearance_note = ""
             else:                                                  # restart
                 if state != ListingState.SUSPENDED:
                     raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+                if row.safety_hold_at is not None and row.safety_cleared_at is None:
+                    # Unsafe until Zoiko's clinical safety officer says otherwise (DEV-643).
+                    raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["safety_clearance"])
                 row.listing_state = ListingState.DRAFT
                 row.requested_by_ref = row.reviewed_by_ref = row.published_by_ref = ""
         row.entity_version += 1
         row.save()
-        _audit(actor_public_id, f"service.listing_{action}", "service", row.public_id)
+        _audit(actor_public_id, "service.listing_suspend_for_safety" if for_safety
+               else f"service.listing_{action}", "service", row.public_id)
+        return service_dict(row)
+
+
+def safety_holds() -> list[dict[str, Any]]:
+    """This customer's services suspended for safety and not yet cleared (DEV-643): what Zoiko's
+    clinical safety officer has to look at. Service and reason only; never a patient."""
+    ctx = require_context()
+    rows = Service.objects.filter(
+        cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, safety_hold_at__isnull=False,
+        safety_cleared_at__isnull=True, listing_state=ListingState.SUSPENDED,
+    ).order_by("safety_hold_at")
+    return [{"id": r.public_id, "name": r.name, "organization_ref": r.organization_ref,
+             "reason": r.safety_hold_reason, "held_at": r.safety_hold_at.isoformat()}
+            for r in rows if r.safety_hold_at is not None]
+
+
+def clear_safety_hold(service_ref: str, *, actor_ref: str, note: object) -> dict[str, Any]:
+    """Zoiko's clinical safety officer clears a safety suspension, saying what they checked. The
+    clinic may then restart the listing, which goes through review and publishing again. The
+    caller checks the role (R12); this records it in the customer's own audit chain."""
+    text = " ".join(note.split()) if isinstance(note, str) else ""
+    if not 5 <= len(text) <= 300:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
+    with transaction.atomic():
+        row = _own(Service, service_ref)
+        if (row.safety_hold_at is None or row.safety_cleared_at is not None
+                or row.listing_state != ListingState.SUSPENDED):
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        row.safety_cleared_at, row.safety_cleared_by_ref = utc_now(), actor_ref
+        row.safety_clearance_note = text
+        row.entity_version += 1
+        row.save(update_fields=["safety_cleared_at", "safety_cleared_by_ref",
+                                "safety_clearance_note", "entity_version", "updated_at"])
+        _audit(actor_ref, "service.safety_cleared", "service", row.public_id)
         return service_dict(row)
 
 
@@ -319,6 +370,10 @@ def service_dict(row: Service) -> dict[str, Any]:
         "listing_state": row.listing_state, "evidence_note": row.evidence_note,
         "requested_by_ref": row.requested_by_ref, "reviewed_by_ref": row.reviewed_by_ref,
         "published_by_ref": row.published_by_ref,
+        "safety_hold": None if row.safety_hold_at is None else {
+            "reason": row.safety_hold_reason, "held_at": row.safety_hold_at.isoformat(),
+            "cleared_at": row.safety_cleared_at.isoformat() if row.safety_cleared_at else None,
+            "clearance_note": row.safety_clearance_note},
     }
 
 

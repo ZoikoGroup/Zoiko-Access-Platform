@@ -212,3 +212,26 @@ def test_a_real_server_must_enforce(value):
 
 def test_the_policy_reads_approvals_for_this_cell_only(zoiko):
     assert template_policy.is_approved("email", "verify_email", "0" * 16) is False
+
+
+# ------------------------------------------------------------------ TC49 (DEV-651)
+@pytest.mark.parametrize("values,field", [
+    ({"since": "2026-12-01", "day": "2026-12-02", "extra": "x"}, "values"),   # not in the template
+    ({"since": "2026-12-01"}, "values"),                                       # one missing
+    ({"since": "2026-12-01", "day": "Tuesday the 2nd"}, "values.day"),         # wrong shape
+    ({"since": "2026-12-01", "day": "2026-12-02\nCall 0800"}, "values.day"),   # smuggled text
+])
+def test_an_email_value_the_template_does_not_allow_is_refused_before_it_is_queued(values, field):
+    """GHE-16 TC49: an email, like a text, fills only the gaps its approved template names, each
+    in its own shape; anything else is refused and nothing is queued."""
+    from django.db import transaction
+
+    from foundation.errors import ZoikoError
+    from foundation.mail import queue_email
+    from foundation.models import QueuedEmail
+
+    with transaction.atomic():
+        with pytest.raises(ZoikoError) as refused:
+            queue_email(kind="incident_restored", to_address="ada@alpha.example", values=values)
+    assert list(refused.value.fields) == [field]
+    assert QueuedEmail.objects.count() == 0

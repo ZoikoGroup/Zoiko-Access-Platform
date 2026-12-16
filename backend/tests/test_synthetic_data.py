@@ -8,6 +8,8 @@ from foundation import synthetic_data as sd
     "login = 'pat@example.org'", "ops@zoiko.example", "a@clinic.test", "x@north.example",
     "oncall@example.co.uk", "NHS 999 123 4567", "call +44 7700 900411", "or 020 7946 0123",
     "booked at 2026-12-08 10:00",
+    # Ten digits inside a longer code are not an NHS number (0123456789 passes the check digit).
+    "body_digest: '0123456789abcdef'", "route53_zone_id = 'Z0123456789ABCDEFGHIJ'",
 ])
 def test_reserved_values_are_fine(text):
     assert sd.findings(text) == []

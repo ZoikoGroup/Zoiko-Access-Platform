@@ -18,6 +18,7 @@ import { Incidents } from "./pages/Incidents";
 import { WebsiteRequests } from "./pages/WebsiteRequests";
 import { Matrix } from "./pages/Matrix";
 import { CodeMaps } from "./pages/CodeMaps";
+import { SafetyHolds } from "./pages/SafetyHolds";
 import { DeliveryAttempts } from "./pages/DeliveryAttempts";
 import { SupportAccess } from "./pages/SupportAccess";
 import { Egress } from "./pages/Egress";
@@ -104,6 +105,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (page === "levels") body = <ServiceLevels />;
   else if (page === "connectors") body = <Connectors />;
   else if (page === "codemaps") body = <CodeMaps />;
+  else if (page === "safetyholds") body = <SafetyHolds />;
   else if (page === "attempts") body = <DeliveryAttempts />;
   else if (page === "support") body = <SupportAccess />;
   else if (page === "egress") body = <Egress />;

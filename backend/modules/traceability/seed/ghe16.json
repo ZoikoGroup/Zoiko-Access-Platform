@@ -28,8 +28,8 @@
   "req_id": "TC04",
   "group": "Acceptance",
   "title": "Use provider credential for another patient relationship",
-  "status": "partly",
-  "evidence": "A doctor reaches only the patients they have a care link with (test_clinician.py, test_site_patients.py)."
+  "status": "met",
+  "evidence": "A doctor reaches only the patients they hold a current care link with, at their own site; any other patient is refused (test_clinician.py, test_site_patients.py, test_safety_gaps.py)."
  },
  {
   "source": "GHE-16",
@@ -52,8 +52,8 @@
   "req_id": "TC07",
   "group": "Acceptance",
   "title": "Change country pack to expired/unsigned revision",
-  "status": "partly",
-  "evidence": "The check reads only signed, unexpired, unsuspended packs whose signature is valid (DEV-210), so a pack that expires, is suspended or loses its signature stops new texts at once (test_text_market.py, DEV-228). Texts already queued before the change are not withdrawn."
+  "status": "met",
+  "evidence": "The check reads only signed, unexpired, unsuspended packs whose signature is valid (DEV-210), so a pack that expires, is suspended or loses its signature stops new texts at once (DEV-228). A text already queued is checked again by the worker as it is picked up, and withdrawn, never sent, when its customer's market has closed: body wiped, number masked (DEV-650, test_text_market.py). A pack coming back does not send stale texts."
  },
  {
   "source": "GHE-16",
@@ -93,7 +93,7 @@
   "group": "Acceptance",
   "title": "Employer requests employee-level message export",
   "status": "met",
-  "evidence": "An employer login is refused every message route and there is no export of messages (test_access_boundaries.py, test_policy.py, DEV-625)."
+  "evidence": "An employer cannot export or read an employee's messages (test_employer_message_export.py, DEV-631): the only export, `my/export`, is for patient accounts (403 otherwise); every patient-message endpoint refuses anyone who is neither the patient's side nor the clinic's (an employer, payer, partner or developer login) with 403, whatever its organization-wide communications right; nothing they can open shows the message text. The employee's own export does carry it. The employer role has no right to health records under the default-deny rules (test_prohibitions.py)."
  },
  {
   "source": "GHE-16",
@@ -109,7 +109,7 @@
   "group": "Acceptance",
   "title": "Try using opaque message ID from other patient",
   "status": "met",
-  "evidence": "Public ids are random and another patient can neither see nor answer a thread (test_messaging.py)."
+  "evidence": "Message ids are random and every read is checked against the signed-in patient, so another patient's id gives nothing (test_messaging.py, test_ids.py)."
  },
  {
   "source": "GHE-16",
@@ -220,16 +220,16 @@
   "req_id": "TC28",
   "group": "Acceptance",
   "title": "Primary clinical alert timer expires",
-  "status": "partly",
-  "evidence": "test_orchestration.py: an expired timer opens an escalation for the named owner. No message is sent."
+  "status": "met",
+  "evidence": "An expired timer opens an escalation for the named owner and emails them straight away with an approved template that carries no patient details (DEV-647, test_overdue_alert.py). The escalation stays open until a person records that a human was reached."
  },
  {
   "source": "GHE-16",
   "req_id": "TC29",
   "group": "Acceptance",
   "title": "Backup contact unreachable",
-  "status": "partly",
-  "evidence": "test_orchestration.py: an unsuccessful try is counted and can hand the escalation to a fallback person."
+  "status": "met",
+  "evidence": "An unsuccessful try is counted and can hand the escalation to a backup person, who is emailed (DEV-647). When the owner and then the backup could not be reached (two unsuccessful tries), the clinic's administrators are emailed once with an approved message naming only the clinic and the date; the escalation stays open until a person says someone was reached. With no confirmed administrator address the audit says so, and the hourly untaken-escalation check still raises an incident (DEV-662, test_overdue_alert.py)."
  },
  {
   "source": "GHE-16",
@@ -277,7 +277,7 @@
   "group": "Acceptance",
   "title": "User selects right-to-left locale",
   "status": "partly",
-  "evidence": "All five apps set the writing direction from the language and mirror their layout, checked at wide and 320px widths with a preview switch (browser test 38-emergency-wording-and-rtl.spec.ts, DEV-591); approved emergency wording in a right-to-left language displays right to left. No right-to-left language is offered yet, so a user cannot select one, and messages have no right-to-left translation."
+  "evidence": "Everything a right-to-left language needs is built and tested; what is missing is approved Urdu or Arabic wording (DEV-402: translations need an approved translator). Emails and texts in such a language isolate every value (link, code) and start each line with a right-to-left mark; a hidden direction-override character in a value is refused (test_rtl_messages.py, DEV-448). The five apps turn the page right to left, isolate names and numbers in sentences and keep phone numbers, emails and codes left to right. Sign-in and account pages have a language picker (each language named in its own script; today only English), and right-to-left pages use a font that carries the script (DEV-628, robot 38). A text is counted in its real encoding: a non-Latin script or a direction mark makes it Unicode, 70 to a part (67 once split); the approval screen shows the parts, and a translation over 3 parts goes in approved English instead (test_sms_length.py)."
  },
  {
   "source": "GHE-16",
@@ -301,7 +301,7 @@
   "group": "Acceptance",
   "title": "Expired link or invalid deep link",
   "status": "met",
-  "evidence": "Bad, expired, used and another customer's links all get the same answer (test_email.py, test_change_password.py)."
+  "evidence": "Verification, reset and invitation links expire and work once (test_email.py, test_change_password.py); an address that names no page opens the home page with a notice that the link is out of date or mistyped (DEV-682), and grants nothing: the server checks every request."
  },
  {
   "source": "GHE-16",
@@ -325,7 +325,7 @@
   "group": "Acceptance",
   "title": "Regional communications worker crashes after outbox write",
   "status": "met",
-  "evidence": "Mail is queued in the database before it is sent, and a send that a crashed worker never finished is picked up again (test_email.py, test_outbox.py)."
+  "evidence": "Mail and texts are queued in the database by the change's own transaction, and events are at-least-once (test_outbox.py, test_email.py). A crash is simulated at every point between the queue and the record of sending (test_comms_crash.py, DEV-629): nothing is lost; a crash while claiming rolls back; an email the server did not yet have is sent exactly once after its claim expires, and one it had already accepted is sent once more and never again; a text is never sent twice (once handed over it is recorded as sent but unconfirmed, TC22)."
  },
  {
   "source": "GHE-16",
@@ -388,8 +388,8 @@
   "req_id": "TC49",
   "group": "Acceptance",
   "title": "Unapproved template variable introduced",
-  "status": "partly",
-  "evidence": "A text with a value its template does not name, a missing value, or a value of the wrong shape is refused before it is queued (DEV-194, test_texts.py). Only text messages have templates; email and in-app notices use fixed wording in code."
+  "status": "met",
+  "evidence": "Every outgoing message fills only the gaps its approved template names. A text or an email with a value its template does not name, a missing value, or a value of the wrong shape (including smuggled extra lines) is refused before anything is queued (DEV-194, DEV-651; test_texts.py, test_message_templates.py). Push and in-app notices have no variable parts: their wording is fixed per kind."
  },
  {
   "source": "GHE-16",
@@ -437,7 +437,7 @@
   "group": "Acceptance",
   "title": "Small employer cohort aggregate query",
   "status": "met",
-  "evidence": "An employer sees counts only, with small groups hidden (test_partner_portal.py, test_report_measures.py)."
+  "evidence": "The employer programme only ever returns counts, never who is in it, and any group smaller than the minimum is hidden, including after people are withdrawn (test_sponsor.py, test_partner_portal.py). The minimum is the platform's (10 by default), raised for a market by a signed country pack's own figure; a pack can never lower it, and the strictest pack wins (DEV-652, test_sponsor.py)."
  },
  {
   "source": "GHE-16",
@@ -477,7 +477,7 @@
   "group": "Acceptance",
   "title": "Role transition in provider roster",
   "status": "met",
-  "evidence": "A doctor who loses their role at a site loses that site's patients (test_clinician.py)."
+  "evidence": "A doctor who leaves a site loses that site's patients and inbox at once (test_clinician.py, test_site_patients.py); an escalation moves on when its owner leaves (DEV-648)."
  },
  {
   "source": "GHE-16",
@@ -509,6 +509,6 @@
   "group": "Acceptance",
   "title": "Review signed audit chain after corrections/cancellations",
   "status": "met",
-  "evidence": "The audit chain is hash-linked, the proven point is signed with a key kept outside the database, corrections and cancellations are new entries, and a chain rewritten to look whole is still caught (test_audit.py, test_audit_checkpoint.py, test_audit_signed.py, DEV-623)."
+  "evidence": "The audit chain is checked end to end; corrections and cancellations are new entries and a changed or missing entry breaks the chain (test_audit.py, test_audit_origin.py)."
  }
 ]

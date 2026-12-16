@@ -1,9 +1,14 @@
-"""Suspending or reinstating a customer takes two different people.
+"""Suspending, reinstating or ending a customer's contract takes two different people.
 
 One support person REQUESTS it, with a reason. Nothing changes until a DIFFERENT support person
 APPROVES it; the person who asked can only cancel their own request. A suspended customer cannot
 sign in and its open sessions stop working (the sign-in and token checks already require an active
 customer). The platform's own tenant can never be suspended.
+
+Ending the contract (H-05, DEV-620) is permanent: the customer becomes `ended` and no request can
+bring it back. It works from active or suspended, needs the same continuity plan as a suspension
+when patients are still in the middle of something, and cannot be APPROVED while any referral or
+partner request is still open: the plan has to have been carried out first.
 """
 
 from __future__ import annotations
@@ -32,12 +37,22 @@ from .services import context_for, list_tenants
 
 WRITE_PLATFORM = "write:platform"
 MAX_LIST = 100
-_NEEDS = {SuspensionKind.SUSPEND: Status.ACTIVE, SuspensionKind.REINSTATE: Status.SUSPENDED}
-_BECOMES = {SuspensionKind.SUSPEND: Status.SUSPENDED, SuspensionKind.REINSTATE: Status.ACTIVE}
+_NEEDS = {
+    SuspensionKind.SUSPEND: {Status.ACTIVE},
+    SuspensionKind.REINSTATE: {Status.SUSPENDED},
+    SuspensionKind.END: {Status.ACTIVE, Status.SUSPENDED},
+}
+_BECOMES = {
+    SuspensionKind.SUSPEND: Status.SUSPENDED,
+    SuspensionKind.REINSTATE: Status.ACTIVE,
+    SuspensionKind.END: Status.ENDED,
+}
 _CUSTOMER_ACTION = {
     SuspensionKind.SUSPEND: "tenant.suspended",
     SuspensionKind.REINSTATE: "tenant.reinstated",
+    SuspensionKind.END: "tenant.contract_ended",
 }
+_NEEDS_PLAN = {SuspensionKind.SUSPEND, SuspensionKind.END}
 
 
 def suspension_dict(row: Suspension) -> dict[str, Any]:
@@ -110,10 +125,10 @@ def request_change(
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["action"])
     clean_reason = _clean(reason, "reason", 500, required=True)
     plan = _clean(continuity_plan or "", "continuity_plan", 1000, required=False, multiline=True)
-    if kind == SuspensionKind.SUSPEND and open_items > 0 and len(plan) < 20:
+    if kind in _NEEDS_PLAN and open_items > 0 and len(plan) < 20:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["continuity_plan"])
     found = _customer(customer_public_id)
-    if found["status"] != _NEEDS[SuspensionKind(kind)]:
+    if found["status"] not in _NEEDS[SuspensionKind(kind)]:
         raise ZoikoError(ErrorCode.CONFLICT_VERSION)
     try:
         with tenant_transaction(), transaction.atomic():
@@ -147,10 +162,15 @@ def decide_change(
     platform_organization_public_id: str | None,
     decision: policy.Decision,
     clock: Clock | None = None,
+    open_items_now: int = 0,
 ) -> dict[str, Any]:
     """A DIFFERENT support person approves (which applies it now) or rejects a waiting request.
     The person who asked is refused. Approving checks the customer's status again, so a request
-    that no longer fits (already suspended, say) is refused and stays waiting."""
+    that no longer fits (already suspended, say) is refused and stays waiting.
+
+    Approving the end of a contract while `open_items_now` (referrals and partner requests still
+    open, counted by the caller just before) is above zero is refused with 409 `open_items`, and
+    the request keeps waiting: the continuity plan has not been carried out yet (H-05)."""
     _receipt(decision, actor_public_id, platform_organization_public_id)
     clean_note = _clean(note, "note", 300, required=False)
     with tenant_transaction(), transaction.atomic():
@@ -162,11 +182,13 @@ def decide_change(
         kind = SuspensionKind(row.kind)
         if approve:
             current = _customer(row.customer_ref)
-            if current["status"] != _NEEDS[kind]:
+            if current["status"] not in _NEEDS[kind]:
                 raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+            if kind == SuspensionKind.END and open_items_now > 0:
+                raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["open_items"])
             Tenant.objects.filter(public_id=row.customer_ref).update(status=_BECOMES[kind])
             # Requests still open with this customer wait on a person at the other side (DEV-169).
-            if kind == SuspensionKind.SUSPEND:
+            if kind != SuspensionKind.REINSTATE:
                 exchange.hold_open_for(row.customer_ref, actor_ref=actor_public_id)
             else:
                 exchange.release_open_for(row.customer_ref, actor_ref=actor_public_id)
@@ -236,6 +258,18 @@ def cancel_change(
             details={"kind": row.kind},
         )
         return suspension_dict(row)
+
+
+def change_target(request_ref: str) -> tuple[str, str] | None:
+    """The customer and kind of one request, or None. The platform tenant is bound."""
+    ctx = require_context()
+    row = (
+        Suspension.objects.filter(
+            public_id=request_ref, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id)
+        .values_list("customer_ref", "kind")
+        .first()
+    )
+    return (row[0], row[1]) if row else None
 
 
 def list_changes(limit: int = 50) -> list[dict[str, Any]]:

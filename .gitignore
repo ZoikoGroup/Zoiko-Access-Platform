@@ -34,3 +34,9 @@ dev-links.html
 dev_docs/
 scripts/start-all.ps1
 scripts/stop-all.ps1
+
+# Next.js build output, local app logs and TypeScript build info (not source)
+.next/
+next-env.d.ts
+*.tsbuildinfo
+app-logs/

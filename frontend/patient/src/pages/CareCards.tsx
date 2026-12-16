@@ -11,10 +11,14 @@ export function CareCards() {
   const [meds, setMeds] = useState<MyPrescription[] | null>(null);
   const [plans, setPlans] = useState<MyCarePlan[] | null>(null);
   const [handoffs, setHandoffs] = useState<MyHandoff[]>([]);
+  const [held, setHeld] = useState(false);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
-    setMeds(await getMyPrescriptions().catch(() => []));
-    setPlans(await getMyCarePlans().catch(() => []));
+    const m = await getMyPrescriptions().catch(() => ({ prescriptions: [], held: null }));
+    const p = await getMyCarePlans().catch(() => ({ plans: [], held: null }));
+    setMeds(m.prescriptions);
+    setPlans(p.plans);
+    setHeld(Boolean(m.held || p.held));     // identity not checked yet (DEV-671)
     setHandoffs(await getMyCareHandoffs().catch(() => []));
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -25,6 +29,7 @@ export function CareCards() {
   return (
     <>
       {error && <div className="error" role="alert">{error}</div>}
+      {held && <div className="notice" role="status">{t("care.heldUnverified")}</div>}
       {handoffs.length > 0 && (
         <Card title={t("care.whoLooksAfter")}>
           {handoffs.map((h, i) => (

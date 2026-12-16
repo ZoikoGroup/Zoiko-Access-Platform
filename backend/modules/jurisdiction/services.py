@@ -273,8 +273,40 @@ def approve(
                object_type="country_pack", object_ref=row.public_id, outcome=AuditOutcome.ALLOWED,
                details=_features(row))
         if len(existing) + 1 == len(APPROVAL_ROLES):
+            clashes = conflicts(row)
+            if clashes:                       # AT-16: it would contradict a pack in force
+                raise ZoikoError(ErrorCode.VALIDATION_FAILED,
+                                 fields=[f"conflict.{name}" for name in clashes])
             _move(row, PackStatus.SIGNED, actor_public_id, "signed")
         return pack_dict(row)
+
+
+# GHE-13 AT-16 (DEV-660): what two packs for one country must not disagree on. For these a
+# patient would be shown nothing (a wrong number in an emergency is worse than none), so the second
+# pack cannot be signed while it contradicts one in force. Deadlines and the smallest group are not
+# here: for them the strictest pack already wins. Differing lists of other numbers to call may both
+# be signed: then neither is shown (DEV-606).
+MUST_AGREE = ("emergency_number",)
+
+
+def conflicts(pack: CountryPack, clock: Clock | None = None) -> list[str]:
+    """The settings on which this pack contradicts another signed, current pack for its country:
+    both state one and they differ (for emergency wording, both state the same language)."""
+    today = utc_now(clock).date()
+    mine = pack.manifest.get("settings", {})
+    out: set[str] = set()
+    for other in CountryPack.objects.filter(
+            country=pack.country, status=PackStatus.SIGNED, **_scope()).exclude(pk=pack.pk):
+        if not _in_force(other, today):
+            continue
+        theirs = other.manifest.get("settings", {})
+        for name in MUST_AGREE:
+            if mine.get(name) and theirs.get(name) and mine[name] != theirs[name]:
+                out.add(name)
+        mine_text, their_text = mine.get("emergency_text") or {}, theirs.get("emergency_text") or {}
+        if any(mine_text[lang] != their_text[lang] for lang in set(mine_text) & set(their_text)):
+            out.add("emergency_text")
+    return sorted(out)
 
 
 def suspend(
@@ -348,6 +380,37 @@ def data_request_days(country: str, clock: Clock | None = None) -> tuple[int, st
         if p.manifest["settings"]["data_request_days"] and _in_force(p, today)
     ]
     return min(found) if found else None
+
+
+def min_group(country: str, clock: Clock | None = None) -> tuple[int, str] | None:
+    """GHE-16 TC55 (DEV-652): the smallest group an aggregate count may show in this country, set
+    by a SIGNED, current pack, with the pack and revision it came from; None when none states one.
+    If several disagree the strictest (largest) wins. Call with the PLATFORM tenant bound."""
+    if not country:
+        return None
+    today = utc_now(clock).date()
+    found = [
+        (p.manifest["settings"]["min_group"], f"{p.pack_ref}@{p.revision}")
+        for p in CountryPack.objects.filter(country=country, status=PackStatus.SIGNED, **_scope())
+        if p.manifest["settings"].get("min_group") and _in_force(p, today)
+    ]
+    return max(found) if found else None
+
+
+def customer_min_group(tenant_id: Any, clock: Clock | None = None) -> int | None:
+    """The country pack's minimum group for this customer's market (TC55), read in the platform's
+    space like `customer_capabilities`; None when its country's packs state none."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    country = trust.tenant_country(tenant_id)
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if not country or platform is None:
+        return None
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        found = min_group(country, clock)
+    return found[0] if found else None
 
 
 def emergency_number(country: str, clock: Clock | None = None) -> tuple[str, str] | None:
@@ -424,15 +487,26 @@ def pack_covers(
 
 
 def enabled_capabilities(country: str, clock: Clock | None = None) -> frozenset[str]:
-    """Every capability switched on by at least one SIGNED, unexpired, unsuspended pack for this
-    country (a suspended or draft pack counts for nothing). Call with the platform tenant bound
-    (DEV-156)."""
+    """Every capability switched on by a SIGNED, unexpired, unsuspended pack for this country (a
+    suspended or draft pack counts for nothing). Call with the platform tenant bound (DEV-156).
+
+    GHE-06 AT-26 (DEV-677): for each service only the NEWEST approved pack decides (signed, or
+    since suspended or retired). An older pack for the same service that switched on more stays
+    signed (its deadlines still count, the strictest wins) but never widens what the newest
+    allows, and never stands in for it while the newest is suspended, retired or expired: then
+    the service gets nothing."""
     if not country:
         return frozenset()
     today = utc_now(clock).date()
+    newest: dict[str, CountryPack] = {}
+    approved = (PackStatus.SIGNED, PackStatus.SUSPENDED, PackStatus.RETIRED)
+    for p in CountryPack.objects.filter(
+            country=country, status__in=approved,
+            **_scope()).order_by("created_at"):
+        newest[p.service] = p
     on: set[str] = set()
-    for p in CountryPack.objects.filter(country=country, status=PackStatus.SIGNED, **_scope()):
-        if _in_force(p, today):
+    for p in newest.values():
+        if p.status == PackStatus.SIGNED and _in_force(p, today):
             on |= {name for name, value in p.manifest["capabilities"].items() if value}
     if on:      # a statement that was withdrawn takes its capability with it (AT01, DEV-612)
         on -= set(safety.retired_for(sorted(on)))
@@ -467,8 +541,55 @@ def preflight(ref: str, clock: Clock | None = None) -> dict[str, Any]:
         "status": found.status, "missing": ready_to_sign(found.manifest),
         "would_enable": would, "already_enabled": sorted(today_on),
         "newly_enabled": sorted(set(would) - today_on),
+        "conflicts": conflicts(found, clock),                  # AT-16: signing would be refused
+        "rehearsal": _rehearse(found, clock),
         "changes_nothing": True,
     }
+
+
+class _RollBack(Exception):
+    """Raised inside the rehearsal's savepoint so that everything it did is undone."""
+
+
+def _market(country: str, clock: Clock | None) -> dict[str, Any]:
+    days = data_request_days(country, clock)
+    number = emergency_number(country, clock)
+    group = min_group(country, clock)
+    return {"capabilities": sorted(enabled_capabilities(country, clock)),
+            "emergency_number": number[0] if number else None,
+            "data_request_days": days[0] if days else None,
+            "min_group": group[0] if group else None,
+            "emergency_alternatives": len(emergency_alternatives(country, clock))}
+
+
+def _rehearse(pack: CountryPack, clock: Clock | None) -> dict[str, Any]:
+    """GHE-13 AT-14 (DEV-658): really activate the pack, then undo it. Inside a savepoint the pack
+    is marked signed and really signed, as the second approval would leave it, and the market is
+    read back as every customer would then see it: capabilities, emergency number, data-request
+    deadline, smallest group. Then the savepoint is rolled back, and the market is read again to
+    prove nothing stayed changed. Customers are counted, never named."""
+    from modules.trust import api as trust
+
+    before = _market(pack.country, clock)
+    after: dict[str, Any] = {}
+    try:
+        with transaction.atomic():
+            row = CountryPack.objects.select_for_update().get(pk=pack.pk)
+            row.status = PackStatus.SIGNED
+            signing.sign(row)                # signed for real, as the second approval would
+            row.save(update_fields=["status", "signature", "signing_key_id"])
+            after = _market(pack.country, clock)
+            raise _RollBack
+    except _RollBack:
+        pass
+    unchanged = _market(pack.country, clock) == before and CountryPack.objects.filter(
+        pk=pack.pk, status=pack.status).exists()
+    customers = sum(1 for t in trust.list_tenants()
+                    if t["type"] != "platform" and t["country"] == pack.country
+                    and t["status"] == "active")
+    return {"before": before, "after": after, "customers": customers,
+            "changed": sorted(k for k in before if before[k] != after.get(k)),
+            "rolled_back": unchanged}
 
 
 def list_packs(clock: Clock | None = None) -> list[dict[str, Any]]:

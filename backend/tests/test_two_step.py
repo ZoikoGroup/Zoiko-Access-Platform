@@ -300,9 +300,10 @@ def test_the_rule_never_applies_to_patients(site, clock):
         trust.set_self_registration(True, by="system")
     boss, _, _ = switch_on(site, clock)
     call("POST", "staff/two-step-rule", boss, required=True)
-    r = call("POST", "auth/register", organization=site.tenant_name,
-             login="pat@example.org", password=PASSWORD)
-    assert r.status_code == 201 and r.json()["must_set_up_two_step"] is False
+    from tests.signup import signed_up
+
+    r = signed_up(site.tenant_name, "pat@example.org", PASSWORD)
+    assert r.json()["must_set_up_two_step"] is False
     assert call("GET", "bookings", r.json()["token"]).status_code == 200
 
 

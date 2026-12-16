@@ -299,28 +299,27 @@ export async function listSignUpClinics(): Promise<SignUpClinic[] | null> {
   }
 }
 
-/** Create a patient account (only works where the organization has turned self-registration on). */
-export async function registerAccount(organization: string, login: string, password: string): Promise<LoginReply> {
+/** Ask for a patient account (only where the organization has turned self-registration on). The
+ *  answer is always "check your email", whether or not the address already has an account (GHE-06
+ *  AT-28, DEV-669): the sign-up is finished, and the password chosen, from the emailed link. */
+export async function registerAccount(organization: string, login: string): Promise<void> {
   const res = await fetch("/api/v1/auth/register", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ organization, login, password }),
+    body: JSON.stringify({ organization, login }),
   });
   if (!(res.headers.get("Content-Type") ?? "").includes("json")) {
     throw new ApiError("Cannot reach the server", "BAD_RESPONSE", res.status);
   }
-  const body = (await res.json()) as LoginReply & { title?: string; code?: string; fields?: string[] };
-  if (res.ok) return body;
+  const body = (await res.json()) as { title?: string; code?: string; fields?: string[] };
+  if (res.ok) return;
   const messages: Record<number, string> = {
     403: "This organization does not accept new sign-ups. Ask them for an invitation.",
-    409: "That email is already registered. Try signing in instead.",
     429: "Too many sign-ups right now. Please try again in a few minutes.",
   };
   if (res.status === 422) {
     const field = body.fields?.[0];
-    throw new ApiError(field === "password"
-      ? "That password is too short or too easy to guess. Use a longer one that is not your email."
-      : field === "login" ? "Enter a valid email address." : "Please check what you entered.", "VALIDATION_FAILED", 422);
+    throw new ApiError(field === "login" ? "Enter a valid email address." : "Please check what you entered.", "VALIDATION_FAILED", 422);
   }
   throw new ApiError(messages[res.status] ?? body.title ?? `Sign-up failed (${res.status})`, body.code ?? "ERROR", res.status);
 }
@@ -483,11 +482,11 @@ export async function saveProfile(person: string, body: { name: string; birth_da
 }
 
 /** How this patient needs to be contacted, and their access needs (GHE-16 TC39). */
-export interface ContactNeeds { preferred_way: string; needs: string[]; note: string; updated_at: string | null }
+export interface ContactNeeds { preferred_way: string; needs: string[]; note: string; language?: string; updated_at: string | null }
 export interface ContactNeedsView { contact: ContactNeeds; ways: string[]; needs: string[] }
 export const getContactNeeds = async (person: string) =>
   (await request<ContactNeedsView>(`people/${encodeURIComponent(person)}/contact-needs`)).body;
-export const saveContactNeeds = async (person: string, body: { preferred_way: string; needs: string[]; note: string }) =>
+export const saveContactNeeds = async (person: string, body: { preferred_way: string; needs: string[]; note: string; language?: string }) =>
   (await request<ContactNeedsView>(`people/${encodeURIComponent(person)}/contact-needs`, { method: "POST", body: JSON.stringify(body) })).body;
 
 export const getCoverage = async () => (await request<{ coverage: CoverageRow[] }>("coverage")).body.coverage;
@@ -763,8 +762,10 @@ export interface MyRequest {
   values_ready?: boolean;
   /** Held from you (DEV-385): while your records are being checked, while your dispute is open,
    *  or because your clinic agreed it is not yours. */
-  held?: "identity_check" | "dispute" | "not_theirs" | null;
+  held?: "identity_check" | "identity_unverified" | "dispute" | "not_theirs" | null;
   dispute?: "open" | "confirmed" | "not_theirs" | null;
+  /** Someone at the clinic accepted the follow-up after the review (DEV-615); empty until then. */
+  followup_by?: string; followup_since?: string | null;
 }
 export type DisputeReason = "not_me" | "wrong_values" | "wrong_test";
 export const disputeMyResult = async (id: string, reason: DisputeReason) =>
@@ -839,10 +840,11 @@ export interface MyClaim {
 }
 // ---- DEV-379, DEV-380, DEV-385, DEV-386 ----------------------------------------------------------
 export interface MyPrescription { id: string; medicine: string; quantity: string; pharmacy: string | null; state: string; fulfilment: string | null; created_at: string }
-export const getMyPrescriptions = async () => (await request<{ prescriptions: MyPrescription[] }>("my/prescriptions")).body.prescriptions;
+/** `held` (DEV-671): the clinic requires a checked identity before your records are shown and yours is not checked yet. */
+export const getMyPrescriptions = async () => (await request<{ prescriptions: MyPrescription[]; held?: string | null }>("my/prescriptions")).body;
 export interface MyCareTask { id: string; title: string; owner_kind: "staff" | "patient"; owner_name?: string; due_on: string | null; status: "open" | "done" | "cancelled"; overdue: boolean }
 export interface MyCarePlan { id: string; title: string; goals: string[]; tasks: MyCareTask[] }
-export const getMyCarePlans = async () => (await request<{ plans: MyCarePlan[] }>("my/care-plans")).body.plans;
+export const getMyCarePlans = async () => (await request<{ plans: MyCarePlan[]; held?: string | null }>("my/care-plans")).body;
 export const markMyTaskDone = async (id: string) => (await request<{ task: MyCareTask }>(`care-tasks/${encodeURIComponent(id)}/done`, { method: "POST", body: "{}" })).body.task;
 export interface MyHandoff { person: string; kind: "care" | "discharge"; now_with: string; since: string | null; start_date: string | null }
 export const getMyCareHandoffs = async () => (await request<{ handoffs: MyHandoff[] }>("my/care-handoffs")).body.handoffs;

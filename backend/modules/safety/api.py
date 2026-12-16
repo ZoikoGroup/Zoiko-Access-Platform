@@ -3,7 +3,14 @@
 This is the ONLY module other domain modules may import from `modules.safety`.
 """
 
-from .controls import controls_of, test_status, trace, verified_test_refs
+from .controls import (
+    control_in_force,
+    controls_of,
+    test_status,
+    trace,
+    verified_controls,
+    verified_test_refs,
+)
 from .controls import propose as propose_control
 from .controls import verify as verify_control
 from .controls import withdraw as withdraw_control
@@ -34,6 +41,7 @@ from .services import (
 )
 
 __all__ = [
+    "control_in_force", "verified_controls",
     "controls_of", "propose_control", "test_status", "trace", "verify_control", "withdraw_control",
     "verified_test_refs",
     "approve_purpose",

@@ -37,6 +37,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
               </li>
             ))}
             {r.reviewed_at && <li>{t("res.reviewedBy", { who: r.reviewed_by || t("res.aDoctor"), date: day(r.reviewed_at) })}</li>}
+            {r.followup_by && r.followup_since && <li>{t("res.followupBy", { who: r.followup_by, date: day(r.followup_since) })}</li>}
             {r.withdrawn && <li><Pill kind="bad">{t("res.withdrawn")}</Pill></li>}
           </ol>
         </Card>

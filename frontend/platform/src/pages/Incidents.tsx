@@ -1,8 +1,29 @@
 import { useCallback, useEffect, useState } from "react";
 import type { MessageKey } from "@shared/locales/en";
-import { ApiError, acknowledgeIncident, addIncident, addShift, assessIncident, assignIncident, checkHandoff, endShift, flagSafety, getIncidentLog, getIncidentTimeline, getOnCallStaff, getRota, recordFollowup, recordHandoff, resolveIncident, type IncidentRow, type IncidentsAtOnce, type OnCallPerson, type OnCallRota, type TimelineEntry } from "../api";
+import { ApiError, acknowledgeIncident, addIncident, addShift, assessIncident, assignIncident, checkHandoff, endShift, flagSafety, getIncidentLog, getOverview, setAffected, getIncidentTimeline, getOnCallStaff, getRota, recordFollowup, recordHandoff, resolveIncident, type HandoffControl, type IncidentRow, type IncidentsAtOnce, type OnCallPerson, type OnCallRota, type TimelineEntry } from "../api";
 import { Card, Pill } from "../ui";
 import { IncidentReportingPanel, ReportingLimitsCard } from "./IncidentReporting";
+import { Requalifications } from "./Requalifications";
+import type { TenantRow } from "../types";
+
+/** G-10 (DEV-646): which customers and partners a serious incident affects. When it closes, their
+ *  administrators are emailed that the service is restored. */
+function AffectedPicker({ row, tenants, onSave }: { row: IncidentRow; tenants: TenantRow[]; onSave: (affected: string[]) => void }) {
+  const [everyone, setEveryone] = useState((row.affected ?? []).includes("*"));
+  const [chosen, setChosen] = useState<string[]>((row.affected ?? []).filter((a) => a !== "*"));
+  const others = tenants.filter((x) => x.type !== "platform");
+  return (
+    <span className="form-row" style={{ alignSelf: "stretch", flexWrap: "wrap" }}>
+      <label><input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.target.checked)} /> {t("plat.incidents.affectsEveryone")}</label>
+      {!everyone && others.map((x) => (
+        <label key={x.id}><input type="checkbox" checked={chosen.includes(x.id)}
+          onChange={(e) => setChosen((now) => e.target.checked ? [...now, x.id] : now.filter((v) => v !== x.id))} /> {x.name}</label>
+      ))}
+      <button className="btn ghost" disabled={!everyone && chosen.length === 0}
+        onClick={() => onSave(everyone ? ["*"] : chosen)}>{t("plat.incidents.saveAffected")}</button>
+    </span>
+  );
+}
 
 import { t, translated, formatWhen } from "@shared/i18n";
 function today(): string {
@@ -25,6 +46,7 @@ const STEP = translated({
   escalated: "plat.incidents.stepEscalated", escalated_all: "plat.incidents.stepEscalatedAll", assessed: "plat.incidents.stepAssessed",
   safety_flagged: "plat.incidents.stepSafetyFlagged", handoff: "plat.incidents.stepHandoff",
   handoff_checked: "plat.incidents.stepHandoffChecked", handoff_refused: "plat.incidents.stepHandoffRefused",
+  handoff_replaced: "plat.incidents.stepHandoffReplaced",
   resolved: "plat.incidents.stepResolved",
 } as const);
 
@@ -56,19 +78,23 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
   const [assigning, setAssigning] = useState<{ id: string; owner: string; deputy: string } | null>(null);
   const [shown, setShown] = useState<{ id: string; entries: TimelineEntry[] } | null>(null);
   const [assessing, setAssessing] = useState<{ id: string; severity: string; note: string } | null>(null);
-  const [handing, setHanding] = useState<{ id: string; note: string; evidence: string } | null>(null);
+  const [handing, setHanding] = useState<{ id: string; note: string; evidence: string; control: string } | null>(null);
+  const [controls, setControls] = useState<HandoffControl[]>([]);
+  const [tenants, setTenants] = useState<TenantRow[]>([]);
+  const [picking, setPicking] = useState("");
   const [checking, setChecking] = useState<{ id: string; note: string } | null>(null);
   const [rota, setRota] = useState<OnCallRota | null>(null);
   const [shift, setShift] = useState(EMPTY_SHIFT);
   const [following, setFollowing] = useState<{ id: string; note: string } | null>(null);
 
   const load = useCallback(async () => {
-    try { const log = await getIncidentLog(); setRows(log.incidents); setTogether(log.at_once); setError(""); }
+    try { const log = await getIncidentLog(); setRows(log.incidents); setTogether(log.at_once); setControls(log.controls ?? []); setError(""); }
     catch (e) { setError(friendly(e)); setRows([]); }
     try { setRota(await getRota()); } catch { setRota(null); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { getOnCallStaff().then(setStaff).catch(() => setStaff([])); }, []);
+  useEffect(() => { getOverview().then((o) => setTenants(o.tenants)).catch(() => setTenants([])); }, []);
   async function toggleTimeline(id: string) {
     if (shown?.id === id) { setShown(null); return; }
     try { setShown({ id, entries: await getIncidentTimeline(id) }); } catch (e) { setError(friendly(e)); }
@@ -222,6 +248,7 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                 {r.partner_ref && <span className="sub"><Pill kind="warn">{t("plat.incidents.partner")}</Pill>{" "}{t("plat.incidents.partnerNote", { ref: r.partner_ref })}</span>}
                 {r.safety_impact && <span className="sub"><Pill kind="bad">{t("plat.incidents.safetyImpact")}</Pill>{" "}{r.handoff_note ? t("plat.incidents.handOffRecordedBy", { handoff_by: r.handoff_by, handoff_note: r.handoff_note }) : t("plat.incidents.itCanBeClosed2")}</span>}
                 {r.handoff_evidence && <span className="sub">{t("plat.incidents.evidenceIs", { evidence: r.handoff_evidence })}</span>}
+                {r.handoff_control && <span className="sub">{t("plat.incidents.restsOnControl", { control: controls.find((c) => c.id === r.handoff_control)?.control_no ?? t("plat.incidents.controlNoLongerVerified") })}</span>}
                 {r.handoff_checked_by && <span className="sub">{t("plat.incidents.checkedBy", { who: r.handoff_checked_by })}</span>}
                 {r.status === "open" && !r.safety_impact && (canWrite || canAssess) && (
                   <span><button className="btn ghost" disabled={busy} onClick={() => void run(() => flagSafety(r.id), t("plat.incidents.markedSafety"))}>{t("plat.incidents.markSafety")}</button></span>
@@ -241,18 +268,36 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                   ) : (
                     <span><button className="btn" onClick={() => setChecking({ id: r.id, note: "" })}>{t("plat.incidents.checkTheHandOff")}</button></span>
                   ))}
-                {canAssess && r.status === "open" && r.safety_impact && !r.handoff_note && (handing?.id === r.id ? (
+                {canAssess && r.status === "open" && r.safety_impact && (!r.handoff_note || !controls.some((c) => c.id === r.handoff_control)) && (handing?.id === r.id ? (
                   <span className="form-row" style={{ alignSelf: "stretch" }}>
                     <input aria-label={t("plat.incidents.handOffForTitle", { title: r.title })} placeholder={t("plat.incidents.whatCoversThisMeanwhile")} maxLength={300}
                       value={handing.note} onChange={(e) => setHanding({ ...handing, note: e.target.value })} />
                     <input aria-label={t("plat.incidents.evidenceForTitle", { title: r.title })} placeholder={t("plat.incidents.whatShowsIt")} maxLength={300}
                       value={handing.evidence} onChange={(e) => setHanding({ ...handing, evidence: e.target.value })} />
-                    <button className="btn" disabled={busy || handing.note.trim().length < 3 || handing.evidence.trim().length < 3}
-                      onClick={() => void run(() => recordHandoff(r.id, handing.note, handing.evidence), t("plat.incidents.handOffRecorded"), () => setHanding(null))}>{t("plat.incidents.recordHandOff")}</button>
+                    <select aria-label={t("plat.incidents.controlForTitle", { title: r.title })} value={handing.control}
+                      onChange={(e) => setHanding({ ...handing, control: e.target.value })}>
+                      <option value="">{controls.length ? t("plat.incidents.chooseControl") : t("plat.incidents.noVerifiedControl")}</option>
+                      {controls.map((c) => <option key={c.id} value={c.id}>{c.control_no} · {c.hazard_title}: {c.description}</option>)}
+                    </select>
+                    <button className="btn" disabled={busy || handing.note.trim().length < 3 || handing.evidence.trim().length < 3 || !handing.control}
+                      onClick={() => void run(() => recordHandoff(r.id, handing.note, handing.evidence, handing.control), t("plat.incidents.handOffRecorded"), () => setHanding(null))}>{t("plat.incidents.recordHandOff")}</button>
                     <button className="btn ghost" onClick={() => setHanding(null)}>{t("appts.cancel")}</button>
                   </span>
                 ) : (
-                  <span><button className="btn" onClick={() => setHanding({ id: r.id, note: "", evidence: "" })}>{t("plat.incidents.recordTheHandOff")}</button></span>
+                  <span><button className="btn" onClick={() => setHanding({ id: r.id, note: "", evidence: "", control: "" })}>{t("plat.incidents.recordTheHandOff")}</button></span>
+                ))}
+                {(r.severity === "sev0" || r.severity === "sev1") && (
+                  <span className="sub">
+                    {(r.affected ?? []).length === 0 ? <Pill kind="warn">{t("plat.incidents.affectedNotSet")}</Pill>
+                      : (r.affected ?? []).includes("*") ? t("plat.incidents.affectsAll")
+                        : t("plat.incidents.affectsSome", { n: (r.affected ?? []).length })}
+                    {r.restoration_sent_at && ` ${t("plat.incidents.restorationSent", { orgs: r.restoration_organizations ?? 0, addresses: r.restoration_addresses ?? 0 })}`}
+                  </span>
+                )}
+                {(canWrite || canAssess) && r.status === "open" && (r.severity === "sev0" || r.severity === "sev1") && (picking === r.id ? (
+                  <AffectedPicker row={r} tenants={tenants} onSave={(affected) => void run(() => setAffected(r.id, affected), t("plat.incidents.affectedSaved"), () => setPicking(""))} />
+                ) : (
+                  <span><button className="btn ghost" onClick={() => setPicking(r.id)}>{t("plat.incidents.chooseAffected")}</button></span>
                 ))}
                 {r.followup_due_on && (r.followup_at ? (
                   <span className="sub">{t("plat.incidents.followupRecordedBy", { by: r.followup_by, note: r.followup_note })}</span>
@@ -312,6 +357,7 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
           ))}
         </Card>
       </div>
+      <Requalifications canAssess={canAssess} incidents={rows ?? []} />
     </>
   );
 }

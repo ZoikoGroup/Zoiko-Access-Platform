@@ -97,8 +97,9 @@ def test_nobody_ends_someone_elses_session(site):
     sign_up(site)
     laptop = sign_in_on(site, CHROME_WINDOWS)
     theirs = sessions(laptop)[0]["id"]
-    other = post("auth/register", organization=site.tenant_name, login="other@example.org",
-                 password=PASSWORD).json()["token"]
+    from tests.signup import signed_up
+
+    other = signed_up(site.tenant_name, "other@example.org", PASSWORD).json()["token"]
     assert end(other, theirs).status_code == 404
     assert me(laptop) == 200
 

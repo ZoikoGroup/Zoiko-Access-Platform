@@ -129,6 +129,8 @@ export interface BookingRow {
   patient_name?: string | null;
   /** Where the booking stands with the clinic's booking system (null: the clinic confirms by hand). */
   provider_stage?: { stage: string; operation: string } | null;
+  /** The patient needs an interpreter (spoken or sign language) to be arranged (TC39, DEV-620). */
+  interpreter?: { needs: string[]; language: string };
 }
 
 export interface CoverageRow {
@@ -157,6 +159,9 @@ export interface FamilyRequest {
   requested_by_name: string | null;
   proof_kind?: string;
   proof_ref?: string;
+  /** AT-15: for a child, the only documents that count (null: no limit). A court order needs a
+   * second member of staff to approve after it is marked received. */
+  child_proof?: string[] | null;
   /** "age_of_majority": paused because the person came of age; only they can decide. */
   review_reason?: string;
 }
@@ -235,7 +240,7 @@ export interface Reports {
 
 export interface WorkItem {
   id: string;
-  kind: "confirm_booking" | "decide_referral" | "answer_message" | "answer_data_request" | "settle_partner_op" | "tell_cancelled" | "contact_patient";
+  kind: "confirm_booking" | "decide_referral" | "answer_message" | "answer_data_request" | "settle_partner_op" | "tell_cancelled" | "contact_patient" | "follow_up_result";
   label: string;
   subject: string;
   created_at: string;
@@ -260,6 +265,8 @@ export interface ClinicSettings {
   weekly_report?: boolean;                // the weekly summary email to administrators (DEV-392)
   weekly_report_recipients?: number;      // administrators with a verified address
   region?: string;                        // the region this site serves, for counts only
+  nation?: string;                        // the UK nation the site is in, by code (DEV-641)
+  nations?: { code: string; name: string }[];
   urgent_contact?: { contact: string; confirmed_at: string | null; stale: boolean };
   privileges_enforced?: boolean;          // doctors need a privilege for a service's times
   /** What the signed country pack for this customer's country switches on. */
@@ -339,6 +346,8 @@ export interface ServiceRow {
   status: "active" | "inactive";
   listing_state: "draft" | "evidence_pending" | "reviewed" | "published" | "suspended";
   listing?: { evidence_note: string; requested_by: string; reviewed_by: string; you_requested: boolean; can_approve: boolean };
+  /** Suspended for safety (DEV-643): it cannot start again until Zoiko's clinical safety officer clears it. */
+  safety_hold?: { reason: string; held_at: string; cleared_at: string | null; clearance_note: string } | null;
   organization: { id: string; name: string };
   next_slot_local: string | null;
   next_slot_zone: string | null;
@@ -432,6 +441,8 @@ export interface Escalation {
   status: "open" | "reached";
   attempts: number;
   created_at: string;
+  alerted_at?: string | null;   // C-04 (DEV-647): when the owner was emailed; null: no confirmed address
+  raised_at?: string | null;    // TC29 (DEV-662): when administrators were told nobody was reached
   reason?: string;
   subject?: string;
 }

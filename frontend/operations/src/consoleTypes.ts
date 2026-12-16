@@ -96,7 +96,11 @@ export interface MatchCase {
   repair: { kept: string; added: Record<string, number>; checked_by: string; checked_at: string | null } | null;
 }
 
-export interface MatchesData { cases: MatchCase[]; can_decide: boolean }
+export interface MatchesData {
+  cases: MatchCase[]; can_decide: boolean;
+  /** AT-14 (DEV-655): may give a critical match's second agreement (a clinician or administrator). */
+  can_authorize?: boolean;
+}
 
 export interface IdentityInfo {
   status: "verified" | "unverified";

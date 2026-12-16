@@ -13,6 +13,7 @@ Rules (the docs name the fields and the status words; the steps below are how we
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from django.db import transaction
@@ -266,8 +267,14 @@ def review(
     return hazard_dict(h)
 
 
-def accept(hazard_ref: str, *, actor_ref: str, note: object = "") -> dict[str, Any]:
-    """Accept what risk remains, after a verified review. Never for a HIGH remaining risk."""
+def accept(hazard_ref: str, *, actor_ref: str, note: object = "",
+           ci_result: Callable[[str], str | None] | None = None) -> dict[str, Any]:
+    """Accept what risk remains, after a verified review. Never for a HIGH remaining risk.
+
+    `ci_result(test_ref)` (GHE-22 T-45, DEV-656) gives each verified control's test result in the
+    latest recorded CI run: anything but "passed" (failed, skipped, not run) refuses the
+    acceptance (`tests`). None means no run was ever recorded here: then only the test's
+    existence is required, as before, and the screen says there is no CI result yet."""
     text = _optional(note, "note", MAX_NOTE)
     with transaction.atomic():
         h = _own(hazard_ref)
@@ -281,6 +288,12 @@ def accept(hazard_ref: str, *, actor_ref: str, note: object = "") -> dict[str, A
 
         if not ready_to_accept(h.public_id):
             raise _bad("controls")  # at least one verified control, none waiting (DEV-382)
+        if ci_result is not None:
+            from .controls import verified_tests_of  # noqa: PLC0415
+
+            tests = verified_tests_of(h.public_id)
+            if any(ci_result(ref) not in (None, "passed") for ref in tests):
+                raise _bad("tests")   # its proving test failed or did not run in CI (T-45)
         _step(h, "accept", HazardStatus.ACCEPTED, actor_ref, text)
     return hazard_dict(h)
 

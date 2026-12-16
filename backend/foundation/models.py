@@ -148,10 +148,15 @@ class QueuedEmail(CellScopedModel):
     # "Sent" only means the provider accepted it; this is the closest we get to "arrived".
     delivery_status = models.CharField(max_length=12, blank=True, default="")
     delivery_at = models.DateTimeField(null=True, blank=True)
+    # The access a guardian's email rests on (a trust ProxyGrant public id, GHE-06 AT-17). Ending
+    # or suspending that access withdraws the emails still waiting. Empty for every other email.
+    grant_ref = models.CharField(max_length=22, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [
             models.Index(fields=["cell_id", "tenant_id"], name="mail_scope_idx"),
+            models.Index(fields=["grant_ref"], name="mail_grant_idx",
+                         condition=~models.Q(grant_ref="")),
             models.Index(fields=["state", "next_attempt_at"], name="mail_due_idx"),
         ]
 
@@ -206,10 +211,13 @@ class QueuedPush(CellScopedModel):
     # customer's own space by the next run of comms.push (end_gone_subscriptions).
     batch_ref = models.CharField(max_length=22, blank=True, default="")  # TC24: recall
     gone = models.BooleanField(default=False)
+    grant_ref = models.CharField(max_length=22, blank=True, default="")  # as QueuedEmail (AT-17)
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["state", "next_attempt_at"], name="push_due_idx"),
-                   models.Index(fields=["gone"], name="push_gone_idx")]
+                   models.Index(fields=["gone"], name="push_gone_idx"),
+                   models.Index(fields=["grant_ref"], name="push_grant_idx",
+                                condition=~models.Q(grant_ref=""))]
 
 
 class EmailAttempt(models.Model):

@@ -16,8 +16,9 @@ from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 
-from .models import Credential, ExternalIdentity
+from .models import Credential, ExternalIdentity, Tenant
 from .sso import providers
+from .sso_rule import refuses_password
 
 
 def _scope() -> dict[str, Any]:
@@ -33,6 +34,19 @@ def _dict(row: ExternalIdentity, names: dict[str, str]) -> dict[str, Any]:
         "last_login_at": row.last_login_at.isoformat() if row.last_login_at else None,
         "unlinked_at": row.unlinked_at.isoformat() if row.unlinked_at else None,
     }
+
+
+def _last_required_link(cred: Credential, row: ExternalIdentity) -> bool:
+    """Would unlinking `row` leave a staff login, whose customer requires outside sign-in, with
+    no active outside sign-in at all?"""
+    ctx = require_context()
+    tenant = Tenant.objects.get(id=ctx.tenant_id, cell_id=ctx.cell_id)
+    if not refuses_password(tenant, cred.actor):
+        return False
+    others = ExternalIdentity.objects.filter(
+        actor=cred.actor, unlinked_at__isnull=True, provider__in=list(providers()),
+        **_scope()).exclude(pk=row.pk)
+    return not others.exists()
 
 
 def mine(actor_public_id: str) -> list[dict[str, Any]]:
@@ -61,6 +75,9 @@ def change(
         if not isinstance(password, str) or not verify_password(cred.password_hash, password):
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["password"])
         wanted_unlinked = step == "unlink"
+        if wanted_unlinked and row.unlinked_at is None and _last_required_link(cred, row):
+            # The customer requires outside sign-in for staff (DEV-614): this is their only way in.
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["sso_required"])
         if (row.unlinked_at is not None) != wanted_unlinked:
             row.unlinked_at = utc_now(clock) if wanted_unlinked else None
             row.entity_version += 1

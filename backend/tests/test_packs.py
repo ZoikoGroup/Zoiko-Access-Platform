@@ -55,9 +55,10 @@ def full(days=30, **over):
     return manifest
 
 
-def make(w, ref="gb-care-navigation", country="GB", manifest=None, who="sam"):
+def make(w, ref="gb-care-navigation", country="GB", manifest=None, who="sam",
+         service="care_navigation"):
     r = call(w, "POST", "platform/packs",
-             {"pack_ref": ref, "country": country, "service": "care_navigation",
+             {"pack_ref": ref, "country": country, "service": service,
               "manifest": manifest if manifest is not None else full()}, who)
     assert r.status_code == 201, r.content
     return json.loads(r.content)["pack"]
@@ -356,6 +357,64 @@ def test_a_preflight_shows_what_signing_would_enable_and_changes_nothing(world):
     assert call(world, "GET", "platform/packs/no-such-pack/preflight").status_code == 404
 
 
+# ---------------------------------------------------------- AT-14 (DEV-658): a real rehearsal
+def test_the_preflight_rehearses_the_activation_and_undoes_it(world):
+    """The pack is really activated inside a savepoint, the market read back as customers would
+    see it, and everything rolled back: before and after are shown, and the pack is unchanged."""
+    from tests.test_clinician import Practice
+    from tests.test_emergency_number import set_country
+
+    customer = Practice()
+    set_country(world, customer, "GB")
+    manifest = full()
+    manifest["settings"]["min_group"] = 25
+    pack = to_review(world, manifest=manifest)
+    r = call(world, "GET", f"platform/packs/{pack['id']}/preflight")
+    assert r.status_code == 200, r.content
+    got = json.loads(r.content)["preflight"]["rehearsal"]
+    assert got["before"]["capabilities"] == [] and got["before"]["emergency_number"] is None
+    assert got["after"]["capabilities"] == ["booking", "provider_directory"]
+    assert got["after"]["emergency_number"] == "112" and got["after"]["min_group"] == 25
+    assert got["after"]["data_request_days"] == 30
+    assert set(got["changed"]) >= {"capabilities", "emergency_number", "min_group"}
+    assert got["customers"] == 1 and got["rolled_back"] is True
+    assert status_of(world, pack) == "expert_review"             # still waiting for sign-off
+    with tenant_transaction(world.ctx):
+        assert not AuditEvent.objects.filter(action__startswith="jurisdiction.signed").exists()
+
+
+# ---------------------------------------------------------- AT-11 (DEV-659): schema versions
+@pytest.mark.parametrize("version", [2, 0, "1", 1.5, True, None])
+def test_a_manifest_for_a_schema_version_we_do_not_support_is_refused(version):
+    from foundation.errors import ZoikoError
+
+    manifest = full()
+    manifest["schema_version"] = version
+    with pytest.raises(ZoikoError) as refused:
+        normalize(manifest)
+    assert list(refused.value.fields) == ["schema_version"]
+
+
+def test_version_one_stated_or_not_is_the_same_pack():    # signed packs keep their fingerprint
+    stated = {**full(), "schema_version": 1}
+    assert normalize(stated) == normalize(full())
+
+
+# ---------------------------------------------- GHE-06 AT-26: an older, broader pack never widens
+def gb_capabilities(world):
+    from modules.jurisdiction.services import enabled_capabilities
+    with tenant_transaction(world.ctx):
+        return enabled_capabilities("GB")
+
+
+def test_an_older_broader_pack_never_widens_what_the_newest_allows(world):
+    signed(world, ref="gb-old")
+    assert gb_capabilities(world) == {"provider_directory", "booking"}
+    newer = signed(world, ref="gb-new", manifest=full(
+        capabilities={"provider_directory": True, "booking": False}))
+    assert gb_capabilities(world) == {"provider_directory"}
+    step(world, newer, "suspend", "tess", note="Regulator query")
+    assert gb_capabilities(world) == set()                   # the old one does not stand in
 def test_a_pack_cannot_switch_on_what_has_no_stated_purpose(world):
     """GHE-08 AT01 (DEV-612): an unknown intended purpose blocks enabling; a withdrawn one
     takes the capability off again."""

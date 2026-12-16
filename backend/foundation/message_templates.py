@@ -83,9 +83,26 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
     EmailTemplate(
         "email_changed", SECURITY, "any", "The email of your Zoiko Access account changed",
         "Hello,\n\nThe email address of your Zoiko Access account was just changed to "
-        "{masked_address}.\n\nIf this was not you, contact your clinic and "
-        "reset your password now." + _SIGN,
-        {"masked_address": _MASKED}),
+        "{masked_address}.\n\nIf this was not you, open this link to put this address back, "
+        "choose a new password and sign out every device (it works once and expires in "
+        "7 days):\n\n{link}\n\nThen contact your clinic." + _SIGN,
+        {"masked_address": _MASKED, "link": _URL}),
+    # GHE-06 AT-28 (DEV-669): sign-up is finished from the address, and an address that already
+    # has an account is told someone tried; the screen says the same in both cases.
+    EmailTemplate(
+        "finish_signup", SECURITY, "patient", "Finish creating your Zoiko Access account",
+        "Hello,\n\nTo finish creating your Zoiko Access account, open this link and choose "
+        "your password (it works once and expires in 48 hours):\n\n{link}\n\n"
+        "If you did not ask for an account, ignore this email: nothing has been set up "
+        "that anyone can sign in to." + _SIGN,
+        {"link": _URL}),
+    EmailTemplate(
+        "signup_attempt", SECURITY, "patient", "Someone tried to sign up with your email",
+        "Hello,\n\nSomeone tried to create a Zoiko Access account at {tenant_name} with this "
+        "email address. You already have an account there, so nothing was changed.\n\n"
+        "If it was you, sign in, or reset your password from the sign-in page. If it was "
+        "not you, you can ignore this email." + _SIGN,
+        {"tenant_name": _NAME}),
     EmailTemplate(
         "invite_staff", SECURITY, "staff",
         "You have been invited to {organization_name} on Zoiko Access",
@@ -162,6 +179,35 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "Sign in to see it: {app_url}/?page=incidents" + _SIGN,
         {"app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
     EmailTemplate(
+        "workflow_overdue", ADMIN, "staff", "A step you are responsible for is overdue",
+        "Hello,\n\nA step in a care journey at {name} that you are responsible for has been "
+        "overdue since {day}. Please take it, or hand it to someone who can, in the staff app: "
+        "{app_url}" + _SIGN,
+        {"name": _NAME, "day": _DAY,
+         "app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
+    EmailTemplate(       # GHE-12 WF-T59 (DEV-680)
+        "workflow_partner_stopped", ADMIN, "staff",
+        "A care journey you are responsible for needs a new partner",
+        "Hello,\n\nSince {day}, a care journey at {name} that you are responsible for cannot move "
+        "forward, because the partner connection it relied on has been suspended or ended. Please "
+        "decide what should happen to it, in the staff app: {app_url}" + _SIGN,
+        {"name": _NAME, "day": _DAY,
+         "app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
+    EmailTemplate(
+        "workflow_unreachable", ADMIN, "staff", "Nobody could be reached for an overdue care step",
+        "Hello,\n\nSince {day}, a care step at {name} has been overdue, and neither the person "
+        "responsible nor their backup could be reached. Please make sure someone takes it on, in "
+        "the staff app: {app_url}" + _SIGN,
+        {"name": _NAME, "day": _DAY,
+         "app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
+    EmailTemplate(
+        "incident_restored", ADMIN, "staff", "Zoiko Access: service restored",
+        "Hello,\n\nAn incident that affected your organization's use of Zoiko Access, starting "
+        "on {since}, was resolved on {day}. The service is working normally again.\n\n"
+        "If you see anything still wrong, or want to know more, contact Zoiko support."
+        + _SIGN,
+        {"since": _DAY, "day": _DAY}),
+    EmailTemplate(
         "incident_unattended", ADMIN, "staff", "A Zoiko incident has nobody answering for it",
         "Hello,\n\nA serious incident has not been acknowledged by anyone. "
         "Sign in and take it: {app_url}/?page=incidents" + _SIGN,
@@ -232,6 +278,21 @@ def render_email(key: str, values: dict[str, str] | None = None,
     return template, subject, body
 
 
+def text_length(key: str, wording: str, variables: dict[str, re.Pattern[str]]
+                ) -> dict[str, object]:
+    """How many parts a text takes at its longest (each value at its longest allowed shape, with
+    the direction marks a right-to-left translation carries), for the approval screen (TC35,
+    DEV-628). `fits` is False when it would be sent in English instead."""
+    from foundation.sms_length import MAX_PARTS, measure
+    from foundation.texts import _body
+
+    longest = {name: "8" * 8 for name in variables}       # today's only value is a 4-8 digit code
+    body = _body(key, wording, longest)
+    found = measure(body)
+    return {**found.as_dict(), "max_parts": MAX_PARTS,
+            "fits": found.parts <= MAX_PARTS and len(body) <= 320}
+
+
 def catalogue() -> list[dict[str, object]]:
     """Every message Zoiko can send, emails and texts, with its current version and wording."""
     from foundation.texts import TEMPLATES as TEXTS
@@ -246,7 +307,8 @@ def catalogue() -> list[dict[str, object]]:
         out.append({"key": key, "channel": "text", "class": TEXT_CLASSES.get(key, SERVICE),
                     "audience": "any", "subject": "", "body": wording,
                     "variables": sorted(variables), "exposure": "none",
-                    "version": version_of("text", wording, variables)})
+                    "version": version_of("text", wording, variables),
+                    "length": text_length(key, wording, variables)})
     # Translations (DEV-408): each its own entry, approved on its own wording.
     from foundation.message_locales import translated_keys
     from foundation.texts import localized_text
@@ -266,7 +328,8 @@ def catalogue() -> list[dict[str, object]]:
                             "class": TEXT_CLASSES.get(key, SERVICE), "audience": "any",
                             "subject": "", "body": wording, "variables": sorted(variables),
                             "exposure": "none", "version": version_of("text", wording, variables),
-                            "language": lang})
+                            "language": lang,
+                            "length": text_length(text_key, wording, variables)})
     from foundation.measures import catalogue_rows  # report measures (DEV-389)
 
     out.extend(catalogue_rows())

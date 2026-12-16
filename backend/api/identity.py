@@ -59,7 +59,9 @@ def staff_matches(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
         case["first_reviewer"] = labels.get(first, "") if first else ""
         case["you_agreed_first"] = bool(first) and first == auth.actor_public_id
         case["merge"] = merged.get(case["public_id"])
-    return JsonResponse({"cases": cases, "can_decide": can_decide})
+    # AT-14 (DEV-655): only a clinician or the administrator gives a critical match's second word
+    return JsonResponse({"cases": cases, "can_decide": can_decide,
+                         "can_authorize": bool(set(auth.roles) & {"R03", "R13"})})
 
 
 @endpoint("POST")
@@ -77,8 +79,30 @@ def staff_match_decide(
         else:
             done = trust.decide_match(
                 case_ref=case_id, action=action, actor_public_id=auth.actor_public_id,
-                organization_ref=org, note=text(body, "note", required=False))
+                organization_ref=org, note=text(body, "note", required=False),
+                roles=set(auth.roles))
     return JsonResponse({"case": {"id": done["public_id"], "state": done["state"]}})
+
+
+@endpoint("GET")
+def staff_match_export(
+    request: HttpRequest, auth: trust.Authenticated, case_id: str
+) -> HttpResponse:
+    """GHE-06 AT-39 (DEV-665): download one case's evidence (masked) as a JSON file. Only a
+    clinician or the clinic administrator, with a recent second step; audited either way."""
+    org = _org(auth)
+    _authorize(auth, "read:person", organization_public_id=org)
+    require_recent_second_step(auth)
+    with tenant_transaction():
+        done = trust.export_match_case(
+            case_ref=case_id, organization_ref=org, actor_public_id=auth.actor_public_id,
+            roles=set(auth.roles))
+    if done.get("refused"):                       # audited and committed first, then refused
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["exporter"])
+    response = JsonResponse(done)
+    response["Content-Disposition"] = f'attachment; filename="match-{case_id}.json"'
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @endpoint("POST")
@@ -285,3 +309,27 @@ def person_death_withdraw(
                                     organization_ref=org)
         labels = trust.actor_labels()
     return JsonResponse({"death": _death_json(info, labels)})
+
+
+@endpoint("GET", "POST")
+def staff_identity_rule(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: whether this customer requires a checked identity before patients see their clinical
+    records, and how many patients with a login are not checked yet. POST {"required": bool}: the
+    clinic administrator (R13) only; a risky act that re-asks for a two-step code (GHE-06 AT-01,
+    DEV-671)."""
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "read:directory", organization_public_id=org)
+    if request.method == "POST":
+        if "R13" not in auth.roles:
+            raise ZoikoError(ErrorCode.POLICY_DENIED)
+        _authorize(auth, "write:staff", organization_public_id=org)
+        require_recent_second_step(auth)
+        with tenant_transaction():
+            trust.set_records_identity_requirement(
+                json_body(request).get("required"), by=auth.actor_public_id)
+    with tenant_transaction():
+        st = trust.records_identity_status()
+    return JsonResponse({"required": st["required"], "patients_unchecked": st["patients_unchecked"],
+                         "can_set": "R13" in auth.roles})

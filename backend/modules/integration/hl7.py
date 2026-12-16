@@ -11,8 +11,8 @@ patient is held; it is never filed or repeated. The original text is what gets s
 
 Read: MSH (separators, message type), ORC/OBR (OBR-2 or ORC-2 placer order number = our request
 id; OBR-4 what was tested; OBR-25 result status), OBX (OBX-2 value type NM or ST, OBX-3 the test,
-OBX-5 value, OBX-6 unit, OBX-7 range "low-high", OBX-8 flag, OBX-11 status), NTE (the comment
-after OBR becomes the report's conclusion).
+OBX-5 value, OBX-6 unit, OBX-7 range "low-high", "<high" or ">low", OBX-8 flag, OBX-11 status),
+NTE (the comment after OBR becomes the report's conclusion).
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ STATUS = {"F": "final", "C": "corrected", "A": "amended", "P": "preliminary", "X
 IMAGING_SECTIONS = {"RAD", "RX", "CT", "CUS", "NMR", "NMS", "RUS", "VUS", "OUS", "XRC", "MR",
                     "US", "NM", "MG"}
 _RANGE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)\s*$")
+_BOUND = re.compile(r"^([<>])\s*(-?\d+(?:\.\d+)?)$")                 # "<5", "> 2" (DEV-622)
 _ID = re.compile(r"[^A-Za-z0-9\-.]")
 
 
@@ -225,15 +226,31 @@ def to_fhir(text: str) -> dict[str, Any]:
         kind = _field(obx, 2).strip().upper()
         number = _number(raw_value) if kind in ("NM", "SN") else None
         unit = _unescape(_field(obx, 6).split(enc[0])[0], enc).strip()
+        codings = []
         if number is not None:
             obs["valueQuantity"] = {"value": number, **({"unit": unit[:40]} if unit else {})}
         elif raw_value:
-            obs["valueString"] = raw_value[:80]
-        rng = _RANGE.match(_field(obx, 7))
+            # A value the lab says is a number but is not one (GHE-08 AT23, DEV-622): kept as the
+            # lab wrote it, with its unit so it is never shown bare, and marked so that no
+            # priority is worked out from it.
+            shown = raw_value
+            if unit and kind in ("NM", "SN") and len(raw_value) + len(unit) < 40:
+                shown = f"{raw_value} {unit}"        # a filed text value is 40 characters at most
+            obs["valueString"] = shown[:80]
+            if kind in ("NM", "SN"):
+                codings.append((1, {"system": fhir.UNREAD_SYSTEM, "code": "value"}))
+        span = _field(obx, 7).strip()
+        rng = _RANGE.match(span)
+        bound = _BOUND.match(span)
         if rng:
             low, high = _number(rng.group(1)), _number(rng.group(2))
             obs["referenceRange"] = [{"low": {"value": low}, "high": {"value": high}}]
-        codings = []
+        elif bound and number is not None:      # "<5" or ">2": one end only
+            end = "high" if bound.group(1) == "<" else "low"
+            obs["referenceRange"] = [{end: {"value": _number(bound.group(2))}}]
+        elif span:
+            # A normal range in no form we read: not dropped silently, it is marked (DEV-622).
+            codings.append((1, {"system": fhir.UNREAD_SYSTEM, "code": "range"}))
         for raw_flag in _field(obx, 8).split(enc[1]):
             sent = raw_flag.split(enc[0])[0].strip()
             if not sent:

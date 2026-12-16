@@ -1,4 +1,6 @@
 import { noteReadOnly, readOnlyMessage } from "@shared/readOnly";
+import type { ResultHandoffData } from "@shared/ResultHandoff";
+import { ssoRequiredMessage } from "@shared/ssoRequired";
 import type { NewQualification, Privilege, Qualification } from "@shared/Qualifications";
 import type { PushApi, PushState } from "@shared/PushCard";
 import type { AttachmentPayload, AttachmentRef } from "@shared/Attachments";
@@ -78,8 +80,10 @@ export async function signIn(organization: string, login: string, password: stri
     body: JSON.stringify({ organization, login, password }),
   });
   if (!(res.headers.get("Content-Type") ?? "").includes("json")) throw new ApiError("Cannot reach the server");
-  const body = (await res.json()) as LoginReply & { title?: string; code?: string };
+  const body = (await res.json()) as LoginReply & { title?: string; code?: string; fields?: string[] };
   if (res.status === 401) throw new ApiError("Wrong organization, login or password.", "UNAUTHENTICATED");
+  const mustUseProvider = ssoRequiredMessage(body);
+  if (mustUseProvider) throw new ApiError(mustUseProvider, "POLICY_DENIED");
   if (!res.ok) throw new ApiError(body.title ?? `Sign-in failed (${res.status})`, body.code);
   return body;
 }
@@ -191,6 +195,10 @@ export const getPartnerRequestsPage = (cursor?: string | null) =>
 /** Mark a result reviewed, naming the version the doctor read: any other version is refused (DEV-373). */
 export const reviewPartnerResult = (id: string, version: number) =>
   v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ version }) });
+/** The follow-up of a reviewed result, handed on to a colleague who accepts it (DEV-615). */
+export const getResultHandoffs = (id: string) => v1<ResultHandoffData>(`exchange/requests/${encodeURIComponent(id)}/handoff`);
+export const handOnResult = (id: string, body: { to: string; fallback: string; note: string }) =>
+  v1<{ handoff: unknown }>(`exchange/requests/${encodeURIComponent(id)}/handoff`, { method: "POST", body: JSON.stringify(body) });
 export const acceptFollowup = (id: string) =>
   v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/followup`, { method: "POST", body: "{}" });
 export const getMe = () => v1<{ cell: string; tenant: string; switched_off?: string[] }>("me");
@@ -200,7 +208,7 @@ export const decidePartnerDispute = (id: string, outcome: "confirmed" | "not_the
 
 // ---- handoffs (DEV-380, DEV-383) -------------------------------------------------------------
 export interface Handoff {
-  id: string; person: string; patient_name?: string; kind: "care" | "discharge"; from: string; from_name?: string;
+  id: string; person: string; patient_name?: string; kind: "care" | "discharge" | "result"; from: string; from_name?: string;
   to: string; to_name?: string; fallback: string; holder: string; holder_name?: string;
   state: "offered" | "accepted" | "declined" | "timed_out" | "cancelled"; note: string; decline_reason: string;
   offered_at: string; due_at: string; start_date: string | null; safeguarding_contact: string;

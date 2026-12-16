@@ -59,6 +59,9 @@ class ResultFlag(models.TextChoices):
     ABNORMAL = "abnormal", "Abnormal"
     CRITICAL = "critical", "Critical"
     UNRATED = "unrated", "Not rated by the lab"     # said nothing: never shown as normal
+    # The lab rated it in a way this system cannot read (GHE-08 AT23, DEV-622): no priority is
+    # worked out from the content; it goes by the order's own urgency, for a person to read.
+    UNREADABLE = "unreadable", "Priority could not be read: needs a person"
 
 
 MAX_SUMMARY = 2000

@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { AuthShell, PasswordField } from "./AuthShell";
 import { t } from "./i18n";
 
-export interface LinkAction { action: "verify" | "reset" | "invite"; token: string }
+export interface LinkAction { action: "verify" | "reset" | "invite" | "undo" | "finish"; token: string }
 
 // Where each emailed link is shown (URL path architecture v1.0, section 13; DEV-447).
 const LINK_PATHS: Record<LinkAction["action"], string> = {
   verify: "/auth/verify", reset: "/auth/reset-password", invite: "/auth/invite",
+  undo: "/auth/undo-email-change",       // AT-02 (DEV-668): sent to the old address
+  finish: "/auth/finish-sign-up",        // AT-28 (DEV-669): a patient chooses their password
 };
 const KEPT = "zoiko.link";
 
-/** Reads ?action=verify|reset|invite&token=... from the links we email. The token is taken out of
+/** Reads ?action=verify|reset|invite|undo|finish&token=... from the links we email. The token is taken out of
  *  the address at once (kept only for this tab, until the step is done) and the page moves to its
  *  own address, so the token stays out of the history, bookmarks and anything copied from the
  *  address bar. An invitation sets the first password like a reset, but welcomes the person. */
@@ -18,7 +20,7 @@ export function readLinkAction(): LinkAction | null {
   const q = new URLSearchParams(window.location.search);
   const action = q.get("action");
   const token = q.get("token");
-  if (token && (action === "verify" || action === "reset" || action === "invite")) {
+  if (token && (action === "verify" || action === "reset" || action === "invite" || action === "undo" || action === "finish")) {
     try { window.sessionStorage.setItem(KEPT, JSON.stringify({ action, token })); } catch { /* kept in memory only */ }
     window.history.replaceState({}, "", LINK_PATHS[action]);
     return { action, token };
@@ -49,7 +51,7 @@ export function LinkPage({ link, onDone, copy }: { link: LinkAction; onDone: () 
     <AuthShell headline={copy.headline} points={copy.points}>
       <div className="auth-card">
         {link.action === "verify" ? <Verify token={link.token} onDone={onDone} verify={copy.verifyEmail} />
-          : <Reset token={link.token} onDone={onDone} reset={copy.resetPassword} invite={link.action === "invite"} />}
+          : <Reset token={link.token} onDone={onDone} reset={copy.resetPassword} invite={link.action === "invite" || link.action === "finish"} undo={link.action === "undo"} finish={link.action === "finish"} />}
       </div>
     </AuthShell>
   );
@@ -78,8 +80,11 @@ function Verify({ token, onDone, verify }: { token: string; onDone: () => void; 
   );
 }
 
-function Reset({ token, onDone, reset, invite }: {
-  token: string; onDone: () => void; reset: LinkCopy["resetPassword"]; invite: boolean;
+/** A reset, an invitation's first password, or undoing an email change (the old address is put
+ *  back on the server; the person chooses a new password the same way). */
+function Reset({ token, onDone, reset, invite, undo = false, finish = false }: {
+  token: string; onDone: () => void; reset: LinkCopy["resetPassword"]; invite: boolean; undo?: boolean;
+  finish?: boolean;      // a patient finishing their own sign-up: welcomed like an invitation
 }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -96,23 +101,23 @@ function Reset({ token, onDone, reset, invite }: {
       await reset(token, password);
       setDone(true);
     } catch (err) {
-      setError(invite ? t("link.inviteDidNotWork") : err instanceof Error ? err.message : t("link.couldNotReset"));
+      setError(finish ? t("link.finishDidNotWork") : invite ? t("link.inviteDidNotWork") : err instanceof Error ? err.message : t("link.couldNotReset"));
     } finally { setBusy(false); }
   }
 
   if (done) {
     return (
       <>
-        <h2>{t(invite ? "link.inviteDone" : "link.changed")}</h2>
-        <p className="lead">{t(invite ? "link.inviteDoneBody" : "link.changedBody")}</p>
+        <h2>{t(finish ? "link.finishDone" : invite ? "link.inviteDone" : undo ? "link.undoDone" : "link.changed")}</h2>
+        <p className="lead">{t(finish ? "link.finishDoneBody" : invite ? "link.inviteDoneBody" : undo ? "link.undoDoneBody" : "link.changedBody")}</p>
         <button className="btn wide" onClick={onDone}>{t("link.goToSignIn")}</button>
       </>
     );
   }
   return (
     <form onSubmit={(e) => void submit(e)}>
-      <h2>{t(invite ? "link.inviteWelcome" : "link.choose")}</h2>
-      <p className="lead">{t(invite ? "link.inviteBody" : "link.chooseBody")}</p>
+      <h2>{t(finish ? "link.finishTitle" : invite ? "link.inviteWelcome" : undo ? "link.undoTitle" : "link.choose")}</h2>
+      <p className="lead">{t(finish ? "link.finishBody" : invite ? "link.inviteBody" : undo ? "link.undoBody" : "link.chooseBody")}</p>
       <PasswordField id="new-password" label={t(invite ? "link.yourPassword" : "link.newPassword")} value={password} onChange={setPassword} autoComplete="new-password" />
       <PasswordField id="confirm-password" label={t("link.confirmNew")} value={confirm} onChange={setConfirm} autoComplete="new-password" />
       {error && <div className="error" role="alert">{error}</div>}

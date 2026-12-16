@@ -1,4 +1,5 @@
 import { noteReadOnly, readOnlyMessage } from "@shared/readOnly";
+import { ssoRequiredMessage } from "@shared/ssoRequired";
 import type { Step } from "@shared/StepHistory";
 // The only file that talks to the backend. Pages call these functions, never fetch().
 import { pagePath } from "@shared/paging";
@@ -65,8 +66,10 @@ export async function signIn(organization: string, login: string, password: stri
     body: JSON.stringify({ organization, login, password }),
   });
   if (!(res.headers.get("Content-Type") ?? "").includes("json")) throw new ApiError("Cannot reach the server");
-  const body = (await res.json()) as LoginReply & { title?: string; code?: string };
+  const body = (await res.json()) as LoginReply & { title?: string; code?: string; fields?: string[] };
   if (res.status === 401) throw new ApiError("Wrong organization, login or password.", "UNAUTHENTICATED");
+  const mustUseProvider = ssoRequiredMessage(body);
+  if (mustUseProvider) throw new ApiError(mustUseProvider, "POLICY_DENIED");
   if (!res.ok) throw new ApiError(body.title ?? `Sign-in failed (${res.status})`, body.code);
   return body;
 }

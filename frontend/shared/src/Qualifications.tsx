@@ -5,7 +5,7 @@ import type { MessageKey } from "./locales/en";
 
 export interface Qualification {
   id: string; kind: string; kind_text: string; title: string; issuer: string; reference: string;
-  obtained_on: string | null; expires_on: string | null;
+  obtained_on: string | null; expires_on: string | null; area?: string;
   state: "recorded" | "verified" | "withdrawn" | "expired";
   checked_on: string | null; check_note: string; withdrawn_reason: string;
 }
@@ -15,6 +15,7 @@ export interface Privilege {
 }
 export interface NewQualification {
   kind: string; title: string; issuer: string; reference: string; obtained_on: string; expires_on: string;
+  area: string;
 }
 
 const STATE: Record<Qualification["state"], { text: MessageKey; kind: PillKind }> = {
@@ -30,7 +31,14 @@ const KINDS: [string, MessageKey][] = [
   ["degree", "sh.qual.kindDegree"], ["registration", "sh.qual.kindRegistration"],
   ["specialty", "sh.qual.kindSpecialty"], ["other", "sh.qual.kindOther"],
 ];
-const EMPTY: NewQualification = { kind: "degree", title: "", issuer: "", reference: "", obtained_on: "", expires_on: "" };
+/** The four UK nations a registration may be limited to (DEV-641), by the codes the server keeps. */
+const NATIONS: [string, MessageKey][] = [
+  ["GB-ENG", "sh.qual.nationEngland"], ["GB-SCT", "sh.qual.nationScotland"],
+  ["GB-WLS", "sh.qual.nationWales"], ["GB-NIR", "sh.qual.nationNorthernIreland"],
+];
+const nationName = (code: string) => { const k = NATIONS.find(([c]) => c === code)?.[1]; return k ? t(k) : code; };
+
+const EMPTY: NewQualification = { kind: "degree", title: "", issuer: "", reference: "", obtained_on: "", expires_on: "", area: "" };
 
 /** One qualification as the doctor and the clinic see it, with whatever actions the screen adds. */
 export function QualificationRow({ q, children }: { q: Qualification; children?: React.ReactNode }) {
@@ -38,7 +46,7 @@ export function QualificationRow({ q, children }: { q: Qualification; children?:
     <div className="appt">
       <div className="info">
         <b>{q.title} <Pill kind={STATE[q.state].kind}>{t(STATE[q.state].text)}</Pill></b>
-        <small>{q.kind_text} · {q.issuer}{q.reference ? ` · ${t("sh.qual.number", { ref: q.reference })}` : ""}{q.obtained_on ? ` · ${t("sh.qual.from", { date: q.obtained_on })}` : ""}{q.expires_on ? ` · ${t("sh.qual.until", { date: q.expires_on })}` : ""}</small>
+        <small>{q.kind_text} · {q.issuer}{q.reference ? ` · ${t("sh.qual.number", { ref: q.reference })}` : ""}{q.obtained_on ? ` · ${t("sh.qual.from", { date: q.obtained_on })}` : ""}{q.expires_on ? ` · ${t("sh.qual.until", { date: q.expires_on })}` : ""}{q.area ? ` · ${t("sh.qual.onlyIn", { area: nationName(q.area) })}` : ""}</small>
         {q.checked_on && <small>{t("sh.qual.checkedOn", { date: q.checked_on, note: q.check_note })}</small>}
         {q.withdrawn_reason && <small>{t("sh.qual.withdrawn", { reason: q.withdrawn_reason })}</small>}
       </div>
@@ -56,7 +64,7 @@ export function QualificationForm({ onAdd }: { onAdd: (q: NewQualification) => P
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError("");
-    try { await onAdd(f); setF(EMPTY); }
+    try { await onAdd(f.kind === "registration" ? f : { ...f, area: "" }); setF(EMPTY); }
     catch (err) {
       setError((err as { code?: string }).code === "VALIDATION_FAILED"
         ? t("sh.qual.checkDetails")
@@ -73,6 +81,7 @@ export function QualificationForm({ onAdd }: { onAdd: (q: NewQualification) => P
       <label>{t("sh.qual.reference")}<input value={f.reference} maxLength={64} onChange={(e) => set("reference", e.target.value)} /></label>
       <label>{t("sh.qual.obtained")}<input type="date" value={f.obtained_on} onChange={(e) => set("obtained_on", e.target.value)} /></label>
       <label>{t("sh.qual.validUntil")}<input type="date" value={f.expires_on} onChange={(e) => set("expires_on", e.target.value)} /></label>
+      {f.kind === "registration" && <label>{t("sh.qual.area")}<select value={f.area} onChange={(e) => set("area", e.target.value)}><option value="">{t("sh.qual.anyNation")}</option>{NATIONS.map(([c, k]) => <option key={c} value={c}>{t(k)}</option>)}</select></label>}
       {error && <div className="error" role="alert">{error}</div>}
       <button className="btn" type="submit" disabled={busy || f.title.trim().length < 2 || f.issuer.trim().length < 2}>{busy ? t("sh.saving") : t("sh.qual.add")}</button>
     </form>

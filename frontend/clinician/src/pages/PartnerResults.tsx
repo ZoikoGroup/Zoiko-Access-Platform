@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { decidePartnerDispute, downloadAttachment, getAttachments, getPartnerRequestsPage, getPartners, getPatients, getResultSummary, getTrend, type Attachment, placeOrder, reviewPartnerResult, acceptFollowup, type PartnerChoice, type TrendPoint } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { decidePartnerDispute, downloadAttachment, getAttachments, getPartnerRequestsPage, getPartners, getPatients, getResultHandoffs, getResultSummary, getTrend, handOnResult, type Attachment, placeOrder, reviewPartnerResult, acceptFollowup, type PartnerChoice, type TrendPoint } from "../api";
 import type { PartnerRequest, PatientRow, ResultSummary, ResultValue } from "../types";
 import { Card, Pill } from "../ui";
 import { t } from "@shared/i18n";
 import { OlderButton, usePagedLoad } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
 import { Gate, useLoad } from "../useLoad";
+import { HandoffPill, ResultHandoffPanel } from "@shared/ResultHandoff";
 
 const KIND: Record<string, MessageKey> = {
   lab_order: "clin.res.kindLab", pharmacy_request: "clin.res.kindPharmacy", homecare_referral: "clin.res.kindHomecare",
@@ -27,6 +28,9 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
     finally { setBusy(false); }
   }
   const [error, setError] = useState("");
+  const [handing, setHanding] = useState(false);
+  const loadHandoffs = useCallback(() => getResultHandoffs(r.id), [r.id]);
+  const offerHandoff = useCallback((b: { to: string; fallback: string; note: string }) => handOnResult(r.id, b), [r.id]);
   async function review() {
     setBusy(true); setError("");
     // The version on screen: the one the doctor opened, else the one the list shows (DEV-373).
@@ -50,12 +54,13 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
-        <b>{r.label} <Pill kind={state.kind}>{t(state.text)}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">{t("clin.res.urgent")}</Pill></>}{r.result_flag === "critical" && <> <Pill kind="bad">{t("clin.res.critical")}</Pill></>}{r.critical_overdue && <> <Pill kind="bad">{t("clin.res.criticalOverdue")}</Pill></>}{r.result_flag === "abnormal" && <> <Pill kind="warn">{t("clin.res.abnormal")}</Pill></>}{r.result_flag === "unrated" && <> <Pill kind="warn">{t("clin.res.unrated")}</Pill></>}{(r.result_version ?? 0) > 1 && <> <Pill kind="warn">{t("clin.res.version", { what: r.result_correction ?? t("clin.res.corrected"), n: r.result_version ?? 0 })}</Pill></>}{r.result_preliminary && <> <Pill kind="warn">{t("clin.res.preliminary")}</Pill></>}</b>
+        <b>{r.label} <Pill kind={state.kind}>{t(state.text)}</Pill>{r.urgency === "urgent" && <> <Pill kind="warn">{t("clin.res.urgent")}</Pill></>}{r.result_flag === "critical" && <> <Pill kind="bad">{t("clin.res.critical")}</Pill></>}{r.critical_overdue && <> <Pill kind="bad">{t("clin.res.criticalOverdue")}</Pill></>}{r.result_flag === "abnormal" && <> <Pill kind="warn">{t("clin.res.abnormal")}</Pill></>}{r.result_flag === "unrated" && <> <Pill kind="warn">{t("clin.res.unrated")}</Pill></>}{r.result_flag === "unreadable" && <> <Pill kind="bad">{t("clin.res.unreadable")}</Pill></>}{(r.result_version ?? 0) > 1 && <> <Pill kind="warn">{t("clin.res.version", { what: r.result_correction ?? t("clin.res.corrected"), n: r.result_version ?? 0 })}</Pill></>}{r.result_preliminary && <> <Pill kind="warn">{t("clin.res.preliminary")}</Pill></>}</b>
         {r.critical_reminded_at && r.state === "result_available" && <small role="status">{t("clin.res.reminded", { when: new Date(r.critical_reminded_at).toLocaleString() })}</small>}
         {r.withdrawn && r.withdrawn_reason && <small>{t("clin.res.withdrawnReason", { reason: r.withdrawn_reason })}</small>}
         <small>{t("clin.res.meta", { kind: KIND[r.kind] ? t(KIND[r.kind]) : r.kind, partner: r.partner, patient: r.patient_name || r.patient, token: r.token })}</small>
         {r.result_ref && <small>{t("clin.res.partnerHolds", { ref: r.result_ref })}</small>}
         {r.state === "declined" && r.decision_note && <small>{t("clin.res.reasonGiven", { note: r.decision_note })}</small>}
+        {r.state === "reviewed" && r.handoff && <small><HandoffPill h={r.handoff} /></small>}
         {summary && (
           <div role="region" aria-label={t("clin.res.summary")}>
             <b>{t("clin.res.labSummary", { flag: flagWords(summary.flag) })}{(summary.version ?? 0) > 1 ? t("clin.res.versionOf", { n: summary.version ?? 0, what: summary.correction ?? "" }) : ""}:</b>
@@ -112,6 +117,12 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
         <div>
           <button className="btn" disabled={busy} onClick={() => void review()}>{t("clin.res.reviewedResult")}</button>
           <small style={{ display: "block", marginTop: 4 }}>{t("clin.res.reviewNote")}</small>
+        </div>
+      )}
+      {r.state === "reviewed" && !r.withdrawn && (
+        <div>
+          <button className="btn ghost" onClick={() => setHanding(!handing)}>{handing ? t("clin.res.hideHandOn") : t("clin.res.handOn")}</button>
+          {handing && <ResultHandoffPanel load={loadHandoffs} offer={offerHandoff} onDone={onChanged} />}
         </div>
       )}
     </div>
@@ -255,9 +266,9 @@ function PartnerResultsInner({ onChanged, onOrdered, notice }: { onChanged: () =
 
 
 /** "unrated": the lab said nothing about it, which is not the same as normal. */
-const flagWords = (flag: string) => flag === "unrated" ? t("clin.res.unrated") : flag;
+const flagWords = (flag: string) => flag === "unrated" ? t("clin.res.unrated") : flag === "unreadable" ? t("clin.res.unreadable") : flag;
 
-const FLAG_KIND: Record<string, "ok" | "warn" | "bad"> = { normal: "ok", high: "warn", low: "warn", abnormal: "warn", critical: "bad" };
+const FLAG_KIND: Record<string, "ok" | "warn" | "bad"> = { normal: "ok", high: "warn", low: "warn", abnormal: "warn", critical: "bad", unreadable: "bad" };
 
 /** The lab's measured values (DEV-330): value, unit, normal range and flag. With `requestId`, a test's
  * name opens that value across the patient's results (DEV-339). */
@@ -280,10 +291,10 @@ function Values({ values, requestId }: { values?: ResultValue[]; requestId?: str
           {values.map((v, i) => (
             <tr key={i}>
               <td>{requestId ? <button className="btn ghost" style={{ padding: "0 4px" }} title={t("clin.res.showOverTime")} onClick={() => void open(v)}>{v.name}</button> : v.name}</td>
-              <td align="right"><b>{String(v.value)}</b></td>
+              <td align="right"><b>{String(v.value)}</b>{v.sent_unit != null && <><br /><small>{t("clin.res.sentAs", { value: String(v.sent_value ?? ""), unit: v.sent_unit })}</small></>}</td>
               <td>{v.unit ?? ""}</td>
               <td>{v.low != null || v.high != null ? t("req.range", { low: v.low ?? "", high: v.high ?? "" }) : ""}</td>
-              <td>{v.flag ? <Pill kind={FLAG_KIND[v.flag] ?? "warn"}>{v.flag}</Pill> : ""}</td>
+              <td>{v.flag ? <Pill kind={FLAG_KIND[v.flag] ?? "warn"}>{v.flag === "unreadable" ? t("clin.res.unreadable") : v.flag}</Pill> : ""}</td>
             </tr>
           ))}
         </tbody>

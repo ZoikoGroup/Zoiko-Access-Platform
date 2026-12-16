@@ -13,6 +13,13 @@ published, emails, texts and push messages not yet sent, and the clinics' open w
 `queue_state()` counts them. The drill takes the counts from the live database when the backup is
 made, and `queue_differences()` names whatever the restored copy lost or gained.
 
+C-09: "Restored workflow differs from source evidence -> Reconciliation blocks closure and flags
+safety event." `workflows_disagreeing()` counts the bound customer's live workflows whose restored
+state no longer agrees with their stored, chained history (DEV-497's replay). Such a workflow
+cannot move, closing included; the drill fails on any, and after a real restore
+`manage.py check_workflow_history` raises the safety incident at once instead of at the next
+hourly check (DEV-624).
+
 Call these with a customer bound (tenant_transaction). They only read; they never decrypt a value
 and never return one.
 """
@@ -36,6 +43,7 @@ from foundation.models import (
     QueuedPush,
     QueuedText,
 )
+from modules.orchestration import api as orchestration
 from modules.workflow import api as workflow
 
 TOKEN_START = f"{crypto.PREFIX}:"
@@ -101,3 +109,8 @@ def queue_differences(at_backup: dict[str, int], restored: dict[str, int]) -> li
     return [f"{name}: {at_backup.get(name, 0)} at backup, {restored.get(name, 0)} restored"
             for name in sorted(set(at_backup) | set(restored))
             if at_backup.get(name, 0) != restored.get(name, 0)]
+
+
+def workflows_disagreeing() -> int:
+    """The bound customer's live workflows whose state no longer agrees with their history."""
+    return int(orchestration.integrity.broken_here().get("workflows", 0))

@@ -1,4 +1,5 @@
 // The only file that talks to the backend. Pages call these functions, never fetch().
+import { ssoRequiredMessage } from "@shared/ssoRequired";
 import { noteReadOnly, readOnlyMessage } from "@shared/readOnly";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
@@ -73,8 +74,10 @@ export async function signIn(organization: string, login: string, password: stri
     body: JSON.stringify({ organization, login, password }),
   });
   if (!(res.headers.get("Content-Type") ?? "").includes("json")) throw new ApiError("Cannot reach the server");
-  const body = (await res.json()) as LoginReply & { title?: string; code?: string };
+  const body = (await res.json()) as LoginReply & { title?: string; code?: string; fields?: string[] };
   if (res.status === 401) throw new ApiError("Wrong organization, login or password.", "UNAUTHENTICATED");
+  const mustUseProvider = ssoRequiredMessage(body);
+  if (mustUseProvider) throw new ApiError(mustUseProvider, "POLICY_DENIED");
   if (!res.ok) throw new ApiError(body.title ?? `Sign-in failed (${res.status})`, body.code);
   return body;
 }
@@ -181,7 +184,7 @@ export interface SuspensionRow {
   id: string;
   customer: string;
   customer_name: string;
-  kind: "suspend" | "reinstate";
+  kind: "suspend" | "reinstate" | "end";   // end: the contract ends for good (H-05)
   reason: string;
   status: "pending" | "applied" | "rejected" | "cancelled";
   requested_by: string;
@@ -192,11 +195,12 @@ export interface SuspensionRow {
   mine: boolean;                       // asked by the person who is signed in
   continuity_plan: string;             // who looks after patients still in the middle of something
   open_items: number;
+  open_items_now: number | null;       // still open now: waiting requests and suspensions in force
 }
 
 /** Suspending or reinstating a customer takes two different support people. */
 export const getSuspensions = async () => (await v1<{ suspensions: SuspensionRow[] }>("platform/suspensions")).suspensions;
-export const requestSuspension = (customerId: string, action: "suspend" | "reinstate", reason: string, continuity_plan = "") =>
+export const requestSuspension = (customerId: string, action: SuspensionRow["kind"], reason: string, continuity_plan = "") =>
   v1<{ id: string }>(`platform/customers/${encodeURIComponent(customerId)}/suspension`, {
     method: "POST", body: JSON.stringify({ action, reason, continuity_plan }),
   });
@@ -225,11 +229,16 @@ export interface IncidentRow {
   handoff_by: string;
   // DEV-590: what shows the hand-off is in place, who checked it, and the last escalation
   handoff_by_ref: string; handoff_evidence: string; handoff_checked_by: string; handoff_checked_at: string | null;
+  /** G-08 (DEV-645): the verified risk control of the hazard register the hand-off rests on. */
+  handoff_control?: string | null;
   all_paged_at: string | null;
   // DEV-202: on call for it, and whether anyone has said "I have it"
   owner: string; deputy: string; owner_ref: string; deputy_ref: string;
   acknowledged_at: string | null; escalated_at: string | null;
   restoration_notice: string;
+  /** G-10 (DEV-646): who it affected (tenant ids, or "*"), and who was emailed when it closed. */
+  affected?: string[]; restoration_sent_at?: string | null;
+  restoration_organizations?: number; restoration_addresses?: number;
   // AT37 (DEV-452): the regulator's country, the deadline and whether it was met
   country: string; report_due_at: string | null; reported_at: string | null;
   report_number: string; report_overdue: boolean;
@@ -273,7 +282,10 @@ export const sendIncidentNotice = (id: string, clinic: string, message: string) 
 /** The hand-written incident log. Reading: support and safety staff; adding and closing: support only. */
 /** How many incidents are open together, and which to work first (G-04, DEV-479). */
 export interface IncidentsAtOnce { open: number; simultaneous: boolean; first: string | null; first_reason: IncidentRow["priority_reason"] }
-export const getIncidentLog = () => v1<{ incidents: IncidentRow[]; at_once: IncidentsAtOnce }>("platform/incidents");
+/** A verified risk control a safety incident's hand-off can rest on (DEV-645). */
+export interface HandoffControl { id: string; control_no: string; description: string; hazard: string; hazard_title: string }
+export const getIncidentLog = () =>
+  v1<{ incidents: IncidentRow[]; at_once: IncidentsAtOnce; controls?: HandoffControl[] }>("platform/incidents");
 export const getIncidents = async () => (await getIncidentLog()).incidents;
 export const addIncident = (body: { title: string; severity: string; happened_on: string; details: string; safety_impact: boolean; security?: boolean }) =>
   v1<{ incident: IncidentRow }>("platform/incidents", { method: "POST", body: JSON.stringify(body) });
@@ -281,13 +293,17 @@ export const assessIncident = (id: string, severity: string, note: string) =>
   v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/assess`, {
     method: "POST", body: JSON.stringify({ severity, note }),
   });
-export const recordHandoff = (id: string, note: string, evidence: string) =>
+export const recordHandoff = (id: string, note: string, evidence: string, control: string) =>
   v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/handoff`, {
-    method: "POST", body: JSON.stringify({ note, evidence }),
+    method: "POST", body: JSON.stringify({ note, evidence, control }),
   });
 export const checkHandoff = (id: string, in_place: boolean, note: string) =>
   v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/handoff-check`, {
     method: "POST", body: JSON.stringify({ in_place, note }),
+  });
+export const setAffected = (id: string, affected: string[]) =>
+  v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/affected`, {
+    method: "POST", body: JSON.stringify({ affected }),
   });
 export const flagSafety = (id: string) =>
   v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/safety`, { method: "POST", body: "{}" });
@@ -298,6 +314,25 @@ export const addShift = (body: { owner: string; deputy: string; starts_at: strin
   v1<{ shift: OnCallShift }>("platform/on-call", { method: "POST", body: JSON.stringify(body) });
 export const endShift = (id: string) =>
   v1<{ shift: OnCallShift }>(`platform/on-call/${encodeURIComponent(id)}/end`, { method: "POST", body: "{}" });
+/** AT54 (DEV-619): a partner or country pack qualified again; a passed one starts a follow-up. */
+export interface RequalificationRow {
+  id: string; subject_kind: "connector" | "country_pack"; subject: string; subject_version: string;
+  outcome: "passed" | "failed"; trigger: "change" | "incident"; incident: string | null; note: string;
+  recorded_by: string; recorded_at: string; standing_failure: boolean;
+  followup_due_on: string | null; followup_note: string; followup_by: string;
+  followup_at: string | null; followup_overdue: boolean;
+}
+export interface NewRequalification {
+  subject_kind: string; subject: string; outcome: string; trigger: string; note: string; incident?: string;
+}
+export const getRequalifications = () =>
+  v1<{ requalifications: RequalificationRow[] }>("platform/requalifications");
+export const recordRequalification = (body: NewRequalification) =>
+  v1<{ requalification: RequalificationRow }>("platform/requalifications", { method: "POST", body: JSON.stringify(body) });
+export const recordRequalificationFollowup = (id: string, note: string) =>
+  v1<{ requalification: RequalificationRow }>(`platform/requalifications/${encodeURIComponent(id)}/followup`, {
+    method: "POST", body: JSON.stringify({ note }),
+  });
 export const recordFollowup = (id: string, note: string) =>
   v1<{ incident: IncidentRow }>(`platform/incidents/${encodeURIComponent(id)}/followup`, {
     method: "POST", body: JSON.stringify({ note }),
@@ -409,7 +444,7 @@ export const releaseStep = (id: string, step: "sign" | "veto" | "evaluate", body
   v1<{ release: ReleaseReadiness }>(`platform/readiness/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 
 export interface PackManifest {
-  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string>; emergency_alternatives?: { name: string; phone: string }[] };
+  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string>; min_group?: number; emergency_alternatives?: { name: string; phone: string }[] };
   capabilities: Record<string, boolean>;
   evidence: Record<string, string>;
   validity: { expires_on: string | null };
@@ -441,6 +476,11 @@ export const getPacksData = () => v1<PacksData>("platform/packs");
 export interface PackPreflight {
   pack_ref: string; revision: number; country: string; status: string; missing: string[];
   would_enable: string[]; already_enabled: string[]; newly_enabled: string[]; changes_nothing: boolean;
+  /** AT-16 (DEV-660): settings that contradict a pack in force; signing is refused while any. */
+  conflicts?: string[];
+  /** AT-14 (DEV-658): the activation really run in a rolled-back savepoint. */
+  rehearsal?: { customers: number; changed: string[]; rolled_back: boolean;
+    after: { emergency_number: string | null; data_request_days: number | null; min_group: number | null } };
 }
 export const getPackPreflight = async (id: string) =>
   (await v1<{ preflight: PackPreflight }>(`platform/packs/${encodeURIComponent(id)}/preflight`)).preflight;
@@ -604,6 +644,8 @@ export interface ConnectorCert {
   enrolled_by: string; certified_by: string; live_by: string; note: string; created_at: string;
   /** T-44 (DEV-611): what it is certified for; nothing is certified or live without all three. */
   regions?: string[]; use_cases?: string[]; contract_ref?: string; scoped?: boolean;
+  /** GHE-18 C-08 (DEV-644): the contract's speed terms; a slower answer counts against the circuit. */
+  max_response_ms?: number | null; failures_to_open?: number | null;
   /** T-48 (DEV-612): how it authenticates, its compatibility check, and a carried-over version. */
   auth_scheme?: string; compatibility?: Compatibility; carried_from_version?: string | null;
 }
@@ -644,6 +686,28 @@ export const getCodeMaps = () =>
   v1<{ mappings: CodeMapping[]; me: string; can_propose: boolean; can_decide: boolean }>("platform/codemaps");
 export const codeMapStep = (id: string, step: "propose" | "approve" | "reject", body: { target_code?: string; reason?: string } = {}) =>
   v1<{ mapping: CodeMapping; released?: number }>(`platform/codemaps/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
+
+// Services a clinic withdrew for safety, waiting for the clinical safety officer (DEV-643, GHE-18 C-10).
+export interface SafetyHold {
+  id: string; name: string; reason: string; held_at: string; clinic: string; customer: { id: string; name: string };
+}
+export const getSafetyHolds = () => v1<{ holds: SafetyHold[]; can_clear: boolean }>("platform/safety-holds");
+export const clearSafetyHold = (customer: string, service: string, note: string) =>
+  v1<{ service: { id: string; name: string } }>(
+    `platform/safety-holds/${encodeURIComponent(customer)}/${encodeURIComponent(service)}/clear`,
+    { method: "POST", body: JSON.stringify({ note }) });
+
+// The unit each test's values are filed in, and approved conversions (DEV-622, GHE-08 AT44).
+export interface UnitRule {
+  id: string; concept_code: string; unit: string; target_unit: string | null; factor: string | null;
+  state: CodeMapping["state"]; seen_count: number; last_seen_at: string | null;
+  proposed_by: string | null; proposed_by_name: string; decided_by: string | null; decided_by_name: string;
+  decided_at: string | null; reject_reason: string | null;
+}
+export const getUnits = () =>
+  v1<{ units: UnitRule[]; me: string; can_propose: boolean; can_decide: boolean }>("platform/units");
+export const unitStep = (id: string, step: "propose" | "approve" | "reject", body: { target_unit?: string; factor?: string; reason?: string } = {}) =>
+  v1<{ unit: UnitRule; released?: number }>(`platform/units/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 
 // Regional support's view of delivery attempts (GHE-13 T-54, DEV-328): status only.
 export interface SupportAttempt {
@@ -703,6 +767,8 @@ export const lookSupportAccess = (customer: string, id: string, scope: string) =
 export interface HazardControlRow {
   id: string; hazard: string; control_no: string; kind: "preventive" | "detection" | "fallback" | "monitoring";
   description: string; implementation: string; test_ref: string; test: "found" | "missing" | "not_shipped";
+  /** T-45 (DEV-656): its result in the latest recorded CI run; null when none was ever recorded. */
+  ci?: string | null;
   state: "proposed" | "verified" | "withdrawn"; proposed_by: string; verified_by: string;
   verified_at: string | null; verified_build: string; evidence_note: string;
   withdrawn_by: string; withdrawn_reason: string; created_at: string;
@@ -742,6 +808,8 @@ export interface MessageTemplate {
   key: string; channel: "email" | "text"; class: string; audience: string; subject: string; body: string;
   variables: string[]; exposure: string; version: string; wording: string; approved: boolean;
   clinical_by: string; privacy_by: string; approved_at: string | null; previous_wording: string | null; held: number;
+  /** Texts only (TC35, DEV-628): parts at its longest; a translation that does not fit goes in English. */
+  length?: { encoding: "gsm7" | "ucs2"; units: number; parts: number; max_parts: number; fits: boolean };
 }
 export interface TemplatesData { templates: MessageTemplate[]; mode: string; may_sign_as: string[] }
 export const getTemplates = () => v1<TemplatesData>("platform/templates");

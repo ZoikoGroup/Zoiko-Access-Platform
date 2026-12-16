@@ -167,3 +167,36 @@ def test_a_result_a_partner_delivers_cannot_close_the_pathway_without_a_person(p
         {"kind": "output_reference", "ref": delivered["id"]}])
     handed = go(p, reviewed, "handoff_acknowledged")
     assert go(p, handed, "closed")["state"] == "closed"
+
+
+# ------------------------------------------------------- WF-T59: the partner's contract ends
+def test_when_the_partner_is_stopped_its_patients_are_handed_to_the_owner_once(p):
+    from modules.orchestration import api as orchestration
+    from tests.test_orchestration import escalations
+    from tests.test_overdue_alert import give_address, mail
+
+    def sweep():
+        with tenant_transaction(p.clinic.ctx):
+            return orchestration.escalate_partner_stops()
+
+    inst, c = ready(p), lab(p)
+    other = ready_other(p)
+    say(c, workflow=inst["public_id"], state="accepted")
+    deliver()
+    give_address(p, p.desk, "desk@clinic.example")
+    assert sweep() == 0                                          # the partner is still live
+    r = p.post(f"staff/integrations/partners/{c['public_id']}/suspend", {}, subject="boss")
+    assert r.status_code == 200, r.content
+    assert sweep() == 1                                          # only the one it was moving
+    assert sweep() == 0                                          # never twice
+    [esc] = escalations(p)
+    assert esc["status"] == "open" and esc["alerted_at"]
+    assert current(p, inst)["overlay"] == "at_risk"
+    assert current(p, other)["overlay"] == "clear"
+    [(to, kind, body)] = mail(p)
+    assert (to, kind) == ("desk@clinic.example", "workflow_partner_stopped")
+    assert "subject-0001" not in body
+
+
+def ready_other(p):
+    return walk(p, started(p, subject="subject-0002"), PATH, upto="validated")

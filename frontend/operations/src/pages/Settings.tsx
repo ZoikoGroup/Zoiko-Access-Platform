@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { changePassword, clearDisplayName, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setEmail, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, getBusinessHours, setBusinessHours, getTwoStepRule, setTwoStepRule, twoStepApi, getSupportAccess, supportAccessStep, type SupportAccessRow, type Staff, getBookingSystem, setBookingSystem, setPrivilegesEnforced, setRegion, setUrgentContact, securityCall } from "../api";
+import { changePassword, clearDisplayName, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setEmail, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, getBusinessHours, setBusinessHours, getTwoStepRule, setTwoStepRule, getSsoRule, setSsoRule, setSsoDomains, getIdentityRule, setIdentityRule, twoStepApi, getSupportAccess, supportAccessStep, type SupportAccessRow, type Staff, getBookingSystem, setBookingSystem, setPrivilegesEnforced, setNation, setRegion, setUrgentContact, securityCall } from "../api";
 import { TwoStepCard } from "@shared/TwoStep";
 import { SecurityCards } from "@shared/Security";
 import { ChangePassword } from "../ChangePassword";
@@ -13,6 +13,94 @@ import { NoStaff } from "./Appointments";
 import { t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { CriticalCoverCard } from "./CriticalCover";
+import { LanguagePicker } from "@shared/LanguagePicker";
+
+/** The customer's rule (DEV-614): every staff login must use the organization's own sign-in.
+ *  Only the administrator changes it, and must have linked their own first. */
+function SsoRule() {
+  const [version, setVersion] = useState(0);
+  const rule = useLoad(getSsoRule, 60_000, version);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function save(required: boolean) {
+    setBusy(true); setError("");
+    try { await setSsoRule(required); setVersion((v) => v + 1); }
+    catch (e) {
+      const err = e as { code?: string; fields?: string[] };
+      setError(err.code === "CONFLICT_VERSION"
+        ? t(err.fields?.includes("provider") ? "ops.settings.ssoNoProvider" : "ops.settings.ssoLinkOwnFirst")
+        : e instanceof Error ? e.message : t("common.didNotWork"));
+    } finally { setBusy(false); }
+  }
+  const [domains, setDomains] = useState<string | null>(null);
+  async function saveDomains(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError("");
+    const list = (domains ?? "").split(/[\s,;]+/).map((d) => d.trim()).filter(Boolean);
+    try { await setSsoDomains(list); setDomains(null); setVersion((v) => v + 1); }
+    catch (e2) {
+      const err = e2 as { code?: string };
+      setError(err.code === "VALIDATION_FAILED" ? t("ops.settings.ssoDomainsBad") : e2 instanceof Error ? e2.message : t("common.didNotWork"));
+    } finally { setBusy(false); }
+  }
+  const r = rule.data;
+  if (r && !r.required && r.providers_offered === 0) return null;   // nothing to choose
+  return (
+    <Card title={t("ops.settings.ssoAllTitle")} sub={t("ops.settings.ssoAllSub")}>
+      {!r ? <p>{t("common.loading")}</p> : <>
+        <p><Pill kind={r.required ? (r.enforced ? "ok" : "warn") : "info"}>{r.required ? t("ops.settings.required") : t("ops.settings.notRequired")}</Pill>{" "}
+          {t(r.staff_without_sso === 1 ? "ops.settings.withoutSsoOne" : "ops.settings.withoutSsoMany", { count: r.staff_without_sso })}
+          {r.required && r.staff_without_sso > 0 ? t("ops.settings.ssoLinkNextSignIn") : ""}.</p>
+        {r.required && !r.enforced && <p className="muted">{t("ops.settings.ssoNotEnforced")}</p>}
+        {r.can_set && <div style={{ display: "flex", gap: 8 }}>
+          {r.required
+            ? <button className="btn ghost" type="button" disabled={busy} onClick={() => void save(false)}>{t("ops.settings.stopRequiring")}</button>
+            : <button className="btn" type="button" disabled={busy || !r.mine_linked} onClick={() => void save(true)}>{t("ops.settings.requireAll")}</button>}
+        </div>}
+        {r.can_set && !r.required && !r.mine_linked && <p className="muted">{t("ops.settings.ssoLinkOwnFirst")}</p>}
+        <p className="muted">{(r.domains ?? []).length ? t("ops.settings.ssoDomainsSet", { domains: (r.domains ?? []).join(", ") }) : t("ops.settings.ssoDomainsAny")}</p>
+        {r.can_set && <form onSubmit={(e) => void saveDomains(e)} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <label style={{ flex: 1, minWidth: 220 }}>{t("ops.settings.ssoDomainsLabel")}
+            <input value={domains ?? (r.domains ?? []).join(", ")} placeholder="northclinic.nhs.uk" onChange={(e) => setDomains(e.target.value)} />
+          </label>
+          <button className="btn ghost" type="submit" disabled={busy || domains === null}>{t("ops.settings.ssoDomainsSave")}</button>
+        </form>}
+        {error && <div className="error" role="alert">{error}</div>}
+      </>}
+    </Card>
+  );
+}
+
+/** The customer's rule (DEV-671, GHE-06 AT-01): patients see their own clinical records only once
+ *  someone here has checked their identity. Off until the administrator turns it on. */
+function IdentityRule() {
+  const [version, setVersion] = useState(0);
+  const rule = useLoad(getIdentityRule, 60_000, version);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function save(required: boolean) {
+    setBusy(true); setError("");
+    try { await setIdentityRule(required); setVersion((v) => v + 1); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
+    finally { setBusy(false); }
+  }
+  const r = rule.data;
+  return (
+    <Card title={t("ops.settings.idRuleTitle")} sub={t("ops.settings.idRuleSub")}>
+      {!r ? <p>{t("common.loading")}</p> : <>
+        <p><Pill kind={r.required ? "ok" : "info"}>{r.required ? t("ops.settings.required") : t("ops.settings.notRequired")}</Pill>{" "}
+          {t(r.patients_unchecked === 1 ? "ops.settings.idRuleUncheckedOne" : "ops.settings.idRuleUncheckedMany", { count: r.patients_unchecked })}
+          {r.required && r.patients_unchecked > 0 ? t("ops.settings.idRuleHeldNow") : ""}.</p>
+        {r.can_set && <div style={{ display: "flex", gap: 8 }}>
+          {r.required
+            ? <button className="btn ghost" type="button" disabled={busy} onClick={() => void save(false)}>{t("ops.settings.stopRequiring")}</button>
+            : <button className="btn" type="button" disabled={busy} onClick={() => void save(true)}>{t("ops.settings.idRuleRequire")}</button>}
+        </div>}
+        {error && <div className="error" role="alert">{error}</div>}
+      </>}
+    </Card>
+  );
+}
 
 /** The customer's rule (DEV-380): every staff login must use two-step sign-in. Only the
  *  administrator changes it, and must have it on themselves first. */
@@ -307,6 +395,35 @@ function RegionCard({ region, canSet, onSaved }: { region: string; canSet: boole
   );
 }
 
+function NationCard({ nation, nations, canSet, onSaved }: { nation: string; nations: { code: string; name: string }[]; canSet: boolean; onSaved: () => void }) {
+  const [value, setValue] = useState(nation);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => setValue(nation), [nation]);
+  const name = nations.find((n) => n.code === nation)?.name ?? nation;
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    try { await setNation(value); onSaved(); } catch (err) { setError(err instanceof Error ? err.message : t("ops.set2.couldNotSave")); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Card title={t("ops.set2.nation")} sub={t("ops.set2.nationSub")}>
+      {error && <div className="error" role="alert">{error}</div>}
+      {canSet ? (
+        <form className="form-row" onSubmit={(e) => void save(e)}>
+          <label>{t("ops.set2.nation")}
+            <select value={value} onChange={(e) => setValue(e.target.value)}>
+              <option value="">{t("ops.set2.notSet")}</option>
+              {nations.map((n) => <option key={n.code} value={n.code}>{n.name}</option>)}
+            </select>
+          </label>
+          <button className="btn" type="submit" disabled={busy || value === nation}>{busy ? t("ops.set2.saving") : t("ops.settings.save")}</button>
+        </form>
+      ) : <p>{nation ? <Pill kind="info">{name}</Pill> : t("ops.set2.notSet")} {t("ops.set2.adminOnlyIt")}</p>}
+    </Card>
+  );
+}
+
 function UrgentContactCard({ value, canSet, onSaved }: { value: ClinicSettings["urgent_contact"]; canSet: boolean; onSaved: () => void }) {
   const [contact, setContact] = useState(value?.contact ?? "");
   const [busy, setBusy] = useState(false);
@@ -387,6 +504,7 @@ export function Settings({ staff }: { staff: Staff | null }) {
               sub={t("ops.settings.offerSub")} />
             <OpeningHours />
             <RegionCard region={s.region ?? ""} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
+            <NationCard nation={s.nation ?? ""} nations={s.nations ?? []} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             <UrgentContactCard value={s.urgent_contact} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             <PrivilegesCard on={s.privileges_enforced ?? false} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             {s.market && <PackCard market={s.market} />}
@@ -409,9 +527,12 @@ export function Settings({ staff }: { staff: Staff | null }) {
             </Card>
             <NameCard load={getDisplayName} onSave={saveDisplayName} onClear={clearDisplayName} />
             <EmailCard load={getEmailStatus} onSave={setEmail} onResend={resendVerification} />
+            <Card title={t("sh.lang.label")}><LanguagePicker /></Card>
             <ChangePassword onChange={changePassword} />
             <TwoStepCard api={twoStepApi} />
             <TwoStepRule />
+            <SsoRule />
+            <IdentityRule />
             <SupportAccessCard />
             <SecurityCards call={securityCall} />
           </div>
