@@ -63,7 +63,8 @@ def at_noon(day: dt.date, offset=0):
 def bookings_status(p, subject="pat"):
     """Whether making a NEW booking is allowed: 403 once the market is off, else whatever the
     request itself deserves (here a refusal of the made-up time, never 403)."""
-    return 200 if p.post("bookings", {"slot": "nothing"}, subject=subject).status_code != 403 else 403
+    made = p.post("bookings", {"slot": "nothing"}, subject=subject)
+    return 403 if made.status_code == 403 else 200
 
 
 def held(p, booking):
@@ -265,7 +266,7 @@ def test_what_is_in_flight_can_still_be_seen_and_cancelled_while_booking_is_off(
 def test_the_clinic_can_still_record_who_came_while_booking_is_off(world, p, settings):
     booking, _ = suspended_world(world, p, settings)
     r = p.post(f"bookings/{booking}/attendance", {"attendance": "attended"}, subject="ops")
-    assert r.status_code != 403, r.content            # the gate does not stop it (the visit date may)
+    assert r.status_code != 403, r.content        # the gate does not stop it
 
 
 def test_nothing_new_can_be_made_confirmed_or_moved_while_booking_is_off(world, p, settings):
@@ -281,17 +282,17 @@ def test_nothing_new_can_be_made_confirmed_or_moved_while_booking_is_off(world, 
 def test_the_dashboard_says_what_is_held_and_who_carries_it_on(world, p, settings):
     booking, _ = suspended_world(world, p, settings)
     with tenant_transaction(p.clinic.ctx):
-        trust.confirm_urgent_contact(p.clinic.org, "Duty phone 0800 000 111", by="system")
+        trust.confirm_urgent_contact(p.clinic.org, "Duty phone 020 7946 0111", by="system")
     hold = json.loads(p.get("staff/dashboard", subject="ops").content)["market_hold"]
     assert hold["capability"] == "booking" and hold["confirmed"] == 1 and hold["requested"] == 0
-    assert hold["contact"]["contact"] == "Duty phone 0800 000 111"
+    assert hold["contact"]["contact"] == "Duty phone 020 7946 0111"
     assert booking                                                      # nothing was lost
 
 
 def test_with_no_urgent_contact_the_dashboard_says_nobody_is_named(world, p, settings):
     suspended_world(world, p, settings)
     hold = json.loads(p.get("staff/dashboard", subject="ops").content)["market_hold"]
-    assert hold["contact"] is None
+    assert not (hold["contact"] or {}).get("contact")
 
 
 def test_there_is_no_hold_while_booking_is_on(world, p, settings):

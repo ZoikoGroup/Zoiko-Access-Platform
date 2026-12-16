@@ -117,9 +117,9 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   const off = me.data?.switched_off ?? [];
   let body;
   if (!item.live) body = <Planned item={item} />;
-  else if (item.capability && off.includes(item.capability)) body = <SwitchedOff label={item.label} />;
+  else if (item.capability && off.includes(item.capability) && !item.windDown) body = <SwitchedOff label={item.label} />;
   else if (page === "services") body = <Services staff={staff} />;
-  else if (page === "appointments") body = <Appointments staff={staff} />;
+  else if (page === "appointments") body = <Appointments staff={staff} windDown={off.includes("booking")} />;
   else if (page === "patients") body = <Patients key={patientQuery} initialSearch={patientQuery} />;
   else if (page === "organizations") body = <Organizations />;
   else if (page === "team") body = <Team />;

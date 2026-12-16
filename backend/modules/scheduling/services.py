@@ -857,6 +857,16 @@ def patients_with_upcoming_visits(
     ).values_list("person_ref", flat=True).distinct())
 
 
+def in_flight_counts(organization_ref: str, clock: Clock | None = None) -> dict[str, int]:
+    """Work at this clinic that is still to happen: bookings asked for and not yet confirmed, and
+    confirmed ones still to come. Numbers only (GHE-04 AT-20: what a market being switched off
+    leaves in the clinic's hands)."""
+    live = Booking.objects.filter(
+        slot__organization_ref=organization_ref, slot__starts_at__gte=utc_now(clock), **_scope())
+    return {"requested": live.filter(status=BookingStatus.REQUESTED).count(),
+            "confirmed": live.filter(status=BookingStatus.CONFIRMED).count()}
+
+
 def booking_counts(clock: Clock | None = None) -> dict[str, int]:
     """Bookings by status, and how many future slots are still free. Numbers only."""
     scope = _scope()

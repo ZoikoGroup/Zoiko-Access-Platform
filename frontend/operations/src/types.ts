@@ -55,6 +55,9 @@ export interface Dashboard extends Evidence {
   patients_by_region?: RegionCount[] | null;
   urgent?: { id: string; doctor: string; created_at: string }[];
   urgent_contact?: { contact: string; confirmed_at: string | null; stale: boolean } | null;
+  /** While the market has booking switched off: what is still in this clinic's hands (AT-20). */
+  market_hold?: { capability: string; requested: number; confirmed: number;
+    contact: { contact: string; confirmed_at: string | null; stale: boolean } | null } | null;
   counts: { patients: number; organizations: number; staff: number; roles_in_force: number; care_links: number };
   late: { hours: number; bookings: number; messages: number; data_requests: number };
   today: { confirmed: number; waiting: number; still_to_come: number };

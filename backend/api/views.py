@@ -637,6 +637,7 @@ def service_slots(request: HttpRequest, auth: trust.Authenticated, service_id: s
 @endpoint("GET", "POST")
 def bookings(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     if request.method == "POST":
+        require_feature("booking")              # a new booking needs the market on (DEV-645)
         return _create_booking(request, auth)
     return _list_bookings(auth)
 
@@ -1277,12 +1278,21 @@ def staff_dashboard(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
         attention["urgent_unreached"] = len(urgent)
         attention["on_call_gap"] = int(bool(org) and trust.clinic_rota()["stale"])   # TC45
         urgent_contact = trust.urgent_contact_of(org) if org else None
+        # AT-20, AT-29: while the market is off, what is still in this clinic's hands and who to
+        # call to carry it on (the clinic's own urgent contact), counts only.
+        from . import capability_gate  # noqa: PLC0415 - capability_gate imports support
+
+        market_hold = None
+        if org and "booking" in capability_gate.switched_off(auth):
+            market_hold = {"capability": "booking", **scheduling.in_flight_counts(org),
+                           "contact": urgent_contact}
     return JsonResponse(
         {
             "tenant": auth.tenant_name,
             "patients_by_region": regions,
             "urgent": urgent,
             "urgent_contact": urgent_contact,
+            "market_hold": market_hold,
             "counts": numbers,
             "attention": attention,
             "late": late,

@@ -41,14 +41,9 @@ WAITING_LIST, DIRECTORY = "waiting_list", "provider_directory"
 # route (as in api/urls.py) -> the capability it needs
 GATED: dict[str, str] = {
     # booking: appointments and the times they are booked into
-    "bookings": BOOKING,
     "bookings/<str:booking_id>/ask-provider": BOOKING,
-    "bookings/<str:booking_id>/attendance": BOOKING,
-    "bookings/<str:booking_id>/calendar": BOOKING,
-    "bookings/<str:booking_id>/cancel": BOOKING,
     "bookings/<str:booking_id>/keep": BOOKING,
     "bookings/<str:booking_id>/confirm": BOOKING,
-    "bookings/<str:booking_id>/history": BOOKING,
     "bookings/<str:booking_id>/provider-stage": BOOKING,
     "bookings/<str:booking_id>/reschedule": BOOKING,
     "services/<str:service_id>/slots": BOOKING,
@@ -110,10 +105,18 @@ _UNDECIDED = ("lab results and record exchange: starting something new is checke
               "to a partner record_exchange, DEV-365); reading and settling what already exists "
               "is never switched off (GHE-08 AT04, DEV-496)")
 _CLINICAL = "consultation notes and the care team (clinical records, not a market feature)"
+_WIND_DOWN = ("work already in flight when a market is switched off (GHE-04 AT-20, AT-29, "
+              "DEV-645): "
+              "seeing it, cancelling it, recording attendance and adding it to a calendar stay "
+              "possible; making, confirming or moving a booking is gated")
 _IN_VIEW = ("emergency access: the view checks the `emergency_access` capability itself "
             "(support.require_feature), under the same mode")
 
 UNGATED: dict[str, str] = {
+    **{r: _WIND_DOWN for r in (
+        "bookings",                    # listing is never off; making one is checked in the view
+        "bookings/<str:booking_id>/attendance", "bookings/<str:booking_id>/calendar",
+        "bookings/<str:booking_id>/cancel", "bookings/<str:booking_id>/history")},
     **{r: _ACCOUNT for r in (
         "me", "profile", "notifications", "notifications/<str:notification_id>/read", "family",
         "family/<str:grant_id>/withdraw", "auth/change-password", "auth/display-name",
