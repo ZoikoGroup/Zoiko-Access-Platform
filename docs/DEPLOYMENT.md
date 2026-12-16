@@ -66,7 +66,7 @@ before starting anything:
 
    It passes only when the readiness register approves that exact release and build now: every production requirement signed, including the CTO's and the Clinical safety lead's, two confirmed holders of the master key's recovery copy, and every system check. The master key must come from AWS KMS (`ZOIKO_KEY_SOURCE=aws_kms`, DEV-396); the release check refuses anything else.
 
-   **Run migrations as the owner.** Set the connection variables to the owner's, run, then switch back:
+   **Run migrations as the owner.** `migrate` refuses to undo a migration unless `--allow-backwards` is given (DEV-638); never use it on production data. Set the connection variables to the owner's, run, then switch back:
 
    ```
    POSTGRES_DB=zoiko POSTGRES_USER=zoiko_owner POSTGRES_PASSWORD=<owner password> \

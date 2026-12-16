@@ -5684,3 +5684,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** a shape the rules do not know; no security incident is raised; CI output itself is not scrubbed. No screen, no migration.
 - **Checked:** `tests/test_secret_scan.py` (including the whole repository); `python scripts/check_secrets.py` finds 0.
 
+### DEV-638: `migrate` refuses to go backwards by accident (GHE-18 F-06)
+
+- **Why:** migrations only add, so a rollback never needs a step that loses data, but running `migrate <app> <earlier>` by hand could still undo one and drop a column or table with its rows.
+- **What:** `foundation/management/commands/migrate.py` wraps Django's command and refuses any plan that undoes a migration unless `--allow-backwards` is given, then prints what it is undoing. Going forward is unchanged.
+- **Choice made:** the flag is a deliberate, visible act, not a block; there are real cases (a development database) where undoing is wanted.
+- **Not covered:** someone with direct database access can run SQL by hand. No screen, no migration.
+- **Checked:** `tests/test_no_backward_migrate.py`.
+
