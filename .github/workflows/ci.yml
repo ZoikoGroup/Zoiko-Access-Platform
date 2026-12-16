@@ -91,6 +91,9 @@ jobs:
       - name: Demo and robot data names no real person (DEV-627)
         working-directory: .
         run: python scripts/check_synthetic_data.py
+      - name: Nothing in the repository is shaped like a secret (DEV-637)
+        working-directory: .
+        run: python scripts/check_secrets.py
       - name: Type check
         run: mypy .                # everything, tests included (DEV-361)
       - name: No missing migrations

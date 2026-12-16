@@ -5677,3 +5677,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** nothing flags a privacy issue when it catches one; free text with a clinical detail and no known shape is not recognised. No screen, no migration.
 - **Checked:** `tests/test_log_redaction.py`.
 
+### DEV-637: CI fails when a tracked file holds a secret (GHE-18 B-05)
+
+- **Why:** the log scrubber catches a secret that reaches a log, but nothing stopped one reaching the repository, and so every build log.
+- **What:** `scripts/check_secrets.py` (rules in `foundation/secret_scan.py`) reads the tracked files and names the file and line of a cloud key, private key, signed token, partner or webhook secret, or a literal password in a settings or environment file, never the value. A line can be approved with `# not-a-secret: <reason of at least 20 letters>`. New CI step. Code files and the demo seed scripts are not checked for literal passwords, because code names such variables constantly and the seeds set synthetic ones on purpose.
+- **Not covered:** a shape the rules do not know; no security incident is raised; CI output itself is not scrubbed. No screen, no migration.
+- **Checked:** `tests/test_secret_scan.py` (including the whole repository); `python scripts/check_secrets.py` finds 0.
+
