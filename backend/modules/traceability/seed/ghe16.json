@@ -228,8 +228,8 @@
   "req_id": "TC29",
   "group": "Acceptance",
   "title": "Backup contact unreachable",
-  "status": "partly",
-  "evidence": "test_orchestration.py: an unsuccessful try is counted and can hand the escalation to a fallback person."
+  "status": "met",
+  "evidence": "When the person named does not answer, the try is counted and may be handed to a fallback; when the fallback does not answer either the escalation stays open with every try counted, is only closed by a person reaching someone, and raises its one safety incident (test_orchestration.py, test_unresolved_escalations.py, test_backup_contact_unreachable.py, DEV-486, DEV-644)."
  },
  {
   "source": "GHE-16",

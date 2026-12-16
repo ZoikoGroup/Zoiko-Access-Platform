@@ -5729,3 +5729,8 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** the evidence documents stay in the country's own vault; only the dates are here. No migration.
 - **Checked:** `tests/test_pack_continuity.py`, `tests/test_pack_expiry.py`.
 
+### DEV-644: tests for suspension, rollback and an unreachable backup (GHE-04 AT-19, AT-20, AT-29; GHE-16 TC29)
+
+- **What:** tests that a suspended pack has no way back to signed, that suspending changes no booking already made, that only support or a safety officer can suspend and must say why, and that an escalation whose fallback does not answer stays open and raises one incident. AT-19 and TC29 now count as met.
+- **Found, not fixed:** while a pack is suspended every booking route is switched off, so nobody can cancel or record attendance on work already in flight, and no local continuation person is named. AT-20 and AT-29 stay partly met until that is decided.
+- **Checked:** `tests/test_pack_continuity.py`, `tests/test_backup_contact_unreachable.py`.

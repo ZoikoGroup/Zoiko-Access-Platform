@@ -148,8 +148,8 @@
   "req_id": "AT-19",
   "group": "Verification",
   "title": "Rollback cannot restore a now-prohibited configuration.",
-  "status": "partly",
-  "evidence": "A suspended pack comes back only as a new draft revision, never by rolling back (test_packs.py)."
+  "status": "met",
+  "evidence": "A suspended pack has no step back to signed: every step is refused, it comes back only as a new draft revision, the old revision stays retired, and a revision whose evidence is out of date cannot be signed (test_packs.py, test_pack_continuity.py, DEV-644)."
  },
  {
   "source": "GHE-04",
@@ -157,7 +157,7 @@
   "group": "Verification",
   "title": "In-flight clinical cases are preserved with assigned local continuation on suspension.",
   "status": "partly",
-  "evidence": "A deadline already given to a request stands when its pack is suspended (test_country_deadline.py). No clinical cases are involved."
+  "evidence": "Suspending changes no booking already made, and the same bookings are there, unchanged, once a new revision is signed; a deadline already given stands (test_pack_continuity.py, test_country_deadline.py, DEV-644). While the pack is suspended the booking routes are all switched off, so nobody can cancel or record attendance on work already in flight, and no local continuation person is named."
  },
  {
   "source": "GHE-04",
@@ -229,7 +229,7 @@
   "group": "Verification",
   "title": "Locally authorized emergency disable succeeds without unsafe clinical case loss.",
   "status": "partly",
-  "evidence": "Either a support or a safety officer may suspend a pack with a reason (test_packs.py). No clinical cases are involved."
+  "evidence": "Either a support or a safety officer may suspend a pack, must give a reason, a clinic cannot, it takes effect for the customer's next request, it is audited with who and what it switched off, and no booking is changed (test_packs.py, test_pack_continuity.py, DEV-644). Work in flight cannot be acted on while it is off, and no local continuation person is named."
  },
  {
   "source": "GHE-04",
