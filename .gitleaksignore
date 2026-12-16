@@ -24,3 +24,14 @@ f5dad9671a9314378adcad71bad29af0a990f656:backend/tests/test_release_check.py:gen
 6e01527d089e37c134bdf22b47ff58221c8bf84a:backend/tests/test_leaked_secrets.py:generic-api-key:84
 6e01527d089e37c134bdf22b47ff58221c8bf84a:backend/tests/test_no_client_secrets.py:aws-access-token:51
 6e01527d089e37c134bdf22b47ff58221c8bf84a:backend/tests/test_no_client_secrets.py:generic-api-key:54
+# Secret-scan test (DEV-637) and log-scrubbing test (DEV-636) on the maruthi branch: AWS's own
+# documented example key, a shortened sample token and a stub private-key header. CI fetches every
+# branch, so they are scanned here too. Checked by hand on 16 Dec 2026.
+687c7162bb339bd951dd63d65b5d1509fde92783:backend/tests/test_secret_scan.py:generic-api-key:20
+687c7162bb339bd951dd63d65b5d1509fde92783:backend/tests/test_secret_scan.py:aws-access-token:16
+687c7162bb339bd951dd63d65b5d1509fde92783:backend/tests/test_secret_scan.py:aws-access-token:45
+687c7162bb339bd951dd63d65b5d1509fde92783:backend/tests/test_secret_scan.py:aws-access-token:52
+687c7162bb339bd951dd63d65b5d1509fde92783:backend/tests/test_secret_scan.py:jwt:18
+693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:aws-access-token:89
+693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:private-key:90
+693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:jwt:87
