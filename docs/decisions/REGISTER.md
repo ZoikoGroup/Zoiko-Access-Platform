@@ -5735,3 +5735,11 @@ These entries were written on the maruthi branch while main used the same number
 - **What:** tests that a suspended pack has no way back to signed, that suspending changes no booking already made, that only support or a safety officer can suspend and must say why, and that an escalation whose fallback does not answer stays open and raises one incident. AT-19 and TC29 now count as met.
 - **Found, not fixed:** while a pack is suspended every booking route is switched off, so nobody can cancel or record attendance on work already in flight, and no local continuation person is named. AT-20 and AT-29 stay partly met until that is decided.
 - **Checked:** `tests/test_pack_continuity.py`, `tests/test_backup_contact_unreachable.py`.
+
+### DEV-645: work in flight can be finished while a market is switched off (GHE-04 AT-20, AT-29)
+
+- **Why:** switching booking off refused every booking route, so nobody could cancel a booking already made or record who came, and no one was named to carry the work on.
+- **What:** seeing, cancelling, marking attendance on and adding to a calendar a booking that exists stay possible while booking is off; making, confirming, moving or asking a partner about a booking is still refused (a new booking is checked in the view). The patient's Appointments page and the clinic's stay, with a notice and without the buttons that would start something new. The clinic's dashboard shows how many bookings are asked for and not confirmed and how many are confirmed and to come, with the clinic's urgent contact as the person to carry them on (or says nobody is named).
+- **Choice made:** the clinic's urgent contact is the "local continuation" person, because it is the one contact the clinic already keeps current. If a separate role is wanted, that is a new setting.
+- **Not covered:** a patient asking to cancel a confirmed booking still waits for the clinic to confirm, as before. Referrals and messages are not given this treatment. No migration.
+- **Checked:** `tests/test_pack_continuity.py`, `tests/test_capability_gate.py`.

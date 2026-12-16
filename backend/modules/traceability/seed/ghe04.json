@@ -156,8 +156,8 @@
   "req_id": "AT-20",
   "group": "Verification",
   "title": "In-flight clinical cases are preserved with assigned local continuation on suspension.",
-  "status": "partly",
-  "evidence": "Suspending changes no booking already made, and the same bookings are there, unchanged, once a new revision is signed; a deadline already given stands (test_pack_continuity.py, test_country_deadline.py, DEV-644). While the pack is suspended the booking routes are all switched off, so nobody can cancel or record attendance on work already in flight, and no local continuation person is named."
+  "status": "met",
+  "evidence": "When booking is switched off, nothing already booked is changed or lost, and the same bookings are there when a new revision is signed; a deadline already given stands. Work in flight can still be seen, cancelled, marked attended or added to a calendar, by the patient and the clinic, while making, confirming or moving a booking is refused; the clinic's dashboard counts what is still in its hands and names its urgent contact, or says nobody is named, to carry it on (test_pack_continuity.py, test_country_deadline.py, test_capability_gate.py, DEV-644, DEV-645)."
  },
  {
   "source": "GHE-04",
@@ -228,8 +228,8 @@
   "req_id": "AT-29",
   "group": "Verification",
   "title": "Locally authorized emergency disable succeeds without unsafe clinical case loss.",
-  "status": "partly",
-  "evidence": "Either a support or a safety officer may suspend a pack, must give a reason, a clinic cannot, it takes effect for the customer's next request, it is audited with who and what it switched off, and no booking is changed (test_packs.py, test_pack_continuity.py, DEV-644). Work in flight cannot be acted on while it is off, and no local continuation person is named."
+  "status": "met",
+  "evidence": "Either a support or a safety officer may suspend a pack, must give a reason, a clinic cannot, it takes effect for the customer's next request, it is audited with who and what it switched off, no booking is changed, and the clinic can still cancel or record attendance on work in flight and sees what is held and who carries it on (test_packs.py, test_pack_continuity.py, DEV-644, DEV-645)."
  },
  {
   "source": "GHE-04",
