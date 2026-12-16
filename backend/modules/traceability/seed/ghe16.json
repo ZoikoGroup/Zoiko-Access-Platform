@@ -236,8 +236,8 @@
   "req_id": "TC30",
   "group": "Acceptance",
   "title": "Quiet hours suppress routine reminder",
-  "status": "partly",
-  "evidence": "A patient can set quiet hours (a start, an end and their time zone) on the Notifications page. A routine reminder email then waits until the window ends, even across a clock change; changes to an appointment, clinic messages and in-app notices are never held (DEV-181, test_email_notices.py). Only email exists, and the window follows the patient's own zone, not a country or clinic rule."
+  "status": "met",
+  "evidence": "Routine reminders (email, text and push) wait out quiet hours: the patient's own come first, then the clinic's own on its clock, then the hours a signed, current country pack states; changes to an appointment, clinic messages and urgent notices are never held, and the clock change is handled (test_email_notices.py, test_quiet_hours_levels.py, DEV-181, DEV-642)."
  },
  {
   "source": "GHE-16",

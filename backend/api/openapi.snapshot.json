@@ -27469,12 +27469,16 @@
          "properties": {
           "business_hours": {},
           "can_set": {},
+          "country_quiet_hours": {},
+          "quiet_hours": {},
           "zone": {},
           "zone_source": {}
          },
          "required": [
           "business_hours",
           "can_set",
+          "country_quiet_hours",
+          "quiet_hours",
           "zone",
           "zone_source"
          ],
@@ -27538,7 +27542,8 @@
       "application/json": {
        "schema": {
         "properties": {
-         "business_hours": {}
+         "business_hours": {},
+         "quiet_hours": {}
         },
         "type": "object"
        }
@@ -27554,12 +27559,16 @@
          "properties": {
           "business_hours": {},
           "can_set": {},
+          "country_quiet_hours": {},
+          "quiet_hours": {},
           "zone": {},
           "zone_source": {}
          },
          "required": [
           "business_hours",
           "can_set",
+          "country_quiet_hours",
+          "quiet_hours",
           "zone",
           "zone_source"
          ],

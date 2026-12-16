@@ -271,8 +271,11 @@ export interface RegionCount { region: string; patients: number; sites: { name: 
 
 /** A clinic's working days and opening times (0 = Monday), or null when it has not set any. */
 export interface BusinessHours { days: number[]; opens: string; closes: string; holidays: string[] }
+/** Quiet hours for routine reminders (GHE-16 TC30): the clinic's own, and the country pack's. */
+export interface QuietHours { start: string; end: string }
 export interface BusinessHoursData {
   business_hours: BusinessHours | null; zone: string; zone_source: string; can_set: boolean;
+  quiet_hours: QuietHours | null; country_quiet_hours: (QuietHours & { zone: string }) | null;
 }
 
 export interface NameCheck {

@@ -89,7 +89,7 @@ def send_clinic_notice(
                    batch_ref=batch.public_id, source_event_id=uuid.uuid4()) is None:
             continue                                 # (died between the check and now)
         with batches.tagged(batch.public_id):        # every email, text, push: recallable (TC24)
-            _email_the_patient(person, KIND)          # their own channels and quiet hours
+            _email_the_patient(person, KIND, organization_ref)   # their channels, quiet hours
         sent += 1
     batch.sent, batch.withheld = sent, len(withheld)
     batch.save(update_fields=["sent", "withheld", "updated_at"])

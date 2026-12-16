@@ -409,10 +409,10 @@ export const releaseStep = (id: string, step: "sign" | "veto" | "evaluate", body
   v1<{ release: ReleaseReadiness }>(`platform/readiness/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 
 export interface PackManifest {
-  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string>; emergency_alternatives?: { name: string; phone: string }[] };
+  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string>; emergency_alternatives?: { name: string; phone: string }[]; quiet_hours?: { start: string; end: string } };
   capabilities: Record<string, boolean>;
   evidence: Record<string, string>;
-  validity: { expires_on: string | null };
+  validity: { expires_on: string | null; evidence_until?: Record<string, string> };
 }
 export interface PackRow {
   id: string;

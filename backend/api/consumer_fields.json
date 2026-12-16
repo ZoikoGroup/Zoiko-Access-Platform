@@ -172,6 +172,8 @@
   "GET /staff/business-hours": [
    "business_hours",
    "can_set",
+   "country_quiet_hours",
+   "quiet_hours",
    "zone",
    "zone_source"
   ],

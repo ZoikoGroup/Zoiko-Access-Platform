@@ -94,6 +94,36 @@ def _alternatives(given: Any) -> list[dict[str, str]]:
     return out
 
 
+_HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def _quiet(given: Any, zone: str) -> dict[str, str]:
+    """The hours this country asks routine reminders to stay quiet (GHE-16 TC30, DEV-642): a start
+    and an end on the pack's own clock, so the pack must also say its time zone."""
+    bad = _bad("settings.quiet_hours")
+    if (not isinstance(given, dict) or set(given) != {"start", "end"} or not zone
+            or not all(isinstance(v, str) and _HHMM.match(v) for v in given.values())
+            or given["start"] == given["end"]):
+        raise bad
+    return {"start": given["start"], "end": given["end"]}
+
+
+def _evidence_until(given: Any) -> dict[str, str]:
+    """The day each kind of evidence stops being good (GHE-04 AT-28, DEV-643), for the kinds that
+    have one: a legal opinion, a DPIA or a penetration test is dated. The pack stops counting on
+    the earliest of these and its review date."""
+    bad = _bad("validity.evidence_until")
+    if not isinstance(given, dict) or set(given) - set(EVIDENCE_KINDS):
+        raise bad
+    out = {}
+    for kind, day in given.items():
+        try:
+            out[kind] = dt.date.fromisoformat(str(day)).isoformat()
+        except ValueError:
+            raise bad from None
+    return out
+
+
 def normalize(raw: Any) -> dict[str, Any]:
     """Return the manifest in one canonical shape, or refuse it. Unknown keys are refused."""
     if not isinstance(raw, dict) or set(raw) - {"schema_version", "settings", "capabilities",
@@ -107,7 +137,7 @@ def normalize(raw: Any) -> dict[str, Any]:
     settings = raw.get("settings") or {}
     if not isinstance(settings, dict) or set(settings) - {
         "data_request_days", "emergency_number", "default_language", "time_zone", "emergency_text",
-        "emergency_alternatives",
+        "emergency_alternatives", "quiet_hours",
     }:
         raise _bad("settings")
     days = settings.get("data_request_days")
@@ -128,6 +158,8 @@ def normalize(raw: Any) -> dict[str, Any]:
             zoneinfo.ZoneInfo(str(zone))
         except (zoneinfo.ZoneInfoNotFoundError, ValueError, OSError):
             raise _bad("settings.time_zone") from None
+
+    quiet = _quiet(settings["quiet_hours"], str(zone)) if settings.get("quiet_hours") else {}
 
     given = raw.get("capabilities") or {}
     if not isinstance(given, dict) or set(given) - set(CAPABILITIES):
@@ -150,8 +182,9 @@ def normalize(raw: Any) -> dict[str, Any]:
         evidence[kind] = value
 
     validity = raw.get("validity") or {}
-    if not isinstance(validity, dict) or set(validity) - {"expires_on"}:
+    if not isinstance(validity, dict) or set(validity) - {"expires_on", "evidence_until"}:
         raise _bad("validity")
+    until = _evidence_until(validity.get("evidence_until") or {})
     expires = validity.get("expires_on")
     if expires is not None:
         try:
@@ -165,9 +198,12 @@ def normalize(raw: Any) -> dict[str, Any]:
         kept["emergency_text"] = wordings
     if alternatives:    # likewise
         kept["emergency_alternatives"] = alternatives
+    if quiet:           # likewise
+        kept["quiet_hours"] = quiet
     return {
         "settings": kept,
-        "capabilities": capabilities, "evidence": evidence, "validity": {"expires_on": expires},
+        "capabilities": capabilities, "evidence": evidence,
+        "validity": {"expires_on": expires, **({"evidence_until": until} if until else {})},
     }
 
 
@@ -178,6 +214,10 @@ def ready_to_sign(manifest: dict[str, Any]) -> list[str]:
         missing.append("evidence.clinical")
     if not manifest["validity"]["expires_on"]:
         missing.append("validity.expires_on")       # expiry must be machine-enforced
+    today = dt.date.today().isoformat()
+    for kind, day in sorted((manifest["validity"].get("evidence_until") or {}).items()):
+        if day < today:                              # AT-28: evidence already out of date
+            missing.append(f"validity.evidence_until.{kind}")
     settings = manifest["settings"]
     wordings = settings.get("emergency_text") or {}
     own = (settings.get("default_language") or "").split("-")[0]

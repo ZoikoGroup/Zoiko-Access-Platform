@@ -410,6 +410,42 @@ def set_business_hours(
     return business_hours_of(organization_public_id)
 
 
+_QUIET_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def clinic_quiet_hours_of(organization_public_id: str) -> dict[str, str] | None:
+    """The hours this clinic keeps routine reminders quiet, {"start", "end"} on the clinic's own
+    clock, or None when it sets none (GHE-16 TC30)."""
+    ctx = require_context()
+    own = Organization.objects.filter(
+        public_id=organization_public_id, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id
+    ).values_list("quiet_hours", flat=True).first()
+    return dict(own) if own else None
+
+
+def set_clinic_quiet_hours(
+    organization_public_id: str, spec: Any, *, by: str
+) -> dict[str, str] | None:
+    """Set this clinic's quiet hours ({"start": "21:00", "end": "08:00"}, which may cross
+    midnight) or None to clear them. Audited. Returns what is now in force."""
+    clean: dict[str, str] | None = None
+    if spec is not None:
+        if (not isinstance(spec, dict) or set(spec) != {"start", "end"}
+                or not all(isinstance(v, str) and _QUIET_TIME.match(v) for v in spec.values())):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["quiet_hours"])
+        if spec["start"] == spec["end"]:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["quiet_hours"])
+        clean = {"start": spec["start"], "end": spec["end"]}
+    with transaction.atomic():
+        org = _own(Organization, organization_public_id)
+        org.quiet_hours = clean
+        org.entity_version += 1
+        org.save(update_fields=["quiet_hours", "entity_version", "updated_at"])
+        _audit(by, "organization.set_quiet_hours", "organization", org.public_id,
+               set=int(clean is not None))
+    return clinic_quiet_hours_of(organization_public_id)
+
+
 def response_target_hours(organization_public_id: str) -> int:
     """How many hours this clinic aims to answer within: its own choice, or the service default."""
     ctx = require_context()

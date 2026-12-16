@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { changePassword, clearDisplayName, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setEmail, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, getBusinessHours, setBusinessHours, getTwoStepRule, setTwoStepRule, twoStepApi, getSupportAccess, supportAccessStep, type SupportAccessRow, type Staff, getBookingSystem, setBookingSystem, setPrivilegesEnforced, setRegion, setUrgentContact, securityCall } from "../api";
+import { changePassword, clearDisplayName, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setEmail, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, getBusinessHours, setBusinessHours, setClinicQuietHours, getTwoStepRule, setTwoStepRule, twoStepApi, getSupportAccess, supportAccessStep, type SupportAccessRow, type Staff, getBookingSystem, setBookingSystem, setPrivilegesEnforced, setRegion, setUrgentContact, securityCall } from "../api";
 import { TwoStepCard } from "@shared/TwoStep";
 import { SecurityCards } from "@shared/Security";
 import { ChangePassword } from "../ChangePassword";
@@ -213,6 +213,54 @@ function OpeningHours() {
   );
 }
 
+/** Quiet hours for routine reminders and clinic news (GHE-16 TC30, DEV-642). A patient's own hours
+ *  come first, then these, then the country's. Urgent and appointment-change notices never wait. */
+function QuietHoursCard() {
+  const [version, setVersion] = useState(0);
+  const result = useLoad(getBusinessHours, 60_000, version);
+  const [start, setStart] = useState<string | null>(null);
+  const [end, setEnd] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  async function save(clear: boolean, s: string, e: string) {
+    setBusy(true); setError(""); setNote("");
+    try {
+      await setClinicQuietHours(clear ? null : { start: s, end: e });
+      setNote(clear ? t("ops.settings.quietCleared") : t("ops.settings.quietSaved"));
+      setStart(null); setEnd(null); setVersion((v) => v + 1);
+    } catch (err) { setError(err instanceof Error ? err.message : t("common.didNotWork")); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Gate result={result}>
+      {(b) => {
+        const cur = b.quiet_hours;
+        const s = start ?? cur?.start ?? "21:00";
+        const e = end ?? cur?.end ?? "08:00";
+        const country = b.country_quiet_hours;
+        return (
+          <Card title={t("ops.settings.quietTitle")} sub={t("ops.settings.quietSub", { zone: b.zone })}>
+            <p>{cur ? t("ops.settings.quietToday", { start: cur.start, end: cur.end }) : t("ops.settings.quietNone")}</p>
+            {country && <p><Pill kind="info">{t("ops.settings.quietCountry")}</Pill>{" "}
+              {t("ops.settings.quietCountryBody", { start: country.start, end: country.end, zone: country.zone })}</p>}
+            {b.can_set ? (
+              <div className="form-row">
+                <label>{t("ops.settings.quietFrom")} <input type="time" value={s} onChange={(ev) => setStart(ev.target.value)} aria-label={t("ops.settings.quietFromAria")} /></label>{" "}
+                <label>{t("ops.settings.quietTo")} <input type="time" value={e} onChange={(ev) => setEnd(ev.target.value)} aria-label={t("ops.settings.quietToAria")} /></label>{" "}
+                <button className="btn" disabled={busy || s === e} onClick={() => void save(false, s, e)}>{t("ops.settings.save")}</button>{" "}
+                <button className="btn ghost" disabled={busy || !cur} onClick={() => void save(true, s, e)}>{t("ops.settings.quietClear")}</button>
+              </div>
+            ) : <small>{t("ops.settings.onlyAdminChange")}</small>}
+            {error && <div className="error" role="alert">{error}</div>}
+            {note && <div className="success" role="status">{note}</div>}
+          </Card>
+        );
+      }}
+    </Gate>
+  );
+}
+
 /** The weekly summary email to the clinic's administrators (DEV-392): counts only, small numbers
  *  hidden, sent once a week when the clinic turns it on. */
 function WeeklySummary({ on, recipients, canSet, onSaved }: {
@@ -386,6 +434,7 @@ export function Settings({ staff }: { staff: Staff | null }) {
               title={t("ops.settings.offerTitle")} noun={t("ops.settings.offerNoun")} saveHours={setWaitlistOfferHours}
               sub={t("ops.settings.offerSub")} />
             <OpeningHours />
+            <QuietHoursCard />
             <RegionCard region={s.region ?? ""} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             <UrgentContactCard value={s.urgent_contact} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             <PrivilegesCard on={s.privileges_enforced ?? false} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />

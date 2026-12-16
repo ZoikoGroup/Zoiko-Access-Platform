@@ -50,17 +50,28 @@ def _own(ref: str) -> CountryPack:
     return found
 
 
+def end_of(pack: CountryPack) -> tuple[dt.date, str] | None:
+    """The day a pack stops counting, and what ends it: its review date, or the earliest day one
+    kind of its evidence stops being good (GHE-04 AT-28, DEV-643). None when it has no end."""
+    validity = pack.manifest.get("validity") or {}
+    ends = [(dt.date.fromisoformat(str(day)), f"evidence.{kind}")
+            for kind, day in (validity.get("evidence_until") or {}).items()]
+    if validity.get("expires_on"):
+        ends.append((dt.date.fromisoformat(str(validity["expires_on"])), "review"))
+    return min(ends) if ends else None
+
+
 def _expired(pack: CountryPack, today: dt.date) -> bool:
-    expires = (pack.manifest.get("validity") or {}).get("expires_on")
-    return bool(expires) and dt.date.fromisoformat(str(expires)) < today
+    end = end_of(pack)
+    return end is not None and end[0] < today
 
 
 def days_left(pack: CountryPack, today: dt.date) -> int | None:
     """Whole days until a signed pack's review date (negative once passed); None if not signed."""
-    expires = (pack.manifest.get("validity") or {}).get("expires_on")
-    if pack.status != PackStatus.SIGNED or not expires:
+    end = end_of(pack)
+    if pack.status != PackStatus.SIGNED or end is None:
         return None
-    return (dt.date.fromisoformat(str(expires)) - today).days
+    return (end[0] - today).days
 
 
 def _in_force(pack: CountryPack, today: dt.date) -> bool:
@@ -348,6 +359,39 @@ def data_request_days(country: str, clock: Clock | None = None) -> tuple[int, st
         if p.manifest["settings"]["data_request_days"] and _in_force(p, today)
     ]
     return min(found) if found else None
+
+
+def quiet_hours(country: str, clock: Clock | None = None) -> dict[str, str] | None:
+    """The hours a SIGNED, unexpired pack asks routine reminders to stay quiet in this country, as
+    {"start", "end", "zone"} (GHE-16 TC30, DEV-642), or None. If several packs state different
+    hours nothing is guessed. Call with the PLATFORM tenant bound."""
+    if not country:
+        return None
+    today = utc_now(clock).date()
+    stated = {
+        (p.manifest["settings"]["quiet_hours"]["start"],
+         p.manifest["settings"]["quiet_hours"]["end"], p.manifest["settings"]["time_zone"])
+        for p in CountryPack.objects.filter(country=country, status=PackStatus.SIGNED, **_scope())
+        if p.manifest["settings"].get("quiet_hours") and _in_force(p, today)}
+    if len(stated) != 1:
+        return None
+    start, end, zone = next(iter(stated))
+    return {"start": start, "end": end, "zone": zone}
+
+
+def customer_quiet_hours(tenant_id: Any, clock: Clock | None = None) -> dict[str, str] | None:
+    """`quiet_hours` for this customer's recorded country, read in the platform's space where the
+    packs live (as `customer_capabilities` does)."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    country = trust.tenant_country(tenant_id)
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if not country or platform is None:
+        return None
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return quiet_hours(country, clock)
 
 
 def emergency_number(country: str, clock: Clock | None = None) -> tuple[str, str] | None:

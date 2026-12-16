@@ -5714,3 +5714,18 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** in-app templates are listed but not held for sign-off the way emails and texts are, because nothing queues them. Their wording changes only through reviewed code. No migration.
 - **Checked:** `tests/test_inapp_templates.py` and the notice tests.
 
+### DEV-642: quiet hours for a clinic and for a country (GHE-16 TC30)
+
+- **Why:** only a patient could set quiet hours, and only email honoured them.
+- **What:** a reminder waits by the patient's own hours, else the clinic's (set by its administrator on the Settings page, on the clinic's clock), else the hours a signed, current country pack states (new optional pack setting, needs the pack's time zone). Email, text and push all follow it; appointment changes, clinic messages and urgent notices never wait.
+- **Choice made:** the patient's own choice comes first, then the clinic, then the country, so a country rule is a default and not a ban. If a country must forbid night reminders outright, that is a different rule.
+- **Needs a migration:** `trust.0048_organization_quiet_hours`. Packs signed before keep their fingerprint.
+- **Checked:** `tests/test_quiet_hours_levels.py`, `tests/test_email_notices.py`.
+
+### DEV-643: evidence in a country pack has dates (GHE-04 AT-28)
+
+- **Why:** only the pack as a whole had a review date.
+- **What:** a pack may give the day each kind of evidence (legal, DPIA, cyber, clinical) stops being good. The pack stops counting on the earliest of those days and its review date; support gets one incident at 30 days, 7 days and once passed, for each date; evidence already out of date cannot be signed. The packs page has a date field for each kind.
+- **Not covered:** the evidence documents stay in the country's own vault; only the dates are here. No migration.
+- **Checked:** `tests/test_pack_continuity.py`, `tests/test_pack_expiry.py`.
+

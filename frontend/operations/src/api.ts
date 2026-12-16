@@ -297,6 +297,9 @@ export const setWeeklyReport = (on: boolean) => post("staff/settings", { weekly_
 export const getBusinessHours = () => v1<BusinessHoursData>("staff/business-hours");
 export const setBusinessHours = (business_hours: BusinessHours | null) =>
   post("staff/business-hours", { business_hours });
+/** The clinic's quiet hours for routine reminders (DEV-642): null clears them. */
+export const setClinicQuietHours = (quiet_hours: { start: string; end: string } | null) =>
+  post("staff/business-hours", { quiet_hours });
 export const getProviders = async () =>
   (await v1<{ days: number; can_manage: boolean; bases: Record<string, string>; providers: ProviderRow[] }>("staff/providers"));
 export interface ProviderCredentialsData {
