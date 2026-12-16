@@ -193,10 +193,24 @@ def test_a_critical_case_needs_two_different_reviewers(reg):
     assert case["you_agreed_first"] is True and case["first_reviewer"]
     other = reg.board("desk2")["cases"][0]
     assert other["you_agreed_first"] is False
-    second = reg.decide("confirm_same", subject="desk2")
+    second = reg.decide("confirm_same", subject="boss")
     assert json.loads(second.content)["case"]["state"] == "linked"
     assert [s["action"] for s in reg.case()["history"]] == [
         "opened", "confirm_same", "confirm_same"]
+
+
+def test_only_the_clinic_administrator_can_give_the_second_confirmation(reg):
+    """GHE-06 AT-14 (DEV-640): any reviewer gives the first opinion on a critical case, but the
+    confirmation that links two people comes from the clinic administrator."""
+    reg.pair(("Anna Smith", "1995-05-05", "+44 7700 900123"),
+             ("Bella Smith", "1995-05-05", "+44 7700 900123"))
+    reg.decide("confirm_same", subject="desk")
+    assert reg.board("desk2")["can_approve"] is False and reg.board("boss")["can_approve"] is True
+    refused = reg.decide("confirm_same", subject="desk2")        # not an approver
+    assert refused.status_code == 403 and reg.state() == "matched_pending_auth"
+    overruled = reg.decide("mark_not_same", subject="desk2", note="twins")   # may overrule
+    assert overruled.status_code == 200
+    assert reg.state() == "closed_not_same"
 
 
 def test_a_second_reviewer_can_overrule_the_first(reg):

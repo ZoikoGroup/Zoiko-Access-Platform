@@ -3165,6 +3165,7 @@ export const en = {
   "ops.matches.noName": "no name",
   "ops.matches.phoneEnds": ", phone ends {end}",
   "ops.matches.otherClinic": " (another clinic's patient)",
+  "ops.matches.needsAdministrator": "Only the clinic administrator can give this second confirmation.",
   "ops.matches.youAgreedFirst": "You agreed first. A different person must confirm; you cannot confirm your own decision.",
   "ops.matches.otherAgreedFirst": "{who} agrees they are the same person. A second reviewer must confirm or overrule.",
   "ops.matches.aColleague": "A colleague",

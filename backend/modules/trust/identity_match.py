@@ -367,10 +367,14 @@ def _is_party(actor_public_id: str, case: MatchCase) -> bool:
 
 def decide(
     *, case_ref: str, action: str, actor_public_id: str, organization_ref: str, note: str = "",
-    clock: Clock | None = None,
+    approver: bool = False, clock: Clock | None = None,
 ) -> dict[str, Any]:
     """A reviewer's decision on a case. The caller has authorized the person to review patients of
-    this clinic. Raises CONFLICT_VERSION for a decision the case's state does not allow."""
+    this clinic. Raises CONFLICT_VERSION for a decision the case's state does not allow.
+
+    `approver` says the person holds the clinic's approving role (its administrator). A critical
+    case is linked only by a second, different person who is an approver (GHE-06 AT-14, DEV-640):
+    any reviewer may give the first opinion, but not the one that links two people."""
     if action not in ACTIONS:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["action"])
     if note and note not in NOTES:
@@ -404,8 +408,8 @@ def decide(
                 else:
                     new = MatchState.LINKED
             elif state == MatchState.MATCHED_PENDING_AUTH:
-                if actor_public_id == case.first_reviewer_ref:
-                    raise ZoikoError(ErrorCode.POLICY_DENIED)   # a second, different reviewer
+                if actor_public_id == case.first_reviewer_ref or not approver:
+                    raise ZoikoError(ErrorCode.POLICY_DENIED)   # a second, different approver
                 new = MatchState.LINKED
             else:
                 raise ZoikoError(ErrorCode.CONFLICT_VERSION)

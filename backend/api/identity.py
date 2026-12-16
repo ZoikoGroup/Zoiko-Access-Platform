@@ -59,7 +59,9 @@ def staff_matches(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
         case["first_reviewer"] = labels.get(first, "") if first else ""
         case["you_agreed_first"] = bool(first) and first == auth.actor_public_id
         case["merge"] = merged.get(case["public_id"])
-    return JsonResponse({"cases": cases, "can_decide": can_decide})
+    # DEV-640: the second confirmation of a critical case is the clinic administrator's
+    return JsonResponse({"cases": cases, "can_decide": can_decide,
+                         "can_approve": "R13" in auth.roles})
 
 
 @endpoint("POST")
@@ -77,7 +79,8 @@ def staff_match_decide(
         else:
             done = trust.decide_match(
                 case_ref=case_id, action=action, actor_public_id=auth.actor_public_id,
-                organization_ref=org, note=text(body, "note", required=False))
+                organization_ref=org, note=text(body, "note", required=False),
+                approver="R13" in auth.roles)
     return JsonResponse({"case": {"id": done["public_id"], "state": done["state"]}})
 
 

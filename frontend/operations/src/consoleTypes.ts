@@ -96,7 +96,7 @@ export interface MatchCase {
   repair: { kept: string; added: Record<string, number>; checked_by: string; checked_at: string | null } | null;
 }
 
-export interface MatchesData { cases: MatchCase[]; can_decide: boolean }
+export interface MatchesData { cases: MatchCase[]; can_decide: boolean; can_approve: boolean }
 
 export interface IdentityInfo {
   status: "verified" | "unverified";

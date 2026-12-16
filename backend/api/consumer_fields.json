@@ -267,6 +267,7 @@
    "endpoints"
   ],
   "GET /staff/matches": [
+   "can_approve",
    "can_decide",
    "cases"
   ],

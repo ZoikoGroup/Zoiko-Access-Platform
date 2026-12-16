@@ -31576,10 +31576,12 @@
        "application/json": {
         "schema": {
          "properties": {
+          "can_approve": {},
           "can_decide": {},
           "cases": {}
          },
          "required": [
+          "can_approve",
           "can_decide",
           "cases"
          ],

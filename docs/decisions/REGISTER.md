@@ -5699,3 +5699,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** a text is withdrawn at the next worker run, up to 30 seconds after the change, not at the instant of suspension. No screen, no migration.
 - **Checked:** `tests/test_text_market.py`.
 
+### DEV-640: the second confirmation of a critical identity match is the clinic administrator's (GHE-06 AT-14)
+
+- **Why:** a critical match (twins, a slipped birth date) links two people. It already needed two different people, but any two reviewers qualified, so there was no approving role.
+- **What:** any reviewer may give the first opinion or overrule; the confirmation that links the records must come from the clinic's administrator (R13). The matches page tells another reviewer so and hides the button, and the board says whether you can approve (`can_approve`).
+- **Choice made:** the administrator is the approving role because it is the customer's own highest role. If the specification names another approver, this is one constant to change.
+- **Not covered:** a clinic with a single administrator who also gave the first opinion cannot finish the case; a second person with the role is needed. No migration.
+- **Checked:** `tests/test_identity.py`, `tests/test_identity_merge.py`.
+

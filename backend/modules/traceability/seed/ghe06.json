@@ -108,8 +108,8 @@
   "req_id": "AT-14",
   "group": "Acceptance",
   "title": "Reviewer tries approve own critical match decision",
-  "status": "partly",
-  "evidence": "A critical case needs two different reviewers, a second can overrule the first, and nobody can decide a case about themselves (DEV-180, test_identity.py). There is no separate approver role for critical matches, only \"two different staff\"."
+  "status": "met",
+  "evidence": "A critical case needs two different reviewers, a second can overrule the first, and nobody can decide a case about themselves (DEV-180, test_identity.py). Any reviewer gives the first opinion, but the confirmation that links two people must come from the clinic administrator, the approving role; another reviewer is refused (test_identity.py, DEV-640)."
  },
  {
   "source": "GHE-06",
