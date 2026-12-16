@@ -76,8 +76,8 @@
   "req_id": "AT-10",
   "group": "Acceptance",
   "title": "High probabilistic score but source rejects assignment",
-  "status": "met",
-  "evidence": "A strong match (birth date, surname and phone) is closed for good when either side says it is not the same person, and is not raised again; nothing links on a score alone (test_incoming_checks.py, test_cross_matching.py)."
+  "status": "partly",
+  "evidence": "One \"not the same person\" answer closes a match case (DEV-549, test_cross_matching.py); there is no probabilistic score. (updated 2026-12-08)"
  },
  {
   "source": "GHE-06",

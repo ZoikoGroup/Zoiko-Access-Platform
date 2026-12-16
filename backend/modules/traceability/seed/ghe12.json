@@ -164,8 +164,8 @@
   "req_id": "WF-T21",
   "group": "Lifecycle",
   "title": "Verified result and valid review attestation match version.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: a review step passes once with the right evidence kind. The attestation itself and its source version are not verified."
+  "status": "met",
+  "evidence": "The output recorded when a workflow reaches \"output available\" may carry its version. A clinical review must name that output, the same reference and the same version, beside the attestation; a review of another result, of an older version, or of none is refused (`reviewed_output`). The Workflow screen shows which result is being reviewed and sends it (DEV-501, test_workflow_integrity.py)."
  },
  {
   "source": "GHE-12",

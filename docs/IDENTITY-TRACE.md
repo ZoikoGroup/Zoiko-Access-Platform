@@ -2,7 +2,7 @@
 
 Updated 2026-12-01 (originally written 2026-11-12 by the developer, from the specification's own acceptance cases). Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
 
-**Totals: 14 met, 25 partly, 1 not built (of 40).**
+**Totals: 20 met, 19 partly, 1 not built (of 40).**
 
 What exists is per-customer sign-in, roles with default-deny rules, guardians with scoped and revocable access, doctors tied to a clinic site, expiring clinician registration records (DEV-417), break-glass emergency access with step-up and admin review (DEV-415), two-person suspension of a customer, and an audit trail. The "not built" rows are single sign-on, external regulator lookups, cross-cell consent and OAuth purposes.
 
@@ -44,7 +44,7 @@ What exists is per-customer sign-in, roles with default-deny rules, guardians wi
 | AT-34 | Enabled emergency request lacks reason/step-up | Partly | Emergency access refuses requests without a valid clinician role (`R03`), active registration, two-step re-authentication and fixed reason code (`DEV-415`, `test_batch9_batch10.py`). |
 | AT-35 | Emergency session expires before clinical action | Partly | An emergency access session lasts 60 minutes (or ends early) and `EMERGENCY_ACCESS` reads stop once expired or closed (`DEV-415`, `test_batch9_batch10.py`). |
 | AT-36 | Audit write or evidence integrity check fails | Met | Audit rows are written in the same transaction as the change, and a change whose audit row cannot be written does not happen (test_trace_gaps.py). |
-| AT-37 | License revocation occurs during message delivery | Met | A doctor whose registration lapses after a result arrives cannot review it (DEV-564, test_safety_gaps.py). (updated 2026-12-08) |
+| AT-37 | License revocation occurs during message delivery | Partly | A registration withdrawn or expired after a result arrived blocks its review (test_safety_gaps.py, DEV-564). Withdrawal while a message is being delivered is not covered. |
 | AT-38 | Identity provider outage during urgent care | Partly | With the sign-in provider down nobody is signed in through it, but password sign-in still works (test_sso.py), and emergency access works with a password (DEV-565, test_batch9_batch10.py). (updated 2026-12-08) |
 | AT-39 | Unauthorized reviewer exports identity-match evidence | Partly | Only clinic staff can see or decide cases, another clinic cannot, the review screen shows masked details only, and the fingerprints hold nothing readable (DEV-180, test_identity.py). There is no export feature, so there is nothing to export; a role-specific export rule is not defined. |
 | AT-40 | Patient challenges identity association | Met | A patient can report that something in their record is about someone else; the clinic gets it as a data request, and while it is open their results are held: not shown, not reviewable, and new lab reports wait for a person (test_identity_challenge.py, DEV-619). Correcting the record itself is done by the clinic. |

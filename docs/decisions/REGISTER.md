@@ -5589,6 +5589,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** an empty list means no limit, so nothing changes until a safety officer sets one. It follows the country-pack setting: report only logs, enforce refuses.
 - **Not covered:** patient population and clinician specialty. The check made inside a request (lab orders) does not apply it.
 - **Checked:** the new tests, purposes, the gate, robot 63. Migration safety 0006 (adds one column).
+
 ### DEV-622 A retried order is not sent twice
 
 - **Gap:** sending an order to a laboratory, pharmacy or home-care partner had no repeat protection, so pressing send again after a lost connection could create a second order.

@@ -132,8 +132,8 @@
   "req_id": "AT-17",
   "group": "Verification",
   "title": "Revocation reaches policy cache within verified bound; stale cache cannot newly authorize.",
-  "status": "partly",
-  "evidence": "A suspended pack stops giving new deadlines at once (test_country_deadline.py). There is no cache to bound."
+  "status": "met",
+  "evidence": "There is no policy cache: what a market may do is worked out from the signed packs at each request, so a suspended pack gives nothing from the very next one (test_suspension_is_immediate.py)."
  },
  {
   "source": "GHE-04",
@@ -268,8 +268,8 @@
   "req_id": "AT-34",
   "group": "Verification",
   "title": "Market claims in UI/marketing API cannot exceed approved capability set.",
-  "status": "partly",
-  "evidence": "The apps are told what a market has switched off so they can hide it, and the server refuses it (test_capability_gate.py). Marketing material is outside the system."
+  "status": "met",
+  "evidence": "`GET /public/capabilities` (no sign-in) lists only what signed, current country packs switch on, by country. A draft, submitted or suspended pack counts for nothing. Each public-website claim that depends on a capability names it, and is hidden unless that capability is approved, including while the list is loading or cannot be fetched (DEV-456, test_public_capabilities.py)."
  },
  {
   "source": "GHE-04",

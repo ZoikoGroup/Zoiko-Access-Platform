@@ -108,8 +108,8 @@
   "req_id": "B-04",
   "group": "Keys, access and release supply chain",
   "title": "Unresolved critical launch vulnerability -> Release veto, exception signoff not silently assumed.",
-  "status": "partly",
-  "evidence": "CI fails on a dependency with a known flaw (DEV-371). No release veto or recorded exception sign-off is tested."
+  "status": "met",
+  "evidence": "The CI security job reads `backend/security/vulnerability_exceptions.json` through `python -m foundation.vuln_exceptions --check`. Each exception needs an id and package, a reason of at least 20 characters, sign-off by two different people, and a decision date with an expiry no more than 90 days later; an incomplete or expired entry fails the release. Only complete, in-date exceptions are passed to pip-audit as ignores, so an unresolved finding blocks the release unless two named people have signed it off (DEV-472)."
  },
  {
   "source": "GHE-18",
@@ -196,8 +196,8 @@
   "req_id": "C-05",
   "group": "Durable operations and clinical integrity",
   "title": "Patient wrong-recipient event observed -> Containment and CSO escalation; do not deliver/release.",
-  "status": "partly",
-  "evidence": "A reported wrong recipient cancels what is waiting, withdraws the address and opens a safety incident (test_contact_problems.py), which goes to whoever is on call. It is not sent to a named clinical safety officer."
+  "status": "met",
+  "evidence": "A wrong-recipient report withdraws the address at once, cancels every queued or held message to it (body wiped, address masked), resends nothing, keeps append-only evidence, and opens an unassessed safety incident that only a safety officer can assess and that cannot close without a hand-off (DEV-428, DEV-176, DEV-191; test_contact_problems.py)."
  },
  {
   "source": "GHE-18",
@@ -236,8 +236,8 @@
   "req_id": "C-10",
   "group": "Durable operations and clinical integrity",
   "title": "Unsafe service resumed without CSO clearance -> Feature activation rejected.",
-  "status": "partly",
-  "evidence": "test_readiness.py: a release is not ready without a clinical safety sign-off. Nothing stops an activation."
+  "status": "met",
+  "evidence": "A suspended country pack never comes back. Only a new draft revision can, and it switches nothing on until a safety officer has given the clinical approval (test_suspension_is_immediate.py, test_packs.py)."
  },
  {
   "source": "GHE-18",
@@ -252,8 +252,8 @@
   "req_id": "D-02",
   "group": "Backups, DR and lawful failover",
   "title": "Restore copy lacks decryption key -> Exercise fails rather than claiming recoverability.",
-  "status": "partly",
-  "evidence": "The recovery drill script fails if encrypted names do not decrypt after a restore (scripts/recovery_drill.py). It is run by hand on one machine."
+  "status": "met",
+  "evidence": "The recovery drill (`scripts/recovery_drill.py`) reads which key ids the restored data needs, from every text column of every customer table whatever it is called (`readiness/restore_check.key_ids_in_use`), and fails if this environment does not hold one of them, naming the missing id; it never decrypts or prints a value. First run: 112,736 encrypted values on 1 key, all held (`docs/evidence/recovery-drill-2026-12-09.md`). Development scale; a production restore needs the hosting decisions (DEV-478)."
  },
  {
   "source": "GHE-18",
@@ -412,8 +412,8 @@
   "req_id": "F-02",
   "group": "F",
   "title": "Country pack version drift between gateways -> Feature denial; synchronize/rollback to approved version.",
-  "status": "not_built",
-  "evidence": "There is no release pipeline, canary or rollout control in this project yet."
+  "status": "partly",
+  "evidence": "Every server reads the packs from the one shared database, and a signed pack counts only while its signature checks out against the exact stored row (DEV-210), so a pack changed after signing, or a server holding a different signing key, already has its features denied. New: every 15 minutes the worker names each signed pack that no longer matches its signature and why (\"changed after signing\" or \"signed with another key\") and opens one platform incident. Missing: an automatic rollback to the approved version. The database keeps no copy of each signed version, so today the way back is to put the approved content back or have the pack signed again by two people (DEV-481)."
  },
  {
   "source": "GHE-18",
@@ -452,8 +452,8 @@
   "req_id": "F-07",
   "group": "F",
   "title": "Feature flag enabled in unlicensed market -> Regional policy overrides flag and blocks feature.",
-  "status": "partly",
-  "evidence": "What a customer's market has not switched on is refused whatever the app asks, and a real server must enforce it (test_capability_gate.py). There are no separate feature flags."
+  "status": "met",
+  "evidence": "A customer's own switches never outrank its market's pack. Every customer route needs a capability that a signed, current pack for the customer's country switches on (`api/capability_gate.py`, DEV-383). Production must enforce this, and the release check refuses to start otherwise. A clinic administrator cannot switch on partner booking without a pack that allows it, and a suspended pack switches it off again (`tests/test_capability_gate.py`, `tests/test_partner_pack_gate.py`)."
  },
  {
   "source": "GHE-18",
@@ -492,8 +492,8 @@
   "req_id": "G-02",
   "group": "G",
   "title": "Critical communication channel unavailable -> Approved out-of-band pathway activated; no false clinician signoff.",
-  "status": "partly",
-  "evidence": "An urgent alert that reaches nobody is shown with the clinic's urgent contact and never as delivered (test_batch9_batch10.py, DEV-567). The other route is a person ringing; nothing switches over by itself."
+  "status": "met",
+  "evidence": "A critical-result alert that no channel reaches, including an email that fails or bounces, is never shown as delivered: it goes on the staff Dashboard with the clinic's approved urgent contact (phone or pager, confirmed within 30 days), until a person records who reached the doctor and how (DEV-567, DEV-458; test_batch9_batch10.py, test_urgent_routes_down.py)."
  },
  {
   "source": "GHE-18",
@@ -508,8 +508,8 @@
   "req_id": "G-04",
   "group": "G",
   "title": "Multiple simultaneous outages hit same cell -> Incident commander prioritizes safety/data isolation.",
-  "status": "not_built",
-  "evidence": "There is no on-call, incident-response tooling or status communication in this project yet."
+  "status": "met",
+  "evidence": "When several incidents are open at once, the platform incident list puts them in the order to work them: patient-safety impact first, then security incidents (keeping customers' data apart), then the rest by severity, with an unassessed one just after SEV-0; within each, the one waiting longest first. Each open incident carries its priority and reason, and the list says how many are open together and which to work first (\"Work X first (patient safety)\"). The order is advice to the incident commander, not automation: nothing is paused or closed by it (DEV-479)."
  },
  {
   "source": "GHE-18",
@@ -572,8 +572,8 @@
   "req_id": "H-02",
   "group": "H",
   "title": "Budget cap hits during urgent workload -> Safety-critical processing not hard-stopped by cost automation.",
-  "status": "not_built",
-  "evidence": "There are no capacity, cost or go-live controls in this project yet."
+  "status": "met",
+  "evidence": "The only cost automation so far is the monthly text budget per customer (`ZOIKO_TEXT_MONTHLY_CAP`, off by default), and it was built with the exemption: the budget is counted down text by text, and once it is used up only routine texts (reminders, clinic news) are held back (cancelled, marked over_budget, taken out of the queue so they never stand in front of others). Urgent results, sign-in codes and every other text are still sent over the budget. Support gets one platform incident with counts only. Any later cost control (cloud spend caps) needs the same rule; there is no cloud budget automation yet (DEV-480)."
  },
  {
   "source": "GHE-18",

@@ -4,8 +4,8 @@
   "req_id": "T-01",
   "group": "Contract and version",
   "title": "OpenAPI 3.1 definition validates and includes all live operations, security schemes, required schemas, errors and examples.",
-  "status": "partly",
-  "evidence": "An OpenAPI 3.1 document is built from the live routes and served at /api/v1/openapi.json (test_openapi.py): every route, method, login requirement and the error shape. Request and response bodies are not described field by field, and there is no external validator run."
+  "status": "met",
+  "evidence": "An OpenAPI 3.1 document is built from the live routes and the view code and served at /api/v1/openapi.json: every route, method, login requirement and the error shape, plus request and response fields read from the code itself (api/openapi_schemas.py): 416 of 455 operations describe their answer field by field, 186 of 248 writes their body, with required fields and text types where the code shows them. An outside validator (openapi-spec-validator) accepts it in CI, and the only example is an invented error (test_openapi.py). Other field types and nested objects are not described."
  },
  {
   "source": "GHE-13",
@@ -20,24 +20,24 @@
   "req_id": "T-03",
   "group": "Contract and version",
   "title": "Backward-compatible additive change passes consumer-driven contract tests.",
-  "status": "partly",
-  "evidence": "Every call the five apps make (routes and methods, taken from the apps' own source) is listed in api/consumer_contract.json and a test fails if the API stops serving one; adding routes passes (test_consumer_contract.py). Response fields are not checked, and no outside partner's contract is included."
+  "status": "met",
+  "evidence": "Every call the five apps make (routes and methods, taken from the apps' own source) is listed in api/consumer_contract.json, and a test fails if the API stops serving one. The top-level fields each app's TypeScript type says a GET answer always has are listed in api/consumer_fields.json (152 routes), and a test reads them as the login each app is for and fails if a field has gone; 146 of the 152 are read, the rest need a person or a grant. Additions pass (test_consumer_contract.py). Nested fields are not checked, and there is no outside partner's contract, because no outside partner has published one."
  },
  {
   "source": "GHE-13",
   "req_id": "T-04",
   "group": "Contract and version",
   "title": "Breaking schema change without version bump blocks release.",
-  "status": "partly",
-  "evidence": "A snapshot of the document is checked in and a test fails when the API changes without the snapshot being refreshed (test_openapi.py), so a change is visible in review. It does not tell a breaking change from an additive one and nothing blocks a release."
+  "status": "met",
+  "evidence": "A snapshot of the document is checked in and a test fails when the API changes without the snapshot being refreshed (test_openapi.py). The API's surface at a release is now frozen in `foundation/released_api.json` (`manage.py freeze_api_contract <release>`), and a test fails on any change that breaks a client of that release: an operation gone, a login newly needed, a parameter newly required, a success answer gone, or an error field or code gone. Additions pass. Only a higher major version (`info.version` 2.0) allows a break, and freezing refuses to paper over one. CI runs it, so a breaking change cannot be merged or released (DEV-597, test_contracts.py). Since DEV-599 a body field newly required, or an answer field no longer always present, is a break too."
  },
  {
   "source": "GHE-13",
   "req_id": "T-05",
   "group": "Contract and version",
   "title": "Unsupported API major version returns documented safe response with deprecation guidance.",
-  "status": "partly",
-  "evidence": "An unknown major version under /api/ gets the standard not-found body, the versions we serve and a link to v1 (test_api_versions.py); no deprecation schedule, as only v1 exists."
+  "status": "met",
+  "evidence": "One table of API versions (`foundation/api_versions.py`) with a state each: current, deprecated or retired. A version that never existed gets 404 `API_VERSION_UNSUPPORTED`; a retired one gets 410 `API_VERSION_RETIRED` with its sunset date and successor. Both answers carry `supported_versions`, `latest_version` and `versions_url`, a successor-version Link and nothing from the request. A deprecated version is still served, with Deprecation (RFC 9745), Sunset (RFC 8594) and successor links on every answer. `GET /api/versions` lists them all, and the OpenAPI document describes it. The public partner API has its own versions. A test keeps the table's rules: a deprecated version needs a sunset after its deprecation and a successor still served (DEV-601, test_api_versions.py)."
  },
  {
   "source": "GHE-13",
@@ -76,8 +76,8 @@
   "req_id": "T-10",
   "group": "Authentication and authorization",
   "title": "Machine client cannot use missing, expired, wrong-audience or wrong-region token.",
-  "status": "partly",
-  "evidence": "test_partner_events.py: a missing, malformed, stale, future or wrong-key credential is refused. There are no audience or region claims."
+  "status": "met",
+  "evidence": "test_partner_events.py: a missing, malformed, stale, future or wrong-key credential is refused. A partner's signature now names who the message is for: the v2 signature signs its audience, this region's partner API (`zoiko:<cell>:partner`), at both partner doors (events and FHIR or HL7). A message for another region or service, or with its audience swapped after signing, is refused like every identity failure. A real server also refuses the older v1 signature, which names no audience (`ZOIKO_PARTNER_AUDIENCE`, release check) (DEV-595, test_partner_audience.py)."
  },
  {
   "source": "GHE-13",
@@ -108,8 +108,8 @@
   "req_id": "T-14",
   "group": "Authentication and authorization",
   "title": "Rotated signing keys validate across only the approved overlap interval.",
-  "status": "partly",
-  "evidence": "test_partner_events.py, test_webhooks.py: a rotated secret ends the old one at once. There is no approved overlap interval."
+  "status": "met",
+  "evidence": "Rotating a partner key ends the old secret at once unless the administrator approves an overlap when rotating (a whole number of hours, at most 72, audited). Within it both secrets work; after it, or once the key is suspended or revoked, the old one is refused (DEV-503, test_partner_key_overlap.py). Webhook secrets we sign with change at once, as before."
  },
  {
   "source": "GHE-13",
@@ -156,8 +156,8 @@
   "req_id": "T-20",
   "group": "Transport and webhook",
   "title": "Duplicate legitimate webhook has at most one domain business effect.",
-  "status": "partly",
-  "evidence": "test_partner_events.py: a repeated delivery is stored once. No domain effect exists yet to count."
+  "status": "met",
+  "evidence": "A repeated delivery is stored once (test_partner_events.py). A partner's workflow update now has a business effect, moving a workflow, and the same message delivered again, or resent under a new delivery id, moves it once (DEV-499, test_partner_workflow.py)."
  },
  {
   "source": "GHE-13",
@@ -236,8 +236,8 @@
   "req_id": "T-30",
   "group": "Healthcare interoperability",
   "title": "Source amendment/correction supersedes with provenance; original evidence remains traceable.",
-  "status": "partly",
-  "evidence": "A corrected report for a delivered result becomes a new version, an amended one before delivery is simply delivered, and a withdrawn one is held for a person (tests/test_fhir_intake.py). Source versions and provenance beyond that are not recorded."
+  "status": "met",
+  "evidence": "A correction becomes a new version, and the replaced one is kept read-only in `ExchangeResultVersion` (DEV-325). A doctor must review the new version (DEV-373). Each version now keeps where it came from (`result_source` / `source`): how it came (fhir, hl7v2 or partner_app), who sent it, the delivery id, the SHA-256 of the exact bytes received, and when it reached Zoiko. A correction moves this onto the replaced version, and a held result keeps it until it is released. The doctor's result carries a FHIR R4 Provenance for every version: CREATE or UPDATE, the partner as author, the source message as entity, and each correction's `revision` entity naming the version it replaces. It passes the official validator (11 December run: 0 errors). A result typed into the partner app says so and claims no message (DEV-605, test_result_provenance.py, test_exchange.py)."
  },
  {
   "source": "GHE-13",

@@ -28,8 +28,8 @@
   "req_id": "TC04",
   "group": "Acceptance",
   "title": "Use provider credential for another patient relationship",
-  "status": "partly",
-  "evidence": "A doctor reaches only the patients they have a care link with (test_clinician.py, test_site_patients.py)."
+  "status": "met",
+  "evidence": "A doctor's own login is refused a patient they have no care link with: profile, insurance, identity, prescriptions, care plans and references (test_access_boundaries.py, test_clinician.py)."
  },
  {
   "source": "GHE-16",
@@ -76,8 +76,8 @@
   "req_id": "TC10",
   "group": "Acceptance",
   "title": "Revoke proxy after notification dispatch before open",
-  "status": "partly",
-  "evidence": "A guardian's access is checked live on every request, so a revoked guardian is refused at once (test_guardian_scope.py, test_grant_states.py). Notification-open is not modelled."
+  "status": "met",
+  "evidence": "A guardian removed after a notice about the child was sent no longer sees it and cannot open it (test_access_boundaries.py, test_guardian_scope.py)."
  },
  {
   "source": "GHE-16",
