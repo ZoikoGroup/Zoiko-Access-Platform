@@ -5105,6 +5105,30 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Not covered:** access that simply runs out on its end date is not a revoke and withdraws nothing; the message still says only "there is an update", with no care detail.
 - **Checked:** `tests/test_guardian_email.py` (4 new tests), `test_family_access.py`, `test_grant_states.py`, `test_people.py`, `test_spec_events.py`, `test_push.py`, the email tests: 166 passed. `makemigrations --check` clean.
 
+### DEV-667: a child's guardian shows a document that fits the relationship (GHE-06 AT-15, 16 December 2026, LEAD DECISION)
+
+- **Why:** AT-15, a guardian without a verified legal basis for a minor. Staff recorded what proof they saw, but any kind of document was accepted for any relationship, so the legal basis was only the staff member's word.
+- **Lead decisions (16 December 2026):** the strict UK list, and a second member of staff only for court orders.
+- **What:** `trust/family.py` `CHILD_PROOF`: for a child, a **parent** shows a birth record, an adoption record or a court order (parental responsibility); a **legal guardian**, and **anyone else**, only a court order. "Other document", written consent, a carer registration and a power of attorney never count for a child (422 `proof_kind`). A **court order** is marked received by one member of staff and approved by a different one (409 if not marked received, 403 for the person who marked it), as an adult's attorney already was (DEV-352).
+- **Who is a child:** under the age of majority of the customer's country (`majority_age`, DEV-524), from the person's recorded birth date; a person whose birth date is unknown is treated as a child. An adult patient's caregiver is not limited (as before), and attorneys and deputies keep their own rule.
+- **Screen:** `staff/family-requests` returns `child_proof` (the documents that count, or null); the operations Family requests page offers only those and says a court order needs a second person.
+- **Not built:** checking the document itself electronically; it is still seen by a person.
+- **Checked:** `tests/test_family.py` (13 new cases), `test_family_access.py`, `test_guardian_scope.py`, `test_grant_states.py`, `test_guardian_email.py`: 163 passed. The operations app type-checks.
+
+### DEV-668: the old address can undo an email change (GHE-06 AT-02, 16 December 2026)
+
+- **Why:** AT-02, recovery through a compromised contact. Someone with an open session and the password, or who later controls the new address, could move the account's email and then use password reset to keep the account. The old address was only told to "contact your clinic".
+- **What:** `TokenPurpose.UNDO_EMAIL` and `AuthToken.restore_enc` (migration `trust 0054`): when a VERIFIED address is changed, `set_email` issues a 7-day, single-use link to the old address, which keeps that address encrypted with the customer's key. The `email_changed` notice now carries it (`?action=undo&token=`).
+- **Using it:** the link opens the apps' new-password page (`/auth/undo-email-change`, shared `LinkActions`) and is sent to the same `auth/reset-password` endpoint. It puts the old address back as confirmed, sets the new password (which signs out every device), cancels every other unused link of that login (resets and verifications sent to the address being removed, later undo links) and cancels their waiting emails. Audited as `auth.email_change_undone`.
+- **A second change:** undo links never cancel an earlier one, so whoever changed the address cannot take the owner's way back by changing it again.
+- **Template:** the `email_changed` wording changed; where template gating is enforced (DEV-386) the new version needs its two sign-offs before the notice goes out.
+- **Not covered:** detecting a compromised mailbox itself; a phone number change has no undo link (phone numbers are not a recovery route).
+- **Checked:** `tests/test_set_email.py` (4 new tests, 18 passed), `test_email.py`, `test_message_templates.py`, `test_change_password.py`. All five apps type-check.
+
+### CI fix: grant_ref is a stored identifier (16 December 2026)
+
+- `foundation/identifiers.py`: `grant_ref` is now stored (on the mail and push queues, DEV-666), so it is no longer marked as carried in events only. `test_identifiers.py`, `test_db_grants.py`: 64 passed.
+
 ### CI fixes after the merge (16 December 2026)
 
 - **Secret scan:** four deliberate fake values in `test_leaked_secrets.py` and `test_no_client_secrets.py` were recorded one by one in `.gitleaksignore` against the merge commit.

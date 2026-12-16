@@ -122,7 +122,8 @@ IDENTIFIERS: dict[str, Kind] = {
     "entry_ref": _ref("a waiting list entry (waitlist WaitEntry)", in_models=False),
     "thread_ref": _ref("a message thread (messaging Thread)", in_models=False),
     "case_ref": _ref("a data rights case (rights RightsCase)", in_models=False),
-    "grant_ref": _ref("a family or delegation grant (trust ProxyGrant)", in_models=False),
+    "grant_ref": _ref("a family or delegation grant (trust ProxyGrant); stored on the mail and "
+                      "push queues since DEV-666"),
     "assignment_ref": _ref("a role given to a login (trust RoleAssignment)", in_models=False),
     "instance_ref": _ref("a running workflow (orchestration WorkflowInstance)", in_models=False),
     "consent_ref": _ref(

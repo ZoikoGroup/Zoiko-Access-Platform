@@ -221,3 +221,95 @@ def test_a_platform_staff_member_gets_the_platform_link(site):
     set_email(sign_in.json()["token"], email="support.one@example.org")
     (mail,) = mails("verify_email")
     assert "http://platform.test/?action=verify&token=" in mail.body
+
+
+# ------------------------------------------------------------------ AT-02 (DEV-668): the old
+# address can undo an email change
+NEW_PASSWORD = "Another-Horse-42"
+
+
+def link_in(mail):
+    found = re.search(r"token=(\S+)", mail.body)
+    assert found is not None, mail.body
+    return found.group(1)
+
+
+def changed_from_verified(site, new="taker@example.org"):
+    """The owner's verified old@ address is replaced by `new`, as by someone with their session."""
+    token = sign_up(site)
+    set_email(token, email="old@example.org")
+    verify_now(site)
+    clear_mail(site)
+    assert set_email(token, email=new).status_code == 200
+    (warning,) = mails("email_changed")
+    assert warning.to_address == "old@example.org" and "?action=undo&token=" in warning.body
+    return token, link_in(warning)
+
+
+def link_post(path, link, **body):
+    """A step from an emailed link: the link's token goes in the body (`post` uses `token` for the
+    sign-in header)."""
+    return Client().post(f"/api/v1/{path}", json.dumps({"token": link, **body}),
+                         content_type="application/json")
+
+
+def undo(link, password=NEW_PASSWORD):
+    return link_post("auth/reset-password", link, password=password)
+
+
+def test_the_old_address_puts_itself_back_with_a_new_password_and_signs_everyone_out(site):
+    session, link = changed_from_verified(site)
+    (check,) = mails("verify_email")
+    answer = undo(link)
+    assert answer.status_code == 200, answer.content
+    cred = credential(site)
+    assert cred.email == "old@example.org" and cred.email_verified_at is not None
+    assert Client().get("/api/v1/me", HTTP_AUTHORIZATION=f"Bearer {session}").status_code == 401
+    assert link_post("auth/verify-email", link_in(check)).status_code in (400, 404, 410, 422)
+    assert QueuedEmail.objects.get(pk=check.pk).state == "cancelled"
+    signed_in = post("auth/login", organization=site.tenant_name, login=LOGIN,
+                     password=NEW_PASSWORD)
+    assert signed_in.status_code == 200
+    with tenant_transaction(site.ctx):
+        assert AuditEvent.objects.filter(action="auth.email_change_undone").count() == 1
+
+
+def test_the_undo_link_works_once_and_not_after_seven_days(site, settings):
+    _, link = changed_from_verified(site)
+    assert undo(link).status_code == 200
+    assert undo(link, "Third-Horse-77").status_code != 200
+    _, later = changed_from_verified_again(site)
+    with tenant_transaction(site.ctx):
+        AuthToken.objects.filter(purpose="undo_email", used_at__isnull=True).update(
+            expires_at=utc_now())
+    assert undo(later).status_code != 200
+
+
+def changed_from_verified_again(site):
+    """With the owner back on old@, a second change of a verified address."""
+    signed = post("auth/login", organization=site.tenant_name, login=LOGIN, password=NEW_PASSWORD)
+    token = signed.json()["token"]
+    clear_mail(site)
+    verify_now(site)
+    assert set_email(token, email="other@example.org", current=NEW_PASSWORD).status_code == 200
+    (warning,) = mails("email_changed")
+    return token, link_in(warning)
+
+
+def test_a_second_change_cannot_take_the_owners_way_back_away(site):
+    session, first = changed_from_verified(site)
+    verify_now(site)                              # whoever changed it confirmed taker@ as well
+    assert set_email(session, email="second@example.org").status_code == 200
+    assert undo(first).status_code == 200         # the owner's link to old@ still works
+    assert credential(site).email == "old@example.org"
+
+
+def test_a_reset_sent_to_the_new_address_no_longer_works_after_the_undo(site):
+    _, link = changed_from_verified(site)
+    verify_now(site)
+    assert post("auth/forgot-password", organization=site.tenant_name, login=LOGIN
+                ).status_code in (200, 202)
+    (reset,) = mails("reset_password")
+    assert reset.to_address == "taker@example.org"
+    assert undo(link).status_code == 200
+    assert undo(link_in(reset), "Fourth-Horse-88").status_code != 200

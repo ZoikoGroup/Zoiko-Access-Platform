@@ -7573,6 +7573,7 @@ def staff_family_requests(request: HttpRequest, auth: trust.Authenticated) -> Ht
         return {
             **_family_json(g),
             "proof_ref": g.get("proof_ref", ""),
+            "child_proof": g.get("child_proof"),        # AT-15: what counts for a child (DEV-667)
             "requested_by": labels.get(g["delegate_ref"], ""),
             "requested_by_name": names.get(owns.get(g["delegate_ref"], "")) or None,
         }

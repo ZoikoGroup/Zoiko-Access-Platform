@@ -12,8 +12,8 @@
   "req_id": "AT-02",
   "group": "Acceptance",
   "title": "Recovery through compromised contact",
-  "status": "partly",
-  "evidence": "Account recovery is a single-use, one-hour link to the verified email (test_email.py, test_change_password.py). A compromised contact is not detected."
+  "status": "met",
+  "evidence": "Account recovery is a single-use, one-hour link to the verified email (test_email.py, test_change_password.py), and changing the address needs the current password. When a verified address is changed, the old address is sent a link (7 days, once) that puts it back as confirmed, sets a new password and signs out every device; every reset or verification link sent to the new address stops working and their waiting emails are cancelled, and a second change cannot cancel the owner's link (DEV-668, test_set_email.py). (updated 2026-12-16)"
  },
  {
   "source": "GHE-06",
@@ -116,8 +116,8 @@
   "req_id": "AT-15",
   "group": "Acceptance",
   "title": "Guardian lacks verified legal basis for minor",
-  "status": "partly",
-  "evidence": "A guardian is approved by a staff member who must say what kind of proof they saw and where it is kept; both are recorded and audited (test_family.py). The legal basis is still the staff member's word: nothing here verifies the document or ties a kind of proof to a relationship."
+  "status": "met",
+  "evidence": "A guardian is approved by a staff member who records what kind of proof they saw and where it is kept (test_family.py). For a child the document must fit the relationship: a parent shows a birth or adoption record or a court order, a legal guardian or anyone else only a court order, and 'other document' never counts; a court order is checked by one member of staff and approved by another. A person whose birth date is not known is treated as a child. The staff screen offers only what counts (DEV-667, test_family.py). The document itself is still checked by a person, not verified electronically. (updated 2026-12-16)"
  },
  {
   "source": "GHE-06",

@@ -83,9 +83,10 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
     EmailTemplate(
         "email_changed", SECURITY, "any", "The email of your Zoiko Access account changed",
         "Hello,\n\nThe email address of your Zoiko Access account was just changed to "
-        "{masked_address}.\n\nIf this was not you, contact your clinic and "
-        "reset your password now." + _SIGN,
-        {"masked_address": _MASKED}),
+        "{masked_address}.\n\nIf this was not you, open this link to put this address back, "
+        "choose a new password and sign out every device (it works once and expires in "
+        "7 days):\n\n{link}\n\nThen contact your clinic." + _SIGN,
+        {"masked_address": _MASKED, "link": _URL}),
     EmailTemplate(
         "invite_staff", SECURITY, "staff",
         "You have been invited to {organization_name} on Zoiko Access",

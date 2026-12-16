@@ -159,6 +159,9 @@ export interface FamilyRequest {
   requested_by_name: string | null;
   proof_kind?: string;
   proof_ref?: string;
+  /** AT-15: for a child, the only documents that count (null: no limit). A court order needs a
+   * second member of staff to approve after it is marked received. */
+  child_proof?: string[] | null;
   /** "age_of_majority": paused because the person came of age; only they can decide. */
   review_reason?: string;
 }

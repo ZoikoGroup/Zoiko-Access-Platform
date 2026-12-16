@@ -387,6 +387,8 @@ class Credential(CellScopedModel):
 class TokenPurpose(models.TextChoices):
     VERIFY_EMAIL = "verify_email", "Verify email"
     RESET_PASSWORD = "reset_password", "Reset password"
+    # Sent to the OLD address when the email changes (GHE-06 AT-02, DEV-668): undoes the change.
+    UNDO_EMAIL = "undo_email", "Undo an email change"
 
 
 class AuthToken(CellScopedModel):
@@ -401,6 +403,8 @@ class AuthToken(CellScopedModel):
     token_hash = models.CharField(max_length=64)
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
+    # An undo link only: the address to put back, encrypted with the customer's key (AT-02).
+    restore_enc = models.TextField(blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [

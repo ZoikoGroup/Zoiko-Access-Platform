@@ -28,6 +28,7 @@ from foundation.outbox import emit
 from foundation.timeutil import Clock, utc_now
 from modules.policy import api as policy
 
+from .age_review import age_on, majority_age
 from .models import PENDING_STATES, Actor, Person, ProxyGrant, ProxyStatus, Status
 from .people import (
     approve_proxy_grant,
@@ -39,7 +40,7 @@ from .people import (
     suspend_proxy_grant,
 )
 from .profile import get_person_profiles, store_profile
-from .services import _audit, _own, assign_role
+from .services import _audit, _own, assign_role, tenant_country
 
 WRITE_PERSON = "write:person"
 RELATIONSHIPS = ("parent", "guardian", "caregiver", "lpa_attorney", "court_deputy")
@@ -48,6 +49,32 @@ RELATIONSHIPS = ("parent", "guardian", "caregiver", "lpa_attorney", "court_deput
 # most a year at a time.
 ADULT_PROOF = {"lpa_attorney": "lpa_health_welfare", "court_deputy": "court_order"}
 ADULT_REVIEW = dt.timedelta(days=365)
+# GHE-06 AT-15 (DEV-667, LEAD DECISION 16 December 2026): the documents that show a legal basis to
+# act for a CHILD, by relationship. A parent shows a birth or adoption record or a court order
+# (parental responsibility); a legal guardian, and anyone else, only a court order. "Other
+# document" never counts for a child. A court order is checked by one member of staff and
+# approved by another, like an adult's attorney (DEV-352). A person whose birth date is not known
+# is treated as a child.
+CHILD_PROOF: dict[str, tuple[str, ...]] = {
+    "parent": ("birth_record", "adoption_record", "court_order"),
+    "guardian": ("court_order",),
+}
+CHILD_PROOF_OTHERWISE = ("court_order",)
+TWO_PERSON_PROOF = "court_order"
+
+
+def child_proof(relationship: str) -> tuple[str, ...]:
+    """The documents that count for this relationship when the person is a child (AT-15)."""
+    return CHILD_PROOF.get(relationship, CHILD_PROOF_OTHERWISE)
+
+
+def is_child(birth_date: str, today: dt.date) -> bool:
+    """Under the age of majority of the bound customer's country. Unknown counts as a child."""
+    try:
+        born = dt.date.fromisoformat(birth_date or "")
+    except ValueError:
+        return True
+    return age_on(born, today) < majority_age(tenant_country(require_context().tenant_id))
 APPROVING_ROLES = frozenset({"R04", "R13"})
 MAX_PENDING_PER_PERSON = 5
 
@@ -71,6 +98,10 @@ def _grant_dict(g: ProxyGrant, names: dict[str, dict[str, str]]) -> dict[str, An
         "proof_kind": g.proof_kind, "proof_ref": g.proof_ref,
         "proof_checked_by": g.proof_checked_by_ref or None,
         "adult": g.relationship_type in ADULT_PROOF,
+        # AT-15: what may be shown for a child, and whether a second member of staff approves.
+        "child_proof": (None if g.relationship_type in ADULT_PROOF
+                        or not is_child(profile.get("birth_date", ""), utc_now().date())
+                        else list(child_proof(g.relationship_type))),
         "review_reason": g.review_reason,     # "age_of_majority": the person is deciding
         "valid_until": g.valid_until.isoformat() if g.valid_until else None,
         "created_at": g.created_at.isoformat(),
@@ -275,6 +306,19 @@ def approve_family_member(
                 until = latest
             elif until > latest:
                 raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["valid_until"])
+        else:
+            born = get_person_profiles([grant.person.public_id]).get(
+                grant.person.public_id, {}).get("birth_date", "")
+            if is_child(born, now.date()):
+                # AT-15 (DEV-667): the document has to fit the relationship to a child.
+                if proof_kind not in child_proof(grant.relationship_type):
+                    raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["proof_kind"])
+                if proof_kind == TWO_PERSON_PROOF:
+                    if (grant.status != ProxyStatus.APPROVAL_PENDING
+                            or not grant.proof_checked_by_ref):
+                        raise ZoikoError(ErrorCode.CONFLICT_VERSION)  # checked first
+                    if grant.proof_checked_by_ref == approver_public_id:
+                        raise ZoikoError(ErrorCode.POLICY_DENIED)    # by someone else
         approve_proxy_grant(
             grant_ref, approver_public_id, valid_until=until, rights=scopes,
             proof_kind=proof_kind, proof_ref=proof_ref, clock=clock)
