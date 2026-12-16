@@ -2,7 +2,7 @@
 
 Updated 2026-12-01 (originally written 2026-11-12 by the developer, from the specification's own acceptance cases). Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
 
-**Totals: 17 met, 21 partly, 2 not built (of 40).**
+**Totals: 17 met, 22 partly, 1 not built (of 40).**
 
 What exists is per-customer sign-in, roles with default-deny rules, guardians with scoped and revocable access, doctors tied to a clinic site, expiring clinician registration records (DEV-417), break-glass emergency access with step-up and admin review (DEV-415), two-person suspension of a customer, and an audit trail. The "not built" rows are single sign-on, external regulator lookups, cross-cell consent and OAuth purposes.
 
@@ -39,7 +39,7 @@ What exists is per-customer sign-in, roles with default-deny rules, guardians wi
 | AT-29 | Overseas support session without transfer authorization | Partly | Support sessions are time-boxed and recorded (DEV-381, DEV-418, test_support_access.py); no location or transfer check. (updated 2026-12-08) |
 | AT-30 | Cross-cell referral missing source consent/authority where relevant | Not built | There is one cell, and a referral only goes to a service of the same customer (`referral.issue`, same tenant), so no referral can cross a cell or a customer boundary and there is nothing to check consent on yet. It becomes buildable with a second cell or cross-customer referrals: the sending side would then need the patient's consent or a recorded authority before the referral leaves (checked 9 December 2026) (updated 2026-12-09) |
 | AT-31 | Source record permission revoked after workflow queued | Partly | Each workflow step re-checks the actor's rights as it is taken (test_orchestration.py). |
-| AT-32 | Unapproved regional instance receives global tenant metadata | Not built | There is one cell, so no regional instance receives global tenant metadata. (Single sign-on, DEV-523/DEV-614, and break-glass access, DEV-415, are built; cross-region identity is not.) (updated 2026-12-14) |
+| AT-32 | Unapproved regional instance receives global tenant metadata | Partly | There are no regional instances (one region, DEV-418). Nothing goes to an address nobody approved (test_egress.py) and no destination can be approved for data kept outside the UK (test_residency.py). (updated 2026-12-09) |
 | AT-33 | Break-glass called in nonactivated country | Partly | Break-glass emergency access (`DEV-415`) requires the `emergency_access` country-pack capability (switched off by default) and is refused without an active pack (`test_batch9_batch10.py`, `test_capability_gate.py`). |
 | AT-34 | Enabled emergency request lacks reason/step-up | Partly | Emergency access refuses requests without a valid clinician role (`R03`), active registration, two-step re-authentication and fixed reason code (`DEV-415`, `test_batch9_batch10.py`). |
 | AT-35 | Emergency session expires before clinical action | Partly | An emergency access session lasts 60 minutes (or ends early) and `EMERGENCY_ACCESS` reads stop once expired or closed (`DEV-415`, `test_batch9_batch10.py`). |

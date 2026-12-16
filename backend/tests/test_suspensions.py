@@ -95,6 +95,19 @@ def sign_in(customer):
         content_type="application/json")
 
 
+def with_token(token, path):
+    return Client().get(f"/api/v1/{path}", HTTP_AUTHORIZATION=f"Bearer {token}")
+
+
+def assert_only_data_rights(customer, token):
+    """Suspended: the administrator still gets in to answer data requests (DEV-603), and nothing
+    else; the session says so."""
+    me = with_token(token, "me")
+    assert me.status_code == 200 and json.loads(me.content)["suspended"] is True, me.content
+    refused = with_token(token, "staff/audit")
+    assert refused.status_code == 403 and "suspended" in refused.content.decode(), refused.content
+
+
 def audits(world, action):
     with tenant_transaction(world.ctx):
         return AuditEvent.objects.filter(action=action).count()
@@ -126,8 +139,10 @@ def test_a_different_person_approves_and_the_customer_is_locked_out(platform, cu
     r = approve(platform, request_id)
     assert r.status_code == 200 and json.loads(r.content)["status"] == "applied"
     assert status_of(customer) == "suspended"
-    assert sign_in(customer).status_code == 401                          # cannot sign in
-    assert Client().get("/api/v1/me", HTTP_AUTHORIZATION=f"Bearer {token}").status_code == 401
+    assert_only_data_rights(customer, token)                             # the open session
+    again = sign_in(customer)
+    assert again.status_code == 200
+    assert_only_data_rights(customer, again.json()["token"])             # and a new one
     dev: dict[str, Any] = {
         "HTTP_AUTHORIZATION": f"Bearer dev:{customer.tenant_public_id}:local:{LOGIN}"}
     assert Client().get("/api/v1/me", **dev).status_code == 401
@@ -144,10 +159,13 @@ def test_the_overview_shows_the_customer_as_suspended(platform, customer):
 def test_reinstating_needs_a_second_person_too_and_brings_everything_back(platform, customer):
     approve(platform, asked(platform, customer))
     request_id = asked(platform, customer, "reinstate", subject="tess")
-    assert status_of(customer) == "suspended" and sign_in(customer).status_code == 401
+    assert status_of(customer) == "suspended"
+    token = sign_in(customer).json()["token"]
+    assert_only_data_rights(customer, token)
     assert approve(platform, request_id, subject="sam").status_code == 200
     assert status_of(customer) == "active"
     assert sign_in(customer).status_code == 200                          # the same account works
+    assert with_token(token, "staff/audit").status_code == 200
 
 
 def test_one_person_cannot_do_both_halves_of_a_reinstatement(platform, customer):

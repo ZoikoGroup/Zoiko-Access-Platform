@@ -266,6 +266,8 @@ def clinic_dict(r: ExchangeRequest) -> dict[str, Any]:
         "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
         "reviewed_version": r.reviewed_version,
         "reviewed_final": reviewed_final(r),                     # AT14 (DEV-493)
+        "critical_reminded_at": (
+            r.critical_reminded_at.isoformat() if r.critical_reminded_at else None),
         # The patient's dispute (DEV-385): "", open, confirmed or not_theirs, and why.
         "dispute": r.dispute_state or None,
         "dispute_reason": r.dispute_reason or None,
@@ -1139,8 +1141,9 @@ def chase_unreviewed_critical(clock: Clock | None = None) -> list[dict[str, str]
             result_at__lte=cutoff,
             critical_reminded_at__isnull=True,
             on_hold_at__isnull=True,
+            withdrawn_at__isnull=True,       # withdrawn, held or disputed: cannot be reviewed
             **_scope(),
-        ).values_list("id", flat=True)
+        ).exclude(dispute_state="open").values_list("id", flat=True)
     )
     chased: list[dict[str, str]] = []
     for row_id in ids:

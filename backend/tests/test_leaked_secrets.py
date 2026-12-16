@@ -1,5 +1,6 @@
 """A secret caught by the log filter raises a security incident (GHE-20 B-05, DEV-625)."""
 import json
+from typing import Any
 
 import pytest
 
@@ -36,7 +37,7 @@ def test_ordinary_and_already_redacted_lines_count_nothing():
 
 
 def test_reporting_hands_the_counts_over_once():
-    seen = []
+    seen: list[Any] = []
     log_redaction.set_reporter(seen.append)
     try:
         logged("key %s", SECRET)

@@ -1,6 +1,7 @@
 """Real texts go only to a market a signed country pack has switched on (GHE-16 TC01, TC07;
 DEV-228). The development stand-in sends nothing real, so it is not checked."""
 import json
+from typing import Any
 
 import pytest
 
@@ -11,6 +12,12 @@ from tests.test_emergency_number import set_country
 from tests.test_packs import full, signed, step
 from tests.test_phone_check import NUMBER, give_phone
 from tests.test_platform import Platform
+
+
+def _note(into: list[Any], item: Any, answer: Any) -> Any:
+    """Note what was handed over, then answer as the real call would."""
+    into.append(item)
+    return answer
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
 
@@ -96,7 +103,7 @@ def send_now():
     from modules.comms.breaker_alerts import send_texts_and_alert
 
     went: list[str] = []
-    sent = send_texts_and_alert(send=lambda number, body: went.append(number) or "ref-1")
+    sent = send_texts_and_alert(send=lambda number, body: _note(went, number, "ref-1"))
     return sent, went
 
 
@@ -108,7 +115,7 @@ def test_a_text_queued_before_the_pack_was_suspended_is_withdrawn_not_sent(world
     assert send_now() == (0, [])
     (row,) = QueuedText.objects.filter(kind="phone_check")
     assert (row.state, row.last_error, row.body) == ("failed", "market_off", "")
-    assert NUMBER.replace(" ", "") not in row.to_number                           # masked, like any ended text
+    assert NUMBER.replace(" ", "") not in row.to_number    # masked, like any ended text
 
 
 def test_while_the_pack_stands_a_queued_text_goes(world, p, real_texts):

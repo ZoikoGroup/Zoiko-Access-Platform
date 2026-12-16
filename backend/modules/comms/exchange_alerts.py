@@ -22,6 +22,7 @@ from .push import push_to_login
 
 CRITICAL_KIND = "critical_result"
 DUTY_KIND = "critical_result_duty"
+REMINDER_KIND = "critical_result_reminder"      # T-59: the chase's own wording (DEV-606)
 ESCALATION_KIND = "hold_escalation"
 ESCALATION_EVERY_SECONDS = 3600.0
 ADMIN_ROLE = "R13"
@@ -44,7 +45,7 @@ def alert_duty_doctors(partner_ref: str, orderer_ref: str) -> int:
     return queued
 
 
-def alert_critical_result(orderer_ref: str, request_ref: str = "") -> int:
+def alert_critical_result(orderer_ref: str, request_ref: str = "", reminder: bool = False) -> int:
     """Tell the person who placed an order that its result came back critical. Runs with the
     CLINIC's tenant bound, inside a transaction. Returns 1 if an email was queued. When no channel
     can reach them, the clinic's staff are told to reach the doctor another way (DEV-381)."""
@@ -61,7 +62,8 @@ def alert_critical_result(orderer_ref: str, request_ref: str = "") -> int:
         if not texted:
             _urgent_route_unavailable(orderer_ref, request_ref)
         return texted  # no confirmed address: the red mark on their page remains
-    mail = queue_email(kind=CRITICAL_KIND, to_address=address, values={
+    kind = REMINDER_KIND if reminder else CRITICAL_KIND
+    mail = queue_email(kind=kind, to_address=address, values={
         "doctor_app_url": str(settings.CLINICIAN_APP_URL),
         "staff_app_url": str(settings.STAFF_APP_URL)})
     if not texted:          # TC62 (DEV-458): the email is the only route; watch it

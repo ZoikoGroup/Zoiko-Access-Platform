@@ -1,63 +1,120 @@
-# ruff: noqa: F811  (pytest fixtures imported from another test file are named as arguments)
-"""GHE-04 AT-30 (DEV-657): offboarding keeps the patients' data rights. While a customer is
-suspended its patients may still sign in, but only to see, make and withdraw their data requests;
-everything else waits for reinstatement. Its staff, and every other kind of login, stay out."""
+"""A suspended organization gives no care, and people keep their rights over their data
+(GHE-04 AT-30; DEV-603): patients and the administrator may still sign in, for data requests
+only."""
 import json
+from typing import Any
 
 import pytest
+from django.test import Client
 
 from foundation.cell_context import tenant_transaction
 from modules.trust import api as trust
-from modules.trust.models import Status, Tenant
-from tests.test_rights import dev_login, file, filed, mine, p  # noqa: F401
+from modules.trust.models import Actor, Credential, Tenant
+from tests.test_clinician import Practice
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
 
-
-def suspend(p, status=Status.SUSPENDED):
-    Tenant.objects.filter(public_id=p.clinic.tenant_public_id).update(status=status)
+PASSWORD = "Correct-Horse-9"
 
 
-def test_a_patient_of_a_suspended_clinic_can_still_make_and_see_a_data_request(p):
-    suspend(p)
-    me = p.get("me", subject="pat")
-    assert me.status_code == 200 and json.loads(me.content)["limited"] is True
-    made = filed(p)
-    assert [r["id"] for r in mine(p)] == [made["id"]]
-    r = p.post(f"rights/{made['id']}/withdraw", {"note": "Sorted it out another way"},
-               subject="pat")
+@pytest.fixture(autouse=True)
+def dev_login(settings):
+    settings.DEBUG = True
+    settings.DEV_AUTH_STUB = True
+
+
+@pytest.fixture
+def p():
+    practice = Practice()
+    practice.login("boss", trust.ActorType.FACILITY_USER, "R13")
+    with tenant_transaction(practice.clinic.ctx):
+        for subject in ("pat", "boss", "ops"):
+            actor = Actor.objects.get(tenant_id=practice.clinic.ctx.tenant_id, subject=subject)
+            trust.set_password(actor.public_id, login=subject, password=PASSWORD, by="system")
+    return practice
+
+
+def set_status(p, status):
+    Tenant.objects.filter(id=p.clinic.ctx.tenant_id).update(status=status)
+
+
+def sign_in(p, who, password=PASSWORD):
+    return Client().post("/api/v1/auth/login", json.dumps(
+        {"organization": p.clinic.tenant_name, "login": who, "password": password}),
+        content_type="application/json")
+
+
+def call(token, path, body=None):
+    headers: dict[str, Any] = {"HTTP_AUTHORIZATION": f"Bearer {token}"}
+    if body is None:
+        return Client().get(f"/api/v1/{path}", **headers)
+    return Client().post(f"/api/v1/{path}", json.dumps(body), content_type="application/json",
+                         **headers)
+
+
+def token(p, who):
+    r = sign_in(p, who)
     assert r.status_code == 200, r.content
+    return r.json()["token"]
 
 
-@pytest.mark.parametrize("path", ["bookings", "messages/threads", "my/emergency", "my/prescriptions"])
-def test_everything_else_waits_for_reinstatement(p, path):
-    suspend(p)
-    r = p.get(path, subject="pat")
-    assert r.status_code == 403
-    assert json.loads(r.content)["fields"] == ["customer_suspended"]
+def refused(response):
+    return response.status_code == 403 and "suspended" in json.dumps(response.json().get("fields"))
 
 
-def test_the_clinics_staff_stay_locked_out(p):
-    suspend(p)
-    for who in ("ops", "boss", "doc"):
-        assert p.get("me", subject=who).status_code == 401
-        assert p.get("staff/rights", subject=who).status_code == 401
+def test_a_patient_can_still_ask_about_their_data_and_download_it(p):
+    set_status(p, trust.Status.SUSPENDED)
+    mine = token(p, "pat")
+    assert call(mine, "me").json()["suspended"] is True
+    made = call(mine, "rights", {"type": "access", "note": "Please send my records"})
+    assert made.status_code == 201, made.content
+    assert [r["id"] for r in call(mine, "rights").json()["requests"]] == [
+        made.json()["request"]["id"]]
+    assert call(mine, "my/export").status_code == 200
+    # no care: everything else is refused
+    for path in ("bookings", "my/health", "notifications"):
+        assert refused(call(mine, path)), path
 
 
-def test_an_ended_customer_lets_nobody_in_and_reinstating_lifts_the_limit(p):
-    suspend(p, Status.ENDED)
-    assert p.get("me", subject="pat").status_code == 401
-    suspend(p, Status.ACTIVE)
-    me = json.loads(p.get("me", subject="pat").content)
-    assert me["limited"] is False
-    assert p.get("bookings", subject="pat").status_code == 200
+def test_the_administrator_answers_requests_and_can_do_nothing_else(p):
+    set_status(p, trust.Status.SUSPENDED)
+    case = call(token(p, "pat"), "rights", {"type": "access"}).json()["request"]["id"]
+    boss = token(p, "boss")
+    assert [r["id"] for r in call(boss, "staff/rights").json()["requests"]] == [case]
+    for step in ("start", "verify", "complete"):
+        r = call(boss, f"staff/rights/{case}/{step}", {"note": "Sent by post"})
+        assert r.status_code == 200, (step, r.content)
+    assert refused(call(boss, "staff/dashboard"))
+    assert refused(call(boss, "staff/patients"))
 
 
-def test_the_clinic_sees_the_request_when_it_is_reinstated(p):
-    suspend(p)
-    made = filed(p)
-    suspend(p, Status.ACTIVE)
-    staff = json.loads(p.get("staff/rights", subject="boss").content)["requests"]
-    assert [r["id"] for r in staff] == [made["id"]]
+def test_other_staff_cannot_sign_in_and_the_attempt_locks_nothing(p):
+    before = token(p, "ops")
+    set_status(p, trust.Status.SUSPENDED)
+    for _ in range(12):
+        assert sign_in(p, "ops").status_code == 401
+    assert call(before, "me").status_code == 401           # an open session stops too
     with tenant_transaction(p.clinic.ctx):
-        assert trust.organization_names()
+        cred = Credential.objects.get(tenant_id=p.clinic.ctx.tenant_id, login="ops")
+        assert cred.failed_attempts == 0 and cred.locked_until is None
+    set_status(p, trust.Status.ACTIVE)
+    assert sign_in(p, "ops").status_code == 200
+
+
+def test_an_open_patient_session_is_cut_down_and_comes_back_on_reinstatement(p):
+    mine = token(p, "pat")
+    assert call(mine, "bookings").status_code == 200
+    set_status(p, trust.Status.SUSPENDED)
+    assert refused(call(mine, "bookings"))
+    assert sign_in(p, "pat", "not-the-password-1").status_code == 401
+    set_status(p, trust.Status.ACTIVE)
+    assert call(mine, "bookings").status_code == 200
+    assert call(mine, "me").json()["suspended"] is False
+
+
+def test_nobody_new_can_register_with_a_suspended_organization(p):
+    set_status(p, trust.Status.SUSPENDED)
+    r = Client().post("/api/v1/auth/register", json.dumps(
+        {"organization": p.clinic.tenant_name, "login": "new@example.org", "password": PASSWORD}),
+        content_type="application/json")
+    assert r.status_code == 403

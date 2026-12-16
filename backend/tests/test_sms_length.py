@@ -1,6 +1,8 @@
 """GHE-16 TC35 (DEV-628): a text in a non-Latin script is counted in Unicode parts (70, 67 once
 split), not 160; a translation too long for three parts goes in approved English instead. The
 Urdu here is test-only wording, not approved text."""
+from typing import Any
+
 import pytest
 
 from foundation import message_locales as locales
@@ -48,7 +50,8 @@ def urdu(monkeypatch):
 
 
 def test_the_approval_screen_shows_the_parts(urdu):
-    rows = {r["key"]: r for r in catalogue() if r["channel"] == "text"}
+    every: list[Any] = catalogue()
+    rows = {r["key"]: r for r in every if r["channel"] == "text"}
     assert rows["code"]["length"]["encoding"] == GSM7 and rows["code"]["length"]["parts"] == 1
     urdu_row = rows["code:ur"]["length"]
     assert urdu_row["encoding"] == UCS2 and urdu_row["fits"] is True
@@ -71,7 +74,7 @@ def test_a_translation_too_long_for_three_parts_goes_in_english(monkeypatch, cap
     long_urdu = "آپ کا کوڈ {code} ہے۔ " + "ا" * 220
     monkeypatch.setattr(locales, "AVAILABLE", ("en", "ur"))
     monkeypatch.setattr(locales, "TEXTS", {"ur": {"code": long_urdu}})
-    row = next(r for r in catalogue() if r["key"] == "code:ur")
+    row: Any = next(r for r in catalogue() if r["key"] == "code:ur")
     assert row["length"]["fits"] is False and row["length"]["parts"] > MAX_PARTS
     world = World()
     with tenant_transaction(world.ctx):

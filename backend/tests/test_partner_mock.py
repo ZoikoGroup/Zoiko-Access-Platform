@@ -145,7 +145,7 @@ def test_each_case_checks_out_or_fails_as_it_says():
 # ------------------------------------------------------------------ over HTTP
 @pytest.fixture
 def serving():
-    slept = []
+    slept: list[float] = []
     server = ThreadingHTTPServer(("127.0.0.1", 0),
                                  mock.handler_for(receiver(), 6.0, sleep=slept.append))
     threading.Thread(target=server.serve_forever, daemon=True).start()

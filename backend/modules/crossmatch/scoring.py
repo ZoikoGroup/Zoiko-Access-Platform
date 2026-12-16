@@ -52,7 +52,7 @@ def band(total: float) -> str:
 def score(comparison: dict[str, str]) -> dict[str, Any]:
     """The score of one comparison ({detail: agree | disagree | unknown}), with one reason per
     detail so the reviewer sees exactly what made it."""
-    reasons = []
+    reasons: list[dict[str, Any]] = []
     for field in FIELDS:
         outcome = comparison.get(field, UNKNOWN)
         if outcome not in (AGREE, DISAGREE):

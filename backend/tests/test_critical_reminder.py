@@ -1,5 +1,6 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
-"""T-59 (DEV-606): a CRITICAL result nobody has reviewed is chased, through our own channels.
+"""T-59 (DEV-606, with DEV-598 merged in): a CRITICAL result nobody has reviewed is chased, through
+our own channels.
 
 An hour after it arrived, the person who ordered it is alerted again (once per version), the
 request says so on the clinic's list and the doctor's page, and the clinic's home screen counts it
@@ -13,6 +14,7 @@ from datetime import timedelta
 import pytest
 
 from foundation.cell_context import tenant_transaction
+from foundation.timeutil import utc_now
 from modules.exchange import jobs
 from modules.exchange.models import CRITICAL_REMIND_MINUTES, ExchangeRequest
 from tests.test_exchange import (
@@ -58,7 +60,10 @@ def test_an_unreviewed_critical_result_is_chased_once_after_an_hour(world):
 
     _age(platform, request_id, 61)
     assert jobs.chase_critical_all() == 1 and jobs.chase_critical_all() == 0  # once only
-    assert len(mails("critical_result")) == 2                      # alerted again
+    assert len(mails("critical_result")) == 1                      # the first alert stands
+    [reminder] = mails("critical_result_reminder")                  # alerted again, in its words
+    assert reminder.to_address == "desk@clinic.test"
+    assert "Haemoglobin" not in reminder.subject + reminder.body   # no result values
     assert _row(clinic, request_id)["critical_overdue"] is True and _overdue(clinic) == 1
     hist = body(clinic.get(f"exchange/requests/{request_id}/history", subject="ops"))["history"]
     assert hist[-1]["what"] == "critical_reminder"
@@ -105,3 +110,35 @@ def test_a_failed_alert_still_leaves_it_overdue_for_staff(world, monkeypatch):
     monkeypatch.setattr(comms, "alert_critical_result", broken)
     assert jobs.chase_critical_all() == 1
     assert _overdue(clinic) == 1
+
+
+# ------------------------------------------------------------------ merged from main (DEV-598)
+def test_a_withdrawn_held_or_disputed_result_is_not_chased(world):
+    """One that cannot be reviewed is left out: the clinic sees why on its own screens."""
+    platform, clinic, lab = world
+    request_id = delivered_with(clinic, lab, "critical")
+    _age(platform, request_id, 120)
+    for change in ({"on_hold_at": utc_now()}, {"on_hold_at": None, "withdrawn_at": utc_now()},
+                   {"withdrawn_at": None, "dispute_state": "open"}):
+        with tenant_transaction(platform.ctx):
+            ExchangeRequest.objects.filter(public_id=request_id).update(**change)
+        assert jobs.chase_critical_all() == 0, change
+    assert mails("critical_result_reminder") == []
+    with tenant_transaction(platform.ctx):
+        ExchangeRequest.objects.filter(public_id=request_id).update(dispute_state="")
+    assert jobs.chase_critical_all() == 1                          # reviewable again: chased
+
+
+def test_with_no_confirmed_address_the_clinic_is_told_to_reach_them(world):
+    from modules.comms import api as comms
+
+    platform, clinic, lab = world
+    request_id = delivered_with(clinic, lab, "critical")           # nobody has a confirmed address
+    with tenant_transaction(clinic.clinic.ctx):
+        before = len(comms.open_urgent_failures())
+    _age(platform, request_id, 61)
+    assert jobs.chase_critical_all() == 1
+    assert mails("critical_result_reminder") == []
+    with tenant_transaction(clinic.clinic.ctx):
+        assert len(comms.open_urgent_failures()) > before         # reach the doctor another way
+    assert _row(clinic, request_id)["critical_reminded_at"]       # the doctor's page says so

@@ -12,6 +12,7 @@ Then a fresh worker run picks up what was left. What must hold:
   crash stopped BEFORE the server had it is sent exactly once.
 """
 import datetime as dt
+from typing import Any
 
 import pytest
 from django.core import mail
@@ -22,6 +23,12 @@ from foundation.cell_context import tenant_transaction
 from foundation.models import MailState, QueuedEmail, QueuedText
 from foundation.timeutil import FixedClock
 from tests.test_policy import World
+
+
+def _note(into: list[Any], item: Any, answer: Any) -> Any:
+    """Note what was handed over, then answer as the real call would."""
+    into.append(item)
+    return answer
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
 
@@ -122,17 +129,17 @@ def test_a_crash_after_the_server_accepted_resends_once_never_more(world, monkey
 # ------------------------------------------------------------------ text
 def test_a_text_queued_before_a_crash_is_sent_once(world):
     queue_one_text(world)
-    calls = []
+    calls: list[str] = []
     clock = FixedClock(START)
-    assert texts.send_due_texts(clock=clock, send=lambda n, b: calls.append(n) or "SM1") == 1
-    assert texts.send_due_texts(clock=clock, send=lambda n, b: calls.append(n) or "SM2") == 0
+    assert texts.send_due_texts(clock=clock, send=lambda n, b: _note(calls, n, "SM1")) == 1
+    assert texts.send_due_texts(clock=clock, send=lambda n, b: _note(calls, n, "SM2")) == 0
     assert calls == [NUMBER]
 
 
 def test_a_crash_while_claiming_a_text_rolls_back(world, monkeypatch):
     queue_one_text(world)
     clock = FixedClock(START)
-    calls = []
+    calls: list[str] = []
 
     def dying_save(self, *args, **kwargs):
         raise Crash
@@ -141,7 +148,7 @@ def test_a_crash_while_claiming_a_text_rolls_back(world, monkeypatch):
     crashes(lambda: texts.send_due_texts(clock=clock, send=lambda n, b: calls.append(n)))
     monkeypatch.setattr(QueuedText, "save", real_save)
     assert QueuedText.objects.get().state == MailState.QUEUED and calls == []
-    assert texts.send_due_texts(clock=clock, send=lambda n, b: calls.append(n) or "SM1") == 1
+    assert texts.send_due_texts(clock=clock, send=lambda n, b: _note(calls, n, "SM1")) == 1
     assert calls == [NUMBER]
 
 
@@ -149,7 +156,7 @@ def test_a_crash_while_claiming_a_text_rolls_back(world, monkeypatch):
 def test_a_crash_while_handing_a_text_over_never_texts_twice(world, provider_had_it):
     queue_one_text(world)
     clock = FixedClock(START)
-    calls = []
+    calls: list[str] = []
 
     def dying(number, body):
         if provider_had_it:
@@ -159,7 +166,7 @@ def test_a_crash_while_handing_a_text_over_never_texts_twice(world, provider_had
     row = QueuedText.objects.get()
     assert row.state == MailState.SENDING and row.last_error == texts.HANDED_OVER
     clock.advance(texts.CLAIM_FOR + dt.timedelta(seconds=1))
-    assert texts.send_due_texts(clock=clock, send=lambda n, b: calls.append(n) or "SM9") == 0
+    assert texts.send_due_texts(clock=clock, send=lambda n, b: _note(calls, n, "SM9")) == 0
     row = QueuedText.objects.get()
     assert row.state == MailState.SENT and row.last_error == texts.UNCONFIRMED
     assert row.body == "" and NUMBER not in row.to_number                 # wiped and masked

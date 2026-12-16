@@ -74,7 +74,8 @@ def chase_critical_all() -> int:
     for item in chased:
         try:
             with tenant_transaction(trust.context_for(item["clinic"])):
-                comms.alert_critical_result(item["orderer"], request_ref=item["request"])
+                comms.alert_critical_result(item["orderer"], request_ref=item["request"],
+                                            reminder=True)
         except Exception as exc:  # noqa: BLE001 - one clinic's failure never stops the others
             logging.getLogger("zoiko.alerts").warning(
                 "critical reminder failed: %s", type(exc).__name__)

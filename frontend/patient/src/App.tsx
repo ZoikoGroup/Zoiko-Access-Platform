@@ -1,7 +1,7 @@
 import { ReadOnlyBanner } from "@shared/readOnly";
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
-import { ApiError, resendVerification, getBookings, getCoverage, getMe, getAllProfiles, getActingFor, getProfiles, setActingFor, getReferrals, getWaitlist, getNotifications, loadSession, setSession, signOutEverywhere, type Booking, type Me, type Notice, type CoverageRow, type ProfileRow, type Referral, type Session, type WaitEntry } from "./api";
+import { ApiError, downloadMyData, resendVerification, getBookings, getCoverage, getMe, getAllProfiles, getActingFor, getProfiles, setActingFor, getReferrals, getWaitlist, getNotifications, loadSession, setSession, signOutEverywhere, type Booking, type Me, type Notice, type CoverageRow, type ProfileRow, type Referral, type Session, type WaitEntry } from "./api";
 import { displayName } from "./format";
 import { Appointments } from "./pages/Appointments";
 import { CareTeam } from "./pages/CareTeam";
@@ -126,10 +126,7 @@ export default function App() {
   const refresh = useCallback(async () => {
     try {
       const first = await getMe();
-      if (first.limited) {          // AT-30: a suspended clinic; nothing else would answer
-        setMe(first); setAsOf(Date.now()); setError("");
-        return;
-      }
+      if (first.suspended) { setMe(first); setError(""); return; }   // nothing else may be asked for
       const [who, list, inbox, sent, queue, mine, cover, all] = await Promise.all([
         getMe(), getBookings(), getNotifications(), getReferrals(), getWaitlist(), getProfiles(),
         getCoverage(), getAllProfiles()]);
@@ -169,9 +166,13 @@ export default function App() {
     return <SignIn onSignedIn={(s) => { setSession(s); setSessionState(s); }} />;
   }
 
+  if (me?.suspended) {
+    return <Suspended tenant={me.tenant} onSignOut={() => { void signOutEverywhere().then(forget); }} />;
+  }
+
   const item = NAV.find((n) => n.id === page) ?? NAV[0];
   const off = me?.switched_off ?? [];
-  const visibleNav = me?.limited ? [] : NAV.filter((n) => !n.capability || !off.includes(n.capability));
+  const visibleNav = NAV.filter((n) => !n.capability || !off.includes(n.capability));
   // The patient's own saved name (My Profile) when there is one; otherwise a name made from the login.
   const ownName = everyone.find((x) => x.own)?.name.trim() ?? profiles.find((x) => x.own)?.name.trim() ?? "";
   const label = (x: ProfileRow) => (x.own ? t("pat.act.me") : x.name.trim() || t("pat.act.unnamed"));
@@ -182,7 +183,6 @@ export default function App() {
   const name = ownName ? ownName.split(" ")[0] : displayName(session.login);
   let body;
   if (!me) body = <div className="notice">Loading…</div>;
-  else if (me.limited) body = <><div className="notice" role="status">{t("pat.shell.suspended")}</div><RightsRequests /></>;
   else if (!LIVE.includes(page)) body = <Planned title={item.label} waitsFor={item.waitsFor ?? ""} />;
   else if (item.capability && off.includes(item.capability)) body = <SwitchedOff label={item.label} />;
   else if (page === "find") body = <FindCare key={`${findQuery}|${findService}`} initialQuery={findQuery} initialService={findService} me={me} waiting={waiting} profiles={profiles} onBooked={refresh} goTo={setPage} />;
@@ -269,6 +269,24 @@ export default function App() {
         <div key={acting || "everyone"}>{body}</div>
       </main>
     </div>
+  );
+}
+
+/** The clinic is suspended (AT-30, DEV-603): no care is offered, but a patient can still ask about
+ *  their data and download it. */
+function Suspended({ tenant, onSignOut }: { tenant: string; onSignOut: () => void }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <main className="content suspended-page" id="main" tabIndex={0}>
+      <div className="notice" role="status">
+        <b>{t("suspended.title", { tenant })}</b>
+        <p>{t("suspended.patient")}</p>
+        <button className="btn" onClick={() => { setFailed(false); downloadMyData().catch(() => setFailed(true)); }}>{t("suspended.download")}</button>{" "}
+        <button className="btn ghost" onClick={onSignOut}>{t("common.signOut")}</button>
+        {failed && <p role="alert">{t("common.didNotWork")}</p>}
+      </div>
+      <RightsRequests />
+    </main>
   );
 }
 

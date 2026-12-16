@@ -25,6 +25,7 @@ import hmac
 import json
 import re
 import secrets
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -240,6 +241,17 @@ def must_set_up_two_step(tenant: Tenant, actor: Actor, cred: Credential) -> bool
             and cred.totp_enabled_at is None)
 
 
+# GHE-04 AT-30 (DEV-603): suspending a customer stops new care but not people's rights over their
+# data. While suspended, only these may still sign in, and the session they get is restricted: the
+# views it may use are marked `while_suspended` (api/support.py), everything else is refused.
+SIGN_IN_WHILE_SUSPENDED = (Status.ACTIVE, Status.SUSPENDED)
+
+
+def may_use_while_suspended(actor_type: str, roles: Iterable[str]) -> bool:
+    """A patient (their own requests and download) or an administrator (who answers them)."""
+    return actor_type == ActorType.PATIENT or "R13" in roles
+
+
 def _fail() -> ZoikoError:
     return ZoikoError(ErrorCode.UNAUTHENTICATED)
 
@@ -288,18 +300,6 @@ def second_step_for(tenant: Tenant, cred: Credential, *, remember: bool, now: dt
 
 
 # ------------------------------------------------------------------ login and sign-out
-# GHE-04 AT-30 (DEV-657): a customer that is suspended keeps its patients' data rights. Its
-# patients may still sign in, and the API then lets them reach only their data requests
-# (api/support.py, LIMITED_ROUTES). Staff, and every other kind of login, stay locked out.
-SIGN_IN_STATUSES = (Status.ACTIVE, Status.SUSPENDED)
-
-
-def may_sign_in(tenant: Tenant, actor: Actor) -> bool:
-    """A login of an active customer, or a patient of a suspended one (AT-30)."""
-    return tenant.status == Status.ACTIVE or (
-        tenant.status == Status.SUSPENDED and actor.actor_type == ActorType.PATIENT)
-
-
 def login(
     *, tenant_name: str, login: str, password: str, remember: bool = False,
     clock: Clock | None = None,
@@ -313,7 +313,7 @@ def login(
     tenant = (
         Tenant.objects.filter(
             cell_id=settings.ZOIKO_CELL_ID, name__iexact=tenant_name.strip(),
-            status__in=SIGN_IN_STATUSES)
+            status__in=SIGN_IN_WHILE_SUSPENDED)
         .first() if tenant_name.strip() else None
     )
     if tenant is None or not login_id or not isinstance(password, str) or not password:
@@ -335,7 +335,11 @@ def login(
             password_ok = verify_password(cred.password_hash, password)
             actor = cred.actor
             usable = (password_ok and not locked and actor.status == Status.ACTIVE
-                      and not login_of_deceased(actor) and may_sign_in(tenant, actor))
+                      and not login_of_deceased(actor))
+            shut_out = usable and tenant.status == Status.SUSPENDED and not (
+                may_use_while_suspended(
+                    actor.actor_type, [r for r, _ in active_roles(actor.public_id, at=now)]))
+            usable = usable and not shut_out
             from .sso_rule import refuses_password  # noqa: PLC0415 - sso imports this module
 
             if usable and refuses_password(tenant, actor):
@@ -353,6 +357,8 @@ def login(
                 result = LoginResult(
                     "", now + SECOND_STEP_LIFETIME, actor.public_id, actor.actor_type, login_id,
                     tenant.public_id, tenant.name, tenant.type, [], second_step_ticket=ticket)
+            elif shut_out:      # the password was right: nothing counts towards a lockout
+                _audit(actor.public_id, "auth.login", AuditOutcome.DENIED, "tenant_suspended")
             elif usable:
                 cred.failed_attempts, cred.locked_until, cred.last_login_at = 0, None, now
                 cred.save(update_fields=["failed_attempts", "locked_until", "last_login_at",
@@ -467,7 +473,7 @@ def _checked(claims: TokenClaims, clock: Clock | None) -> Authenticated:
 
     tenant = Tenant.objects.filter(
         public_id=claims.tenant, cell_id=settings.ZOIKO_CELL_ID,
-        status__in=SIGN_IN_STATUSES).first()
+        status__in=SIGN_IN_WHILE_SUSPENDED).first()
     if tenant is None:
         raise _fail()
     ctx = build_context(tenant.id)
@@ -485,13 +491,16 @@ def _checked(claims: TokenClaims, clock: Clock | None) -> Authenticated:
         ended = cred is not None and claims.session != "" and not _session_in_use(
             cred, claims.session, utc_now(clock))
     if (cred is None or cred.actor.status != Status.ACTIVE or cred.session_epoch != claims.epoch
-            or deceased or ended or not may_sign_in(tenant, cred.actor)):
+            or deceased or ended):
+        raise _fail()
+    restricted = tenant.status == Status.SUSPENDED
+    if restricted and not may_use_while_suspended(cred.actor.actor_type, roles):
         raise _fail()
     return Authenticated(
         ctx, cred.actor.public_id, cred.actor.actor_type, tenant.name, tenant.type, roles,
         second_step_at=claims.second_step_at, two_step_on=cred.totp_enabled_at is not None,
         must_set_up_two_step=must_set_up_two_step(tenant, cred.actor, cred),
-        session_ref=claims.session, limited=tenant.status == Status.SUSPENDED)
+        session_ref=claims.session, restricted=restricted)
 
 
 # ------------------------------------------------------------------ sign-in sessions (DEV-440)

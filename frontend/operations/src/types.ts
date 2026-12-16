@@ -94,6 +94,7 @@ export interface PatientRow {
 }
 
 export interface Me {
+  suspended?: boolean;   // data requests only (DEV-603)
   actor: string;
   type: string;
   tenant: string;

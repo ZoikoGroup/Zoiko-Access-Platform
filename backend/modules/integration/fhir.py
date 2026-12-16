@@ -890,8 +890,8 @@ def _checked_units(
         with tenant_transaction(_platform_ctx()):
             for i in numbers:
                 v, unit = values[i], fhir_validator.unit_of(observations[i].get("valueQuantity"))
-                rules = (codemap.unit_rules(v["code"]) if v["code"]
-                         else {"target": "", "factors": {}})
+                rules: dict[str, Any] = (codemap.unit_rules(v["code"]) if v["code"]
+                                         else {"target": "", "factors": {}})
                 target, factors = rules["target"], rules["factors"]
                 if not unit:
                     if target or strict:

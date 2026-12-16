@@ -83,23 +83,18 @@ def require_feature(capability: str) -> None:
     capability_gate.require(capability, require_context().tenant_id)
 
 
-# GHE-04 AT-30 (DEV-657): all a patient of a SUSPENDED customer may reach. Their data rights stay
-# theirs while the clinic is suspended: they can see, make and withdraw data requests, and see who
-# they are and sign out. Everything else (bookings, messages, records) waits for reinstatement.
-LIMITED_ROUTES = frozenset({
-    "me", "auth/logout", "auth/sessions", "auth/sessions/<str:session_id>/end",
-    "rights", "rights/<str:case_id>/withdraw",
-})
-
-
 def endpoint(
-    *methods: str, during_set_up: bool = False,
+    *methods: str, during_set_up: bool = False, while_suspended: bool = False,
 ) -> Callable[[View], Callable[..., HttpResponse]]:
     """Wrap a view: only these methods, only a logged-in actor, tenant bound for its duration.
 
     A staff login whose customer requires two-step sign-in, and who has not set it up yet, may use
     only the views marked `during_set_up` (setting it up, who am I, sign out): everything else is
-    STEP_UP_REQUIRED with the field "two_step_set_up" (DEV-380)."""
+    STEP_UP_REQUIRED with the field "two_step_set_up" (DEV-380).
+
+    While a customer is suspended, only the views marked `while_suspended` answer (signing in and
+    out, and data-rights requests): everything else is POLICY_DENIED with the field "suspended"
+    (DEV-603)."""
 
     def wrap(view: View) -> Callable[..., HttpResponse]:
         @wraps(view)
@@ -110,13 +105,10 @@ def endpoint(
                 return response
             header = request.headers.get("Authorization") or ""
             auth = trust.authenticate(header or None)
+            if auth.restricted and not while_suspended:
+                raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["suspended"])
             if auth.must_set_up_two_step and not during_set_up:
                 raise ZoikoError(ErrorCode.STEP_UP_REQUIRED, fields=["two_step_set_up"])
-            if auth.limited:
-                match = getattr(request, "resolver_match", None)
-                route = (match.route if match is not None else "").removeprefix("api/v1/")
-                if route not in LIMITED_ROUTES:
-                    raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["customer_suspended"])
             # Is this feature switched on for the customer's market (DEV-383)? One table, every
             # endpoint: api/capability_gate.py.
             from .capability_gate import check as capability_check
