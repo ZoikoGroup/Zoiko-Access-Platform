@@ -72,10 +72,11 @@ def mask_address(address: str) -> str:
 
 
 def queue_email(*, kind: str, to_address: str, values: dict[str, str] | None = None,
-                language: str = "") -> QueuedEmail:
+                language: str = "", grant_ref: str = "") -> QueuedEmail:
     """Queue one email built from the approved template named `kind`, filling only its gaps, in
     the recipient's `language` when it has a translation (DEV-408), else English. Call inside the
-    transaction that makes it necessary. An unapproved template version is held."""
+    transaction that makes it necessary. An unapproved template version is held. `grant_ref` names
+    the guardian access the email rests on, if any (withdraw_for_grant, AT-17)."""
     from .message_templates import render_email
     from .template_policy import HOLD, decide
 
@@ -95,9 +96,23 @@ def queue_email(*, kind: str, to_address: str, values: dict[str, str] | None = N
 
     return QueuedEmail.objects.create(
         batch_ref=current_batch(), kind=kind, to_address=address, subject=cleaned, body=body,
-        template_key=template.key, template_version=template.version,
+        template_key=template.key, template_version=template.version, grant_ref=grant_ref[:22],
         state=MailState.HELD if held else MailState.QUEUED,
         content_digest=hashlib.sha256(f"{cleaned}\n{body}".encode()).hexdigest())
+
+
+def withdraw_for_grant(grant_ref: str) -> int:
+    """Cancel every email still waiting (queued or held) that rests on this guardian access: the
+    access was ended or suspended (GHE-06 AT-17, DEV-666). One already being sent cannot be taken
+    back. Wiped and masked as after a send. Returns how many."""
+    if not grant_ref:
+        return 0
+    withdrawn = 0
+    for row in QueuedEmail.objects.filter(
+            grant_ref=grant_ref, state__in=(MailState.QUEUED, MailState.HELD)):
+        withdrawn += QueuedEmail.objects.filter(pk=row.pk, state=row.state).update(
+            state=MailState.CANCELLED, body="", to_address=mask_address(row.to_address))
+    return withdrawn
 
 
 def cancel_queued(*, kind: str, to_address: str) -> int:

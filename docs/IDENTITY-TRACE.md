@@ -2,7 +2,7 @@
 
 Updated 2026-12-01 (originally written 2026-11-12 by the developer, from the specification's own acceptance cases). Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
 
-**Totals: 17 met, 22 partly, 1 not built (of 40).**
+**Totals: 18 met, 21 partly, 1 not built (of 40).**
 
 What exists is per-customer sign-in, roles with default-deny rules, guardians with scoped and revocable access, doctors tied to a clinic site, expiring clinician registration records (DEV-417), break-glass emergency access with step-up and admin review (DEV-415), two-person suspension of a customer, and an audit trail. The "not built" rows are single sign-on, external regulator lookups, cross-cell consent and OAuth purposes.
 
@@ -24,7 +24,7 @@ What exists is per-customer sign-in, roles with default-deny rules, guardians wi
 | AT-14 | Reviewer tries approve own critical match decision | Met | A critical case needs two different reviewers, a second can overrule the first, and nobody can decide a case about themselves. The second, deciding confirmation must now come from a clinic administrator or clinician (R13 or R03); front-desk staff can give only the first review, and the console hides the confirm button from them (DEV-655, test_identity.py, test_identity_merge.py). |
 | AT-15 | Guardian lacks verified legal basis for minor | Partly | A guardian is approved by a staff member who must say what kind of proof they saw and where it is kept; both are recorded and audited (test_family.py). The legal basis is still the staff member's word: nothing here verifies the document or ties a kind of proof to a relationship. |
 | AT-16 | Minor age threshold changes under market rule | Met | The clinic's country sets the age a young person's access changes (DEV-524, test_family_access.py::test_the_clinics_country_sets_the_age). The age comes from a deployment setting, not a signed pack. (updated 2026-12-08) |
-| AT-17 | Patient revokes caregiver with active session | Partly | A guardian's access is checked live on every request, so revoking takes effect at once (test_grant_states.py, test_guardian_scope.py). |
+| AT-17 | Patient revokes caregiver with active session | Met | A guardian's access is checked live on every request, so revoking takes effect at once (test_grant_states.py, test_guardian_scope.py). What was queued for the guardian on the strength of that access and has not gone yet (an update email or push waiting out their quiet hours) is withdrawn in the same transaction when the patient ends it, the clinic suspends it, or it is narrowed to leave out appointments; one already sent is left, and the count is audited (DEV-666, test_guardian_email.py). (updated 2026-12-16) |
 | AT-18 | Proxy allowed scheduling but requests notes | Met | test_guardian_scope.py: a guardian sees only the parts the clinic granted (appointments, messages, referrals, insurance) and never records. |
 | AT-19 | Employer sponsor requests individual lab result | Met | test_prohibitions.py: the employer role is barred from patient data whatever else is true. |
 | AT-20 | Clinician moves facilities | Met | test_clinician.py: a doctor's care link is tied to the clinic site and ends when they leave it. |

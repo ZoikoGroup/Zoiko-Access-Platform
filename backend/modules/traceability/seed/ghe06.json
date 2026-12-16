@@ -132,8 +132,8 @@
   "req_id": "AT-17",
   "group": "Acceptance",
   "title": "Patient revokes caregiver with active session",
-  "status": "partly",
-  "evidence": "A guardian's access is checked live on every request, so revoking takes effect at once (test_grant_states.py, test_guardian_scope.py)."
+  "status": "met",
+  "evidence": "A guardian's access is checked live on every request, so revoking takes effect at once (test_grant_states.py, test_guardian_scope.py). What was queued for the guardian on the strength of that access and has not gone yet (an update email or push waiting out their quiet hours) is withdrawn in the same transaction when the patient ends it, the clinic suspends it, or it is narrowed to leave out appointments; one already sent is left, and the count is audited (DEV-666, test_guardian_email.py). (updated 2026-12-16)"
  },
  {
   "source": "GHE-06",

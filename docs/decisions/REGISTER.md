@@ -5096,6 +5096,21 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **What:** `staff/matches/<case>/export` downloads one case as a JSON file (no caching). It is allowed only for a clinician (R03) or the clinic administrator (R13), the same people who give the deciding agreement (AT-14), and needs a recent second sign-in step. A patient in the case, or someone acting for one, is refused, and another clinic gets "not found". The file holds what the review screen holds, masked (initials, birth year, last two phone digits), plus the decision chain, whether it is intact, and the evidence fingerprint. Every export is audited (`match.exported`). A refused one is audited too (`match.export_refused`): the refusal is committed first and then refused, so the audit is not rolled back.
 - **Checked:** `tests/test_identity.py` (3 new tests). API snapshot refreshed.
 
+### DEV-666: ending a guardian's access withdraws what is still waiting to go to them (GHE-06 AT-17, 16 December 2026)
+
+- **Why:** AT-17, a patient revokes a caregiver who is signed in. Access was already checked on every request, so it stopped at once, but an update email or push already queued for the guardian (for example one waiting out their quiet hours) still went out afterwards.
+- **What:** `QueuedEmail.grant_ref` and `QueuedPush.grant_ref` (migration `foundation 0016`, partial indexes) name the access a guardian's message rests on; `trust.guardian_email_targets` and `trust.guardian_logins` now also return the grant, and comms passes it on. `foundation.mail.withdraw_for_grant` and `foundation.push.withdraw_for_grant` cancel what is still queued (an email that is held as well), wiping the text and the device address and masking the email address.
+- **When:** in the same transaction when the patient or guardian ends the access (`revoke_proxy_grant`), the clinic suspends it (`suspend_proxy_grant`, also on an age review), or the patient narrows it so it no longer includes appointments. Narrowing that keeps appointments changes nothing. Audited as `proxy.messages_withdrawn` with the count only.
+- **Left alone:** a message already being sent or sent; every message that does not rest on that grant, including the same guardian's updates about another child.
+- **Not covered:** access that simply runs out on its end date is not a revoke and withdraws nothing; the message still says only "there is an update", with no care detail.
+- **Checked:** `tests/test_guardian_email.py` (4 new tests), `test_family_access.py`, `test_grant_states.py`, `test_people.py`, `test_spec_events.py`, `test_push.py`, the email tests: 166 passed. `makemigrations --check` clean.
+
+### CI fixes after the merge (16 December 2026)
+
+- **Secret scan:** four deliberate fake values in `test_leaked_secrets.py` and `test_no_client_secrets.py` were recorded one by one in `.gitleaksignore` against the merge commit.
+- **Work routes test:** `test_cross_state.py` now expects `send-cancel` (DEV-649) next to `partner-told`.
+- **Types:** the test files and the two older spots (`crossmatch/scoring.py`, `integration/fhir.py`) now pass `mypy .` as CI runs it; `exchange 0023` joins the two `exchange 0022` migrations; the API snapshot drops `/me`'s `limited` (DEV-657, replaced by main's `suspended`).
+
 ### Merge of origin/venky (main PR #16, maruthi) into venky (15 December 2026)
 
 - **Same feature built twice:** suspended-clinic data rights were built here as DEV-657 and in main as "DEV-603: a suspended clinic gives no care, and people keep their data rights". Main's version is kept: patients and the clinic administrator may sign in, and only views marked `while_suspended` answer. DEV-657's `may_sign_in`, `limited` session flag, `LIMITED_ROUTES` list, `limited` field on `/me`, its patient screen and its tests are removed. AT-30 goes back to **Partly**: password reset and outside sign-in are not available during a suspension.

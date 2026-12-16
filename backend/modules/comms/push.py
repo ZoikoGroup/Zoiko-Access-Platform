@@ -131,7 +131,7 @@ def turn_off(actor_ref: str, device_id: Any) -> bool:
 
 def push_to_login(actor_ref: str, *, kind: str, language: str = "", urgency: str = "normal",
                   not_before: dt.datetime | None = None, template: str = "update",
-                  once_on: dt.date | None = None) -> int:
+                  once_on: dt.date | None = None, grant_ref: str = "") -> int:
     """Queue a push with a fixed, approved wording to each of this login's devices: the "update"
     line for a patient; "urgent" or "urgent_staff" for a doctor or staff member (A11b). Call
     inside the change's transaction, in the login's tenant. `once_on` queues at most one of this
@@ -154,7 +154,8 @@ def push_to_login(actor_ref: str, *, kind: str, language: str = "", urgency: str
             continue
         if push.queue_push(kind=kind, subscription_ref=row.public_id, template=template,
                            target=push.Target(data["e"], data["p"], data["a"]),
-                           language=language, urgency=urgency, not_before=not_before):
+                           language=language, urgency=urgency, not_before=not_before,
+                           grant_ref=grant_ref):
             queued += 1
     return queued
 

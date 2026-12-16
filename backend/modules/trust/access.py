@@ -22,7 +22,7 @@ from foundation.timeutil import UTC, Clock, utc_now
 from .age_review import _own_grant, _require_self, _scope, majority_age
 from .directory import actor_labels
 from .models import ProxyGrant, ProxyStatus
-from .people import revoke_proxy_grant
+from .people import GUARDIAN_EMAIL_SCOPE, revoke_proxy_grant, withdraw_messages
 from .services import _audit, tenant_country
 
 SHOWN = (ProxyStatus.ACTIVE, ProxyStatus.SUSPENDED)
@@ -108,4 +108,7 @@ def narrow_access(
         grant.save(update_fields=["rights", "valid_until", "entity_version", "updated_at"])
         _audit(actor_public_id, "proxy.narrowed", "proxy_grant", grant.public_id,
                reason="+".join(changed))
+        if GUARDIAN_EMAIL_SCOPE not in (grant.rights or []):
+            # Appointment updates rest on that scope: those still waiting go too (AT-17).
+            withdraw_messages(grant, by=actor_public_id)
         return grant
