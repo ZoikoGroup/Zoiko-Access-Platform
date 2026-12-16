@@ -103,5 +103,5 @@ with tenant_transaction(ctx):
     developer.send_test_event(client["public_id"], hook["public_id"])   # one left waiting
 print(f"API client {client['public_id']} (sandbox) with one webhook")
 print(f"Its key (shown only now): {key}")
-print("\nSign in to the staff console as clinicadmin@gmail.com (Demo Clinic) and open")
+print("\nSign in to the staff console as clinicadmin@example.org (Demo Clinic) and open")
 print("Exceptions, Journeys and Integrations.")

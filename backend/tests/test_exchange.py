@@ -1926,3 +1926,27 @@ def test_a_correction_that_arrives_while_the_doctor_reads_cannot_be_reviewed_uns
     assert done.status_code == 200
     assert body(done)["request"]["reviewed_version"] == 2      # the evidence names the version
     assert clinic.post(review, {"version": 2}, subject="doc").status_code == 200   # harmless again
+
+
+# ------------------------------------------------ the next step is taken on (GHE-13 T-57, DEV-610)
+def follow_up(clinic, request_id, subject="doc"):
+    return clinic.post(f"exchange/requests/{request_id}/followup", {}, subject=subject)
+
+
+def test_a_doctor_takes_on_the_next_step_and_the_patient_sees_it_without_a_name(world):
+    _, clinic, lab = world
+    request_id = made(clinic, lab)
+    assert follow_up(clinic, request_id).status_code == 409          # nothing to follow up yet
+    deliver_all_the_way(lab, request_id)
+    assert follow_up(clinic, request_id).status_code == 409          # not reviewed yet
+    assert review_result(clinic, request_id).status_code == 200
+    mine = body(clinic.get("exchange/mine", subject="pat"))["requests"][0]
+    assert mine["followup_accepted"] is False                        # reviewing is not taking on
+    assert follow_up(clinic, request_id, subject="ops").status_code == 403
+    first = body(follow_up(clinic, request_id))["request"]
+    assert first["followup_accepted"] is True and first["followup_by"] == clinic.doc
+    assert follow_up(clinic, request_id).status_code == 200          # asking again changes nothing
+    mine = body(clinic.get("exchange/mine", subject="pat"))["requests"][0]
+    assert mine["followup_accepted"] is True and "followup_by" not in mine
+    steps = body(clinic.get(f"exchange/requests/{request_id}/history", subject="doc"))["history"]
+    assert [s["what"] for s in steps].count("followup_accepted") == 1

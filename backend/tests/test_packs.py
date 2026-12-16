@@ -6,6 +6,7 @@ import json
 import pytest
 
 from foundation.cell_context import tenant_transaction
+from foundation.errors import ZoikoError
 from modules.evidence.models import AuditEvent
 from modules.jurisdiction.manifest import fingerprint, normalize
 from tests.test_api import API
@@ -27,6 +28,8 @@ def world():
     w.staff("tess", "R11")         # a second support officer
     w.staff("iyer", "R12")         # a safety officer
     w.staff("noor", "R12")         # a second safety officer
+    from tests.test_readiness import approve_purposes
+    approve_purposes(w)                      # a pack needs a stated purpose to be signed (DEV-612)
     return w
 
 
@@ -82,6 +85,15 @@ def status_of(w, pack):
 
 
 # ------------------------------------------------------------------ the content
+def test_a_pack_for_another_schema_version_is_refused_and_version_1_changes_nothing(world):
+    """GHE-04 AT-11."""
+    assert normalize({**full(days=30), "schema_version": 1}) == normalize(full(days=30))
+    for version in (2, 0, "1", True, None):
+        with pytest.raises(ZoikoError) as refused:
+            normalize({**full(days=30), "schema_version": version})
+        assert list(refused.value.fields) == ["schema_version"], version
+
+
 def test_a_draft_is_created_with_a_fingerprint_and_nothing_enabled_by_default(world):
     pack = make(world, manifest={})
     assert pack["status"] == "draft" and pack["revision"] == 1 and len(pack["content_hash"]) == 64
@@ -236,6 +248,8 @@ def test_changing_a_pack_after_a_rejection_means_a_fresh_set_of_approvals(world)
 
 # ------------------------------------------------------------------ after signing
 def signed(world, **kw):
+    from tests.test_readiness import approve_purposes
+    approve_purposes(world)
     pack = to_review(world, **kw)
     step(world, pack, "approve-legal", "tess")
     step(world, pack, "approve-clinical", "iyer")
@@ -340,3 +354,35 @@ def test_a_preflight_shows_what_signing_would_enable_and_changes_nothing(world):
     assert got["newly_enabled"] == got["would_enable"] and got["already_enabled"] == []
     assert state() == before                                           # not one row changed
     assert call(world, "GET", "platform/packs/no-such-pack/preflight").status_code == 404
+
+
+def test_a_pack_cannot_switch_on_what_has_no_stated_purpose(world):
+    """GHE-08 AT01 (DEV-612): an unknown intended purpose blocks enabling; a withdrawn one
+    takes the capability off again."""
+    from modules.jurisdiction.api import enabled_capabilities
+    from modules.safety.models import IntendedPurpose
+
+    def statements(name, status):
+        with tenant_transaction(world.ctx):
+            IntendedPurpose.objects.filter(capability=name).update(status=status)
+
+    def on():
+        with tenant_transaction(world.ctx):
+            return sorted(enabled_capabilities("GB"))
+
+    statements("booking", "draft")                      # nobody has approved what it is for
+    pack = to_review(world)
+    assert pack["no_purpose"] == ["booking"]
+    for name, who in (("approve-legal", "tess"), ("approve-clinical", "iyer")):
+        r = step(world, pack, name, who)
+        assert r.status_code == 422 and "purpose.booking" in r.content.decode(), r.content
+    assert on() == []
+
+    statements("booking", "approved")
+    assert step(world, pack, "approve-legal", "tess").status_code == 200
+    assert step(world, pack, "approve-clinical", "iyer").status_code == 200
+    assert on() == ["booking", "provider_directory"]
+
+    statements("booking", "retired")
+    assert on() == ["provider_directory"]
+    assert packs(world)[0]["no_purpose"] == ["booking"]

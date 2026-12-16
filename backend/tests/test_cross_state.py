@@ -104,6 +104,8 @@ def platform():
     w.staff("sam", "R11")          # author and support
     w.staff("tess", "R11")         # a second support officer
     w.staff("iyer", "R12")         # a safety officer
+    from tests.test_readiness import approve_purposes
+    approve_purposes(w)                      # a pack needs a stated purpose to be signed (DEV-612)
     return w
 
 

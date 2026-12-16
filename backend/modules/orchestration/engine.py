@@ -36,6 +36,7 @@ from foundation.outbox import emit
 from foundation.timeutil import UTC, Clock, utc_now
 from modules.catalog import api as catalog
 from modules.evidence.api import AuditOutcome, record
+from modules.jurisdiction import api as jurisdiction
 from modules.policy import api as policy
 from modules.trust import api as trust
 from modules.waitlist import api as waitlist
@@ -929,6 +930,174 @@ def fire_all_tenants(limit: int = 100) -> int:
     return total
 
 
+# ------------------------------------------------------------------ an owner who has left
+OWNER_LEFT = "owner_left"
+
+
+def _cannot_act(actor_ref: str, organization_ref: str) -> bool:
+    """Suspended, ended, no role left at this clinic, or a doctor (and nothing else) whose
+    registration has lapsed where the clinic enforces it."""
+    try:
+        roles = {role for role, org in trust.active_roles(actor_ref) if org == organization_ref}
+    except ZoikoError:
+        return True
+    return not roles or (roles == {"R03"}
+                         and trust.registration_lapsed(actor_ref, organization_ref))
+
+
+def _deputy(inst: WorkflowInstance) -> str:
+    """Who takes a journey over: the administrator who published it, else another administrator
+    of the clinic. Empty when there is nobody."""
+    admins = trust.actors_with_role(inst.organization_ref, ADMIN_ROLE)
+    publisher = inst.definition.published_by_ref
+    return publisher if publisher in admins else next(iter(admins), "")
+
+
+def adopt_ownerless(*, clock: Clock | None = None, limit: int = 200) -> int:
+    """GHE-12 WF-T42 (DEV-618): in the CURRENT customer, a live journey is never left in the name
+    of somebody who can no longer act. It moves to a deputy, with the change in its history, and
+    an escalation that only a person can close. With no administrator left it stays as it was,
+    flagged on the workbench. Returns how many moved."""
+    now = utc_now(clock)
+    moved = 0
+    gone: dict[tuple[str, str], bool] = {}
+    with transaction.atomic():
+        running = (WorkflowInstance.objects.select_for_update(of=("self",), skip_locked=True)
+                   .select_related("definition").filter(**_scope())
+                   .exclude(state__in=list(TERMINAL)).order_by("created_at"))
+        for inst in running:
+            key = (inst.owner_ref, inst.organization_ref)
+            if key not in gone:
+                gone[key] = _cannot_act(*key)
+            if not gone[key] or moved >= limit:
+                continue
+            deputy = _deputy(inst)
+            if not deputy or deputy == inst.owner_ref or not replay(inst)["ok"]:
+                continue                        # a broken history waits for a person (WF-T32)
+            if inst.blocked_owner_ref == inst.owner_ref:
+                inst.blocked_owner_ref = deputy
+            inst.owner_ref = deputy
+            inst.entity_version += 1
+            inst.save()
+            WorkflowTimer.objects.filter(instance=inst, status=TimerStatus.PENDING,
+                                         **_scope()).update(owner_ref=deputy)
+            Escalation.objects.filter(instance=inst, status=EscalationStatus.OPEN,
+                                      **_scope()).update(owner_ref=deputy)
+            _append(inst, "owner", inst.state, actor="system", note=deputy, now=now)
+            esc = _hand_to_owner(inst, OWNER_LEFT, now)
+            record(actor_ref="system", action="orchestration.owner_left",
+                   object_type="escalation", object_ref=esc.public_id,
+                   outcome=AuditOutcome.ALLOWED)
+            moved += 1
+    return moved
+
+
+def adopt_all_tenants() -> int:
+    """For the worker: every active clinic's customer in turn."""
+    total = 0
+    for tenant in trust.list_tenants():
+        if tenant["status"] != "active" or tenant["type"] == "platform":
+            continue
+        with tenant_transaction(trust.context_for(tenant["public_id"])):
+            total += adopt_ownerless()
+    return total
+
+
+# ------------------------------------------------------------------ a market switched off
+MARKET_OFF = "market_off"
+
+
+def hand_over_stopped(allowed: frozenset[str], *, clock: Clock | None = None,
+                      limit: int = 200) -> int:
+    """GHE-13 T-62 (DEV-609): in the CURRENT customer, a running journey that needs something the
+    market no longer allows cannot move forward, so it goes to a person: the accountable owner, as
+    an escalation that only a person can close. Once per switching off; when the market allows it
+    again the mark is cleared, so a later switching off asks again. Returns how many were handed
+    over."""
+    now = utc_now(clock)
+    handed = 0
+    with transaction.atomic():
+        running = (WorkflowInstance.objects.select_for_update(of=("self",), skip_locked=True)
+                   .select_related("definition").filter(**_scope())
+                   .exclude(state__in=[*TERMINAL, State.BLOCKED])   # blocked has an owner already
+                   .exclude(definition__required_capabilities=[]).order_by("created_at"))
+        marked = set(WorkflowTimer.objects.filter(
+            kind=MARKET_OFF, status=TimerStatus.FIRED, **_scope()
+        ).values_list("instance_id", flat=True))
+        for inst in running:
+            stopped = set(inst.definition.required_capabilities) - allowed
+            if not stopped:
+                if inst.id in marked:
+                    WorkflowTimer.objects.filter(
+                        instance=inst, kind=MARKET_OFF, **_scope()
+                    ).update(status=TimerStatus.STALE, updated_at=now)
+                continue
+            if inst.id in marked or handed >= limit:
+                continue
+            esc = _hand_to_owner(inst, MARKET_OFF, now)
+            record(actor_ref="system", action="orchestration.stopped_by_market",
+                   object_type="escalation", object_ref=esc.public_id,
+                   outcome=AuditOutcome.ALLOWED,
+                   details={"capabilities": ",".join(sorted(stopped))})
+            handed += 1
+    return handed
+
+
+def _hand_to_owner(inst: WorkflowInstance, why: str, now: dt.datetime,
+                   *, at_risk: bool = True) -> Escalation:
+    """An escalation for the accountable person that no deadline caused: `why` is its kind.
+    `at_risk` also marks the journey, which changes its version."""
+    owner = _someone_present(inst.owner_ref, inst)
+    timer = WorkflowTimer.objects.create(
+        instance=inst, kind=why, watches_state=inst.state, due_at=now,
+        status=TimerStatus.FIRED, fired_at=now, owner_ref=inst.owner_ref, **_scope())
+    if at_risk and inst.overlay == Overlay.CLEAR:
+        inst.overlay = Overlay.AT_RISK
+        inst.entity_version += 1
+        inst.save()
+        _append(inst, "timer", inst.state, actor="system", note=f"timer:{why}", now=now)
+    return Escalation.objects.create(
+        instance=inst, timer=timer, owner_ref=owner, created_at=now, **_scope())
+
+
+RETIRED = "retired"
+
+
+def hand_over_retired(definition_ref: str, *, clock: Clock | None = None) -> int:
+    """GHE-12 WF-T59 (DEV-611): a retired journey starts nothing new, and what is still running on
+    it goes to its owner to finish or hand over. Called with the retirement, in one transaction."""
+    now = utc_now(clock)
+    handed = 0
+    with transaction.atomic():
+        running = (WorkflowInstance.objects.select_for_update(of=("self",))
+                   .select_related("definition")
+                   .filter(definition__public_id=definition_ref, **_scope())
+                   .exclude(state__in=[*TERMINAL, State.BLOCKED]))
+        for inst in running:
+            if WorkflowTimer.objects.filter(instance=inst, kind=RETIRED, **_scope()).exists():
+                continue
+            # The work carries on as before (WF-T05): nothing about the journey changes.
+            esc = _hand_to_owner(inst, RETIRED, now, at_risk=False)
+            record(actor_ref="system", action="orchestration.stopped_by_retirement",
+                   object_type="escalation", object_ref=esc.public_id,
+                   outcome=AuditOutcome.ALLOWED)
+            handed += 1
+    return handed
+
+
+def hand_over_all_tenants() -> int:
+    """For the worker. The market is read before each customer's own transaction."""
+    total = 0
+    for tenant in trust.list_tenants():
+        if tenant["status"] != "active" or tenant["type"] == "platform":
+            continue
+        ctx = trust.context_for(tenant["public_id"])
+        allowed = jurisdiction.customer_capabilities(ctx.tenant_id)
+        with tenant_transaction(ctx):
+            total += hand_over_stopped(allowed)
+    return total
+
+
 def record_escalation(
     *, escalation_ref: str, organization_ref: str, reached: bool, note: str,
     fallback_owner_ref: str, actor_public_id: str, decision: policy.Decision,
@@ -969,7 +1138,9 @@ def record_escalation(
 def escalation_dict(e: Escalation) -> dict[str, Any]:
     return {
         "public_id": e.public_id, "instance": e.instance.public_id, "owner": e.owner_ref,
-        "status": e.status, "attempts": e.attempts, "created_at": e.created_at.isoformat(),
+        "status": e.status, "attempts": e.attempts,
+        "reason": e.timer.kind, "subject": e.instance.subject_ref,
+        "created_at": e.created_at.isoformat(),
         "closed_at": e.closed_at.isoformat() if e.closed_at else None,
     }
 
@@ -1008,7 +1179,7 @@ def ownerless_count(organization_ref: str) -> int:
 
 
 def list_escalations(organization_ref: str, open_only: bool = True) -> list[dict[str, Any]]:
-    rows = Escalation.objects.select_related("instance").filter(
+    rows = Escalation.objects.select_related("instance", "timer").filter(
         instance__organization_ref=organization_ref, **_scope())
     if open_only:
         rows = rows.filter(status=EscalationStatus.OPEN)

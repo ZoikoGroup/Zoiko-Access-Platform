@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+from collections.abc import Callable
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -61,6 +62,10 @@ POLL_BASE_SECONDS = 30.0
 # What an operation's `last_code` says when a PERSON settled it. A partner can never produce it (see
 # _settle), so it cannot be mistaken for the partner's own word.
 MANUAL_RESOLUTION = "manual_resolution"
+# What a person must say they did before settling an operation by hand (GHE-13 T-63, DEV-613).
+# The reference is theirs (a ticket or call number): never a name or anything about a patient.
+CHECKED_BY = ("phone", "email", "partner_portal", "partner_document")
+_REFERENCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ./#_-]{2,35}")
 
 
 def _scope() -> dict[str, Any]:
@@ -68,8 +73,20 @@ def _scope() -> dict[str, Any]:
     return {"cell_id": ctx.cell_id, "tenant_id": ctx.tenant_id}
 
 
+def _settlement(op: ExternalOperation) -> dict[str, str] | None:
+    """What the person who settled it by hand said they checked, from the history."""
+    if op.last_code != MANUAL_RESOLUTION:
+        return None
+    row = OperationEvent.objects.filter(
+        operation=op, event_type=OperationEventType.RESOLVED, **_scope()).order_by("-seq").first()
+    parts = row.code.split(":", 2) if row else []
+    return {"checked_by": parts[1], "reference": parts[2]} if len(parts) == 3 else None
+
+
 def operation_dict(op: ExternalOperation) -> dict[str, Any]:
     return {
+        "settled": _settlement(op),
+        "retracts": str(op.request.get("retracts", "")),     # the operation this one takes back
         "public_id": op.public_id,
         "connector_key": op.connector_key,
         "operation_type": op.operation_type,
@@ -286,6 +303,36 @@ def request_operation(
 # --------------------------------------------------------------------------- no longer wanted
 
 
+def request_retraction(*, operation_ref: str, operation_type: str, clock: Clock | None = None
+                       ) -> dict[str, Any]:
+    """Ask the partner to take back something it was asked that is no longer wanted (GHE-12
+    WF-T46, DEV-615). The one thing asked of a partner with no person asking, so it is allowed
+    only for an operation already withdrawn, to the same partner, once."""
+    now = utc_now(clock)
+    with transaction.atomic():
+        original = _locked(operation_ref)
+        if original.withdrawn_at is None or original.operation_type == operation_type:
+            raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
+        key = f"retract-{original.public_id}"
+        existing = ExternalOperation.objects.filter(
+            connector_key=original.connector_key, idempotency_key=key, **_scope()).first()
+        if existing is not None:
+            return operation_dict(existing)
+        body = {**original.request, "retracts": original.public_id}
+        op = ExternalOperation.objects.create(
+            connector_key=original.connector_key, operation_type=operation_type,
+            subject_ref=original.subject_ref, organization_ref=original.organization_ref,
+            idempotency_key=key, request=body,
+            request_digest=request_digest(
+                [original.connector_key, operation_type, original.subject_ref, body]),
+            requested_by_ref="system", partner_ref=original.partner_ref, next_attempt_at=now,
+            **_scope())
+        _log(op, OperationEventType.REQUESTED, now=now)
+        record(actor_ref="system", action="connector.retract", object_type="external_operation",
+               object_ref=op.public_id, outcome=AuditOutcome.ALLOWED)
+        return operation_dict(op)
+
+
 def _stop(op: ExternalOperation, now: dt.datetime) -> None:
     op.state, op.finished_at = OperationState.WITHDRAWN, now
     op.save(update_fields=["state", "finished_at", "updated_at"])
@@ -312,7 +359,7 @@ def withdraw(*, subject_ref: str, operation_type: str, clock: Clock | None = Non
             if op.state == OperationState.PENDING:
                 _stop(op, now)
             if arrived:
-                may_hold.append({"public_id": op.public_id,
+                may_hold.append({"public_id": op.public_id, "connector_key": op.connector_key,
                                  "organization_ref": op.organization_ref})
     return may_hold
 
@@ -365,25 +412,62 @@ def _circuit_after(key: str, outcome: Any, now: dt.datetime) -> None:
 
 
 SUSPENDED_CODE = "connector_suspended"
+CHANGED_CODE = "connector_changed"      # T-48: it changed and is not certified as it is now
+
+# GHE-08 AT34 (DEV-608): other modules say when a queued operation may no longer be sent (the
+# connector does not know what a booking or a market is). A rule returns a code to stop it, or "".
+_STOP_RULES: list[Callable[[str, str], str]] = []
+
+
+def register_stop_rule(rule: Callable[[str, str], str]) -> None:
+    """`rule(operation_type, connector_key)`, asked with the tenant bound."""
+    if rule not in _STOP_RULES:
+        _STOP_RULES.append(rule)
+
+
+def _stopped_by_rule(operation_type: str, key: str) -> str:
+    return next((code for rule in _STOP_RULES if (code := rule(operation_type, key))), "")
 
 
 def _park_suspended(now: dt.datetime) -> None:
     """GHE-13 T-55 (DEV-602): nothing more is asked of a connector Zoiko has suspended. Each
-    unfinished operation becomes "needs a person", which puts it on its clinic's work queue."""
+    unfinished operation becomes "needs a person", which puts it on its clinic's work queue. The
+    same for one that changed since it was put live (T-48, DEV-614)."""
     with tenant_transaction():
         unfinished = ExternalOperation.objects.filter(
             Q(state__in=[OperationState.ACCEPTED, OperationState.UNKNOWN])
             | Q(state=OperationState.PENDING, withdrawn_at__isnull=True), **_scope())
         keys = set(unfinished.values_list("connector_key", flat=True))
-        suspended = [k for k in keys if certification.is_suspended(k)]
-        if not suspended:
+        stopped = {k: SUSPENDED_CODE for k in keys if certification.is_suspended(k)}
+        stopped.update({k: CHANGED_CODE for k in keys - set(stopped)
+                        if certification.changed_since_live(k)})
+        if not stopped:
             return
         for op in unfinished.select_for_update(skip_locked=True).filter(
-                connector_key__in=suspended):
-            op.state, op.last_code = OperationState.DEAD, SUSPENDED_CODE
+                connector_key__in=list(stopped)):
+            code = stopped[op.connector_key]
+            op.state, op.last_code = OperationState.DEAD, code
             op.save(update_fields=["state", "last_code", "updated_at"])
-            _log(op, OperationEventType.DEAD, code=SUSPENDED_CODE, now=now)
+            _log(op, OperationEventType.DEAD, code=code, now=now)
             _announce(op, "dead")
+
+
+def _park_stopped(now: dt.datetime) -> None:
+    """Queued and not yet sent, but no longer allowed (AT34): it becomes "needs a person". Calls
+    already sent are still asked about, so nothing is left unknown."""
+    with tenant_transaction():
+        waiting = ExternalOperation.objects.filter(
+            state=OperationState.PENDING, withdrawn_at__isnull=True, **_scope())
+        for operation_type, key in set(waiting.values_list("operation_type", "connector_key")):
+            code = _stopped_by_rule(operation_type, key)
+            if not code:
+                continue
+            for op in waiting.select_for_update(skip_locked=True).filter(
+                    operation_type=operation_type, connector_key=key):
+                op.state, op.last_code = OperationState.DEAD, code
+                op.save(update_fields=["state", "last_code", "updated_at"])
+                _log(op, OperationEventType.DEAD, code=code, now=now)
+                _announce(op, "dead")
 
 
 def _claim_due(now: dt.datetime, limit: int) -> list[ExternalOperation]:
@@ -447,6 +531,7 @@ def send_due(*, clock: Clock | None = None, limit: int = 20) -> int:
     """One worker pass over this tenant's due operations. Returns how many were sent."""
     now = utc_now(clock)
     _park_suspended(now)
+    _park_stopped(now)
     claimed = _claim_due(now, limit)
     for op in claimed:
         adapter = adapters.get(op.connector_key)
@@ -621,6 +706,10 @@ def redrive(
             raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
         if certification.is_suspended(op.connector_key):          # T-55: never send to it
             raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
+        if certification.changed_since_live(op.connector_key):    # T-48: certify it first
+            raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
+        if _stopped_by_rule(op.operation_type, op.connector_key):     # AT34: still not allowed
+            raise ZoikoError(ErrorCode.JURISDICTION_INACTIVE)
         adapter = adapters.get(op.connector_key)
         if _may_have_arrived(op) and not (adapter is not None and adapter.idempotent):
             raise ZoikoError(ErrorCode.UNSAFE_REPLAY)
@@ -642,6 +731,8 @@ def resolve_by_hand(
     *,
     operation_ref: str,
     outcome: str,
+    checked_by: object = None,
+    reference: object = None,
     actor_ref: str,
     organization_ref: str = "",
     note: str | None = None,
@@ -654,6 +745,15 @@ def resolve_by_hand(
     when the partner cannot be asked, never a way to claim the partner confirmed."""
     if outcome not in ("confirmed", "rejected"):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["outcome"])
+    checked, rests_on = outcome, {}
+    if checked_by is not None or reference is not None:      # DEV-613: how, and their reference
+        if checked_by not in CHECKED_BY:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["checked_by"])
+        number = " ".join(reference.split()) if isinstance(reference, str) else ""
+        if not _REFERENCE.fullmatch(number):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["reference"])
+        checked = f"{outcome}:{checked_by}:{number}"
+        rests_on = {"checked_by": str(checked_by), "source_ref": number}
     how = _resolution_note(note)
     now = utc_now(clock)
     with transaction.atomic():
@@ -668,7 +768,7 @@ def resolve_by_hand(
         op.finished_at = now
         op.last_code = MANUAL_RESOLUTION
         op.save()
-        _log(op, OperationEventType.RESOLVED, actor_ref=actor_ref, code=outcome, now=now)
+        _log(op, OperationEventType.RESOLVED, actor_ref=actor_ref, code=checked, now=now)
         _announce(op, outcome)
         record(
             actor_ref=actor_ref,
@@ -676,6 +776,8 @@ def resolve_by_hand(
             object_type="external_operation",
             object_ref=op.public_id,
             outcome=AuditOutcome.ALLOWED,
+            # What the decision rests on: the partner's own reference (GHE-13 T-49).
+            details=rests_on,
         )
         return operation_dict(op)
 

@@ -585,6 +585,8 @@ export const setReferralInbox = (owner: string, fallback: string) =>
   post<ReferralInbox>("staff/referral-inbox", { owner, fallback });
 export const getMe = () => v1<Me>("me");
 export const getDashboard = () => v1<Dashboard>("staff/dashboard");
+export const getServiceNotices = async () =>
+  (await v1<{ notices: { day: string; notice: string }[] }>("service-notices")).notices;
 /** The next four weeks, missed visits and the waiting list (DEV-375). Counts only. */
 export interface ForecastData {
   method: string;
@@ -603,6 +605,8 @@ export interface AuditRow {
 }
 export interface AuditEntry extends AuditRow {
   details: Record<string, unknown>; request_id: string; session: string; source_service: string;
+  origin: "person" | "system" | "other";
+  origin_address?: string; source_ref?: string;      // the way in with a hashed address, and what it rested on
   policy_digest: string; hash: string; prev: string; sealed_ok: boolean; linked_ok: boolean;
 }
 export interface AuditFilter { actor?: string; action?: string; outcome?: string; object?: string; since?: string; until?: string }
@@ -625,7 +629,7 @@ export const setMemberStatus = (id: string, status: "active" | "suspended") =>
   post<{ moved: MovedWork; member: { id: string; status: string; released?: number; rerouted?: number } }>(
     `staff/members/${encodeURIComponent(id)}/status`, { status });
 export interface DepartedRow { who: string; when?: string; zone?: string }
-export type DepartedWork = Record<"appointments" | "results" | "care_tasks" | "handoffs", DepartedRow[]>;
+export type DepartedWork = Record<"appointments" | "results" | "care_tasks" | "handoffs" | "referrals", DepartedRow[]>;
 export const getDepartedWork = () => v1<DepartedWork>("staff/departed-work");
 /** Give a team member one more role here, or end one with a reason (DEV-444). */
 export const addMemberRole = (id: string, role: string) =>
@@ -775,8 +779,9 @@ export const listExchangeRequests = async () =>
   (await v1<{ requests: ExchangeRequest[] }>("exchange/requests")).requests;
 export const listExchangeRequestsPage = (cursor?: string | null) =>
   v1<{ requests: ExchangeRequest[]; next_cursor?: string | null }>(pagePath("exchange/requests", cursor));
-export const sendExchangeRequest = async (body: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string }) =>
-  (await post<{ request: ExchangeRequest }>("exchange/requests", body)).request;
+export const sendExchangeRequest = async (body: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string }, key: string) =>
+  (await v1<{ request: ExchangeRequest }>("exchange/requests",
+    { method: "POST", body: JSON.stringify(body), headers: { "Idempotency-Key": key } })).request;
 export const listClaimPayers = async () =>
   (await v1<{ payers: { id: string; name: string }[] }>("claims/payers")).payers;
 export const listClaims = async () => (await v1<{ claims: Claim[] }>("claims/sent")).claims;
@@ -889,6 +894,7 @@ export interface PartnerOperation {
   created_at: string; sent_at: string | null; finished_at: string | null; source_confirmed: boolean;
   /** T-55/T-63: held because the partner was switched off; settled by a person, from what doubt, and how. */
   held?: boolean; settled_by_person?: boolean; settled_from?: string | null; resolution_note?: string;
+  settled: { checked_by: string; reference: string } | null;   // set when a person settled it
 }
 export interface PartnerOperations {
   can_act: boolean; attention: PartnerOperation[]; waiting: PartnerOperation[]; recent: PartnerOperation[];
@@ -898,9 +904,8 @@ export const setBookingSystem = (system: string) => post<BookingSystem>("staff/b
 export const getPartnerOperations = () => v1<PartnerOperations>("staff/connector");
 export const redriveOperation = (id: string) =>
   post<{ operation: PartnerOperation }>(`staff/connector/${encodeURIComponent(id)}/redrive`);
-/** T-63: a person settles it only with a note of how they checked; it is never the partner's word. */
-export const resolveOperation = (id: string, outcome: "confirmed" | "rejected", note: string) =>
-  post<{ operation: PartnerOperation }>(`staff/connector/${encodeURIComponent(id)}/resolve`, { outcome, note });
+export const resolveOperation = (id: string, outcome: "confirmed" | "rejected", checked_by: string, reference: string) =>
+  post<{ operation: PartnerOperation }>(`staff/connector/${encodeURIComponent(id)}/resolve`, { outcome, checked_by, reference });
 export const askProvider = (bookingId: string) =>
   post<{ booking: unknown }>(`bookings/${encodeURIComponent(bookingId)}/ask-provider`);
 export interface ConnectorCircuit {

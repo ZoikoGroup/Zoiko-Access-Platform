@@ -99,6 +99,8 @@ class IntendedPurpose(CellScopedModel):
     statement = models.CharField(max_length=500)
     classification = models.CharField(max_length=16, choices=Classification.choices)
     intended_users = models.CharField(max_length=200, blank=True, default="")
+    # GHE-08 AT07 (DEV-620): role codes that may use it. Empty: anyone the roles already allow.
+    allowed_roles = models.JSONField(default=list, blank=True)
     legal_manufacturer = models.CharField(max_length=120, blank=True, default="")
     status = models.CharField(
         max_length=12, choices=PurposeStatus.choices, default=PurposeStatus.DRAFT)

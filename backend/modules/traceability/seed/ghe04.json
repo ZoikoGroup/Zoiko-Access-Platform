@@ -4,8 +4,8 @@
   "req_id": "AT-01",
   "group": "Verification",
   "title": "Unknown country/service returns DENY, not default UK/US allow.",
-  "status": "partly",
-  "evidence": "An unknown country gives no deadline and never an allow (test_country_deadline.py). Nothing else consults packs, so there is no resolver to deny anything."
+  "status": "met",
+  "evidence": "A customer in a country with no signed pack, or an unknown one, is refused what a pack switches on; there is no default market, and a real server must enforce this (test_capability_gate.py)."
  },
  {
   "source": "GHE-04",
@@ -84,8 +84,8 @@
   "req_id": "AT-11",
   "group": "Verification",
   "title": "Unknown fields and incompatible schema versions are rejected.",
-  "status": "partly",
-  "evidence": "Unknown fields are refused (test_packs.py). Schema versions are not modelled."
+  "status": "met",
+  "evidence": "Unknown fields and any schema version other than 1 are refused (test_packs.py, DEV-617)."
  },
  {
   "source": "GHE-04",
@@ -212,8 +212,8 @@
   "req_id": "AT-27",
   "group": "Verification",
   "title": "Missing partner contract or disabled gateway blocks service with correct user notice.",
-  "status": "partly",
-  "evidence": "A partner cannot go live before Zoiko records its checks, including a signed contract (test_partner_checklist.py). The notice shown to users is not specific to a missing contract."
+  "status": "met",
+  "evidence": "A partner cannot go live before its checks are recorded, and the clinic's page names the ones still missing, the signed contract among them (test_partner_checklist.py, robot 61, DEV-617)."
  },
  {
   "source": "GHE-04",
@@ -221,7 +221,7 @@
   "group": "Verification",
   "title": "Expired evidence triggers alert ahead of deadline and suspension at required point.",
   "status": "partly",
-  "evidence": "An expired pack shows as expired and stops counting (test_packs.py). Nothing alerts ahead of the deadline."
+  "evidence": "An expired pack stops counting (test_packs.py), and support gets one platform incident 30 days before the review date, 7 days before, and once it has passed (test_pack_expiry.py). Evidence items inside a pack have no dates of their own."
  },
  {
   "source": "GHE-04",

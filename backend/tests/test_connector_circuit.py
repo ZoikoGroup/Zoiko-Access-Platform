@@ -18,6 +18,7 @@ from modules.connector.adapters import (
     PartnerResult,
 )
 from modules.evidence.models import AuditEvent
+from modules.jurisdiction import api as jurisdiction
 from tests.test_bookingflow import Flow
 from tests.test_policy import World
 
@@ -47,6 +48,14 @@ class Fake:
 
     def query(self, operation):
         return self._answer()
+
+
+@pytest.fixture(autouse=True)
+def market_open(monkeypatch):
+    """These are about the circuit, so the customer's market allows partner bookings (AT34 stops
+    a queued question where it does not: test_suspend_queued.py)."""
+    monkeypatch.setattr(jurisdiction, "customer_capabilities",
+                        lambda *a, **k: frozenset({"partner_booking"}))
 
 
 @pytest.fixture

@@ -115,6 +115,7 @@
 @media (max-width: 360px) {
   .topbar .brand { flex-shrink: 0; }
   .topbar .brand div { display: none; }
+  .topbar .chip { display: none; }      /* no room: it overlapped "Showing" */
 }
 
 /* A suspended organization: one column, no menu (DEV-603). */

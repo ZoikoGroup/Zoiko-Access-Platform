@@ -108,6 +108,11 @@ def _add_names(
     names = _names(auth, {str(r[key]) for r in rows if r.get(key)})
     for row in rows:
         row["patient_name"] = names.get(str(row.get(key, ""))) or None
+    if any(row.get("followup_by") for row in rows):      # T-57: the clinician who took it on
+        labels = trust.actor_labels()
+        for row in rows:
+            if row.get("followup_by"):
+                row["followup_by_name"] = labels.get(row["followup_by"], "")
     return rows
 
 
@@ -1445,21 +1450,23 @@ def staff_work(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     return JsonResponse({"me": auth.actor_public_id, "items": items})
 
 
-def _appointments_to_tell(rows: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
+def _appointments_to_tell(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """For "cancel it in the booking system" work: which appointment, by time, service and the
     system's own reference. Never who it was for. Call inside the tenant's transaction."""
     from modules.connector import api as connector
 
-    out: dict[str, dict[str, str]] = {}
+    out: dict[str, dict[str, Any]] = {}
     for r in rows:
         if r["kind"] != "tell_cancelled":
             continue
         op = connector.get_operation(r["subject_ref"])
         slot = scheduling.get_booking(op["subject_ref"])["slot"]
+        # The system was asked to cancel it and did not (DEV-615).
+        asked = bool(op["retracts"])
         out[r["public_id"]] = {
             "when": slot["local_start"], "zone": slot["local_zone"],
             "service": catalog.get_service(slot["service_ref"])["name"],
-            "partner_ref": op["partner_ref"]}
+            "partner_ref": op["partner_ref"], "asked": asked}
     return out
 
 
@@ -1733,7 +1740,10 @@ def clinician_qualifications(request: HttpRequest, auth: trust.Authenticated) ->
             trust.add_qualification(me, by_ref=me, **_new_qualification(body))
         status = 201
     with tenant_transaction():
+        org = _clinic_org(auth)
         found = {"qualifications": trust.qualifications_for(me),
+                 # AT11: this clinic enforces credentials and the doctor has none in force here
+                 "blocked": org is not None and trust.registration_lapsed(me, org),
                  "privileges": _named_privileges(trust.privileges_for(me)),
                  "registration_in_force": trust.registration_in_force(me),
                  "registration_expires_soon": trust.registration_expiring(me)}
@@ -2690,6 +2700,7 @@ def _pack_json(p: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
             for r, a in p["approvals"].items()
         },
         "missing": p["missing"],
+        "no_purpose": p["no_purpose"],
         "expired": p["expired"],
         "signature": p["signature"],  # DEV-210: null unless signed; "valid" is checked now
     }
@@ -2953,6 +2964,7 @@ def platform_purposes(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                 legal_manufacturer=body.get("legal_manufacturer", ""),
                 actor_ref=auth.actor_public_id,
                 rto_minutes=body.get("rto_minutes"),
+                allowed_roles=body.get("allowed_roles"),
             )
         return JsonResponse({"purpose": made}, status=201)
     _authorize(auth, "read:platform", organization_public_id=org)
@@ -3088,7 +3100,26 @@ def platform_incident_resolve(
             restoration_notice=body.get("restoration_notice", ""),   # G-10, DEV-202
         )
         labels = trust.actor_labels()
-    return JsonResponse({"incident": _incident_json(made, labels)})
+        told = 0
+        if made["severity"] in ("sev0", "sev1"):          # DEV-628: and it is sent
+            told = comms.tell_service_restored(made["resolved_on"])
+    return JsonResponse({"incident": _incident_json(made, labels), "told": told})
+
+
+@endpoint("GET")
+def service_notices(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """What Zoiko has said about serious problems it has fixed (G-10), for staff, doctors and
+    partners."""
+    if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) not in (
+            "operations", "clinician", "partner"):
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    notices: list[dict[str, str]] = []
+    if platform is not None:
+        with tenant_transaction(trust.context_for(platform["public_id"])):
+            notices = trust.recent_restorations()
+    return JsonResponse({"notices": notices})
 
 
 @endpoint("POST")
@@ -4040,43 +4071,59 @@ def exchange_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
         require_feature("diagnostics" if body.get("kind") == "lab_order" else "record_exchange")
         person = text(body, "patient")
         _authorize(auth, "write:referral", organization_public_id=org, subject_ref=person)
+        if "R03" in auth.roles:
+            _credentials_in_force(auth, org)
         target = next(
             (t for t in _partner_tenants() if t["public_id"] == body.get("partner")), None
         )
         if target is None:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["partner"])
-        with tenant_transaction(_platform_context()):
-            made = exchange.send(
-                from_tenant_ref=mine,
-                from_name=auth.tenant_name,
-                to_tenant_ref=target["public_id"],
-                to_name=target["name"],
-                kind=body.get("kind"),
-                subject_token=body.get("token"),
-                person_ref=person,
-                label=body.get("label"),
-                urgency=body.get("urgency") or "routine",
-                actor_ref=auth.actor_public_id,
-                order_code=body.get("order_code") or "",
-            )
+
+        # Read here, not inside send(): the API description lists the fields read in this function.
+        kind, token, label = body.get("kind"), body.get("token"), body.get("label")
+        urgency, order_code = body.get("urgency") or "routine", body.get("order_code") or ""
+
+        def send() -> dict[str, Any]:
+            with tenant_transaction(_platform_context()):
+                made = exchange.send(
+                    from_tenant_ref=mine,
+                    from_name=auth.tenant_name,
+                    to_tenant_ref=target["public_id"],
+                    to_name=target["name"],
+                    kind=kind,
+                    subject_token=token,
+                    person_ref=person,
+                    label=label,
+                    urgency=urgency,
+                    actor_ref=auth.actor_public_id,
+                    order_code=order_code,
+                )
+            with tenant_transaction():
+                evidence.record(
+                    actor_ref=auth.actor_public_id,
+                    action="exchange.send",
+                    object_type="exchange_request",
+                    object_ref=made["id"],
+                    outcome=evidence.AuditOutcome.ALLOWED,
+                )
+                evidence.record_disclosure(
+                    person_ref=person, kind="request", record_ref=made["id"],
+                    recipient_ref=made["partner_ref"], recipient_name=made["partner"],
+                    organization_ref=org, actor_ref=auth.actor_public_id)
+                exchange.announce_consent_needed(
+                    request_ref=made["id"], person_ref=person, kind=made["kind"]
+                )
+            return {"id": made["id"]}
+
+        # AT24 (DEV-622): a retried send with the same Idempotency-Key makes no second order.
         with tenant_transaction():
-            evidence.record(
-                actor_ref=auth.actor_public_id,
-                action="exchange.send",
-                object_type="exchange_request",
-                object_ref=made["id"],
-                outcome=evidence.AuditOutcome.ALLOWED,
-            )
-            evidence.record_disclosure(
-                person_ref=person, kind="request", record_ref=made["id"],
-                recipient_ref=made["partner_ref"], recipient_name=made["partner"],
-                organization_ref=org, actor_ref=auth.actor_public_id)
-            exchange.announce_consent_needed(
-                request_ref=made["id"], person_ref=person, kind=made["kind"]
-            )
-        out = [made]
+            outcome = _once(request, auth, scope="POST /exchange/requests", body=body, work=send)
+        with tenant_transaction(_platform_context()):
+            out = [exchange.sent_one(str(outcome.result["id"]), mine)]
         _add_names(auth, out, "patient")  # runs a policy check: outside a transaction
-        return JsonResponse({"request": out[0]}, status=201)
+        response = JsonResponse({"request": out[0]}, status=200 if outcome.replayed else 201)
+        response["Idempotent-Replayed"] = "true" if outcome.replayed else "false"
+        return response
     if not _is_doctor(auth):
         _authorize(auth, "read:referral", organization_public_id=org)
     persons = None
@@ -4127,20 +4174,22 @@ def _is_doctor(auth: trust.Authenticated) -> bool:
 def exchange_request_step(
     request: HttpRequest, auth: trust.Authenticated, request_id: str, step: str
 ) -> HttpResponse:
-    """cancel | review. Reviewing is a clinician's own step: delivery is never review."""
+    """cancel | review | followup. Reviewing is a clinician's own step: delivery is never review.
+    followup: a clinician takes on the next step after a review (DEV-610)."""
     org = _clinic_org(auth)
     mine = _my_customer(auth)
-    if step not in ("cancel", "review"):
+    if step not in ("cancel", "review", "followup"):
         raise ZoikoError(ErrorCode.NOT_FOUND)
-    if step == "review" and "R03" not in auth.roles:
+    clinical = step in ("review", "followup")
+    if clinical and "R03" not in auth.roles:
         raise ZoikoError(ErrorCode.POLICY_DENIED)
-    if step == "review":
+    if clinical:
         _credentials_in_force(auth, org)
     with tenant_transaction(_platform_context()):
         person = exchange.person_of(request_id, mine)
     _authorize(
         auth,
-        "attest:referral" if step == "review" else "write:referral",
+        "attest:referral" if clinical else "write:referral",
         organization_public_id=org,
         subject_ref=person,
     )
@@ -4154,10 +4203,15 @@ def exchange_request_step(
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["version"])
         version = sent
     with tenant_transaction(_platform_context()):
-        done = exchange.clinic_step(
-            request_ref=request_id, tenant_ref=mine, step=step, actor_ref=auth.actor_public_id,
-            version=version,
-        )
+        if step == "followup":
+            refuse_if_identity_held(person)
+            done = exchange.accept_followup(
+                request_ref=request_id, tenant_ref=mine, actor_ref=auth.actor_public_id)
+        else:
+            done = exchange.clinic_step(
+                request_ref=request_id, tenant_ref=mine, step=step,
+                actor_ref=auth.actor_public_id, version=version,
+            )
     changed = done.pop("changed", False)
     with tenant_transaction():
         evidence.record(
@@ -4336,6 +4390,8 @@ def exchange_mine_step(
     decision = _authorize(auth, _EXCHANGE_READ[kind], subject_ref=person)
     profile: dict[str, str] = {}
     if step == "agree":
+        # AT34 (DEV-608): agreeing sends details to the partner, so the market must still allow it.
+        require_feature("diagnostics" if kind == "lab_order" else "record_exchange")
         with tenant_transaction():
             profile = trust.get_person_profiles([person]).get(person, {})
     with tenant_transaction(_platform_context()):
@@ -4609,6 +4665,7 @@ def clinician_patient_care_plans(
     if request.method == "POST":
         _clinician_only(auth)
         _authorize(auth, "write:note", organization_public_id=org, subject_ref=person_id)
+        _credentials_in_force(auth, org)
         body = json_body(request)
         with tenant_transaction():
             made = careplan.create(person_ref=person_id, organization_ref=org or "",
@@ -4641,6 +4698,7 @@ def clinician_care_plan_step(
     if step == "goals":
         _clinician_only(auth)
         _authorize(auth, "write:note", organization_public_id=org, subject_ref=person)
+        _credentials_in_force(auth, org)
         with tenant_transaction():
             done = careplan.change_goals(plan_ref=plan_id, goals=body.get("goals"),
                                          expected_version=body.get("version"),
@@ -4733,6 +4791,7 @@ def clinician_patient_prescriptions(
     mine = _my_customer(auth)
     if request.method == "POST":
         _authorize(auth, "write:medication", organization_public_id=org, subject_ref=person_id)
+        _credentials_in_force(auth, org)
         body = json_body(request)
         with tenant_transaction():
             made = medication.issue(
@@ -4777,7 +4836,8 @@ def clinician_prescription_step(
     if step == "cancel":
         with tenant_transaction():
             done = medication.cancel(prescription_id, by=auth.actor_public_id)
-        return JsonResponse({"prescription": done})
+        return JsonResponse({"prescription": done})   # stopping one is always allowed
+    _credentials_in_force(auth, org)
     require_feature("record_exchange")
     target = next((t for t in _partner_tenants()
                    if t["public_id"] == json_body(request).get("partner")), None)
@@ -7883,6 +7943,7 @@ def clinician_referrals(request: HttpRequest, auth: trust.Authenticated) -> Http
     if org is None:
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     decision = _authorize(auth, "write:referral", organization_public_id=org, subject_ref=person)
+    _credentials_in_force(auth, org)
     with tenant_transaction():
         made = referral.issue(
             person_ref=person,
@@ -8046,14 +8107,15 @@ def _data_request_deadline(auth: trust.Authenticated) -> tuple[int, str] | None:
         return jurisdiction.data_request_days(country)
 
 
-@endpoint("GET")
+@endpoint("GET", while_suspended=True)
 def my_emergency(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """The local emergency number for this patient's country, only when a signed, current country
     pack states one (DEV-185). Otherwise `number` is null and the app says nothing more than its
     general wording: a number is never invented or guessed. `?language=` takes the person's
     languages, best first; `text` is the pack's approved emergency wording in one of them
-    (`{"language", "wording"}`) or null: nothing is ever translated here (DEV-591). Patients
-    only."""
+    (`{"language", "wording"}`) or null: nothing is ever translated here (DEV-591).
+    `alternatives` lists who else to call if that number cannot be reached (`{"name", "phone"}`,
+    DEV-606). Patients only, also while their clinic is suspended."""
     if home_for(auth.actor_type, list(auth.roles), auth.tenant_type) != "patient":
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     country = trust.tenant_country(auth.context.tenant_id)
@@ -8064,13 +8126,16 @@ def my_emergency(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
     wanted = [tag.strip().lower().split("-")[0]
               for tag in request.GET.get("language", "")[:200].split(",") if tag.strip()]
     found, wording = None, None
+    others: list[dict[str, str]] = []
     if country and platform is not None:
         with tenant_transaction(trust.context_for(platform["public_id"])):
             found = jurisdiction.emergency_number(country)
             wording = jurisdiction.emergency_text(country, wanted)
+            others = jurisdiction.emergency_alternatives(country)
     return JsonResponse({
         "number": found[0] if found else None,
         "text": {"language": wording[0], "wording": wording[1]} if wording else None,
+        "alternatives": others,
     })
 
 
@@ -8312,6 +8377,8 @@ def staff_workflow_definition_step(
                 decision=decision,
                 organization_ref=org,
             )
+            if step == "retire":        # WF-T59: what is still running goes to a person
+                orchestration.hand_over_retired(definition_id)
     return JsonResponse({"definition": done})
 
 
@@ -9495,7 +9562,8 @@ def staff_connector_resolve(
     request: HttpRequest, auth: trust.Authenticated, operation_id: str
 ) -> HttpResponse:
     """Record, after checking with the partner, how an unknown, given-up or held operation ended.
-    {outcome: confirmed | rejected, note: how it was checked}.
+    POST {outcome, checked_by, reference} (how it was checked and the partner's reference), or
+    {outcome, note}: how it was checked, in words. One of the two is needed.
 
     The record keeps who settled it, how they checked, and what was uncertain before (T-63,
     DEV-608). It never counts as the partner's own confirmation: a booking it was about stays
@@ -9507,15 +9575,18 @@ def staff_connector_resolve(
     body = json_body(request)
     outcome = text(body, "outcome")
     note = body.get("note")
-    if not isinstance(note, str) or not note.strip():
+    if body.get("checked_by") is None and body.get("reference") is None and not (
+            isinstance(note, str) and note.strip()):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
     with tenant_transaction():
         done = connector.resolve_by_hand(
             operation_ref=operation_id,
             outcome=outcome,
+            checked_by=body.get("checked_by"),
+            reference=body.get("reference"),
             actor_ref=auth.actor_public_id,
             organization_ref=org,
-            note=note,
+            note=body.get("note"),
         )
     return JsonResponse({"operation": done})
 

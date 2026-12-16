@@ -6,6 +6,7 @@ import { displayName } from "./format";
 import { Appointments } from "./pages/Appointments";
 import { CareTeam } from "./pages/CareTeam";
 import { Dashboard } from "./pages/Dashboard";
+import { EmergencyAlternatives, EmergencyNumber, useEmergency } from "./pages/Emergency";
 import { Family } from "./pages/Family";
 import { FindCare } from "./pages/FindCare";
 import { Insurance } from "./pages/Insurance";
@@ -276,11 +277,14 @@ export default function App() {
  *  their data and download it. */
 function Suspended({ tenant, onSignOut }: { tenant: string; onSignOut: () => void }) {
   const [failed, setFailed] = useState(false);
+  const emergency = useEmergency();
   return (
     <main className="content suspended-page" id="main" tabIndex={0}>
       <div className="notice" role="status">
         <b>{t("suspended.title", { tenant })}</b>
         <p>{t("suspended.patient")}</p>
+        <EmergencyNumber number={emergency.number} />
+        <EmergencyAlternatives emergency={emergency} />
         <button className="btn" onClick={() => { setFailed(false); downloadMyData().catch(() => setFailed(true)); }}>{t("suspended.download")}</button>{" "}
         <button className="btn ghost" onClick={onSignOut}>{t("common.signOut")}</button>
         {failed && <p role="alert">{t("common.didNotWork")}</p>}

@@ -246,7 +246,7 @@ export interface WorkItem {
   status: "open" | "done" | "cancelled";
   closed_at: string | null;
   /** Which appointment to cancel in the booking system (kind "tell_cancelled" only). */
-  appointment?: { when: string; zone: string; service: string; partner_ref: string };
+  appointment?: { when: string; zone: string; service: string; partner_ref: string; asked?: boolean };
 }
 
 export interface ClinicSettings {
@@ -432,6 +432,8 @@ export interface Escalation {
   status: "open" | "reached";
   attempts: number;
   created_at: string;
+  reason?: string;
+  subject?: string;
 }
 
 export interface FeeRow {

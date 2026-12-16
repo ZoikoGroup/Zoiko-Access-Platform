@@ -40,6 +40,11 @@ function Authority({ c, onDone }: { c: PartnerClient; onDone: () => Promise<void
   );
 }
 
+const CHECKS = ["identity", "legal", "security", "sandbox_test"] as const;
+/** What Zoiko has not recorded yet, so a partner that cannot connect says why (GHE-04 AT-27). */
+const missingChecks = (c: PartnerClient): MessageKey[] =>
+  CHECKS.filter((name) => !c.checks[name]).map((name): MessageKey => `ops.partners.check.${name}`);
+
 function PartnerRow({ c, onDone, names }: { c: PartnerClient; onDone: () => Promise<void>; names: Record<string, string> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -71,7 +76,7 @@ function PartnerRow({ c, onDone, names }: { c: PartnerClient; onDone: () => Prom
             : <small>{t("ops.partners.keyExpires", { when: formatWhen(c.secret_expires_at) })}</small>)}
         {c.previous_secret_until && c.state === "active" && new Date(c.previous_secret_until) > new Date() && (
           <small>{t("ops.partners.oldSecretUntil", { when: formatWhen(c.previous_secret_until) })}</small>)}
-        {c.state === "pending" && <small>{t("ops.partners.pendingChecks", { checks: Object.entries(c.checks).filter(([, done]) => done).map(([name]) => name).join(", ") || t("ops.lists.none") })}</small>}
+        {c.state === "pending" && missingChecks(c).length > 0 && <small role="status">{t("ops.partners.pendingChecks", { missing: missingChecks(c).map((key) => t(key)).join(", ") })}</small>}
         {c.held && c.proposed_subprocessors && (
           <div role="alert">
             <small style={{ color: "var(--bad)" }}>{t("ops.partners.subHeld")}</small>

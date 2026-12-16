@@ -26,6 +26,7 @@ from .exchange_alerts import (
 from .market import emails_allowed
 from .phone import confirm_code, phone_verified, send_code
 from .report_email import send_weekly_reports
+from .restoration import tell_service_restored
 from .services import (
     email_notices_enabled,
     get_notification,
@@ -44,6 +45,7 @@ from .subscribers import register_subscribers
 
 __all__ = [
     "push",
+    "tell_service_restored",                                             # G-10, DEV-628
     "emails_allowed",                                                     # TC01
     "alert_phone",
     "alert_critical_result", "alert_duty_doctors",

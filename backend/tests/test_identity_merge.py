@@ -369,3 +369,22 @@ def test_clinical_records_are_never_moved_by_a_merge():
     kept = set(person_refs.kept())
     assert {"clinicalnote.ClinicalNote", "clinicalref.ClinicalReference", "billing.Invoice",
             "claim.Claim", "rights.RightsCase", "exchange.ExchangeRequest"} <= kept
+
+
+def test_undoing_a_merge_lists_what_was_added_meanwhile_until_someone_checks_it(reg):
+    """AT-12 (DEV-626): an erroneous merge found later needs its later records looked at."""
+    case = linked_pair(reg)
+    merge(reg, case)
+    with tenant_transaction(reg.ctx):
+        Coverage.objects.create(person_ref=reg.person("pat1"), insurer_name="Acme",
+                                member_ref_enc="x", added_by_ref="system", **_scope(reg))
+        note(reg, "pat1", "A system notice")                  # notices are not records to check
+    assert unmerge(reg, case).status_code == 200
+    assert reg.case()["repair"]["added"] == {"coverage.Coverage": 1}
+    checked = reg.web.post(f"staff/matches/{case}/decide", {"action": "records_checked"},
+                           subject="desk")
+    assert checked.status_code == 200, checked.content
+    assert reg.case()["repair"]["checked_at"]
+    again = reg.web.post(f"staff/matches/{case}/decide", {"action": "records_checked"},
+                         subject="desk")
+    assert again.status_code == 409, again.content

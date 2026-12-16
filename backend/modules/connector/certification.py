@@ -322,10 +322,28 @@ def overview() -> list[dict[str, Any]]:
         out.append({"connector_key": key, "profile_version": version, "auth_scheme": auth,
                     "simulated": simulated,
                     "source": came_from.get(key, "built_in"),
+                    "cancels": adapters.can_cancel(key),
+                    # Certified before, but not what it is now: why it must be done again.
+                    "changed": found is None and any(k == key for k, _, _ in rows),
                     "certification": cert_dict(found) if found else None,
                     # T-48: what a change since the last live version means, before enrolling
                     "change": None if simulated or found else compatibility(key)})
     return out
+
+
+def _certifications(key: str) -> list[tuple[str, str, str, str]]:
+    """(profile, how it signs in, stage, who put it live) of every certification of this
+    connector. Read in the platform's space; safe inside a customer's transaction (its binding
+    is put back after)."""
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if platform is None:
+        return []
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return list(ConnectorCertification.objects.filter(connector_key=key, **_scope())
+                    .values_list("profile_version", "auth_scheme", "stage", "live_by_ref"))
 
 
 def is_live(key: str, *, region: str | None = None, use_case: str | None = None) -> bool:
@@ -360,15 +378,20 @@ def is_suspended(key: str) -> bool:
     not sent (GHE-08 AT34, GHE-13 T-55). Read in the platform's space, like is_live."""
     if adapters.is_simulated(key) or adapters.get(key) is None:
         return False
-    from modules.trust import api as trust
+    now = (profile_of(key), auth_of(key))
+    return any((p, a) == now and stage == CertStage.SUSPENDED
+               for p, a, stage, _ in _certifications(key))
 
-    platform = next((t for t in trust.list_tenants()
-                     if t["type"] == "platform" and t["status"] == "active"), None)
-    if platform is None:
+
+def changed_since_live(key: str) -> bool:
+    """It was live, and now speaks a version or signs in a way that is not (GHE-13 T-48): nothing
+    is sent to it until that is certified and put live."""
+    if adapters.is_simulated(key) or adapters.get(key) is None:
         return False
-    with tenant_transaction(trust.context_for(platform["public_id"])):
-        return ConnectorCertification.objects.filter(
-            **_this(key), stage=CertStage.SUSPENDED, **_scope()).exists()
+    now, rows = (profile_of(key), auth_of(key)), _certifications(key)
+    if any((p, a) == now and stage == CertStage.LIVE for p, a, stage, _ in rows):
+        return False
+    return any((p, a) != now and live_by for p, a, _, live_by in rows)
 
 
 # ------------------------------------------------------------------ applications (DEV-373)

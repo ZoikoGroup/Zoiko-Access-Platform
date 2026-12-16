@@ -37,6 +37,7 @@ const LEFT_KINDS: { key: keyof DepartedWork; what: MessageKey; next: MessageKey 
   { key: "results", what: "ops.team.leftResult", next: "ops.team.nextResult" },
   { key: "care_tasks", what: "ops.team.leftTask", next: "ops.team.nextTask" },
   { key: "handoffs", what: "ops.team.leftHandoff", next: "ops.team.nextHandoff" },
+  { key: "referrals", what: "ops.team.leftReferrals", next: "ops.team.nextReferrals" },
 ];
 
 /** Work left behind by people who were switched off or whose role ended (DEV-588). */
@@ -44,7 +45,7 @@ function Departed({ reload }: { reload: number }) {
   const result = useLoad(() => getDepartedWork(), 60_000, reload);
   const found = result.data;
   if (!found) return null;
-  const rows = LEFT_KINDS.flatMap(({ key, what, next }) => found[key].map((r, i) => [
+  const rows = LEFT_KINDS.flatMap(({ key, what, next }) => (found[key] ?? []).map((r, i) => [
     <span key={`${key}${i}`}>{t(what)}</span>,
     r.who || "-",
     // an appointment is shown on the clinic's own clock, as everywhere else

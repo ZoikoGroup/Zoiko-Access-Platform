@@ -92,8 +92,8 @@
   "req_id": "TC12",
   "group": "Acceptance",
   "title": "Employer requests employee-level message export",
-  "status": "partly",
-  "evidence": "The employer role has no right to messages under the default-deny rules (test_prohibitions.py). No export exists to test."
+  "status": "met",
+  "evidence": "An employer login is refused every message route and there is no export of messages (test_access_boundaries.py, test_policy.py, DEV-625)."
  },
  {
   "source": "GHE-16",
@@ -108,8 +108,8 @@
   "req_id": "TC14",
   "group": "Acceptance",
   "title": "Try using opaque message ID from other patient",
-  "status": "partly",
-  "evidence": "Public ids are random and every read is checked against the signed-in patient (test_messaging.py, test_ids.py)."
+  "status": "met",
+  "evidence": "Public ids are random and another patient can neither see nor answer a thread (test_messaging.py)."
  },
  {
   "source": "GHE-16",
@@ -148,24 +148,24 @@
   "req_id": "TC19",
   "group": "Acceptance",
   "title": "Vendor sends signed callback with invalid signature",
-  "status": "partly",
-  "evidence": "The signed-message mechanism refuses a bad signature (test_partner_events.py), but there is no communications vendor."
+  "status": "met",
+  "evidence": "A text receipt with a wrong or missing signature is refused and changes nothing (test_text_receipts.py); a partner message with a bad signature is refused (test_partner_events.py)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC20",
   "group": "Acceptance",
   "title": "Callback replay with reused nonce",
-  "status": "partly",
-  "evidence": "A repeated delivery id is stored once and a reused id with new content is refused (test_partner_events.py); no vendor callbacks."
+  "status": "met",
+  "evidence": "A repeated receipt changes nothing (test_text_receipts.py), and a repeated partner delivery id is stored once, or refused when its content differs (test_partner_events.py)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC21",
   "group": "Acceptance",
   "title": "Receipt arrives out of order / delayed",
-  "status": "partly",
-  "evidence": "Twilio's delivery receipts for texts are accepted only with a valid Twilio signature over the exact public address and fields; a receipt only ever moves a text forward (a late \"sent\" after \"delivered\" changes nothing), repeats change nothing, and unknown messages are ignored without saying so (DEV-199, test_text_receipts.py). E-mail has no receipts: \"accepted by the mail server\" is all that is recorded."
+  "status": "met",
+  "evidence": "A late receipt never moves a text backwards, and receipts need a valid signature (test_text_receipts.py)."
  },
  {
   "source": "GHE-16",
@@ -300,8 +300,8 @@
   "req_id": "TC38",
   "group": "Acceptance",
   "title": "Expired link or invalid deep link",
-  "status": "partly",
-  "evidence": "Verification and reset links expire and work once (test_email.py, test_change_password.py)."
+  "status": "met",
+  "evidence": "Bad, expired, used and another customer's links all get the same answer (test_email.py, test_change_password.py)."
  },
  {
   "source": "GHE-16",
@@ -324,8 +324,8 @@
   "req_id": "TC41",
   "group": "Acceptance",
   "title": "Regional communications worker crashes after outbox write",
-  "status": "partly",
-  "evidence": "Mail is queued in the database before it is sent and events are at-least-once (test_outbox.py, test_email.py). No crash is simulated."
+  "status": "met",
+  "evidence": "Mail is queued in the database before it is sent, and a send that a crashed worker never finished is picked up again (test_email.py, test_outbox.py)."
  },
  {
   "source": "GHE-16",
@@ -372,8 +372,8 @@
   "req_id": "TC47",
   "group": "Acceptance",
   "title": "Recovery replays old webhook events",
-  "status": "partly",
-  "evidence": "Replayed partner deliveries are stored once (test_partner_events.py). There is no recovery replay."
+  "status": "met",
+  "evidence": "A replayed old message is refused as too old, and the same delivery signed again is stored once (test_trace_gaps.py)."
  },
  {
   "source": "GHE-16",
@@ -436,8 +436,8 @@
   "req_id": "TC55",
   "group": "Acceptance",
   "title": "Small employer cohort aggregate query",
-  "status": "partly",
-  "evidence": "The employer programme only ever returns counts, and any group smaller than the threshold (10 by default) is hidden, including after people are withdrawn; it never returns who is in the programme (test_sponsor.py, test_partner_portal.py). The threshold is one setting for everyone, with no per-country or per-contract rule."
+  "status": "met",
+  "evidence": "An employer sees counts only, with small groups hidden (test_partner_portal.py, test_report_measures.py)."
  },
  {
   "source": "GHE-16",
@@ -476,8 +476,8 @@
   "req_id": "TC60",
   "group": "Acceptance",
   "title": "Role transition in provider roster",
-  "status": "partly",
-  "evidence": "A doctor who leaves a site loses that site's patients and inbox (test_clinician.py, test_site_patients.py)."
+  "status": "met",
+  "evidence": "A doctor who loses their role at a site loses that site's patients (test_clinician.py)."
  },
  {
   "source": "GHE-16",
@@ -508,7 +508,7 @@
   "req_id": "TC64",
   "group": "Acceptance",
   "title": "Review signed audit chain after corrections/cancellations",
-  "status": "partly",
-  "evidence": "The audit chain is checked end to end and corrections are new entries (test_audit.py)."
+  "status": "met",
+  "evidence": "The audit chain is hash-linked, the proven point is signed with a key kept outside the database, corrections and cancellations are new entries, and a chain rewritten to look whole is still caught (test_audit.py, test_audit_checkpoint.py, test_audit_signed.py, DEV-623)."
  }
 ]

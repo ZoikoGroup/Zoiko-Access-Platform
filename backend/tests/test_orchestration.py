@@ -987,3 +987,20 @@ def test_a_source_time_in_the_future_or_without_an_offset_is_refused(p, at):
     inst = started(p)
     r = move(p, inst, "validated", evidence=[{**ev("validated")[0], "at": at}])
     assert r.status_code == 422, r.content
+
+
+# ------------------------------------------------ retiring hands over what is running (DEV-611)
+def test_retiring_a_journey_hands_each_running_one_to_its_owner_once(p):
+    made = define(p)
+    running = started(p)
+    done = walk(p, started(p, subject="subject-0002"))
+    assert done["state"] == "closed"
+    retire = f"staff/workflows/definitions/{made['public_id']}/retire"
+    assert post(p, retire, {}).status_code == 200
+    assert post(p, retire, {}).status_code == 200                   # asking again adds nothing
+    found = json.loads(p.get("staff/workflows/escalations", subject="boss").content)
+    (one,) = found["escalations"]
+    assert (one["instance"], one["owner"], one["reason"]) == (running["public_id"], p.desk,
+                                                              "retired")
+    after = fetch(p, running)["instance"]                            # told, not disturbed
+    assert (after["overlay"], after["version"]) == ("clear", running["version"])

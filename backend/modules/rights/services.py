@@ -330,3 +330,11 @@ def obligations() -> dict[str, int]:
             request_type__in=[RequestType.ACCESS, RequestType.PORTABILITY]).count(),
         "lawful_holds": open_cases.filter(lawful_hold=True).count(),
     }
+
+
+def identity_challenged(person_refs: list[str]) -> set[str]:
+    """Which of these patients say something in their record is about someone else, in a request
+    the clinic has not answered yet (GHE-06 AT-40, DEV-619). Customer's space."""
+    return set(RightsCase.objects.filter(
+        person_ref__in=person_refs, request_type=RequestType.IDENTITY, state__in=OPEN_STATES,
+        **_scope()).values_list("person_ref", flat=True))

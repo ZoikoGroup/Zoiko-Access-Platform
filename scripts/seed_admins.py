@@ -1,7 +1,7 @@
 """Give two demo organizations an ADMINISTRATOR login (role R13). DEVELOPMENT ONLY.
 
-    Demo Clinic   clinicadmin@gmail.com    demo@123
-    appolo        appoloadmin@gmail.com    demo@123
+    Demo Clinic   clinicadmin@example.org    demo@123
+    appolo        appoloadmin@example.org    demo@123
 
 An administrator opens the staff console (http://localhost:5173/), does everything the receptionist
 can, and also has a Team screen to invite doctors and receptionists and switch people off.
@@ -13,7 +13,7 @@ import urllib.request
 
 BASE = "http://127.0.0.1:8000/dev/api/"
 PASSWORD = "demo@123"
-ADMINS = {"Demo Clinic": "clinicadmin@gmail.com", "appolo": "appoloadmin@gmail.com"}
+ADMINS = {"Demo Clinic": "clinicadmin@example.org", "appolo": "appoloadmin@example.org"}
 
 
 def call(action, **body):

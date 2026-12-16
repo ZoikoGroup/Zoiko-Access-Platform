@@ -69,7 +69,7 @@
   "group": "Isolation, jurisdiction and IaC",
   "title": "Production data copied to synthetic staging -> Data scanner rejects and quarantines.",
   "status": "partly",
-  "evidence": "A scanner flags real-looking email addresses, NHS numbers and phone numbers in seed files (test_synthetic_data.py, DEV-473). It is not yet a CI step, and it does not scan copied data."
+  "evidence": "Seed, demo and robot files are scanned on every build and one with a real-looking email address, NHS number or UK phone number fails it, naming the file and line (scripts/check_synthetic_data.py, test_synthetic_data.py, DEV-473, DEV-627). There is no separate staging copy of production to scan or quarantine; production data is never copied."
  },
  {
   "source": "GHE-18",
@@ -228,8 +228,8 @@
   "req_id": "C-09",
   "group": "Durable operations and clinical integrity",
   "title": "Restored workflow differs from source evidence -> Reconciliation blocks closure and flags safety event.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: a workflow that disagrees with its history is frozen. No safety event is raised."
+  "status": "met",
+  "evidence": "A live workflow that no longer agrees with its stored history is frozen and cannot be closed or moved, and the worker opens one platform incident marked as touching patient safety (test_workflow_integrity.py, DEV-497)."
  },
  {
   "source": "GHE-18",
@@ -308,8 +308,8 @@
   "req_id": "D-09",
   "group": "Backups, DR and lawful failover",
   "title": "DR restore drill passes infrastructure but queue state missing -> Exercise fails clinical/workflow readiness.",
-  "status": "partly",
-  "evidence": "The recovery drill script compares every table's row count, queues included (scripts/recovery_drill.py). It does not check that waiting work can resume."
+  "status": "met",
+  "evidence": "The recovery drill counts the work still to do (unsent events, emails, texts and push messages, and the clinics' open work) at backup time and fails when the restored copy differs (test_restore_check.py, scripts/recovery_drill.py, DEV-478)."
  },
  {
   "source": "GHE-18",
@@ -380,8 +380,8 @@
   "req_id": "E-08",
   "group": "E",
   "title": "Alert storm repeats identical pages -> Dedup and escalation still preserve safety signal.",
-  "status": "partly",
-  "evidence": "An error-budget alert pages once a day and resolves when it clears (test_providers.py). Other alerts are not grouped."
+  "status": "met",
+  "evidence": "A system alert opens one incident while the same one is already open, so repeats add nothing and it stays for a person; a serious one nobody takes goes to the deputy once, and an error-budget page goes once a day (test_workflow_integrity.py, test_incident_oncall.py, test_providers.py)."
  },
  {
   "source": "GHE-18",
@@ -556,8 +556,8 @@
   "req_id": "G-10",
   "group": "G",
   "title": "Restoration notification omitted -> Support/public status and affected partners informed per policy.",
-  "status": "partly",
-  "evidence": "A SEV-0 or SEV-1 incident cannot be closed without a restoration notice recording what customers and partners were told (test_incident_oncall.py, DEV-202). Nothing sends the notice or publishes a status page: a person does."
+  "status": "met",
+  "evidence": "A SEV-0 or SEV-1 incident cannot be closed without a restoration notice; closing it emails every customer's administrators and each partner that service is restored, and staff, doctors and partners read the notice after signing in (test_service_restored.py, test_incident_oncall.py, robot 65, DEV-202, DEV-628). There is no public status page."
  },
  {
   "source": "GHE-18",

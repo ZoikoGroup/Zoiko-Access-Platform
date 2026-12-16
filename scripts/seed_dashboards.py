@@ -6,7 +6,7 @@ Needs the stack running and the demo logins (scripts/seed_simple_demo.py, seed_a
 seed_platform_tenant.py, seed_partners.py). Every person, result and message below is invented.
 It acts as each real user would, so every screen shows the same story from its own side:
 
-  Demo Clinic's doctor orders six tests for the demo patient (Asha Rao, patient@gmail.com):
+  Demo Clinic's doctor orders six tests for the demo patient (Asha Rao, patient@example.org):
     Lipid profile           waiting for the patient to agree to share her details
     Thyroid function        the lab accepted it and is working on it
     Full blood count        normal result with values, reviewed by the doctor
@@ -72,10 +72,10 @@ def login(org: str, user: str, password: str) -> str:
 
 # ------------------------------------------------------------------ who
 print("Signing in")
-doc = login(CLINIC, "venkydoctor@gmail.com", CLINIC_PW)
-adm = login(CLINIC, "clinicadmin@gmail.com", CLINIC_PW)
-rec = login(CLINIC, "reception@gmail.com", CLINIC_PW)
-pat = login(CLINIC, "patient@gmail.com", CLINIC_PW)
+doc = login(CLINIC, "venkydoctor@example.org", CLINIC_PW)
+adm = login(CLINIC, "clinicadmin@example.org", CLINIC_PW)
+rec = login(CLINIC, "reception@example.org", CLINIC_PW)
+pat = login(CLINIC, "patient@example.org", CLINIC_PW)
 lab = login("E2E Lab", "e2e.lab@example.org", PARTNER_PW)
 pharmacy = login("E2E Pharmacy", "e2e.pharmacy@example.org", PARTNER_PW)
 support = login("Zoiko Platform", "vikram@zoiko.example", "Demo-Pass-2026!")

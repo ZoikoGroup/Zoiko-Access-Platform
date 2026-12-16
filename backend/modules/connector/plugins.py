@@ -6,7 +6,8 @@ Two ways, both read once at start-up:
                       (a FHIR endpoint, an HL7 feed, a private API). The attribute is an adapter
                       object, a class, or a function returning one. It must have a `key`, say
                       whether it is `idempotent`, and have `submit` and `query`.
-  CONNECTOR_HTTP      a JSON list of {"key", "url", "secret", "profile_version"?}. A partner that
+  CONNECTOR_HTTP      a JSON list of {"key", "url", "secret", "profile_version"?, "cancels"?}.
+                      A partner that
                       speaks Zoiko's own simple JSON contract needs no code at all (HttpAdapter).
 
 Anything that does not load is written down with the reason, not raised: one broken partner never
@@ -18,6 +19,9 @@ Zoiko's JSON contract (HttpAdapter):
   GET  {url}/operations/{ref}     what became of it
   The partner answers {"outcome": "accepted|confirmed|rejected|pending|not_found",
   "partner_ref"?, "code"?}. HTTP 501 or {"outcome": "unsupported"} halts the connector.
+  With "cancels": true it is also sent "booking.cancel" for an appointment cancelled at the clinic,
+  with the partner_ref it gave and request.retracts naming the first operation. "confirmed" means
+  it is cancelled there.
   X-Zoiko-Signature is "sha256=" + HMAC-SHA256(secret, the exact body sent).
 """
 from __future__ import annotations
@@ -79,9 +83,11 @@ class HttpAdapter:
     idempotent = True
     auth_scheme = "hmac_sha256"       # every call is signed with the shared secret (T-48, DEV-612)
 
-    def __init__(self, key: str, url: str, secret: str, profile_version: str = "1") -> None:
+    def __init__(self, key: str, url: str, secret: str, profile_version: str = "1",
+                 cancels: bool = False) -> None:
         self.key, self.url, self._secret = key, url.rstrip("/"), secret
         self.profile_version = profile_version
+        self.cancels = cancels          # it accepts booking.cancel (DEV-615)
 
     def _call(self, method: str, path: str, body: bytes | None, key: str = "") -> PartnerResult:
         headers = {"Accept": "application/json"}
@@ -205,4 +211,5 @@ def load_configured() -> None:
             _problems.append({"name": name, "reason": "its address is not https"})
             continue
         _add(HttpAdapter(item["key"], item["url"], item["secret"],
-                         str(item.get("profile_version") or "1")[:32]), "http", name)
+                         str(item.get("profile_version") or "1")[:32],
+                         item.get("cancels") is True), "http", name)

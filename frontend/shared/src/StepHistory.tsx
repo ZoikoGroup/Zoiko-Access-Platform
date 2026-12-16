@@ -8,6 +8,7 @@ export interface Step { what: string; side: string; at: string }
 const WHAT: Record<string, MessageKey> = {
   sent: "sh.steps.sent", accept: "sh.steps.accepted", decline: "sh.steps.declined", start: "sh.steps.started",
   deliver: "sh.steps.delivered", correct: "sh.steps.corrected", review: "sh.steps.reviewed",
+  followup_accepted: "sh.steps.followup",
   cancel: "sh.steps.cancelled", approve: "sh.steps.approved", pay: "sh.steps.paid", withdraw: "sh.steps.withdrawn",
   consent_granted: "sh.steps.agreed", consent_agree: "sh.steps.agreed",
   consent_declined: "sh.steps.saidNo", consent_decline: "sh.steps.saidNo",

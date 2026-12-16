@@ -9,7 +9,7 @@ test("staff see why an out-of-date lab message was not applied", async ({ page }
   test.setTimeout(120_000);
   await page.route("**/api/v1/staff/fhir/quarantine*", (r) => r.fulfill({ json: { next_cursor: null, items: [
     { public_id: "robot-old", delivery_id: "robot-0001", partner_label: "E2E Lab system", partner_client_id: "robot-client",
-      resource_type: "DiagnosticReport", partner_ref: "rep-901", body_digest: "0123456789abcdef", issues: [], state: "superseded",
+      resource_type: "DiagnosticReport", partner_ref: "rep-901", body_digest: "abcdefabcdefabcd", issues: [], state: "superseded",
       created_at: "2026-12-07T09:00:00+00:00", decided_at: "2026-12-07T10:00:00+00:00", decided_by: "system", decision_note: "newer_result" },
   ] } }));
   await signIn(page, "staff", LOGINS.admin);

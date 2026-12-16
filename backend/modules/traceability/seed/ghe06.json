@@ -36,8 +36,8 @@
   "req_id": "AT-05",
   "group": "Acceptance",
   "title": "Workload token used as human proxy",
-  "status": "partly",
-  "evidence": "A partner's credential can only post signed partner messages and cannot act as a person (test_partner_events.py)."
+  "status": "met",
+  "evidence": "A partner's credential is refused on every route a signed-in person uses; it can only call the partner interfaces (test_access_boundaries.py, test_partner_events.py, DEV-625)."
  },
  {
   "source": "GHE-06",
@@ -92,8 +92,8 @@
   "req_id": "AT-12",
   "group": "Acceptance",
   "title": "Erroneous historical merge discovered",
-  "status": "partly",
-  "evidence": "A confirmed link can be sent back and split, and the decision history keeps every step and cannot be rewritten (DEV-180, test_identity.py). Only the decision is recorded: records are not actually merged or unmerged, so there is nothing downstream to repair."
+  "status": "met",
+  "evidence": "A confirmed duplicate is merged as a separate step and can be undone exactly; after an undo, staff see what was added to the kept record while the two were one, by kind, and record that they have checked it (test_identity_merge.py, robot 64, DEV-626)."
  },
  {
   "source": "GHE-06",
@@ -132,8 +132,8 @@
   "req_id": "AT-17",
   "group": "Acceptance",
   "title": "Patient revokes caregiver with active session",
-  "status": "partly",
-  "evidence": "A guardian's access is checked live on every request, so revoking takes effect at once (test_grant_states.py, test_guardian_scope.py)."
+  "status": "met",
+  "evidence": "A guardian's access is checked on every request, so ending the link takes it away at once (test_family.py)."
  },
  {
   "source": "GHE-06",
@@ -212,16 +212,16 @@
   "req_id": "AT-27",
   "group": "Acceptance",
   "title": "Cross-tenant user reuses patient link",
-  "status": "partly",
-  "evidence": "Customers are separated by row-level security (test_rls.py, test_db_role.py)."
+  "status": "met",
+  "evidence": "A link from one customer is refused by another with the same answer as a bad one (test_email.py), and customers are separated by row-level security (test_rls.py)."
  },
  {
   "source": "GHE-06",
   "req_id": "AT-28",
   "group": "Acceptance",
   "title": "Patient can be inferred by query timing or error text",
-  "status": "partly",
-  "evidence": "Every login failure is the same answer (test_auth.py) and another customer's object is 'not found', never 'forbidden'."
+  "status": "met",
+  "evidence": "Every failed login gets the same answer and does the same slow password check, also for an organisation or login that does not exist; another customer's object is 'not found' (test_auth.py, test_trace_gaps.py)."
  },
  {
   "source": "GHE-06",
@@ -260,32 +260,32 @@
   "req_id": "AT-33",
   "group": "Acceptance",
   "title": "Break-glass called in nonactivated country",
-  "status": "met",
-  "evidence": "Where the customer's country does not switch emergency access on, the search is refused (JURISDICTION_INACTIVE) (test_batch9_batch10.py, DEV-565)."
+  "status": "partly",
+  "evidence": "Break-glass emergency access (`DEV-415`) requires the `emergency_access` country-pack capability (switched off by default) and is refused without an active pack (`test_batch9_batch10.py`, `test_capability_gate.py`)."
  },
  {
   "source": "GHE-06",
   "req_id": "AT-34",
   "group": "Acceptance",
   "title": "Enabled emergency request lacks reason/step-up",
-  "status": "met",
-  "evidence": "Emergency access is refused without a reason from the list, and with a wrong password (test_safety_gaps.py, test_batch9_batch10.py, DEV-565)."
+  "status": "partly",
+  "evidence": "Emergency access refuses requests without a valid clinician role (`R03`), active registration, two-step re-authentication and fixed reason code (`DEV-415`, `test_batch9_batch10.py`)."
  },
  {
   "source": "GHE-06",
   "req_id": "AT-35",
   "group": "Acceptance",
   "title": "Emergency session expires before clinical action",
-  "status": "met",
-  "evidence": "Once emergency access has ended, reading and adding to the patient's care plans are both refused (test_safety_gaps.py, DEV-581)."
+  "status": "partly",
+  "evidence": "An emergency access session lasts 60 minutes (or ends early) and `EMERGENCY_ACCESS` reads stop once expired or closed (`DEV-415`, `test_batch9_batch10.py`)."
  },
  {
   "source": "GHE-06",
   "req_id": "AT-36",
   "group": "Acceptance",
   "title": "Audit write or evidence integrity check fails",
-  "status": "partly",
-  "evidence": "Audit rows are written in the same transaction as the change they describe (test_audit.py), so a failure undoes the change."
+  "status": "met",
+  "evidence": "Audit rows are written in the same transaction as the change, and a change whose audit row cannot be written does not happen (test_trace_gaps.py)."
  },
  {
   "source": "GHE-06",
@@ -316,7 +316,7 @@
   "req_id": "AT-40",
   "group": "Acceptance",
   "title": "Patient challenges identity association",
-  "status": "partly",
-  "evidence": "A patient can say a result is not theirs and it is withheld (test_result_holds.py). Challenging which record a login is linked to is not built."
+  "status": "met",
+  "evidence": "A patient can report that something in their record is about someone else; the clinic gets it as a data request, and while it is open their results are held: not shown, not reviewable, and new lab reports wait for a person (test_identity_challenge.py, DEV-619). Correcting the record itself is done by the clinic."
  }
 ]

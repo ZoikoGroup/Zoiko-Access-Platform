@@ -472,8 +472,10 @@ def deliver_all_tenants(*, transport: Transport | None = None, limit: int = 50) 
     over: list[tuple[str, str, int]] = []
     for tenant in trust.list_tenants():
         with tenant_transaction(trust.context_for(tenant["public_id"])):
-            for key, value in deliver_due(transport=transport, limit=limit).items():
-                total[key] += value
+            # AT34 (DEV-608): a suspended customer's queued messages wait until it is reinstated.
+            if tenant["status"] == "active":
+                for key, value in deliver_due(transport=transport, limit=limit).items():
+                    total[key] += value
             gave_up = gave_up_count()
             if gave_up >= threshold:
                 over.append((tenant["public_id"], tenant.get("name", ""), gave_up))

@@ -17,6 +17,7 @@ from .sandbox_clinic import (
     simulate_sandbox_review,
 )
 from .services import (
+    accept_followup,
     announce_consent_needed,
     announce_reviewed,
     attach_pdf,
@@ -62,12 +63,14 @@ from .services import (
     scan_pending_attachments,
     send,
     sent_kind_of,
+    sent_one,
     unreviewed,
     value_trend,
     withdraw_consent,
 )
 
 __all__ = [
+    "accept_followup",
     "decide_held", "list_closed_held", "list_held",         # maruthi: mismatch holds
     "DISPUTE_REASONS", "decide_dispute", "raise_dispute",   # DEV-385
     "attach_pdf",
@@ -116,6 +119,7 @@ __all__ = [
     "role_for",
     "send",
     "sent_kind_of",
+    "sent_one",
     "PRETEND_CLINIC_REF",
     "PRETEND_CLINIC_NAME",
     "create_sandbox_order",

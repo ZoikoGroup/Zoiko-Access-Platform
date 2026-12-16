@@ -315,6 +315,7 @@ urlpatterns = [
     path("platform/templates/<str:channel>/<str:key>/approve",
          message_templates.platform_template_approve),
     path("platform/egress/<str:permit_id>/<str:step>", egress_permits.platform_egress_step),
+    path("service-notices", views.service_notices),
     path("platform/incidents", views.platform_incidents),
     path("platform/incidents/on-call-staff", views.platform_incident_on_call_staff),
     path("platform/incidents/<str:incident_id>/resolve", views.platform_incident_resolve),

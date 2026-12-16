@@ -80,6 +80,8 @@ class AuditCheckpoint(CellScopedModel):
     full_checked_at = models.DateTimeField(null=True, blank=True)
     full_ok = models.BooleanField(default=True)
     full_bad_seq = models.PositiveBigIntegerField(null=True, blank=True)
+    # TC64 (DEV-623): our signature over the proven point, "key id:hex".
+    signature = models.CharField(max_length=100, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         constraints = [models.UniqueConstraint(fields=["tenant_id"],

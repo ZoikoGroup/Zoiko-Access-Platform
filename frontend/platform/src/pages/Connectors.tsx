@@ -85,6 +85,8 @@ export function Connectors() {
               {!c.simulated && (
                 <>
                   <p>{cert ? <Pill kind={STAGE[cert.stage].kind}>{STAGE[cert.stage].text}</Pill> : <Pill kind="info">{t("plat.connectors.notEnrolled")}</Pill>}</p>
+                  <p><small>{c.cancels ? t("plat.connectors.sendsCancellations") : t("plat.connectors.noCancellations")}</small></p>
+                  {c.changed && <p><small style={{ color: "var(--bad)" }}>{t("plat.connectors.changed", { auth: c.auth_scheme ?? "" })}</small></p>}
                   {!cert && c.change && <ChangeLine change={c.change} />}
                   {cert?.compatibility?.ok === false && <p><Pill kind="bad">{t("plat.connectors.compatFailed", { problems: cert.compatibility.problems.join(", ") })}</Pill></p>}
                   {cert?.carried_from_version && <p><small>{t("plat.connectors.carriedFrom", { version: cert.carried_from_version })}</small></p>}

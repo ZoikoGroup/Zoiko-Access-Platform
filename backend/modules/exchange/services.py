@@ -218,7 +218,10 @@ def shared_identity(r: ExchangeRequest) -> dict[str, str] | None:
 
 def clinic_dict(r: ExchangeRequest) -> dict[str, Any]:
     """What the sending clinic sees."""
+    followup = _followup_by(r)
     return {
+        "followup_accepted": bool(followup),
+        "followup_by": followup,
         "id": r.public_id,
         "ref_no": r.ref_no,
         "kind": r.kind,
@@ -309,6 +312,7 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
         # AT14 (DEV-493): a withdrawn report is never shown to the patient as reviewed.
         "state": "withdrawn" if isinstance(r.withdrawn_at, dt.datetime) else r.state,
         "reviewed_final": reviewed_final(r),
+        "followup_accepted": bool(_followup_by(r)),      # T-57: never who
         "consent": consent_of(r),
         "consent_expires_at": r.consent_expires_at.isoformat() if r.consent_expires_at else None,
         "created_at": r.created_at.isoformat(),
@@ -321,6 +325,7 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
         "dispute": r.dispute_state or None,
         "fulfilment": r.fulfilment or None,
         "person": r.person_ref,
+        "on_hold": r.on_hold_at is not None,
     }
 
 
@@ -483,6 +488,15 @@ def send(
         return clinic_dict(row)
 
 
+def sent_one(request_ref: str, tenant_ref: str) -> dict[str, Any]:
+    """One request this clinic sent, as the clinic sees it."""
+    row = ExchangeRequest.objects.filter(
+        public_id=request_ref, from_tenant_ref=tenant_ref, **_scope()).first()
+    if row is None:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    return clinic_dict(row)
+
+
 def _sent_rows(tenant_ref: str, person_refs: list[str] | None, state: str | None) -> Any:
     rows = ExchangeRequest.objects.filter(from_tenant_ref=tenant_ref, **_scope())
     if person_refs is not None:
@@ -641,6 +655,43 @@ def clinic_step(
             _close_held(row, "cancelled", actor_ref)
         _event(row, step, "clinic", actor_ref)
         _audit(actor_ref, f"exchange.{step}", row)
+        return {**clinic_dict(row), "changed": True}
+
+
+# ------------------------------------------------ who takes the next step (GHE-13 T-57, DEV-610)
+FOLLOWUP = "followup_accepted"
+
+
+def _followup_by(r: ExchangeRequest) -> str:
+    """The clinician who took on the next step after the CURRENT review, or "". A correction or a
+    withdrawal makes an earlier acceptance count for nothing: it was about another result."""
+    if (r.state != State.REVIEWED or r.needs_rereview or r.withdrawn_at is not None
+            or r.reviewed_at is None):
+        return ""
+    found = ExchangeEvent.objects.filter(
+        request=r, what=FOLLOWUP, created_at__gte=r.reviewed_at, **_scope()
+    ).order_by("-seq").values_list("actor_ref", flat=True).first()
+    return found or ""
+
+
+def accept_followup(*, request_ref: str, tenant_ref: str, actor_ref: str) -> dict[str, Any]:
+    """A clinician of the sending clinic takes on what happens next with a reviewed result. Kept
+    as a step in the request's own history; reviewing is not the same as taking it on."""
+    with transaction.atomic():
+        row = (
+            ExchangeRequest.objects.select_for_update()
+            .filter(public_id=request_ref, from_tenant_ref=tenant_ref, **_scope())
+            .first()
+        )
+        if row is None:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        if (row.state != State.REVIEWED or row.needs_rereview or row.withdrawn_at is not None
+                or row.dispute_state in ("open", "not_theirs")):
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if _followup_by(row):
+            return {**clinic_dict(row), "changed": False}
+        _event(row, FOLLOWUP, "clinic", actor_ref)
+        _audit(actor_ref, "exchange.followup_accepted", row)
         return {**clinic_dict(row), "changed": True}
 
 
@@ -997,6 +1048,8 @@ def grant_consent(
             return patient_dict(row)
         if consent_of(row) not in (Consent.PENDING, "expired"):
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if row.on_hold_at is not None:        # AT34 (DEV-608): nothing is shared while on hold
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["on_hold"])
         ctx = require_context()
         row.shared_identity_enc = encrypt(
             json.dumps({"name": name, "birth_date": birth_date}),
@@ -1414,6 +1467,23 @@ def _earlier_versions(row: ExchangeRequest) -> list[dict[str, Any]]:
     return out
 
 
+def _already_replaced(row: ExchangeRequest, sent: tuple[Any, ...]) -> bool:
+    """Is this exactly a version that a later one has since replaced (GHE-13 T-37)? Then it may be
+    an old message arriving late, so a person decides. `sent` is (report number, rating, summary,
+    kind of correction, values, preliminary)."""
+    for v in ExchangeResultVersion.objects.filter(
+            request=row, result_ref=sent[0], result_flag=sent[1], correction=sent[3],
+            preliminary=sent[5], **_scope()):
+        try:
+            text = decrypt(v.summary_enc, tenant_id=row.tenant_id,
+                           context=f"exchange:{row.public_id}:result") if v.summary_enc else ""
+        except CryptoError:
+            continue
+        if text == sent[2] and _open_values(row, v.values_enc) == sent[4]:
+            return True
+    return False
+
+
 def _provenance(row: ExchangeRequest) -> list[dict[str, Any]]:
     """Every version of the result as a FHIR Provenance, oldest first (T-30, DEV-605): when it
     came, from which partner, in which message, and which version it revises."""
@@ -1502,6 +1572,10 @@ def correct_result(
             return {**partner_dict(row), "changed": False, "older": True}
         if not checked:
             mismatch = _mismatch(row, order_ref, patient_birth_date)
+            if not mismatch and _already_replaced(
+                    row, (result_ref, flag, clean_summary, correction, clean_values,
+                          bool(preliminary))):
+                mismatch = "older_version"      # T-37: a late copy never undoes a newer one
             if mismatch:
                 _hold(row, mismatch, actor_ref, {
                     "correction": str(correction), "result_ref": result_ref,

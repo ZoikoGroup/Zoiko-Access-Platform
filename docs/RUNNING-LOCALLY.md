@@ -41,10 +41,10 @@ Run `python scripts/dev_links.py`. It writes `dev-links.html` (ignored by git) a
 
 | App | Organization | Login | Password |
 |---|---|---|---|
-| Staff console, clinic administrator | Demo Clinic | `clinicadmin@gmail.com` | `demo@123` |
-| Staff console, receptionist | Demo Clinic | `reception@gmail.com` | `demo@123` |
-| Patient app | Demo Clinic | `patient@gmail.com` | `demo@123` |
-| Doctor app | Demo Clinic | `venkydoctor@gmail.com` | `demo@123` |
+| Staff console, clinic administrator | Demo Clinic | `clinicadmin@example.org` | `demo@123` |
+| Staff console, receptionist | Demo Clinic | `reception@example.org` | `demo@123` |
+| Patient app | Demo Clinic | `patient@example.org` | `demo@123` |
+| Doctor app | Demo Clinic | `venkydoctor@example.org` | `demo@123` |
 | Platform app, support | Zoiko Platform | `vikram@zoiko.example` | see `scripts/README.md` |
 | Platform app, second support person | Zoiko Platform | `priya@zoiko.example` | see `scripts/README.md` |
 | Platform app, safety officer | Zoiko Platform | `iyer@zoiko.example` | see `scripts/README.md` |

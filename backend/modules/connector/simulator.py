@@ -34,6 +34,7 @@ class SimulatorAdapter:
         self.reset()
 
     def reset(self) -> None:
+        self.cancels = False              # a test or demo says it takes cancellations
         self.calls: list[tuple[str, str]] = []              # (what, idempotency key)
         self.ledger: dict[str, Outcome] = {}                # what the "partner" really did
         self._failures: dict[str, int] = {}

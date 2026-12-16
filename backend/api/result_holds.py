@@ -21,6 +21,7 @@ from foundation.cell_context import tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from modules.evidence import api as evidence
 from modules.exchange import api as exchange
+from modules.rights import api as rights
 from modules.trust import api as trust
 
 from .support import endpoint, json_body
@@ -29,10 +30,12 @@ IDENTITY_CHECK = "identity_check"
 
 
 def identity_held(person_refs: list[str]) -> set[str]:
-    """Which of these patients are in a duplicate-record case still waiting for a decision.
-    Runs in the customer's own space (where the cases are)."""
+    """Which of these patients are in doubt: a duplicate-record case still waiting for a decision,
+    or their own open report that something in their record is about someone else (AT-40).
+    Runs in the customer's own space (where both are)."""
     with tenant_transaction():
-        return trust.open_case_people(sorted(set(person_refs)))
+        refs = sorted(set(person_refs))
+        return trust.open_case_people(refs) | rights.identity_challenged(refs)
 
 
 def refuse_if_identity_held(person_ref: str) -> None:
@@ -72,7 +75,14 @@ def exchange_request_dispute(
     request: HttpRequest, auth: trust.Authenticated, request_id: str,
 ) -> HttpResponse:
     """A treating doctor decides a patient's dispute (the same right as reviewing the result)."""
-    from .views import _add_names, _authorize, _clinic_org, _my_customer, _platform_context
+    from .views import (
+        _add_names,
+        _authorize,
+        _clinic_org,
+        _credentials_in_force,
+        _my_customer,
+        _platform_context,
+    )
 
     org = _clinic_org(auth)
     if "R03" not in auth.roles:
@@ -81,6 +91,7 @@ def exchange_request_dispute(
     with tenant_transaction(_platform_context()):
         person = exchange.person_of(request_id, mine)
     _authorize(auth, "attest:referral", organization_public_id=org, subject_ref=person)
+    _credentials_in_force(auth, org)                # GHE-08 AT11 (DEV-607)
     body = json_body(request)
     with tenant_transaction(_platform_context()):
         done = exchange.decide_dispute(

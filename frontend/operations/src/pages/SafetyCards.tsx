@@ -8,7 +8,7 @@ import { Card, Pill } from "../ui";
 import { t, formatClock, formatWhen } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
-const REASON: Record<string, MessageKey> = { order_mismatch: "ops.safety.orderMismatch", patient_mismatch: "ops.safety.patientMismatch" };
+const REASON: Record<string, MessageKey> = { order_mismatch: "ops.safety.orderMismatch", patient_mismatch: "ops.safety.patientMismatch", older_version: "ops.safety.olderVersion" };
 const CLOSED_WHY: Record<ClosedHeld["why"], MessageKey> = { delivered: "ops.safety.closedDelivered", withdrawn: "ops.safety.closedWithdrawn", cancelled: "ops.safety.closedCancelled" };
 
 function useRun(load: () => Promise<void>) {

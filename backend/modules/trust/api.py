@@ -65,7 +65,7 @@ from .identity_match import (
     open_case_people,
     rebuild_match_keys,
 )
-from .identity_merge import canonical_person_ref, merge_of
+from .identity_merge import canonical_person_ref, merge_of, records_checked, repairs_of
 from .identity_merge import merge as merge_people
 from .identity_merge import unmerge as unmerge_people
 from .identity_proof import history as identity_history
@@ -81,9 +81,11 @@ from .incidents import (
     followup_summary,
     get_incident,
     incident_dict,
+    incident_ever_opened,
     incidents_at_once,
     list_incidents,
     open_platform_incident,
+    recent_restorations,
     record_followup,
     record_handoff,
     record_system_incident,
@@ -143,6 +145,7 @@ from .qualifications import (
     privileges_for,
     registration_expiring,
     registration_in_force,
+    registration_lapsed,
     set_privileges_enforced,
     withdraw_privilege,
 )
@@ -249,9 +252,10 @@ __all__ = [
     "ensure_care_relationship", "get_organization", "invite_colleague", "invite_staff",
     "is_clinician_at",
     "link_person_to_actor", "list_releases", "list_tenants", "login", "add_release",
-    "add_incident", "assess_incident", "get_incident", "list_incidents", "open_platform_incident",
+    "add_incident", "assess_incident", "get_incident", "list_incidents",
+    "incident_ever_opened", "open_platform_incident",
     "incidents_at_once",                                                     # G-04, DEV-479
-    "record_followup", "followup_summary",
+    "recent_restorations", "record_followup", "followup_summary",
     "record_handoff",
     "record_system_incident", "resolve_incident", "serious_incident_summary", "still_owed",
     "cancel_change", "decide_change", "list_changes", "request_change",
@@ -267,6 +271,7 @@ __all__ = [
     "business_hours_of", "set_business_hours", "guardian_email_targets",
     "booking_system_of", "set_booking_system",
     "canonical_person_ref", "merge_of", "merge_people", "unmerge_people",
+    "records_checked", "repairs_of",
     "decide_match", "identity_history", "identity_status_of", "linked_people", "list_cases",
     "open_case_people", "rebuild_match_keys", "record_identity_check",
     "refresh_expired_identities", "withdraw_identity_check",
@@ -292,7 +297,8 @@ __all__ = [
     "privileges_enforced", "set_privileges_enforced", "region_of", "set_region",
     "patients_by_region", "confirm_urgent_contact", "urgent_contact_of", "emergency",
     "credentials_allow", "registration_expiring",
-    "registration_in_force", "role_counts_outside", "site_setup", "ROLES_BY_CUSTOMER_TYPE",
+    "registration_in_force", "registration_lapsed",
+    "role_counts_outside", "site_setup", "ROLES_BY_CUSTOMER_TYPE",
     "set_display_name", "change_password", "set_email", "reset_password",
     "revoke_proxy_grant",
     "revoke_sessions", "send_verification", "list_sessions", "end_session",

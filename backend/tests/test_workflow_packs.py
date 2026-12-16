@@ -7,6 +7,7 @@ import pytest
 
 from foundation.cell_context import tenant_transaction
 from modules.jurisdiction.models import CountryPack
+from modules.orchestration import api as orchestration
 from modules.trust import api as trust
 from tests.test_clinician import Practice
 from tests.test_country_deadline import set_country
@@ -216,3 +217,41 @@ def test_a_workflow_that_needs_no_pack_is_never_stopped_by_one(world, p):
     define(p, None, key="plain-flow")
     inst = json.loads(start(p, key="plain-flow").content)["instance"]
     assert advance_to(p, inst, "validated").status_code == 200
+
+
+# ------------------------------------------------- the stopped work goes to a person (DEV-609)
+def escalations(p):
+    return json.loads(p.get("staff/workflows/escalations", subject="boss").content)["escalations"]
+
+
+def test_a_switched_off_market_hands_each_stopped_journey_to_its_owner_once(world, p):
+    define(p, ["booking"])
+    define(p, None, key="plain-flow")
+    pack = signed(world, ref="gb-care-navigation", manifest=manifest_with("booking"))
+    set_country(world, p, "GB")
+    inst = json.loads(start(p).content)["instance"]
+    assert start(p, key="plain-flow", subject="subject-0002").status_code == 201
+    orchestration.hand_over_all_tenants()
+    assert escalations(p) == []                                    # the market allows it
+    step(world, pack, "suspend", "iyer", note="Regulator query")
+    orchestration.hand_over_all_tenants()
+    orchestration.hand_over_all_tenants()                          # asked once, not every pass
+    (found,) = escalations(p)
+    assert (found["instance"], found["owner"], found["reason"], found["subject"]) == (
+        inst["public_id"], p.desk, "market_off", "subject-0001")
+    assert fetch(p, inst, who="ops")["instance"]["overlay"] == "at_risk"
+
+
+def test_a_market_switched_off_again_asks_again(world, p):
+    define(p, ["booking"])
+    first = signed(world, ref="gb-one", manifest=manifest_with("booking"))
+    set_country(world, p, "GB")
+    assert start(p).status_code == 201
+    step(world, first, "suspend", "iyer", note="Regulator query")
+    orchestration.hand_over_all_tenants()
+    second = signed(world, ref="gb-two", manifest=manifest_with("booking"))
+    orchestration.hand_over_all_tenants()                          # allowed again: mark cleared
+    assert len(escalations(p)) == 1                                # a person still closes it
+    step(world, second, "suspend", "iyer", note="Regulator query")
+    orchestration.hand_over_all_tenants()
+    assert len(escalations(p)) == 2
