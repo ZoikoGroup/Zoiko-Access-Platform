@@ -34,7 +34,7 @@ def finish(login: str, password: str) -> Any:
 def signed_up(organization: str, login: str, password: str) -> Any:
     """Sign up, finish from the email, sign in. Returns the sign-in answer (its "token")."""
     asked = _post("auth/register", {"organization": organization, "login": login})
-    assert asked.status_code == 202, asked.content
+    assert asked.status_code == 201, asked.content
     done = finish(login, password)
     assert done.status_code == 200, done.content
     signed = _post("auth/login", {"organization": organization, "login": login,

@@ -284,8 +284,9 @@ def approve(
 # GHE-13 AT-16 (DEV-660): what two packs for one country must not disagree on. For these a
 # patient would be shown nothing (a wrong number in an emergency is worse than none), so the second
 # pack cannot be signed while it contradicts one in force. Deadlines and the smallest group are not
-# here: for them the strictest pack already wins.
-MUST_AGREE = ("emergency_number", "emergency_alternatives")
+# here: for them the strictest pack already wins. Differing lists of other numbers to call may both
+# be signed: then neither is shown (DEV-606).
+MUST_AGREE = ("emergency_number",)
 
 
 def conflicts(pack: CountryPack, clock: Clock | None = None) -> list[str]:

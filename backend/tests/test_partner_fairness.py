@@ -20,6 +20,7 @@ from tests.test_connector_circuit import (  # noqa: F401 - fakes, staff_login, w
     T0,
     ask,
     fakes,
+    market_open,
     staff_login,
     world,
 )
@@ -32,7 +33,8 @@ from tests.test_webhooks import (
     send,
 )
 
-pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
+pytestmark = [pytest.mark.django_db(transaction=True),
+              pytest.mark.usefixtures("rls_probe", "market_open")]   # the market allows bookings
 
 
 @pytest.fixture(autouse=True)

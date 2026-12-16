@@ -35,7 +35,7 @@ def confirm_admin_email(clinic):
 
 def restored_emails(clinic) -> list[str]:
     with tenant_transaction(clinic.clinic.ctx):
-        return [m.to_address for m in QueuedEmail.objects.filter(template_key="service_restored")]
+        return [m.to_address for m in QueuedEmail.objects.filter(template_key="incident_restored")]
 
 
 def serious(platform, severity="sev1") -> str:

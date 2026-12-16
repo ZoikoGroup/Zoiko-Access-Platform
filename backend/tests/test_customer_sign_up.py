@@ -69,14 +69,14 @@ def test_opening_lets_patients_sign_up_and_closing_stops_them_again(platform, cu
     assert r.status_code == 200
     assert json.loads(r.content)["customer"] == {
         "id": customer.tenant_public_id, "name": customer.tenant_name, "self_registration": True}
-    assert is_open(customer) and sign_up(customer).status_code == 202
+    assert is_open(customer) and sign_up(customer).status_code == 201
     assert set_to(platform, customer, False).status_code == 200
     assert not is_open(customer) and sign_up(customer, "other@example.org").status_code == 403
 
 
 def test_closing_does_not_remove_accounts_already_created(platform, customer):
     set_to(platform, customer, True)
-    assert sign_up(customer).status_code == 202
+    assert sign_up(customer).status_code == 201
     assert finish("new.patient@example.org", PASSWORD).status_code == 200   # from the email link
     set_to(platform, customer, False)
     login = Client().post("/api/v1/auth/login", json.dumps({

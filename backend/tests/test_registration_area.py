@@ -55,11 +55,12 @@ def test_an_expired_registration_blocks_the_handoff(exchange_world):
     _, clinic, _ = exchange_world
     enforcing(clinic)
     registration(clinic, clinic.doc2, days=-1)
-    url = offered(clinic)
-    refused = clinic.post(url, {}, subject="doc2")
-    assert refused.status_code == 403 and body(refused)["fields"] == ["credentials"]
+    refused = clinic.post("clinician/handoffs",
+                          {"person": clinic.person, "to": clinic.doc2,
+                           "note": "Needs follow-up next week"}, subject="doc")
+    assert refused.status_code == 422 and body(refused)["fields"] == ["to"]     # DEV-605
     registration(clinic, clinic.doc2, days=100)
-    assert clinic.post(url, {}, subject="doc2").status_code == 200
+    assert clinic.post(offered(clinic), {}, subject="doc2").status_code == 200
 
 
 def test_a_registration_for_another_nation_blocks_the_handoff(exchange_world):

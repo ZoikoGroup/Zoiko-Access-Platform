@@ -1345,7 +1345,7 @@
       },
       "description": "Success."
      },
-     "202": {
+     "201": {
       "content": {
        "application/json": {
         "schema": {
@@ -1359,7 +1359,7 @@
         }
        }
       },
-      "description": "Accepted; finished later."
+      "description": "Created."
      },
      "default": {
       "content": {

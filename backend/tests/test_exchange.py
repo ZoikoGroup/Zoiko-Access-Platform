@@ -1947,6 +1947,6 @@ def test_a_doctor_takes_on_the_next_step_and_the_patient_sees_it_without_a_name(
     assert first["followup_accepted"] is True and first["followup_by"] == clinic.doc
     assert follow_up(clinic, request_id).status_code == 200          # asking again changes nothing
     mine = body(clinic.get("exchange/mine", subject="pat"))["requests"][0]
-    assert mine["followup_accepted"] is True and "followup_by" not in mine
+    assert mine["followup_accepted"] is True and mine["followup_by"] == ""   # no name
     steps = body(clinic.get(f"exchange/requests/{request_id}/history", subject="doc"))["history"]
     assert [s["what"] for s in steps].count("followup_accepted") == 1

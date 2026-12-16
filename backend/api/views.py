@@ -1051,10 +1051,11 @@ def register(request: HttpRequest) -> HttpResponse:
     """A patient asks for their own account, if the organization allows it. Always the same
     answer, "check your email", whether or not the address already has an account (GHE-06 AT-28,
     DEV-669): the sign-up is finished, and the password chosen, from the link sent to it. A
-    `password` sent by an older app is not used."""
+    `password` sent by an older app is not used. It answers 201, as released (2026.12.10), for
+    every address alike."""
     body = json_body(request)
     trust.register_patient(tenant_name=text(body, "organization"), login=text(body, "login"))
-    response = JsonResponse({"sent": True}, status=202)
+    response = JsonResponse({"sent": True}, status=201)
     response["Cache-Control"] = "no-store"
     return response
 
@@ -3144,9 +3145,9 @@ def platform_incident_resolve(
             control_in_force=safety.control_in_force,                 # G-08, DEV-645
         )
         labels = trust.actor_labels()
-        told = 0
-        if made["severity"] in ("sev0", "sev1"):          # DEV-628: and it is sent
-            told = comms.tell_service_restored(made["resolved_on"])
+    # G-10: closing a SEV-0 or SEV-1 emails the administrators of who it affected, once, in the
+    # same transaction (DEV-646, which also covers DEV-628's "everyone": affected ["*"]).
+    told = made["restoration_addresses"] or 0
     return JsonResponse({"incident": _incident_json(made, labels), "told": told})
 
 

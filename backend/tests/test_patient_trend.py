@@ -183,6 +183,7 @@ def test_patient_value_trend_rejects_empty_or_oversized_key():
         assert exc_info.value.code == ErrorCode.VALIDATION_FAILED
 
 
+@patch("api.views.unverified_held", return_value=set())  # no identity check needed (DEV-671)
 @patch("api.views.identity_held", return_value=set())   # no open duplicate check (DEV-385)
 @patch("api.views._my_customer", return_value="CLI-001")
 @patch("api.views._platform_context")
@@ -203,6 +204,7 @@ def test_exchange_mine_trend_api_view(
     mock_platform_ctx,
     mock_cust,
     mock_held,
+    mock_unverified,
 ):
     from api.views import exchange_mine_trend
 

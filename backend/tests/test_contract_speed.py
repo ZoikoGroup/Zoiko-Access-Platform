@@ -25,11 +25,12 @@ from tests.test_connector_certification import (
     partner,  # noqa: F401 - a fixture
     step,
 )
-from tests.test_connector_circuit import T0, ask, state_of, tick
+from tests.test_connector_circuit import T0, ask, market_open, state_of, tick  # noqa: F401
 from tests.test_platform import Platform
 from tests.test_policy import World
 
-pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
+pytestmark = [pytest.mark.django_db(transaction=True),
+              pytest.mark.usefixtures("rls_probe", "market_open")]   # the market allows bookings
 
 KEY = "slowlab"
 

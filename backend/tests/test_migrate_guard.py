@@ -18,7 +18,8 @@ def newest_and_previous(app="trust"):
 
     loader = MigrationLoader(None, ignore_no_migrations=True)
     (leaf,) = loader.graph.leaf_nodes(app)
-    (parent,) = [p for p in loader.graph.node_map[leaf].parents if p[0] == app]
+    # A merge migration has two parents: going back to the newer one undoes only the merge.
+    parent = max(p for p in loader.graph.node_map[leaf].parents if p[0] == app)
     return leaf[1], parent[1]
 
 

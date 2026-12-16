@@ -342,7 +342,7 @@ def test_a_patient_finishes_signing_up_from_the_email_and_is_then_a_patient(site
     open_registration(site)
     client = Client()
     r = register(client, site)
-    assert r.status_code == 202 and r["Cache-Control"] == "no-store" and r.json() == {"sent": True}
+    assert r.status_code == 201 and r["Cache-Control"] == "no-store" and r.json() == {"sent": True}
     with pytest.raises(ZoikoError):                       # nobody can sign in before the link
         site.sign_in("new.patient@example.org")
     assert finish("new.patient@example.org", PASSWORD).status_code == 200
@@ -371,7 +371,7 @@ def test_registering_never_takes_over_an_existing_account(site):
     client = Client()
     for login in ("ops@north.example", "OPS@north.example"):
         r = register(client, site, login=login, password="Attacker-Passw0rd!")
-        assert r.status_code == 202
+        assert r.status_code == 201
     assert site.sign_in("ops@north.example").login == "ops@north.example"   # old password intact
     with pytest.raises(ZoikoError):
         site.sign_in("ops@north.example", password="Attacker-Passw0rd!")
@@ -395,8 +395,8 @@ def test_registrations_are_capped_per_organization(site, monkeypatch):
     open_registration(site)
     monkeypatch.setattr(auth, "REGISTER_MAX", 2)
     client = Client()
-    assert register(client, site, login="one@example.org").status_code == 202
-    assert register(client, site, login="two@example.org").status_code == 202
+    assert register(client, site, login="one@example.org").status_code == 201
+    assert register(client, site, login="two@example.org").status_code == 201
     third = register(client, site, login="three@example.org")
     assert third.status_code == 429 and third.json()["code"] == "RATE_LIMITED"
 
@@ -441,7 +441,7 @@ def test_an_existing_account_and_a_new_address_get_exactly_the_same_answer(site)
     known = register(client, site, login="known@example.org")
     fresh = register(client, site, login="fresh@example.org")
     assert (known.status_code, known.json()) == (fresh.status_code, fresh.json()) == (
-        202, {"sent": True})
+        201, {"sent": True})
     assert dict(known.items()).keys() == dict(fresh.items()).keys()
 
 

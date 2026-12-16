@@ -591,10 +591,6 @@ def _handle_diagnostic_report(
         problem = ("PID-7", "business-rule",
                    "the date of birth does not match the patient this order is about",
                    "wrong_patient")
-    elif rating is None:
-        problem = ("interpretation", "business-rule",
-                   "the rating in this result is not one this system understands: a person must "
-                   "read it", "unknown_rating")
     elif req.get("person_ref") and (trust.held_people([req["person_ref"]])
                                     or rights.identity_challenged([req["person_ref"]])):
         # DEV-385: hold arriving results in quarantine while a duplicate-record case is open.
