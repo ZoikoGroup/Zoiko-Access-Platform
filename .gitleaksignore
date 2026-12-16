@@ -17,3 +17,10 @@ f5dad9671a9314378adcad71bad29af0a990f656:backend/tests/test_release_check.py:gen
 4ff2c75678079e8c7ec5c2fa2b87ac79e7d21b31:backend/tests/test_mail_providers.py:generic-api-key:148
 4ff2c75678079e8c7ec5c2fa2b87ac79e7d21b31:backend/tests/test_mail_providers.py:generic-api-key:308
 4ff2c75678079e8c7ec5c2fa2b87ac79e7d21b31:backend/tests/test_mail_providers.py:generic-api-key:309
+# Leaked-secret reporting test (DEV-433 follow-up): a fake secret and a fake token the log filter
+# must catch. App secret scanner test (T-15, DEV-653): sample lines the scanner must recognise.
+# Checked by hand on 16 Dec 2026; they arrived in the merge of main into venky.
+6e01527d089e37c134bdf22b47ff58221c8bf84a:backend/tests/test_leaked_secrets.py:generic-api-key:13
+6e01527d089e37c134bdf22b47ff58221c8bf84a:backend/tests/test_leaked_secrets.py:generic-api-key:84
+6e01527d089e37c134bdf22b47ff58221c8bf84a:backend/tests/test_no_client_secrets.py:aws-access-token:51
+6e01527d089e37c134bdf22b47ff58221c8bf84a:backend/tests/test_no_client_secrets.py:generic-api-key:54
