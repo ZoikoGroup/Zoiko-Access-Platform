@@ -5670,3 +5670,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Why:** the decline was already recorded (`handoff.declined`), but no test asserted it, so the row stayed partly.
 - **What:** `tests/test_handoff_decline_audit.py` declines a handoff and reads the audit entry (who, which handoff, outcome) and the kept reason. No product change, no screen, no migration.
 
+### DEV-636: the log scrubber also catches tokens, keys and NHS numbers (GHE-18 E-05)
+
+- **Why:** the scrubber knew only the product's own secret shapes. A signed token, a cloud key, a pasted private key or a patient's NHS number in a log line or exception text would have been kept.
+- **What:** `redact()` now also replaces a signed web token, an AWS access key, a private key block and a ten-digit number that passes the NHS check digit. A ten-digit number that is not an NHS number is left alone.
+- **Not covered:** nothing flags a privacy issue when it catches one; free text with a clinical detail and no known shape is not recognised. No screen, no migration.
+- **Checked:** `tests/test_log_redaction.py`.
+

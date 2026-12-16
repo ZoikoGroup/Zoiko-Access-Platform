@@ -117,7 +117,7 @@
   "group": "Keys, access and release supply chain",
   "title": "Secret embedded in CI output or logging -> Redacted/rejected and security incident raised.",
   "status": "partly",
-  "evidence": "Every application log line and exception text passes a filter that replaces partner and webhook secrets, bearer tokens, signatures, sealed field values and `password=`-style values with `[redacted]`, and never drops a line or raises (DEV-186, test_log_redaction.py). There is no CI pipeline to scan, a secret of a shape the filter does not know would pass, and no security incident is raised when one is caught."
+  "evidence": "Every application log line passes the scrubber (test_log_redaction.py, DEV-186, DEV-636), and CI fails when a tracked file holds something shaped like a cloud key, private key, signed token, partner or webhook secret or a literal password in a settings file (`scripts/check_secrets.py`, test_secret_scan.py, DEV-637). A secret of a shape neither knows would pass, CI output is not itself scrubbed, and no security incident is raised when one is caught."
  },
  {
   "source": "GHE-18",
@@ -357,7 +357,7 @@
   "group": "E",
   "title": "Regional logs contain token or clinical payload -> Scrubber rejects and flags privacy issue.",
   "status": "partly",
-  "evidence": "Logs record an error's type and place, never its message, and metric labels hold no references (test_metrics.py). There is no scrubber to test."
+  "evidence": "Logs record an error's type and place, never its message, and metric labels hold no references (test_metrics.py). Every log line and exception text also passes a scrubber that replaces signed tokens, cloud keys, private keys and a patient's NHS number, as well as the product's own secret shapes (test_log_redaction.py, DEV-636). It does not flag a privacy issue when it catches one, and a clinical payload in free text with no known shape would pass."
  },
  {
   "source": "GHE-18",
