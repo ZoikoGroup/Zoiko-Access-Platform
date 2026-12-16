@@ -232,7 +232,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Who looked at (or tried to look at) the information of each patient this login may read,     newest first. The patient's own looks are left out: this is about OTHER people."
+    "summary": "Who looked at (or tried to look at) the information of each patient this login may read, newest first. The patient's own looks are left out: this is about OTHER people."
    }
   },
   "/access/consent": {
@@ -543,7 +543,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The signed-in person changes their own password. Needs the current one. Every other device     is signed out and this one gets a fresh token. A wrong current password is a 422, not a 401,     so the a"
+    "summary": "The signed-in person changes their own password. Needs the current one. Every other device is signed out and this one gets a fresh token. A wrong current password is a 422, not a 401, so the app does "
    }
   },
   "/auth/display-name": {
@@ -599,7 +599,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "POST {name}: staff, doctors and platform users choose the name they are shown by (patients     and guardians cannot: their name is a patient detail). DELETE: go back to the login. The name     is the "
+    "summary": "POST {name}: staff, doctors and platform users choose the name they are shown by (patients and guardians cannot: their name is a patient detail). DELETE: go back to the login. The name is the person's"
    },
    "post": {
     "operationId": "post_auth_display_name",
@@ -678,7 +678,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "POST {name}: staff, doctors and platform users choose the name they are shown by (patients     and guardians cannot: their name is a patient detail). DELETE: go back to the login. The name     is the "
+    "summary": "POST {name}: staff, doctors and platform users choose the name they are shown by (patients and guardians cannot: their name is a patient detail). DELETE: go back to the login. The name is the person's"
    }
   },
   "/auth/email": {
@@ -758,7 +758,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The signed-in person sets or changes their email address. Needs the current password.     The new address is unverified until its owner opens the emailed link. A wrong password is a     422 (not a 401"
+    "summary": "The signed-in person sets or changes their email address. Needs the current password. The new address is unverified until its owner opens the emailed link. A wrong password is a 422 (not a 401), and c"
    }
   },
   "/auth/forgot-password": {
@@ -1089,7 +1089,7 @@
      }
     },
     "security": [],
-    "summary": "Organization + login + password -> a signed token and where this person belongs.     Every failure is the same 401, whatever the reason."
+    "summary": "Organization + login + password -> a signed token and where this person belongs. Every failure is the same 401, whatever the reason."
    }
   },
   "/auth/login/second-step": {
@@ -1161,7 +1161,7 @@
      }
     },
     "security": [],
-    "summary": "The ticket from the right password, and a code from the app (or a recovery code). Every     failure is the same 401, like the password step."
+    "summary": "The ticket from the right password, and a code from the app (or a recovery code). Every failure is the same 401, like the password step."
    }
   },
   "/auth/logout": {
@@ -1611,7 +1611,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Where I am signed in now (URL architecture /account/security; DEV-440): device, when it     started and was last used, and which one is this. Never another person's."
+    "summary": "Where I am signed in now (URL architecture /account/security; DEV-440): device, when it started and was last used, and which one is this. Never another person's."
    }
   },
   "/auth/sessions/{session_id}/end": {
@@ -2548,7 +2548,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the attempts to pay one of my invoices. POST {idempotency_key} (or an Idempotency-Key     header): pay its balance through the deployment's payment provider. Refused with 422     (field payment_p"
+    "summary": "GET: the attempts to pay one of my invoices. POST {idempotency_key} (or an Idempotency-Key header): pay its balance through the deployment's payment provider. Refused with 422 (field payment_provider)"
    },
    "post": {
     "operationId": "post_my_invoice_payments",
@@ -2653,7 +2653,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the attempts to pay one of my invoices. POST {idempotency_key} (or an Idempotency-Key     header): pay its balance through the deployment's payment provider. Refused with 422     (field payment_p"
+    "summary": "GET: the attempts to pay one of my invoices. POST {idempotency_key} (or an Idempotency-Key header): pay its balance through the deployment's payment provider. Refused with 422 (field payment_provider)"
    }
   },
   "/billing/payments/{payment_id}/refresh": {
@@ -3138,7 +3138,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The appointment as a calendar file (.ics) the patient can add to any calendar app. It holds     the service, the clinic, the place and the time: no patient name or any other personal data."
+    "summary": "The appointment as a calendar file (.ics) the patient can add to any calendar app. It holds the service, the clinic, the place and the time: no patient name or any other personal data."
    }
   },
   "/bookings/{booking_id}/cancel": {
@@ -3379,7 +3379,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Every step of an appointment, oldest first, and whether the record still checks out.     Bookings made before the history was kept have none."
+    "summary": "Every step of an appointment, oldest first, and whether the record still checks out. Bookings made before the history was kept have none."
    }
   },
   "/bookings/{booking_id}/intent": {
@@ -3454,7 +3454,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The booking intent (GHE-14 section 06): where a booking request stands in the standard     lifecycle and, once the clinic (or its booking system) has answered, who confirmed it. Gated     like the boo"
+    "summary": "The booking intent (GHE-14 section 06): where a booking request stands in the standard lifecycle and, once the clinic (or its booking system) has answered, who confirmed it. Gated like the booking its"
    }
   },
   "/bookings/{booking_id}/keep": {
@@ -3771,7 +3771,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The stages this booking has been through, as written down when each was seen (DEV-360).     Gated like the booking itself."
+    "summary": "The stages this booking has been through, as written down when each was seen (DEV-360). Gated like the booking itself."
    }
   },
   "/care-plans/{plan_id}/{step}": {
@@ -4072,7 +4072,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "done | cancelled | open. Clinic staff and doctors for any task; a patient (or guardian)     marks their own task done."
+    "summary": "done | cancelled | open. Clinic staff and doctors for any task; a patient (or guardian) marks their own task done."
    }
   },
   "/care-team": {
@@ -4184,7 +4184,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: this clinic's authorization requests. POST {payer, patient, member_id, category,     label}: ask a payer to approve a service before it happens."
+    "summary": "GET: this clinic's authorization requests. POST {payer, patient, member_id, category, label}: ask a payer to approve a service before it happens."
    },
    "post": {
     "operationId": "post_claim_authorizations",
@@ -4282,7 +4282,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: this clinic's authorization requests. POST {payer, patient, member_id, category,     label}: ask a payer to approve a service before it happens."
+    "summary": "GET: this clinic's authorization requests. POST {payer, patient, member_id, category, label}: ask a payer to approve a service before it happens."
    }
   },
   "/claims/authorizations/mine": {
@@ -4338,7 +4338,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Approvals the clinic asked a payer for, before a service, for me or a person I act for     (URL architecture /portal/patient/authorizations; DEV-442). As for my claims: read:coverage     for each pers"
+    "summary": "Approvals the clinic asked a payer for, before a service, for me or a person I act for (URL architecture /portal/patient/authorizations; DEV-442). As for my claims: read:coverage for each person."
    }
   },
   "/claims/authorizations/mine/{auth_id}": {
@@ -4676,7 +4676,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Is the claim's member covered for that kind of service on that day? Uses the payer's own     plans and members, and always answers with a reason."
+    "summary": "Is the claim's member covered for that kind of service on that day? Uses the payer's own plans and members, and always answers with a reason."
    }
   },
   "/claims/incoming/{claim_id}/{step}": {
@@ -4778,7 +4778,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "approve | decline {reason} | pay {payment_ref}. Reasons: not_covered, member_not_found,     duplicate, missing_information, other."
+    "summary": "approve | decline {reason} | pay {payment_ref}. Reasons: not_covered, member_not_found, duplicate, missing_information, other."
    }
   },
   "/claims/mine": {
@@ -4835,7 +4835,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The claims made for the patient (or for a person a guardian acts for): what is claimed,     from whom, how much and when, and whether they have agreed to it being sent."
+    "summary": "The claims made for the patient (or for a person a guardian acts for): what is claimed, from whom, how much and when, and whether they have agreed to it being sent."
    }
   },
   "/claims/mine/{claim_id}/{step}": {
@@ -5199,7 +5199,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the claims this clinic sent; ?state= ?payer= ?patient= ?q=<part of the claim number or     of what was done> ?since= ?until= (service date) filter them, a page at a time.     POST {payer, patient"
+    "summary": "GET: the claims this clinic sent; ?state= ?payer= ?patient= ?q=<part of the claim number or of what was done> ?since= ?until= (service date) filter them, a page at a time. POST {payer, patient, member"
    },
    "post": {
     "operationId": "post_claims_sent",
@@ -5304,7 +5304,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the claims this clinic sent; ?state= ?payer= ?patient= ?q=<part of the claim number or     of what was done> ?since= ?until= (service date) filter them, a page at a time.     POST {payer, patient"
+    "summary": "GET: the claims this clinic sent; ?state= ?payer= ?patient= ?q=<part of the claim number or of what was done> ?since= ?until= (service date) filter them, a page at a time. POST {payer, patient, member"
    }
   },
   "/claims/sent/{claim_id}/attachments": {
@@ -5400,7 +5400,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The clinic attaches a supporting document (PDF, PNG, JPEG, up to 10 MB) to an     undecided claim."
+    "summary": "The clinic attaches a supporting document (PDF, PNG, JPEG, up to 10 MB) to an undecided claim."
    }
   },
   "/claims/sent/{claim_id}/attachments/{attachment_id}": {
@@ -5789,7 +5789,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "{person, reason, note, password}: open emergency access for an hour. Every use is reviewed     by the clinic's administrator and shown to the patient."
+    "summary": "{person, reason, note, password}: open emergency access for an hour. Every use is reviewed by the clinic's administrator and shown to the patient."
    }
   },
   "/clinician/emergency-access/search": {
@@ -5871,7 +5871,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "{name, birth_date}: the one patient who matches exactly (reference and initials), or     none. Only for a doctor, only where the country pack allows emergency access."
+    "summary": "{name, birth_date}: the one patient who matches exactly (reference and initials), or none. Only for a doctor, only where the country pack allows emergency access."
    }
   },
   "/clinician/handoffs": {
@@ -5925,7 +5925,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: handoffs offered to me, the ones I sent, and who I may hand to. POST {person, kind,     to, fallback, note, start_date?, safeguarding_contact?}: offer a patient to a colleague."
+    "summary": "GET: handoffs offered to me, the ones I sent, and who I may hand to. POST {person, kind, to, fallback, note, start_date?, safeguarding_contact?}: offer a patient to a colleague."
    },
    "post": {
     "operationId": "post_clinician_handoffs",
@@ -6025,7 +6025,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: handoffs offered to me, the ones I sent, and who I may hand to. POST {person, kind,     to, fallback, note, start_date?, safeguarding_contact?}: offer a patient to a colleague."
+    "summary": "GET: handoffs offered to me, the ones I sent, and who I may hand to. POST {person, kind, to, fallback, note, start_date?, safeguarding_contact?}: offer a patient to a colleague."
    }
   },
   "/clinician/handoffs/{handoff_id}/{step}": {
@@ -6179,7 +6179,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The doctor's conversations: only those of patients they have a care relationship with,     and only in their own organisation. Each patient is checked by the policy engine."
+    "summary": "The doctor's conversations: only those of patients they have a care relationship with, and only in their own organisation. Each patient is checked by the policy engine."
    }
   },
   "/clinician/notes": {
@@ -6233,7 +6233,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET ?patient=: this patient's notes (no text). POST {patient, note_date, body}: start a     draft. A doctor treating the patient only, for direct care."
+    "summary": "GET ?patient=: this patient's notes (no text). POST {patient, note_date, body}: start a draft. A doctor treating the patient only, for direct care."
    },
    "post": {
     "operationId": "post_clinician_notes",
@@ -6331,7 +6331,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET ?patient=: this patient's notes (no text). POST {patient, note_date, body}: start a     draft. A doctor treating the patient only, for direct care."
+    "summary": "GET ?patient=: this patient's notes (no text). POST {patient, note_date, body}: start a draft. A doctor treating the patient only, for direct care."
    }
   },
   "/clinician/notes/{note_id}": {
@@ -6748,7 +6748,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "edit {body} (a draft you wrote) | sign | amend {reason} | addendum {body} |     guardian {hidden}. A signed note is never edited: amend starts a new version that replaces it     once signed."
+    "summary": "edit {body} (a draft you wrote) | sign | amend {reason} | addendum {body} | guardian {hidden}. A signed note is never edited: amend starts a new version that replaces it once signed."
    }
   },
   "/clinician/patients": {
@@ -6871,7 +6871,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the patient's care plans, with earlier versions of the goals. POST {title, goals}:     a new plan (a doctor with a care link)."
+    "summary": "GET: the patient's care plans, with earlier versions of the goals. POST {title, goals}: a new plan (a doctor with a care link)."
    },
    "post": {
     "operationId": "post_clinician_patient_care_plans",
@@ -6969,7 +6969,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the patient's care plans, with earlier versions of the goals. POST {title, goals}:     a new plan (a doctor with a care link)."
+    "summary": "GET: the patient's care plans, with earlier versions of the goals. POST {title, goals}: a new plan (a doctor with a care link)."
    }
   },
   "/clinician/patients/{person_id}/prescriptions": {
@@ -7034,7 +7034,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the patient's prescriptions with what each pharmacy says it dispensed (the     reconciliation view). POST {medicine, code?, dose, quantity, source_ref}: record one the     doctor issued in their "
+    "summary": "GET: the patient's prescriptions with what each pharmacy says it dispensed (the reconciliation view). POST {medicine, code?, dose, quantity, source_ref}: record one the doctor issued in their own clin"
    },
    "post": {
     "operationId": "post_clinician_patient_prescriptions",
@@ -7135,7 +7135,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the patient's prescriptions with what each pharmacy says it dispensed (the     reconciliation view). POST {medicine, code?, dose, quantity, source_ref}: record one the     doctor issued in their "
+    "summary": "GET: the patient's prescriptions with what each pharmacy says it dispensed (the reconciliation view). POST {medicine, code?, dose, quantity, source_ref}: record one the doctor issued in their own clin"
    }
   },
   "/clinician/patients/{person_id}/references": {
@@ -7606,7 +7606,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Withdraw a reference `{\"reason\": \"entered_in_error\" | \"wrong_patient\" |     \"removed_at_source\" | \"other\"}`. A doctor of the clinic that added it, treating the patient,     for direct care. The refere"
+    "summary": "Withdraw a reference `{\"reason\": \"entered_in_error\" | \"wrong_patient\" | \"removed_at_source\" | \"other\"}`. A doctor of the clinic that added it, treating the patient, for direct care. The reference stay"
    }
   },
   "/clinician/referral-inbox": {
@@ -7881,7 +7881,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The doctor's own confirmed appointments. Each patient is checked by the policy engine:     a doctor sees a patient only through a care relationship."
+    "summary": "The doctor's own confirmed appointments. Each patient is checked by the policy engine: a doctor sees a patient only through a care relationship."
    }
   },
   "/coverage": {
@@ -8104,7 +8104,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: for each patient this login may manage, whether staff may see their insurance.     POST {person?, share, days?}: the patient (or someone acting for them) chooses, for good or for     a number of "
+    "summary": "GET: for each patient this login may manage, whether staff may see their insurance. POST {person?, share, days?}: the patient (or someone acting for them) chooses, for good or for a number of days. De"
    },
    "post": {
     "operationId": "post_coverage_sharing",
@@ -8187,7 +8187,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: for each patient this login may manage, whether staff may see their insurance.     POST {person?, share, days?}: the patient (or someone acting for them) chooses, for good or for     a number of "
+    "summary": "GET: for each patient this login may manage, whether staff may see their insurance. POST {person?, share, days?}: the patient (or someone acting for them) chooses, for good or for a number of days. De"
    }
   },
   "/coverage/{coverage_id}/check": {
@@ -8286,7 +8286,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Ask the policy's insurer whether it covers something today: {\"category\"?}. The answer is what     the insurer said at that moment (eligible, not eligible or unknown, with a reason in words), not     a"
+    "summary": "Ask the policy's insurer whether it covers something today: {\"category\"?}. The answer is what the insurer said at that moment (eligible, not eligible or unknown, with a reason in words), not a promise"
    }
   },
   "/coverage/{coverage_id}/checks": {
@@ -8553,7 +8553,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The disclosure log: who my information was sent to, what for, and whether they hold the     details now. Only for the people this login may read; names of other organizations only."
+    "summary": "The disclosure log: who my information was sent to, what for, and whether they hold the details now. Only for the people this login may read; names of other organizations only."
    }
   },
   "/exchange/held": {
@@ -8611,7 +8611,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Results a partner sent that did not match their request (DEV-377): held, reaching nobody,     until clinic staff release them (two people) or send them back."
+    "summary": "Results a partner sent that did not match their request (DEV-377): held, reaching nobody, until clinic staff release them (two people) or send them back."
    }
   },
   "/exchange/held/{held_id}/{step}": {
@@ -8858,7 +8858,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The lab attaches its PDF report to a delivered result: the raw file as the request body,     `?filename=`. At most 5 MB; read here with that cap, not Django's general one."
+    "summary": "The lab attaches its PDF report to a delivered result: the raw file as the request body, `?filename=`. At most 5 MB; read here with that cap, not Django's general one."
    }
   },
   "/exchange/incoming/{request_id}/{step}": {
@@ -8964,7 +8964,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "accept | decline {note} | start | deliver {result_ref} | correct {result_ref, summary,     flag, correction}. Only the role that handles this kind of request (lab, pharmacy or home     care) may answe"
+    "summary": "accept | decline {note} | start | deliver {result_ref} | correct {result_ref, summary, flag, correction}. Only the role that handles this kind of request (lab, pharmacy or home care) may answer it. A "
    }
   },
   "/exchange/mine": {
@@ -9021,7 +9021,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The patient's (or guardian's) own requests: what was asked of whom and how far it has got.     Shown only for people they may read; never an order number, a reference or a reason."
+    "summary": "The patient's (or guardian's) own requests: what was asked of whom and how far it has got. Shown only for people they may read; never an order number, a reference or a reason."
    }
   },
   "/exchange/mine/{request_id}": {
@@ -9086,7 +9086,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "One of my results with where it came from (DEV-441): who asked, which lab sent it, each     version and correction, who reviewed it and when, and its values once I may see them. The     same checks as"
+    "summary": "One of my results with where it came from (DEV-441): who asked, which lab sent it, each version and correction, who reviewed it and when, and its values once I may see them. The same checks as the val"
    }
   },
   "/exchange/mine/{request_id}/dispute": {
@@ -9250,7 +9250,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The historical trend of one measured value across this patient's reviewed results, a day     after a doctor reviewed them (DEV-372). Only the patient themselves (or an authorized guardian     with rec"
+    "summary": "The historical trend of one measured value across this patient's reviewed results, a day after a doctor reviewed them (DEV-372). Only the patient themselves (or an authorized guardian with records acc"
    }
   },
   "/exchange/mine/{request_id}/values": {
@@ -9315,7 +9315,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The measured values of one of the patient's own results, a day after a doctor reviewed it     (DEV-332). Only the patient themselves (a guardian holds no \"records\" part, DEV-110)."
+    "summary": "The measured values of one of the patient's own results, a day after a doctor reviewed it (DEV-332). Only the patient themselves (a guardian holds no \"records\" part, DEV-110)."
    }
   },
   "/exchange/mine/{request_id}/{step}": {
@@ -9409,7 +9409,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The patient (or a guardian) answers a request made for them: agree (to tell the partner     their name and birth date, for this order only), decline, or withdraw an agreement."
+    "summary": "The patient (or a guardian) answers a request made for them: agree (to tell the partner their name and birth date, for this order only), decline, or withdraw an agreement."
    }
   },
   "/exchange/partners": {
@@ -9467,7 +9467,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The partners a clinic may send a request to (name and id only), and whether this clinic has     disconnected from one (T-39, DEV-610): a disconnected partner takes no new requests."
+    "summary": "The partners a clinic may send a request to (name and id only), and whether this clinic has disconnected from one (T-39, DEV-610): a disconnected partner takes no new requests."
    }
   },
   "/exchange/partners/{partner_id}/{step}": {
@@ -9564,7 +9564,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "disconnect {reason} | reconnect: this clinic stops, or starts again, working with one     partner (T-39, DEV-610). Disconnecting holds every request still open with it for the person     who sent it t"
+    "summary": "disconnect {reason} | reconnect: this clinic stops, or starts again, working with one partner (T-39, DEV-610). Disconnecting holds every request still open with it for the person who sent it to decide"
    }
   },
   "/exchange/requests": {
@@ -9618,7 +9618,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: requests this clinic sent (a doctor: only for their own patients).     POST {partner, kind, label, token, urgency, patient}: send one. References and status only."
+    "summary": "GET: requests this clinic sent (a doctor: only for their own patients). POST {partner, kind, label, token, urgency, patient}: send one. References and status only."
    },
    "post": {
     "operationId": "post_exchange_requests",
@@ -9718,7 +9718,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: requests this clinic sent (a doctor: only for their own patients).     POST {partner, kind, label, token, urgency, patient}: send one. References and status only."
+    "summary": "GET: requests this clinic sent (a doctor: only for their own patients). POST {partner, kind, label, token, urgency, patient}: send one. References and status only."
    }
   },
   "/exchange/requests/{request_id}/attachments": {
@@ -9783,7 +9783,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The files on a result (names, sizes, scan state), for the ordering clinic's treating     doctor or the lab that sent them."
+    "summary": "The files on a result (names, sizes, scan state), for the ordering clinic's treating doctor or the lab that sent them."
    }
   },
   "/exchange/requests/{request_id}/attachments/{attachment_id}": {
@@ -9851,7 +9851,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The PDF itself, for the ordering clinic's treating doctor only, and only once scanned     clean. Recorded. Sent as a download, never shown inside the app."
+    "summary": "The PDF itself, for the ordering clinic's treating doctor only, and only once scanned clean. Recorded. Sent as a download, never shown inside the app."
    }
   },
   "/exchange/requests/{request_id}/dispute": {
@@ -10065,7 +10065,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The lab's summary of a delivered result and its rating (normal, abnormal, critical). A     treating doctor of that patient only: not clinic staff, not the patient. Every read is     recorded."
+    "summary": "The lab's summary of a delivered result and its rating (normal, abnormal, critical). A treating doctor of that patient only: not clinic staff, not the patient. Every read is recorded."
    }
   },
   "/exchange/requests/{request_id}/trend": {
@@ -10130,7 +10130,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "?key=<SNOMED code or value name>: that value across this patient's results at the clinic,     oldest first (DEV-339). The same rule as reading a result: a treating doctor only."
+    "summary": "?key=<SNOMED code or value name>: that value across this patient's results at the clinic, oldest first (DEV-339). The same rule as reading a result: a treating doctor only."
    }
   },
   "/exchange/requests/{request_id}/{step}": {
@@ -10283,7 +10283,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the people this patient has asked to act for (waiting or approved). POST: ask to act     for a new person: nothing is allowed until clinic staff approve."
+    "summary": "GET: the people this patient has asked to act for (waiting or approved). POST: ask to act for a new person: nothing is allowed until clinic staff approve."
    },
    "post": {
     "operationId": "post_family_members",
@@ -10385,7 +10385,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the people this patient has asked to act for (waiting or approved). POST: ask to act     for a new person: nothing is allowed until clinic staff approve."
+    "summary": "GET: the people this patient has asked to act for (waiting or approved). POST: ask to act for a new person: nothing is allowed until clinic staff approve."
    }
   },
   "/family/{grant_id}/withdraw": {
@@ -10608,7 +10608,7 @@
      }
     },
     "security": [],
-    "summary": "A partner's signed HL7 v2 lab result (ORU^R01), DEV-340: read into the same FHIR shape and     then treated exactly like a FHIR message (same signature, checks, holding and delivery)."
+    "summary": "A partner's signed HL7 v2 lab result (ORU^R01), DEV-340: read into the same FHIR shape and then treated exactly like a FHIR message (same signature, checks, holding and delivery)."
    }
   },
   "/locations": {
@@ -10870,7 +10870,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Staff change how patients reach a site: its phone number, address and, when `latitude` and     `longitude` are sent, its map position (both null clears it)."
+    "summary": "Staff change how patients reach a site: its phone number, address and, when `latitude` and `longitude` are sent, its map position (both null clears it)."
    }
   },
   "/me": {
@@ -11010,7 +11010,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Download one attached file. Only people who may read the conversation may open it. It is     always a download, never shown inside a page: the kind was read from the file itself when it     was attach"
+    "summary": "Download one attached file. Only people who may read the conversation may open it. It is always a download, never shown inside a page: the kind was read from the file itself when it was attached, and "
    }
   },
   "/messages/threads": {
@@ -11067,7 +11067,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the threads this login may see (a clinic: its own; a patient: their people's). A     clinic may filter: ?person=<id> ?status=open|closed ?since= ?until= (day of the newest     message). POST: a p"
+    "summary": "GET: the threads this login may see (a clinic: its own; a patient: their people's). A clinic may filter: ?person=<id> ?status=open|closed ?since= ?until= (day of the newest message). POST: a patient o"
    },
    "post": {
     "operationId": "post_message_threads",
@@ -11175,7 +11175,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the threads this login may see (a clinic: its own; a patient: their people's). A     clinic may filter: ?person=<id> ?status=open|closed ?since= ?until= (day of the newest     message). POST: a p"
+    "summary": "GET: the threads this login may see (a clinic: its own; a patient: their people's). A clinic may filter: ?person=<id> ?status=open|closed ?since= ?until= (day of the newest message). POST: a patient o"
    }
   },
   "/messages/threads/{thread_id}": {
@@ -11416,7 +11416,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A draft reply to the patient's last message, for staff to read, change and send themselves     (DEV-399). Personal details are removed before any text leaves; nothing is sent or stored."
+    "summary": "A draft reply to the patient's last message, for staff to read, change and send themselves (DEV-399). Personal details are removed before any text leaves; nothing is sent or stored."
    }
   },
   "/messages/threads/{thread_id}/reply": {
@@ -11714,7 +11714,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "{channel}: \"this number (or address) is no longer mine\". It stops counting as confirmed,     and nothing waiting for it is sent; the person confirms a new one when they are ready."
+    "summary": "{channel}: \"this number (or address) is no longer mine\". It stops counting as confirmed, and nothing waiting for it is sent; the person confirms a new one when they are ready."
    }
   },
   "/my/email-notices": {
@@ -11780,7 +11780,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A patient's own switch for short emails about their care (off until they turn it on).     GET: `{\"enabled\", \"can_email\"}`: can_email says whether they have a CONFIRMED address, since     nothing is ev"
+    "summary": "A patient's own switch for short emails about their care (off until they turn it on). GET: `{\"enabled\", \"can_email\"}`: can_email says whether they have a CONFIRMED address, since nothing is ever sent "
    },
    "post": {
     "operationId": "post_my_email_notices",
@@ -11871,7 +11871,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A patient's own switch for short emails about their care (off until they turn it on).     GET: `{\"enabled\", \"can_email\"}`: can_email says whether they have a CONFIRMED address, since     nothing is ev"
+    "summary": "A patient's own switch for short emails about their care (off until they turn it on). GET: `{\"enabled\", \"can_email\"}`: can_email says whether they have a CONFIRMED address, since nothing is ever sent "
    }
   },
   "/my/emergency": {
@@ -11929,7 +11929,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The local emergency number for this patient's country, only when a signed, current country     pack states one (DEV-185). Otherwise `number` is null and the app says nothing more than its     general "
+    "summary": "The local emergency number for this patient's country, only when a signed, current country pack states one (DEV-185). Otherwise `number` is null and the app says nothing more than its general wording:"
    }
   },
   "/my/emergency-access": {
@@ -12035,7 +12035,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A patient's (or guardian's) data as one JSON file: the same information the app shows them,     gathered from the same screens so the same rights apply, with the message texts included.     Only for p"
+    "summary": "A patient's (or guardian's) data as one JSON file: the same information the app shows them, gathered from the same screens so the same rights apply, with the message texts included. Only for patient a"
    }
   },
   "/my/health": {
@@ -12099,7 +12099,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The patient's health record in one place (DEV-362): signed visit notes (no text here),     results that came back (and whether their values may be seen yet), and where clinics keep     records. Built "
+    "summary": "The patient's health record in one place (DEV-362): signed visit notes (no text here), results that came back (and whether their values may be seen yet), and where clinics keep records. Built from the"
    }
   },
   "/my/language": {
@@ -12157,7 +12157,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The language of the patient's own emails and texts (DEV-410). GET: `{\"language\",     \"available\"}` (\"\" means not chosen: English). POST `{\"language\": \"<code>\"}`. Patients only."
+    "summary": "The language of the patient's own emails and texts (DEV-410). GET: `{\"language\", \"available\"}` (\"\" means not chosen: English). POST `{\"language\": \"<code>\"}`. Patients only."
    },
    "post": {
     "operationId": "post_my_language",
@@ -12238,7 +12238,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The language of the patient's own emails and texts (DEV-410). GET: `{\"language\",     \"available\"}` (\"\" means not chosen: English). POST `{\"language\": \"<code>\"}`. Patients only."
+    "summary": "The language of the patient's own emails and texts (DEV-410). GET: `{\"language\", \"available\"}` (\"\" means not chosen: English). POST `{\"language\": \"<code>\"}`. Patients only."
    }
   },
   "/my/notes": {
@@ -12295,7 +12295,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The patient's own signed consultation notes, once the delay has passed (no text here).     Drafts are never shown. A guardian sees a child's notes only with the \"notes\" part of their     grant and onl"
+    "summary": "The patient's own signed consultation notes, once the delay has passed (no text here). Drafts are never shown. A guardian sees a child's notes only with the \"notes\" part of their grant and only while "
    }
   },
   "/my/notes/{note_id}": {
@@ -12428,7 +12428,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Download an attachment on a note for the patient (or guardian) after the 24h delay     (DEV-376)."
+    "summary": "Download an attachment on a note for the patient (or guardian) after the 24h delay (DEV-376)."
    }
   },
   "/my/phone-check": {
@@ -12514,7 +12514,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Text a six-digit code to the number on the patient's own profile (DEV-198). It must start     with + and the country code. At most three codes an hour."
+    "summary": "Text a six-digit code to the number on the patient's own profile (DEV-198). It must start with + and the country code. At most three codes an hour."
    }
   },
   "/my/phone-check/confirm": {
@@ -12707,7 +12707,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Push notifications on a patient's own devices (A11). GET: `{\"available\", \"public_key\",     \"devices\": [{\"id\", \"label\", \"since\"}]}`: available is false when this server has no push set     up. POST `{\""
+    "summary": "Push notifications on a patient's own devices (A11). GET: `{\"available\", \"public_key\", \"devices\": [{\"id\", \"label\", \"since\"}]}`: available is false when this server has no push set up. POST `{\"subscrip"
    },
    "post": {
     "operationId": "post_my_push",
@@ -12788,7 +12788,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Push notifications on a patient's own devices (A11). GET: `{\"available\", \"public_key\",     \"devices\": [{\"id\", \"label\", \"since\"}]}`: available is false when this server has no push set     up. POST `{\""
+    "summary": "Push notifications on a patient's own devices (A11). GET: `{\"available\", \"public_key\", \"devices\": [{\"id\", \"label\", \"since\"}]}`: available is false when this server has no push set up. POST `{\"subscrip"
    }
   },
   "/my/references": {
@@ -12844,7 +12844,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The patient's own references: what kind of record, its date, which clinic and system holds     it, and whether it was withdrawn, so they know whom to ask. Never the record's id in that     system. A g"
+    "summary": "The patient's own references: what kind of record, its date, which clinic and system holds it, and whether it was withdrawn, so they know whom to ask. Never the record's id in that system. A guardian "
    }
   },
   "/notifications": {
@@ -13102,7 +13102,7 @@
      }
     },
     "security": [],
-    "summary": "A partner's signed message (GHE-13 WF-08). No sign-in: the signature IS the credential, and     it is checked before anything in the body is read. Every identity failure is the same 401."
+    "summary": "A partner's signed message (GHE-13 WF-08). No sign-in: the signature IS the credential, and it is checked before anything in the body is read. Every identity failure is the same 401."
    }
   },
   "/people/{person_id}/contact-needs": {
@@ -13165,7 +13165,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "How this patient needs to be contacted (GHE-16 TC39, DEV-449). GET: their choice. POST     {preferred_way, needs, note}: set it: the patient, someone who acts for them, or their clinic     (the same r"
+    "summary": "How this patient needs to be contacted (GHE-16 TC39, DEV-449). GET: their choice. POST {preferred_way, needs, note}: set it: the patient, someone who acts for them, or their clinic (the same rights as"
    },
    "post": {
     "operationId": "post_person_contact_needs",
@@ -13252,7 +13252,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "How this patient needs to be contacted (GHE-16 TC39, DEV-449). GET: their choice. POST     {preferred_way, needs, note}: set it: the patient, someone who acts for them, or their clinic     (the same r"
+    "summary": "How this patient needs to be contacted (GHE-16 TC39, DEV-449). GET: their choice. POST {preferred_way, needs, note}: set it: the patient, someone who acts for them, or their clinic (the same rights as"
    }
   },
   "/people/{person_id}/contact-problems": {
@@ -13333,7 +13333,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the contact problems reported for this patient. POST {channel, kind, note}: clinic     staff report that the patient's confirmed phone or email reaches the wrong person (\"recycled\",     or \"wrong"
+    "summary": "GET: the contact problems reported for this patient. POST {channel, kind, note}: clinic staff report that the patient's confirmed phone or email reaches the wrong person (\"recycled\", or \"wrong_recipie"
    },
    "post": {
     "operationId": "post_person_contact_problems",
@@ -13432,7 +13432,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the contact problems reported for this patient. POST {channel, kind, note}: clinic     staff report that the patient's confirmed phone or email reaches the wrong person (\"recycled\",     or \"wrong"
+    "summary": "GET: the contact problems reported for this patient. POST {channel, kind, note}: clinic staff report that the patient's confirmed phone or email reaches the wrong person (\"recycled\", or \"wrong_recipie"
    }
   },
   "/people/{person_id}/coverage": {
@@ -13499,7 +13499,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "One patient's insurance. The patient (or someone acting for them) always sees their own.     Clinic staff see it only if the patient has chosen to share it (`shared` says which)."
+    "summary": "One patient's insurance. The patient (or someone acting for them) always sees their own. Clinic staff see it only if the patient has chosen to share it (`shared` says which)."
    }
   },
   "/people/{person_id}/death": {
@@ -13592,7 +13592,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: whether this patient is recorded as having died. POST {died_on, source}: a clinic     ADMINISTRATOR records it; the patient's future bookings are cancelled with the reason \"the     patient has di"
+    "summary": "GET: whether this patient is recorded as having died. POST {died_on, source}: a clinic ADMINISTRATOR records it; the patient's future bookings are cancelled with the reason \"the patient has died\", whi"
    },
    "post": {
     "operationId": "post_person_death",
@@ -13708,7 +13708,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: whether this patient is recorded as having died. POST {died_on, source}: a clinic     ADMINISTRATOR records it; the patient's future bookings are cancelled with the reason \"the     patient has di"
+    "summary": "GET: whether this patient is recorded as having died. POST {died_on, source}: a clinic ADMINISTRATOR records it; the patient's future bookings are cancelled with the reason \"the patient has died\", whi"
    }
   },
   "/people/{person_id}/death/withdraw": {
@@ -13797,7 +13797,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A second administrator withdraws a death recorded in error {reason}. Cancelled bookings     are not restored: the clinic books again with the patient."
+    "summary": "A second administrator withdraws a death recorded in error {reason}. Cancelled bookings are not restored: the clinic books again with the patient."
    }
   },
   "/people/{person_id}/identity": {
@@ -13856,7 +13856,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Whether a patient is verified. Staff of a clinic the patient is connected to also see the     history of checks and whether a possible duplicate is under review."
+    "summary": "Whether a patient is verified. Staff of a clinic the patient is connected to also see the history of checks and whether a possible duplicate is under review."
    }
   },
   "/people/{person_id}/identity/check": {
@@ -14140,7 +14140,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the clinic's legal holds on this patient (newest first). POST {reason}: place one     (GHE-16 TC54): while it stands, no retention batch anonymises anything of theirs and no     erasure request o"
+    "summary": "GET: the clinic's legal holds on this patient (newest first). POST {reason}: place one (GHE-16 TC54): while it stands, no retention batch anonymises anything of theirs and no erasure request of theirs"
    },
    "post": {
     "operationId": "post_person_legal_hold",
@@ -14237,7 +14237,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the clinic's legal holds on this patient (newest first). POST {reason}: place one     (GHE-16 TC54): while it stands, no retention batch anonymises anything of theirs and no     erasure request o"
+    "summary": "GET: the clinic's legal holds on this patient (newest first). POST {reason}: place one (GHE-16 TC54): while it stands, no retention batch anonymises anything of theirs and no erasure request of theirs"
    }
   },
   "/people/{person_id}/legal-hold/lift": {
@@ -14391,7 +14391,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: one patient's details, if this login may read that patient. POST: save them (the     patient themselves, or clinic staff for their patient)."
+    "summary": "GET: one patient's details, if this login may read that patient. POST: save them (the patient themselves, or clinic staff for their patient)."
    },
    "post": {
     "operationId": "post_person_profile",
@@ -14489,7 +14489,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: one patient's details, if this login may read that patient. POST: save them (the     patient themselves, or clinic staff for their patient)."
+    "summary": "GET: one patient's details, if this login may read that patient. POST: save them (the patient themselves, or clinic staff for their patient)."
    }
   },
   "/platform/ai-permits": {
@@ -14800,7 +14800,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Local codes partners sent, and where each stands: needs review, proposed, approved,     rejected."
+    "summary": "Local codes partners sent, and where each stands: needs review, proposed, approved, rejected."
    }
   },
   "/platform/codemaps/{mapping_id}/{step}": {
@@ -14899,7 +14899,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "propose {target_code} (regional support, R11) | approve | reject {reason} (the clinical     safety officer, R12). Nobody approves or rejects their own proposal."
+    "summary": "propose {target_code} (regional support, R11) | approve | reject {reason} (the clinical safety officer, R12). Nobody approves or rejects their own proposal."
    }
   },
   "/platform/completeness": {
@@ -14957,7 +14957,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "What each customer still has to set up (DEV-376): a country, a signed country pack for it,     a region and opening hours on each site, and roles that do not fit its kind (DEV-374). Names     of custo"
+    "summary": "What each customer still has to set up (DEV-376): a country, a signed country pack for it, a region and opening hours on each site, and roles that do not fit its kind (DEV-374). Names of customers and"
    }
   },
   "/platform/connectors": {
@@ -15086,7 +15086,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The automated compatibility check of the adapter this deployment has, against the     partner's last live certification, and the risk of the change (T-48, DEV-612). Changes     nothing."
+    "summary": "The automated compatibility check of the adapter this deployment has, against the partner's last live certification, and the risk of the change (T-48, DEV-612). Changes nothing."
    }
   },
   "/platform/connectors/{connector_key}/{step}": {
@@ -15207,7 +15207,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "enrol {regions?, use_cases?, contract_ref?} | scope {regions, use_cases, contract_ref} |     certify | carry_over | live | suspend {note}, each by the person the rules allow. Nothing is     certified "
+    "summary": "enrol {regions?, use_cases?, contract_ref?} | scope {regions, use_cases, contract_ref} | certify | carry_over | live | suspend {note}, each by the person the rules allow. Nothing is certified or put l"
    }
   },
   "/platform/customers": {
@@ -15314,7 +15314,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Zoiko support adds a customer: its first site and an administrator who is emailed an     invitation to choose their own password. Needs the right to WRITE the platform (R11)."
+    "summary": "Zoiko support adds a customer: its first site and an administrator who is emailed an invitation to choose their own password. Needs the right to WRITE the platform (R11)."
    }
   },
   "/platform/customers/{customer_id}/country": {
@@ -15595,7 +15595,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Support asks to suspend (or reinstate) a customer. Nothing changes until a DIFFERENT     support person approves."
+    "summary": "Support asks to suspend (or reinstate) a customer. Nothing changes until a DIFFERENT support person approves."
    }
   },
   "/platform/decommission-check": {
@@ -15701,7 +15701,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Regional support's view of delivery attempts across every customer in this region (GHE-13     T-54, DEV-328): per customer, counts by state and the attempts not yet delivered, STATUS ONLY:     never a"
+    "summary": "Regional support's view of delivery attempts across every customer in this region (GHE-13 T-54, DEV-328): per customer, counts by state and the attempts not yet delivered, STATUS ONLY: never a message"
    }
   },
   "/platform/egress": {
@@ -16935,7 +16935,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The platform's incident log. Support and safety staff may read it; only those who may     write the platform (support) may add an entry. It must never hold patient details."
+    "summary": "The platform's incident log. Support and safety staff may read it; only those who may write the platform (support) may add an entry. It must never hold patient details."
    },
    "post": {
     "operationId": "post_platform_incidents",
@@ -17035,7 +17035,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The platform's incident log. Support and safety staff may read it; only those who may     write the platform (support) may add an entry. It must never hold patient details."
+    "summary": "The platform's incident log. Support and safety staff may read it; only those who may write the platform (support) may add an entry. It must never hold patient details."
    }
   },
   "/platform/incidents/on-call-staff": {
@@ -17267,7 +17267,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "TEMPORARY RULE (DEV-176): an incident logged with an unknown severity stays open until a     safety officer (R12) evaluates it and gives it a level with a note (AT38)."
+    "summary": "TEMPORARY RULE (DEV-176): an incident logged with an unknown severity stays open until a safety officer (R12) evaluates it and gives it a level with a note (AT38)."
    }
   },
   "/platform/incidents/{incident_id}/assign": {
@@ -17543,7 +17543,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A safety officer (R12) records the post-market follow-up of a closed incident that touched     patient safety: what was checked once the fix had been in use (AT54, DEV-484)."
+    "summary": "A safety officer (R12) records the post-market follow-up of a closed incident that touched patient safety: what was checked once the fix had been in use (AT54, DEV-484)."
    }
   },
   "/platform/incidents/{incident_id}/handoff": {
@@ -17633,7 +17633,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "TEMPORARY RULE (DEV-191): an incident that touches patient safety cannot be closed until a     safety officer (R12) records the hand-off or fallback that covers it, with what shows it is in     place "
+    "summary": "TEMPORARY RULE (DEV-191): an incident that touches patient safety cannot be closed until a safety officer (R12) records the hand-off or fallback that covers it, with what shows it is in place (G-08). "
    }
   },
   "/platform/incidents/{incident_id}/handoff-check": {
@@ -17723,7 +17723,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "{in_place, note}: someone other than whoever recorded the hand-off says whether it really is     in place (DEV-590)."
+    "summary": "{in_place, note}: someone other than whoever recorded the hand-off says whether it really is in place (DEV-590)."
    }
   },
   "/platform/incidents/{incident_id}/notices": {
@@ -17788,7 +17788,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "AT40 (DEV-452): notices to the clinics an incident affects, each of which the clinic's     administrator must acknowledge. POST {clinic, message} sends one (support, write:platform)."
+    "summary": "AT40 (DEV-452): notices to the clinics an incident affects, each of which the clinic's administrator must acknowledge. POST {clinic, message} sends one (support, write:platform)."
    },
    "post": {
     "operationId": "post_platform_incident_notices",
@@ -17886,7 +17886,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "AT40 (DEV-452): notices to the clinics an incident affects, each of which the clinic's     administrator must acknowledge. POST {clinic, message} sends one (support, write:platform)."
+    "summary": "AT40 (DEV-452): notices to the clinics an incident affects, each of which the clinic's administrator must acknowledge. POST {clinic, message} sends one (support, write:platform)."
    }
   },
   "/platform/incidents/{incident_id}/reported": {
@@ -18274,7 +18274,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Website demo and partnership requests, for Zoiko support (DEV-451).     ?status=new|contacted|closed"
+    "summary": "Website demo and partnership requests, for Zoiko support (DEV-451). ?status=new|contacted|closed"
    }
   },
   "/platform/inquiries/{inquiry_id}/{step}": {
@@ -18435,7 +18435,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: who holds the master key's recovery copies and who signs releases. POST {title,     holder, envelope_code}: name someone (support officer, never yourself)."
+    "summary": "GET: who holds the master key's recovery copies and who signs releases. POST {title, holder, envelope_code}: name someone (support officer, never yourself)."
    },
    "post": {
     "operationId": "post_platform_named_roles",
@@ -18526,7 +18526,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: who holds the master key's recovery copies and who signs releases. POST {title,     holder, envelope_code}: name someone (support officer, never yourself)."
+    "summary": "GET: who holds the master key's recovery copies and who signs releases. POST {title, holder, envelope_code}: name someone (support officer, never yourself)."
    }
   },
   "/platform/named-roles/{named_id}/{step}": {
@@ -18680,7 +18680,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the on-call rota. POST {owner, deputy, starts_at?, ends_at}: add a shift (support).     DEV-590."
+    "summary": "GET: the on-call rota. POST {owner, deputy, starts_at?, ends_at}: add a shift (support). DEV-590."
    },
    "post": {
     "operationId": "post_platform_on_call",
@@ -18780,7 +18780,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the on-call rota. POST {owner, deputy, starts_at?, ends_at}: add a shift (support).     DEV-590."
+    "summary": "GET: the on-call rota. POST {owner, deputy, starts_at?, ends_at}: add a shift (support). DEV-590."
    }
   },
   "/platform/on-call/{shift_id}/end": {
@@ -18934,7 +18934,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "One row per customer tenant with AGGREGATE numbers only: no patient rows, names or emails.     Each view is recorded in the platform tenant's own audit chain."
+    "summary": "One row per customer tenant with AGGREGATE numbers only: no patient rows, names or emails. Each view is recorded in the platform tenant's own audit chain."
    }
   },
   "/platform/packs": {
@@ -19485,7 +19485,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the intended-purpose statements. POST {capability, statement, classification,     intended_users, legal_manufacturer}: propose a new version (support or safety staff).     TEMPORARY RULE (DEV-184"
+    "summary": "GET: the intended-purpose statements. POST {capability, statement, classification, intended_users, legal_manufacturer}: propose a new version (support or safety staff). TEMPORARY RULE (DEV-184): only "
    },
    "post": {
     "operationId": "post_platform_purposes",
@@ -19584,7 +19584,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the intended-purpose statements. POST {capability, statement, classification,     intended_users, legal_manufacturer}: propose a new version (support or safety staff).     TEMPORARY RULE (DEV-184"
+    "summary": "GET: the intended-purpose statements. POST {capability, statement, classification, intended_users, legal_manufacturer}: propose a new version (support or safety staff). TEMPORARY RULE (DEV-184): only "
    }
   },
   "/platform/purposes/{purpose_id}/{step}": {
@@ -20169,7 +20169,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The platform's release log. Zoiko support and safety staff may read it; only those who may     write the platform (support) may add an entry."
+    "summary": "The platform's release log. Zoiko support and safety staff may read it; only those who may write the platform (support) may add an entry."
    },
    "post": {
     "operationId": "post_platform_releases",
@@ -20266,7 +20266,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The platform's release log. Zoiko support and safety staff may read it; only those who may     write the platform (support) may add an entry."
+    "summary": "The platform's release log. Zoiko support and safety staff may read it; only those who may write the platform (support) may add an entry."
    }
   },
   "/platform/reporting-limits": {
@@ -20322,7 +20322,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "AT37 (DEV-452): how long there is to report an incident to each country's regulator, by     severity. Support and safety staff may read; only a safety officer (R12) sets one. POST     {country, severi"
+    "summary": "AT37 (DEV-452): how long there is to report an incident to each country's regulator, by severity. Support and safety staff may read; only a safety officer (R12) sets one. POST {country, severity, hour"
    },
    "post": {
     "operationId": "post_platform_reporting_limits",
@@ -20397,7 +20397,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "AT37 (DEV-452): how long there is to report an incident to each country's regulator, by     severity. Support and safety staff may read; only a safety officer (R12) sets one. POST     {country, severi"
+    "summary": "AT37 (DEV-452): how long there is to report an incident to each country's regulator, by severity. Support and safety staff may read; only a safety officer (R12) sets one. POST {country, severity, hour"
    }
   },
   "/platform/responsibilities": {
@@ -20519,7 +20519,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "How the service is doing against its two proposed targets, as seen by THIS web process.     Route patterns and counts only: no tenant, person or address ever appears."
+    "summary": "How the service is doing against its two proposed targets, as seen by THIS web process. Route patterns and counts only: no tenant, person or address ever appears."
    }
   },
   "/platform/support-access": {
@@ -21619,7 +21619,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A partner developer's applications to have their system certified, and how far each has     got (DEV-373). POST {connector_key, profile_version, note}: apply. Zoiko support decides."
+    "summary": "A partner developer's applications to have their system certified, and how far each has got (DEV-373). POST {connector_key, profile_version, note}: apply. Zoiko support decides."
    },
    "post": {
     "operationId": "post_portal_certification",
@@ -21710,7 +21710,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A partner developer's applications to have their system certified, and how far each has     got (DEV-373). POST {connector_key, profile_version, note}: apply. Zoiko support decides."
+    "summary": "A partner developer's applications to have their system certified, and how far each has got (DEV-373). POST {connector_key, profile_version, note}: apply. Zoiko support decides."
    }
   },
   "/portal/dashboard": {
@@ -21893,7 +21893,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The payer's members, numbers shown masked.     POST {plan, member_id, valid_from?, valid_until?}."
+    "summary": "The payer's members, numbers shown masked. POST {plan, member_id, valid_from?, valid_until?}."
    },
    "post": {
     "operationId": "post_portal_members",
@@ -21985,7 +21985,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The payer's members, numbers shown masked.     POST {plan, member_id, valid_from?, valid_until?}."
+    "summary": "The payer's members, numbers shown masked. POST {plan, member_id, valid_from?, valid_until?}."
    }
   },
   "/portal/members/{member_id}/end": {
@@ -22129,7 +22129,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the system this lab, pharmacy or home-care partner receives orders in, and the ones it     may choose. POST {system}: choose one (\"\" = work in the partner app only). Only a system Zoiko     has c"
+    "summary": "GET: the system this lab, pharmacy or home-care partner receives orders in, and the ones it may choose. POST {system}: choose one (\"\" = work in the partner app only). Only a system Zoiko has certified"
    },
    "post": {
     "operationId": "post_portal_order_system",
@@ -22210,7 +22210,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the system this lab, pharmacy or home-care partner receives orders in, and the ones it     may choose. POST {system}: choose one (\"\" = work in the partner app only). Only a system Zoiko     has c"
+    "summary": "GET: the system this lab, pharmacy or home-care partner receives orders in, and the ones it may choose. POST {system}: choose one (\"\" = work in the partner app only). Only a system Zoiko has certified"
    }
   },
   "/portal/overview": {
@@ -22274,7 +22274,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "For a partner, payer or employer login: who you are here, what your role may reach (from     the same rules the server enforces) and what is and is not connected yet."
+    "summary": "For a partner, payer or employer login: who you are here, what your role may reach (from the same rules the server enforces) and what is and is not connected yet."
    }
   },
   "/portal/plans": {
@@ -22702,7 +22702,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A developer's sandbox (DEV-329): fixed synthetic patients, each with the FHIR order Zoiko     would send and an example report back, and whether the intake would accept or hold it.     Nothing here is"
+    "summary": "A developer's sandbox (DEV-329): fixed synthetic patients, each with the FHIR order Zoiko would send and an example report back, and whether the intake would accept or hold it. Nothing here is real or"
    }
   },
   "/portal/sandbox/check": {
@@ -22779,7 +22779,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Check a developer's own FHIR resource against the intake's rules (UK Core). Says whether it     would be accepted or held, and why. Nothing is kept or logged except that a check was made."
+    "summary": "Check a developer's own FHIR resource against the intake's rules (UK Core). Says whether it would be accepted or held, and why. Nothing is kept or logged except that a check was made."
    }
   },
   "/portal/sandbox/orders": {
@@ -22835,7 +22835,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the sandbox orders Pretend Clinic UK has sent this partner.     POST {patient, kind, test_code, urgency}: Pretend Clinic UK sends a synthetic order     (DEV-404)."
+    "summary": "GET: the sandbox orders Pretend Clinic UK has sent this partner. POST {patient, kind, test_code, urgency}: Pretend Clinic UK sends a synthetic order (DEV-404)."
    },
    "post": {
     "operationId": "post_portal_sandbox_orders",
@@ -22921,7 +22921,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the sandbox orders Pretend Clinic UK has sent this partner.     POST {patient, kind, test_code, urgency}: Pretend Clinic UK sends a synthetic order     (DEV-404)."
+    "summary": "GET: the sandbox orders Pretend Clinic UK has sent this partner. POST {patient, kind, test_code, urgency}: Pretend Clinic UK sends a synthetic order (DEV-404)."
    }
   },
   "/portal/sandbox/orders/{order_id}/cancel": {
@@ -23409,7 +23409,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The details (name, birth date, phone) of every patient this login may read, decrypted     only for people the policy engine allows."
+    "summary": "The details (name, birth date, phone) of every patient this login may read, decrypted only for people the policy engine allows."
    }
   },
   "/programme/activity": {
@@ -23471,7 +23471,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Appointments and visits by month for the people linked to this programme: totals only. A     month is shown only when at least the minimum group of DIFFERENT people contributed (10 by     default); ot"
+    "summary": "Appointments and visits by month for the people linked to this programme: totals only. A month is shown only when at least the minimum group of DIFFERENT people contributed (10 by default); otherwise "
    }
   },
   "/programme/codes": {
@@ -23525,7 +23525,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: where each member's code stands (no codes, no people). POST {member_ref}: make a     one-time code for an enrolled member; it is shown once."
+    "summary": "GET: where each member's code stands (no codes, no people). POST {member_ref}: make a one-time code for an enrolled member; it is shown once."
    },
    "post": {
     "operationId": "post_programme_codes",
@@ -23619,7 +23619,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: where each member's code stands (no codes, no people). POST {member_ref}: make a     one-time code for an enrolled member; it is shown once."
+    "summary": "GET: where each member's code stands (no codes, no people). POST {member_ref}: make a one-time code for an enrolled member; it is shown once."
    }
   },
   "/programme/codes/{member_ref}/revoke": {
@@ -23938,7 +23938,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The patient types the one-time code their employer gave them and agrees to be counted. Only     for their own record."
+    "summary": "The patient types the one-time code their employer gave them and agrees to be counted. Only for their own record."
    }
   },
   "/public/capabilities": {
@@ -23992,7 +23992,7 @@
      }
     },
     "security": [],
-    "summary": "GHE-14 AT-34 (DEV-456): what the public website may claim. The capabilities switched on by     signed, current country packs, by country, and all of them together. A claim on the website     names the"
+    "summary": "GHE-14 AT-34 (DEV-456): what the public website may claim. The capabilities switched on by signed, current country packs, by country, and all of them together. A claim on the website names the capabil"
    }
   },
   "/public/clinics": {
@@ -24044,7 +24044,7 @@
      }
     },
     "security": [],
-    "summary": "Clinics where a patient may create their own account (DEV-451), for the sign-up page's     picker: names only, the same name `auth/register` takes."
+    "summary": "Clinics where a patient may create their own account (DEV-451), for the sign-up page's picker: names only, the same name `auth/register` takes."
    }
   },
   "/public/inquiries": {
@@ -24122,7 +24122,7 @@
      }
     },
     "security": [],
-    "summary": "The public website's \"talk to us\" form (DEV-451): no account needed. Stores the request     in Zoiko's own space and answers with a reference for the receipt page. Limited per network     address like"
+    "summary": "The public website's \"talk to us\" form (DEV-451): no account needed. Stores the request in Zoiko's own space and answers with a reference for the receipt page. Limited per network address like sign-in"
    }
   },
   "/referrals": {
@@ -24418,7 +24418,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Accept, ask for more, or decline. Only the named owner of the receiving inbox, or the     fallback, who is a doctor (the domain re-checks all of this)."
+    "summary": "Accept, ask for more, or decline. Only the named owner of the receiving inbox, or the fallback, who is a doctor (the domain re-checks all of this)."
    }
   },
   "/referrals/{referral_id}/stages": {
@@ -24483,7 +24483,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The stages this referral has been through (DEV-360): for the sending or receiving clinic,     the referring doctor and the patient, as the policy engine allows each."
+    "summary": "The stages this referral has been through (DEV-360): for the sending or receiving clinic, the referring doctor and the patient, as the policy engine allows each."
    }
   },
   "/rights": {
@@ -24539,7 +24539,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: this patient's own data-rights requests. POST {type, note?}: ask their clinic.     Only the patient themselves (a guardian's request needs proof of authority we do not hold)."
+    "summary": "GET: this patient's own data-rights requests. POST {type, note?}: ask their clinic. Only the patient themselves (a guardian's request needs proof of authority we do not hold)."
    },
    "post": {
     "operationId": "post_rights_requests",
@@ -24636,7 +24636,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: this patient's own data-rights requests. POST {type, note?}: ask their clinic.     Only the patient themselves (a guardian's request needs proof of authority we do not hold)."
+    "summary": "GET: this patient's own data-rights requests. POST {type, note?}: ask their clinic. Only the patient themselves (a guardian's request needs proof of authority we do not hold)."
    }
   },
   "/rights/{case_id}/withdraw": {
@@ -24985,7 +24985,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Ask for a listing, review it, publish it or withdraw it (GHE-14 WF-04). A service can be     booked only once it is published. Reviewing, publishing and withdrawing are for a clinic     administrator,"
+    "summary": "Ask for a listing, review it, publish it or withdraw it (GHE-14 WF-04). A service can be booked only once it is published. Reviewing, publishing and withdrawing are for a clinic administrator, and nev"
    }
   },
   "/services/{service_id}/slots": {
@@ -25269,7 +25269,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Take free future times off the calendar for a range of days, for one doctor if given.     `dry_run: true` only counts. Times with a booking are never touched."
+    "summary": "Take free future times off the calendar for a range of days, for one doctor if given. `dry_run: true` only counts. Times with a booking are never touched."
    }
   },
   "/services/{service_id}/status": {
@@ -25867,7 +25867,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A clinician's (or clinic staff member's) own mobile number for urgent alerts (DEV-334).     GET: masked number, whether it is proved, whether critical-result texts are on.     POST {number}: save it a"
+    "summary": "A clinician's (or clinic staff member's) own mobile number for urgent alerts (DEV-334). GET: masked number, whether it is proved, whether critical-result texts are on. POST {number}: save it and text "
    },
    "post": {
     "operationId": "post_staff_alert_phone",
@@ -25964,7 +25964,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A clinician's (or clinic staff member's) own mobile number for urgent alerts (DEV-334).     GET: masked number, whether it is proved, whether critical-result texts are on.     POST {number}: save it a"
+    "summary": "A clinician's (or clinic staff member's) own mobile number for urgent alerts (DEV-334). GET: masked number, whether it is proved, whether critical-result texts are on. POST {number}: save it and text "
    }
   },
   "/staff/alert-phone/confirm": {
@@ -26100,7 +26100,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The whole audit trail of this customer, newest first, searched by who, what, result,     record and day, a page at a time (DEV-445). Needs the evidence right. Looking is recorded."
+    "summary": "The whole audit trail of this customer, newest first, searched by who, what, result, record and day, a page at a time (DEV-445). Needs the evidence right. Looking is recorded."
    }
   },
   "/staff/audit/{seq}": {
@@ -26444,7 +26444,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: invoices, newest first. Filters: ?status= ?person=<id> ?q=<part of a bill number>     ?since= ?until= (YYYY-MM-DD, the day the bill was made); ?limit= and ?cursor= page them.     POST {person, li"
+    "summary": "GET: invoices, newest first. Filters: ?status= ?person=<id> ?q=<part of a bill number> ?since= ?until= (YYYY-MM-DD, the day the bill was made); ?limit= and ?cursor= page them. POST {person, lines: [{s"
    },
    "post": {
     "operationId": "post_staff_billing_invoices",
@@ -26543,7 +26543,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: invoices, newest first. Filters: ?status= ?person=<id> ?q=<part of a bill number>     ?since= ?until= (YYYY-MM-DD, the day the bill was made); ?limit= and ?cursor= page them.     POST {person, li"
+    "summary": "GET: invoices, newest first. Filters: ?status= ?person=<id> ?q=<part of a bill number> ?since= ?until= (YYYY-MM-DD, the day the bill was made); ?limit= and ?cursor= page them. POST {person, lines: [{s"
    }
   },
   "/staff/billing/invoices/{invoice_id}": {
@@ -26778,7 +26778,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The checks, the trial balance, what each patient owes or has paid that matched no bill,     and what insurers still owe on approved claims."
+    "summary": "The checks, the trial balance, what each patient owes or has paid that matched no bill, and what insurers still owe on approved claims."
    }
   },
   "/staff/billing/ledger/apply": {
@@ -26864,7 +26864,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Settle an issued bill from the same patient's held money: {invoice}. Staff act; the whole     amount left to pay is taken, so there is nothing to type."
+    "summary": "Settle an issued bill from the same patient's held money: {invoice}. Staff act; the whole amount left to pay is taken, so there is nothing to type."
    }
   },
   "/staff/billing/ledger/history": {
@@ -26936,7 +26936,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Bring bills issued before the ledger existed, and claims not posted yet, into it (the     clinic administrator only).     Safe to repeat: what is already in the ledger is skipped."
+    "summary": "Bring bills issued before the ledger existed, and claims not posted yet, into it (the clinic administrator only). Safe to repeat: what is already in the ledger is skipped."
    }
   },
   "/staff/billing/ledger/journal": {
@@ -26994,7 +26994,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The journal, newest first. Filters: ?invoice=<id> ?person=<id> ?kind= ?since=YYYY-MM-DD     ?until=YYYY-MM-DD; ?limit= up to 500; ?before=LE-000123 for the next older page (the answer's     `next_befo"
+    "summary": "The journal, newest first. Filters: ?invoice=<id> ?person=<id> ?kind= ?since=YYYY-MM-DD ?until=YYYY-MM-DD; ?limit= up to 500; ?before=LE-000123 for the next older page (the answer's `next_before` is t"
    }
   },
   "/staff/billing/ledger/refund": {
@@ -27083,7 +27083,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Record that held money was given back, elsewhere: {person, currency, amount_minor,     reference}. The clinic administrator (R13) only."
+    "summary": "Record that held money was given back, elsewhere: {person, currency, amount_minor, reference}. The clinic administrator (R13) only."
    }
   },
   "/staff/billing/money": {
@@ -27133,7 +27133,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Where the money stands today: totals per currency, what has waited how long, and the     longest-waiting bills and claims."
+    "summary": "Where the money stands today: totals per currency, what has waited how long, and the longest-waiting bills and claims."
    }
   },
   "/staff/billing/money/statement": {
@@ -27449,7 +27449,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the clinic's working days and opening times (or null when not set), and the clock they     are read on. POST {\"business_hours\": {...} | null}: set or clear them (the clinic administrator     only"
+    "summary": "GET: the clinic's working days and opening times (or null when not set), and the clock they are read on. POST {\"business_hours\": {...} | null}: set or clear them (the clinic administrator only). Every"
    },
    "post": {
     "operationId": "post_staff_business_hours",
@@ -27534,7 +27534,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the clinic's working days and opening times (or null when not set), and the clock they     are read on. POST {\"business_hours\": {...} | null}: set or clear them (the clinic administrator     only"
+    "summary": "GET: the clinic's working days and opening times (or null when not set), and the clock they are read on. POST {\"business_hours\": {...} | null}: set or clear them (the clinic administrator only). Every"
    }
   },
   "/staff/clinic-notices": {
@@ -27592,7 +27592,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the notices a clinic may send to many patients at once. POST {notice, people}: send     one to each listed patient (up to 500). Each is checked on its own: one who is not approved     (not this c"
+    "summary": "GET: the notices a clinic may send to many patients at once. POST {notice, people}: send one to each listed patient (up to 500). Each is checked on its own: one who is not approved (not this clinic's "
    },
    "post": {
     "operationId": "post_clinic_notices",
@@ -27692,7 +27692,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the notices a clinic may send to many patients at once. POST {notice, people}: send     one to each listed patient (up to 500). Each is checked on its own: one who is not approved     (not this c"
+    "summary": "GET: the notices a clinic may send to many patients at once. POST {notice, people}: send one to each listed patient (up to 500). Each is checked on its own: one who is not approved (not this clinic's "
    }
   },
   "/staff/clinic-notices/{batch_id}/recall": {
@@ -27778,7 +27778,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Recall a notice batch sent by mistake (GHE-16 TC24): its in-app notices are removed and     anything not yet sent is stopped; what already left by email, text or push cannot be taken     back and is c"
+    "summary": "Recall a notice batch sent by mistake (GHE-16 TC24): its in-app notices are removed and anything not yet sent is stopped; what already left by email, text or push cannot be taken back and is counted i"
    }
   },
   "/staff/compliance": {
@@ -28284,7 +28284,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Record, after checking with the partner, how an unknown, given-up or held operation ended.     {outcome: confirmed | rejected, note: how it was checked}."
+    "summary": "Record, after checking with the partner, how an unknown, given-up or held operation ended. {outcome: confirmed | rejected, note: how it was checked}."
    }
   },
   "/staff/contact-tasks/{task_id}": {
@@ -28351,7 +28351,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A \"contact this patient another way\" follow-up of this clinic (TC39). GET: who, why, their     contact needs and the number on their record. POST {outcome, note}: what was done; anything     but \"not_"
+    "summary": "A \"contact this patient another way\" follow-up of this clinic (TC39). GET: who, why, their contact needs and the number on their record. POST {outcome, note}: what was done; anything but \"not_reached\""
    },
    "post": {
     "operationId": "post_staff_contact_task",
@@ -28439,7 +28439,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A \"contact this patient another way\" follow-up of this clinic (TC39). GET: who, why, their     contact needs and the number on their record. POST {outcome, note}: what was done; anything     but \"not_"
+    "summary": "A \"contact this patient another way\" follow-up of this clinic (TC39). GET: who, why, their contact needs and the number on their record. POST {outcome, note}: what was done; anything but \"not_reached\""
    }
   },
   "/staff/critical-cover": {
@@ -28916,7 +28916,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Whether this customer takes part in matching with other customers, and the possible     matches about its patients. POST {active} (the clinic administrator) joins or leaves; leaving     removes every "
+    "summary": "Whether this customer takes part in matching with other customers, and the possible matches about its patients. POST {active} (the clinic administrator) joins or leaves; leaving removes every fingerpr"
    },
    "post": {
     "operationId": "post_staff_cross_matching",
@@ -28999,7 +28999,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Whether this customer takes part in matching with other customers, and the possible     matches about its patients. POST {active} (the clinic administrator) joins or leaves; leaving     removes every "
+    "summary": "Whether this customer takes part in matching with other customers, and the possible matches about its patients. POST {active} (the clinic administrator) joins or leaves; leaving removes every fingerpr"
    }
   },
   "/staff/cross-matching/{case_id}/{answer}": {
@@ -29205,7 +29205,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "What still needs a person because somebody left or was switched off (DEV-588). For the people     who manage the team; no patient is named."
+    "summary": "What still needs a person because somebody left or was switched off (DEV-588). For the people who manage the team; no patient is named."
    }
   },
   "/staff/directory": {
@@ -29311,7 +29311,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET ?person=: what was sent about one patient to other organizations, as written down at the     time, and who sent it. The clinic administrator only; each look is itself audited."
+    "summary": "GET ?person=: what was sent about one patient to other organizations, as written down at the time, and who sent it. The clinic administrator only; each look is itself audited."
    }
   },
   "/staff/emergency-access": {
@@ -29515,7 +29515,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "What needs a person: partner operations whose outcome is unknown or that gave up. Plus     what is in flight and what just finished."
+    "summary": "What needs a person: partner operations whose outcome is unknown or that gave up. Plus what is in flight and what just finished."
    }
   },
   "/staff/family-requests": {
@@ -30287,7 +30287,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "What partners asked us to tell this clinic's patients, and what they said happened (GHE-16     TC57, TC58). `?request=<order>` for one order. The same people as the held FHIR list."
+    "summary": "What partners asked us to tell this clinic's patients, and what they said happened (GHE-16 TC57, TC58). `?request=<order>` for one order. The same people as the held FHIR list."
    }
   },
   "/staff/fhir/quarantine": {
@@ -30503,7 +30503,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The next four weeks of appointments, the missed-visit rate of the last eight, and the     waiting list's flow (DEV-375). Counts only."
+    "summary": "The next four weeks of appointments, the missed-visit rate of the last eight, and the waiting list's flow (DEV-375). Counts only."
    }
   },
   "/staff/incident-notices": {
@@ -30992,7 +30992,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "POST {reason, confirm: \"END ALL CONNECTIONS\"}: revoke every partner key and webhook address     and destroy their secrets; everything received and sent is kept as evidence (T-56, DEV-594).     A custo"
+    "summary": "POST {reason, confirm: \"END ALL CONNECTIONS\"}: revoke every partner key and webhook address and destroy their secrets; everything received and sent is kept as evidence (T-56, DEV-594). A customer admi"
    }
   },
   "/staff/integrations/partners": {
@@ -31048,7 +31048,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: partners allowed to send to us. POST {label, allowed_types, speaks_for}: add one     (secret once); speaks_for names the partner organisation whose results it sends."
+    "summary": "GET: partners allowed to send to us. POST {label, allowed_types, speaks_for}: add one (secret once); speaks_for names the partner organisation whose results it sends."
    },
    "post": {
     "operationId": "post_staff_partners",
@@ -31146,7 +31146,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: partners allowed to send to us. POST {label, allowed_types, speaks_for}: add one     (secret once); speaks_for names the partner organisation whose results it sends."
+    "summary": "GET: partners allowed to send to us. POST {label, allowed_types, speaks_for}: add one (secret once); speaks_for names the partner organisation whose results it sends."
    }
   },
   "/staff/integrations/partners/{client_id}/{step}": {
@@ -31244,7 +31244,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "suspend | resume | revoke | rotate-secret | issue-secret (after Zoiko's three checks) |     patient-authority {authority}: who issues the patient numbers it sends."
+    "summary": "suspend | resume | revoke | rotate-secret | issue-secret (after Zoiko's three checks) | patient-authority {authority}: who issues the patient numbers it sends."
    }
   },
   "/staff/integrations/webhooks": {
@@ -31300,7 +31300,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the registered addresses. POST {label, url, topics, receiver_kind?}: add one (secret     shown once). receiver_kind: clinic_system (default), employer or payer (DEV-592)."
+    "summary": "GET: the registered addresses. POST {label, url, topics, receiver_kind?}: add one (secret shown once). receiver_kind: clinic_system (default), employer or payer (DEV-592)."
    },
    "post": {
     "operationId": "post_staff_webhooks",
@@ -31400,7 +31400,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the registered addresses. POST {label, url, topics, receiver_kind?}: add one (secret     shown once). receiver_kind: clinic_system (default), employer or payer (DEV-592)."
+    "summary": "GET: the registered addresses. POST {label, url, topics, receiver_kind?}: add one (secret shown once). receiver_kind: clinic_system (default), employer or payer (DEV-592)."
    }
   },
   "/staff/integrations/webhooks/{endpoint_id}/{step}": {
@@ -31552,7 +31552,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Possible duplicate patients of this clinic, held for a person to decide. Masked: how the     records compared, initials, birth year and the last two phone digits, never full details."
+    "summary": "Possible duplicate patients of this clinic, held for a person to decide. Masked: how the records compared, initials, birth year and the last two phone digits, never full details."
    }
   },
   "/staff/matches/{case_id}/decide": {
@@ -31742,7 +31742,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Merge the two records of a confirmed link into one (DEV-365). A separate step from     confirming. The reviewer may name which record survives (`primary`); otherwise the older one."
+    "summary": "Merge the two records of a confirmed link into one (DEV-365). A separate step from confirming. The reviewer may name which record survives (`primary`); otherwise the older one."
    }
   },
   "/staff/matches/{case_id}/unmerge": {
@@ -32628,7 +32628,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "{service, valid_from?, valid_until?, note?}: this clinic allows the doctor to do one of     its services. The clinic administrator."
+    "summary": "{service, valid_from?, valid_until?, note?}: this clinic allows the doctor to do one of its services. The clinic administrator."
    }
   },
   "/staff/providers/{provider_id}/privileges/{privilege_id}/withdraw": {
@@ -32784,7 +32784,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "One doctor's qualifications and this clinic's privileges for them. POST (administrator     only) writes a qualification down for them, unchecked."
+    "summary": "One doctor's qualifications and this clinic's privileges for them. POST (administrator only) writes a qualification down for them, unchecked."
    },
    "post": {
     "operationId": "post_staff_provider_qualifications",
@@ -32862,7 +32862,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "One doctor's qualifications and this clinic's privileges for them. POST (administrator     only) writes a qualification down for them, unchecked."
+    "summary": "One doctor's qualifications and this clinic's privileges for them. POST (administrator only) writes a qualification down for them, unchecked."
    }
   },
   "/staff/providers/{provider_id}/qualifications/{qualification_id}/{step}": {
@@ -33220,7 +33220,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Who answers referrals sent to this clinic site. GET: the current owner and fallback and     the doctors who could be named. POST (clinic administrator only): name them."
+    "summary": "Who answers referrals sent to this clinic site. GET: the current owner and fallback and the doctors who could be named. POST (clinic administrator only): name them."
    },
    "post": {
     "operationId": "post_staff_referral_inbox",
@@ -33313,7 +33313,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Who answers referrals sent to this clinic site. GET: the current owner and fallback and     the doctors who could be named. POST (clinic administrator only): name them."
+    "summary": "Who answers referrals sent to this clinic site. GET: the current owner and fallback and the doctors who could be named. POST (clinic administrator only): name them."
    }
   },
   "/staff/reports": {
@@ -33363,7 +33363,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Operational numbers for this organization over the last 7 to 90 days. Counts only: no     patient, name or message is identified. Needs the analytics right."
+    "summary": "Operational numbers for this organization over the last 7 to 90 days. Counts only: no patient, name or message is identified. Needs the analytics right."
    }
   },
   "/staff/retention": {
@@ -33413,7 +33413,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "How long this clinic keeps each kind of data, and how many records are past it. Counts only:     the product deletes nothing. POST proposes a rule (period_days null means no limit)."
+    "summary": "How long this clinic keeps each kind of data, and how many records are past it. Counts only: the product deletes nothing. POST proposes a rule (period_days null means no limit)."
    },
    "post": {
     "operationId": "post_staff_retention",
@@ -33493,7 +33493,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "How long this clinic keeps each kind of data, and how many records are past it. Counts only:     the product deletes nothing. POST proposes a rule (period_days null means no limit)."
+    "summary": "How long this clinic keeps each kind of data, and how many records are past it. Counts only: the product deletes nothing. POST proposes a rule (period_days null means no limit)."
    }
   },
   "/staff/retention-batches": {
@@ -33589,7 +33589,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "POST {data_class}: prepare a batch anonymising what is past the period in force (DEV-398).     Nothing changes until a different administrator approves it."
+    "summary": "POST {data_class}: prepare a batch anonymising what is past the period in force (DEV-398). Nothing changes until a different administrator approves it."
    }
   },
   "/staff/retention-batches/{batch_id}/{step}": {
@@ -33835,7 +33835,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Data-rights requests sent to this clinic, newest first. The patient's own words are shown to     the clinic staff who must act on them."
+    "summary": "Data-rights requests sent to this clinic, newest first. The patient's own words are shown to the clinic staff who must act on them."
    }
   },
   "/staff/rights/{case_id}/{step}": {
@@ -34014,7 +34014,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The rules this deployment runs by (read only), and how many people would get the daily     late-work email, so staff can see when nobody would. Numbers only: no addresses."
+    "summary": "The rules this deployment runs by (read only), and how many people would get the daily late-work email, so staff can see when nobody would. Numbers only: no addresses."
    },
    "post": {
     "operationId": "post_staff_settings",
@@ -34122,7 +34122,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The rules this deployment runs by (read only), and how many people would get the daily     late-work email, so staff can see when nobody would. Numbers only: no addresses."
+    "summary": "The rules this deployment runs by (read only), and how many people would get the daily late-work email, so staff can see when nobody would. Numbers only: no addresses."
    }
   },
   "/staff/support-access": {
@@ -34338,7 +34338,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: whether this customer requires two-step sign-in for staff, and how many staff logins     have not set it up. POST {\"required\": bool}: the clinic administrator (R13) only. Turning it     ON needs "
+    "summary": "GET: whether this customer requires two-step sign-in for staff, and how many staff logins have not set it up. POST {\"required\": bool}: the clinic administrator (R13) only. Turning it ON needs their ow"
    },
    "post": {
     "operationId": "post_staff_two_step_rule",
@@ -34423,7 +34423,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: whether this customer requires two-step sign-in for staff, and how many staff logins     have not set it up. POST {\"required\": bool}: the clinic administrator (R13) only. Turning it     ON needs "
+    "summary": "GET: whether this customer requires two-step sign-in for staff, and how many staff logins have not set it up. POST {\"required\": bool}: the clinic administrator (R13) only. Turning it ON needs their ow"
    }
   },
   "/staff/urgent-failures/{failure_id}/resolve": {
@@ -34633,7 +34633,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "How long a person has to use an offered time, for each of this clinic's services. POST     {service, hours}: that service's own window (1 to 168 hours), or null to follow the clinic's.     Only the cl"
+    "summary": "How long a person has to use an offered time, for each of this clinic's services. POST {service, hours}: that service's own window (1 to 168 hours), or null to follow the clinic's. Only the clinic's a"
    },
    "post": {
     "operationId": "post_staff_waitlist_rules",
@@ -34722,7 +34722,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "How long a person has to use an offered time, for each of this clinic's services. POST     {service, hours}: that service's own window (1 to 168 hours), or null to follow the clinic's.     Only the cl"
+    "summary": "How long a person has to use an offered time, for each of this clinic's services. POST {service, hours}: that service's own window (1 to 168 hours), or null to follow the clinic's. Only the clinic's a"
    }
   },
   "/staff/waitlist/{entry_id}/priority": {
@@ -34812,7 +34812,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Clinic staff set how soon someone is offered a time (DEV-366):     {\"priority\": 0|1|2, \"reason\": a PriorityReason code, needed above 0}. Staff only: a patient or     guardian cannot rank themselves."
+    "summary": "Clinic staff set how soon someone is offered a time (DEV-366): {\"priority\": 0|1|2, \"reason\": a PriorityReason code, needed above 0}. Staff only: a patient or guardian cannot rank themselves."
    }
   },
   "/staff/work": {
@@ -34871,7 +34871,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The clinic's open work, the one due first at the top. `?mine=1` or `?unassigned=1` narrows     it. `?closed=<days>` (1 to 30) lists work closed in that many days instead, newest first. Kinds     of wo"
+    "summary": "The clinic's open work, the one due first at the top. `?mine=1` or `?unassigned=1` narrows it. `?closed=<days>` (1 to 30) lists work closed in that many days instead, newest first. Kinds of work and t"
    }
   },
   "/staff/work/{item_id}/claim": {
@@ -35026,7 +35026,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Every step of one work item of this clinic, oldest first, and whether the record still     checks out. Kinds of work and who acted: nothing about a patient."
+    "summary": "Every step of one work item of this clinic, oldest first, and whether the record still checks out. Kinds of work and who acted: nothing about a patient."
    }
   },
   "/staff/work/{item_id}/partner-told": {
@@ -35901,7 +35901,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GHE-12 WF-T34 (DEV-453): a closed workflow's record without clinical disclosure: states,     times, roles and the closure digest; no notes and no clinical evidence. Clinic staff who may     read workf"
+    "summary": "GHE-12 WF-T34 (DEV-453): a closed workflow's record without clinical disclosure: states, times, roles and the closure digest; no notes and no clinical evidence. Clinic staff who may read workflows. A "
    }
   },
   "/staff/workflows/{instance_id}/{step}": {
@@ -36452,7 +36452,7 @@
      }
     },
     "security": [],
-    "summary": "SendGrid's delivery receipts (DEV-354). No sign-in: SendGrid's ECDSA signature IS the     credential and is checked before the body is read. Only our own email id and the outcome     are used; address"
+    "summary": "SendGrid's delivery receipts (DEV-354). No sign-in: SendGrid's ECDSA signature IS the credential and is checked before the body is read. Only our own email id and the outcome are used; addresses and a"
    }
   },
   "/webhooks/ses/events": {
@@ -36526,7 +36526,7 @@
      }
     },
     "security": [],
-    "summary": "AWS SES delivery events through SNS (DEV-403). No sign-in: SNS's signature over the message,     from our one topic, IS the credential, checked before anything is used. Only our email id and     the o"
+    "summary": "AWS SES delivery events through SNS (DEV-403). No sign-in: SNS's signature over the message, from our one topic, IS the credential, checked before anything is used. Only our email id and the outcome a"
    }
   },
   "/webhooks/stripe/events": {
@@ -36600,7 +36600,7 @@
      }
     },
     "security": [],
-    "summary": "Stripe's payment events (DEV-403). No sign-in: Stripe's signature is the credential, checked     first. The event only says WHICH payment changed; its outcome is asked of Stripe again."
+    "summary": "Stripe's payment events (DEV-403). No sign-in: Stripe's signature is the credential, checked first. The event only says WHICH payment changed; its outcome is asked of Stripe again."
    }
   },
   "/webhooks/twilio/status": {
@@ -36669,7 +36669,7 @@
      }
     },
     "security": [],
-    "summary": "Twilio's delivery receipt for a text (DEV-199). No sign-in: Twilio's signature over the     exact public address and the form fields is the credential, checked before anything is used.     The address"
+    "summary": "Twilio's delivery receipt for a text (DEV-199). No sign-in: Twilio's signature over the exact public address and the form fields is the credential, checked before anything is used. The address must be"
    }
   }
  },
