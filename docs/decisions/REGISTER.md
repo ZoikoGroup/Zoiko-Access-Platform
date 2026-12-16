@@ -5665,3 +5665,8 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** a person with deploy rights can still update a running service directly and skip the migration task; closing that needs a cloud permission rule so only the pipeline can update a service. The release names a build label, not the image digest, so the image that runs is not compared with the one approved (F-08 stays partly). Never run against a real account.
 - **Checked:** `tests/test_named_roles.py` (another cell refused, first run), `tests/test_pipeline_checks.py` (a migration task with no gate, or a late gate, fails), the real Terraform passes `check_iac.py`. No screen and no migration.
 
+### DEV-635: a declined handoff's audit entry is tested (GHE-16 TC31)
+
+- **Why:** the decline was already recorded (`handoff.declined`), but no test asserted it, so the row stayed partly.
+- **What:** `tests/test_handoff_decline_audit.py` declines a handoff and reads the audit entry (who, which handoff, outcome) and the kept reason. No product change, no screen, no migration.
+

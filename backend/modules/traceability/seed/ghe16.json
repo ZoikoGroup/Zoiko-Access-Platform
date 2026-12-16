@@ -245,7 +245,7 @@
   "group": "Acceptance",
   "title": "Clinician declines handoff",
   "status": "met",
-  "evidence": "A declined handoff goes to the fallback, who accepts; the sender sees who holds it (test_batch9_batch10.py, DEV-566)."
+  "evidence": "A decline needs a reason and goes to the named fallback once, then back to the sender, who always sees who holds the patient now; nobody holds it silently (test_batch9_batch10.py: test_a_declined_handoff_goes_to_the_fallback_who_accepts; DEV-380, DEV-383). The decline is recorded as a `handoff.declined` audit entry naming who said no and which handoff, and the reason stays on the handoff (test_handoff_decline_audit.py, DEV-635)."
  },
  {
   "source": "GHE-16",
