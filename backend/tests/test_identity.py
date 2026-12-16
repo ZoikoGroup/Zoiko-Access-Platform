@@ -53,7 +53,10 @@ class Reg:
         assert done.status_code == 200, done.content
         return done
 
-    def pair(self, a=("Asha Rao", "1990-03-12", ""), b=("Asha Rao", "1990-03-12", "")):
+    # The default pair is a likely duplicate that is NOT critical: the same name and phone, one
+    # record without a birth date. The same name AND birth date is always critical (DEV-675).
+    def pair(self, a=("Asha Rao", "1990-03-12", "+44 7700 900123"),
+             b=("Asha Rao", "", "+44 7700 900123")):
         self.patient("pat1", *a)
         self.patient("pat2", *b)
 
@@ -105,9 +108,9 @@ def test_two_records_that_look_like_one_person_are_held_for_review(reg):
     board = reg.board()
     (case,) = board["cases"]
     assert (case["state"], case["confidence"], case["critical"], case["ref_no"]) == (
-        "possible_match", "high", False, "M-0001")
+        "possible_match", "high", True, "M-0001")          # same name and birth date (DEV-675)
     assert case["factors"] == {"name": "same", "birth_date": "same", "phone": "missing"}
-    assert case["flags"] == [] and board["can_decide"] is True
+    assert case["flags"] == ["same_name_and_birth"] and board["can_decide"] is True
     assert [p["at_this_clinic"] for p in case["people"]] == [True, True]
     assert reg.events("patient.link.review_required.v1") == 1
 
@@ -182,6 +185,19 @@ def test_one_reviewer_can_confirm_a_case_that_is_not_critical(reg):
     assert reg.events("patient.link.corrected.v1") == 1
 
 
+def test_twins_recorded_under_one_name_need_two_reviewers_the_second_a_clinician(reg):
+    """GHE-06 AT-07 (DEV-675): the same name and birth date, even with a shared phone."""
+    reg.pair(("Asha Rao", "1990-03-12", "+44 7700 900123"),
+             ("Asha Rao", "1990-03-12", "+44 7700 900123"))
+    case = reg.case()
+    assert case["critical"] is True and "same_name_and_birth" in case["flags"]
+    first = reg.decide("confirm_same", subject="desk")
+    assert json.loads(first.content)["case"]["state"] == "matched_pending_auth"
+    assert reg.decide("confirm_same", subject="desk2").status_code == 403
+    assert reg.decide("confirm_same", subject="boss").status_code == 200
+    assert reg.state() == "linked"
+
+
 def test_a_critical_case_needs_two_different_reviewers(reg):
     reg.pair(("Anna Smith", "1995-05-05", "+44 7700 900123"),
              ("Bella Smith", "1995-05-05", "+44 7700 900123"))
@@ -213,7 +229,7 @@ def test_a_second_reviewer_can_overrule_the_first(reg):
 
 
 def test_not_the_same_is_remembered_until_new_evidence_appears(reg):
-    reg.pair()
+    reg.pair(("Asha Rao", "1990-03-12", ""), ("Asha Rao", "1990-03-12", ""))
     reg.decide("mark_not_same", note="different_people")
     assert reg.state() == "closed_not_same"
     reg.save("pat2", "Asha Rao", "1990-03-12")                    # nothing new: stays closed

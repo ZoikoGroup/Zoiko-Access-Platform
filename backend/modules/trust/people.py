@@ -334,6 +334,8 @@ def propose_proxy_grant(
         person = _own(Person, person_public_id)
         if delegate.status != Status.ACTIVE or person.status != Status.ACTIVE:
             raise ZoikoError(ErrorCode.POLICY_DENIED)
+        if delegate.actor_type == ActorType.WORKLOAD:   # a machine is nobody's guardian (DEV-673)
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["workload"])
         if person.linked_actor_id == delegate.pk:  # you do not need a proxy for yourself
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["delegate"])
         grant = ProxyGrant.objects.create(
@@ -370,6 +372,8 @@ def approve_proxy_grant(
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         if approver.pk == grant.delegate_id or approver.status != Status.ACTIVE:
             raise ZoikoError(ErrorCode.POLICY_DENIED)
+        if ActorType.WORKLOAD in (approver.actor_type, grant.delegate.actor_type):  # DEV-673
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["workload"])
         grant.status = ProxyStatus.ACTIVE
         grant.approved_by = approver
         grant.valid_from = now

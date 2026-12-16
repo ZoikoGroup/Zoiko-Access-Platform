@@ -239,6 +239,11 @@
    "missed",
    "waitlist"
   ],
+  "GET /staff/identity-rule": [
+   "can_set",
+   "patients_unchecked",
+   "required"
+  ],
   "GET /staff/incident-notices": [
    "notices"
   ],

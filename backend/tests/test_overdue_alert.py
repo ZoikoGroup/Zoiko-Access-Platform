@@ -170,3 +170,39 @@ def test_with_no_confirmed_administrator_address_the_audit_says_so(p):
     two_failed_tries(p, f"staff/workflows/escalations/{esc['public_id']}/record")
     assert mail(p) == [] and escalations(p)[0]["raised_at"] is None
     assert "orchestration.escalation_not_raised" in actions(p)
+
+
+# ------------------------------------------------------------------ GHE-08 AT27 (DEV-681)
+def test_a_clinical_task_is_taken_back_when_its_doctors_registration_lapses(p):
+    """An overdue review or handoff must not stay with a doctor who may no longer act on it: once
+    their registration lapses (where the clinic enforces credentials) it goes to the administrator
+    who published the journey. A non-clinical one stays with them."""
+    import datetime as dt
+
+    from modules.orchestration.models import WorkflowTimer
+    from modules.trust.models import Qualification
+    assert post(p, "staff/settings", {"privileges_enforced": True}).status_code == 200
+    from tests.test_orchestration import PATH, started, walk
+    accepted(p, subject="subject-0051")
+    walk(p, started(p, subject="subject-0052"), PATH, upto="accepted")
+    tick(p, 120)
+    with tenant_transaction(p.clinic.ctx):
+        reg = Qualification.objects.create(
+            actor=Actor.objects.get(public_id=p.doc), kind="registration", title="GMC",
+            issuer="GMC", added_by_ref="system", status="verified",
+            expires_on=dt.date.today() + dt.timedelta(days=90),
+            cell_id=p.clinic.ctx.cell_id, tenant_id=p.clinic.ctx.tenant_id)
+        clinical, plain = Escalation.objects.order_by("created_at")
+        WorkflowTimer.objects.filter(pk=clinical.timer_id).update(kind="clinical_review_overdue")
+        Escalation.objects.update(owner_ref=p.doc)
+    assert reroute(p) == 0                                  # registration in force: it stays
+    with tenant_transaction(p.clinic.ctx):
+        Qualification.objects.filter(pk=reg.pk).update(
+            expires_on=dt.date.today() - dt.timedelta(days=1))
+    assert reroute(p) == 1
+    with tenant_transaction(p.clinic.ctx):
+        assert Escalation.objects.get(pk=clinical.pk).owner_ref == p.boss_id
+        assert Escalation.objects.get(pk=plain.pk).owner_ref == p.doc
+        moved = AuditEvent.objects.get(action="orchestration.escalation_rerouted")
+    assert moved.details["reason"] == "registration_lapsed"
+    assert reroute(p) == 0                                  # moved once

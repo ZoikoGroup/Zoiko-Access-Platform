@@ -5125,6 +5125,127 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Not covered:** detecting a compromised mailbox itself; a phone number change has no undo link (phone numbers are not a recovery route).
 - **Checked:** `tests/test_set_email.py` (4 new tests, 18 passed), `test_email.py`, `test_message_templates.py`, `test_change_password.py`. All five apps type-check.
 
+### DEV-669: a sign-up is finished from the email, and never says whether the address has an account (GHE-06 AT-28, 16 December 2026)
+
+- **Why:** AT-28, a patient inferred from timing or error text. `auth/register` answered 201 for a new address and 409 for one that already had an account, so anyone could test whether a person is a patient of a clinic.
+- **Lead decision:** "Finish by email link".
+- **What:** `auth/register` now takes only the organization and the address, and always answers 202 `{"sent": true}` (no-store). A `password` in the body is ignored.
+  - **New address:** the account is made with `Credential.signup_pending` (migration `trust 0055`) and an unusable random password, and a 48-hour link is emailed (`finish_signup`). The patient chooses the password from that link (the apps' `/auth/finish-sign-up` page, shared `LinkActions`, sent to `auth/reset-password`), which also confirms the address and clears `signup_pending`.
+  - **Existing account:** a sign-up still waiting gets a fresh link (the old one stops working). A finished account's owner gets `signup_attempt` ("someone tried to sign up with your address"), only to a confirmed address and at most once an hour. Audited as `auth.register_existing`, denied, reason "exists"; the same password hash is computed, so the answer takes as long.
+  - Same validation and rate limits in both cases. Finish links: one a minute, five a day, extra ones silently skipped.
+- **Apps:** the patient app's "Create account" asks for no password and shows "Check your email" (`pat.in.checkEmail*`).
+- **Templates:** `finish_signup` and `signup_attempt` are new; where template gating is enforced (DEV-386) they need their two sign-offs.
+- **Tests:** `tests/signup.py` holds the new way to get a signed-in self-registered patient (`signed_up`, `finish`), used by the auth, session, SSO, two-step, password and email tests. `test_email.py`'s confirmation tests make the address unconfirmed again after sign-up, as after a change of address.
+- **Not covered:** login and forgot-password already answered the same either way (earlier decisions); timing is equalised by doing the same work, not by a fixed delay.
+- **Checked:** `test_auth.py` (4 new tests), `test_customer_sign_up.py`, `test_email.py`, `test_change_password.py`, `test_set_email.py`, `test_sign_in_sessions.py`, `test_sso.py`, `test_sso_rule.py`, `test_two_step.py`, `test_suspended_rights.py` (all passed). API snapshot refreshed. All five apps type-check.
+
+### DEV-670: identity decisions wait while the audit trail fails its integrity check (GHE-06 AT-36, 16 December 2026)
+
+- **Why:** AT-36, an audit write or evidence integrity check fails. Identity decisions made then could not be proven later.
+- **Lead decision:** "Block identity decisions".
+- **What:** `evidence.audit_trusted()` is false while the customer's last daily full check (`AuditCheckpoint.full_ok`) failed. `trust.identity_match.require_trusted_audit()` then refuses with 403 `audit_integrity`: confirming, marking not-same, splitting or rechecking an identity match (`decide`), merging and unmerging records, exporting match evidence, and approving a guardian. Nothing changes and requests waiting for a decision stay waiting. A passing full check lifts it.
+- **Not blocked:** emergency access, booking, records and messages, and every screen that only reads.
+- **Incident:** `full_check_all_tenants` opens one platform security incident per failing customer ("Audit trail failed its integrity check: <customer>"), while it stays open, with the first event that does not match and what is blocked, never patient details.
+- **Not covered:** a failed individual audit write already rolls back its own transaction; repairing a damaged chain is a manual, two-person task outside the code.
+- **Checked:** `tests/test_audit_integrity_block.py` (5 tests), `test_audit_checkpoint.py`.
+
+### DEV-671: patients see their clinical records once their identity is checked, where the customer requires it (GHE-06 AT-01, 16 December 2026)
+
+- **Why:** AT-01, email verified but the person not clinically proofed. Clinic staff could already record an identity check against an official document (`identity_proof.py`, DEV-129), but nothing used it: anyone with a confirmed email saw their whole record.
+- **Lead decisions:** "Clinical records" (not exports only, not show-only) and "Customer setting, off at first".
+- **What:** `Tenant.records_need_identity` (migration `trust 0056`), changed through `staff/identity-rule` by the clinic administrator (R13) only, with a fresh two-step code where two-step is on; audited as `tenant.records_identity`. The rules are in `modules/trust/identity_rule.py`.
+- **While on:** for a patient whose own record is not verified, `my/notes` and `exchange/mine` mark rows held (`identity_unverified`, after the duplicate-check hold of DEV-385), a note, its attachments, a result's values and trend answer 404, a result's detail has no values, and `my/prescriptions` and `my/care-plans` leave the rows out and say `held`. The patient app says to ask the clinic for a check with an official document.
+- **Lifted** by a passed check; a failed check does not lift it, and a check that lapses (expired, withdrawn, name or birth date changed) holds the records again.
+- **Not affected:** booking, messages, the account and consents; staff and clinicians; a guardian reading a child's record (staff checked the guardian's proof when approving them, DEV-667). The staff console shows how many patients with a login are not checked.
+- **Not covered:** an online identity check (document scan or a digital identity provider); exports and rights requests keep their own identity step (DEV-129).
+- **Checked:** `tests/test_records_identity.py` (7 tests), `test_result_holds.py`. API snapshot refreshed. All five apps type-check.
+
+### DEV-672: no prescribing without a registration in force, however the doctor signed in (GHE-06 AT-04, 16 December 2026)
+
+- **Why:** AT-04, a clinician's sign-in (SSO) succeeds while their regional licence is inactive. Signing in never unlocked clinical acts, and where a clinic enforces credentials (DEV-366) reviewing results, referrals, handoffs and signing notes already needed a checked registration in force (DEV-378, DEV-487, DEV-634, DEV-641). Prescribing did not: a doctor with a lapsed registration, or one limited to another UK nation, could record a prescription and send it to a pharmacy.
+- **What:** `medication.check_prescriber` (POLICY_DENIED, field `credentials`) runs when a prescription is recorded and when it is sent. On sending it runs before the pharmacy request is made, so nothing reaches the pharmacy and the prescription stays recorded. Cancelling an unsent prescription stays allowed. A clinic that does not enforce credentials works as before.
+- **Doctor app:** the medicines page says the registration must be checked and in force, and the qualifications notice now names signing notes and prescribing.
+- **Not covered:** a live lookup with the regulator (GMC, NMC, HCPC registers) needs a data agreement with each regulator; registrations are still checked and recorded by the clinic administrator, with their expiry and area.
+- **Checked:** `tests/test_prescribing_credentials.py` (4 tests), `test_batch9_batch10.py` (19 passed together). The doctor app type-checks.
+
+### DEV-673: a workload never acts as or for a person (GHE-06 AT-05, 16 December 2026)
+
+- **Why:** AT-05, a workload token used as a human proxy. Partner keys were already fenced (signed messages within their scopes, never a person's route or workflow step, DEV-393, DEV-499). The `workload` actor type, an integration principal whose purpose is INTEGRATION, was not: `assign_role` would give it any role except the payer and employer ones, and it could be proposed as a guardian or approve a guardian grant.
+- **What:** `trust.services.WORKLOAD_ROLES`: a workload may hold only the partner and integration roles (R05, R06, R09, R10). A patient's, guardian's, clinician's, clinic's, payer's, employer's or Zoiko staff role is refused (POLICY_DENIED `workload`), and so is any care relationship, which needs a care role. It is never a guardian (delegate) and never approves a guardian grant. It was already never a patient's own login (`link_person_to_actor` takes patients only).
+- **Kept as designed:** a workload still signs in as an integration principal, with the roles above, and is sent to the partner area.
+- **First attempt, undone:** refusing every sign-in and every role for a workload broke that design (six test files use workload integrators), so the rule is the narrower one above.
+- **Not covered:** partner organisations' people are `facility_user` logins with partner roles, as before; they are people and are not affected.
+- **Checked:** `tests/test_workload_actors.py` (14 tests), `test_auth.py`, `test_customer_sign_up.py`, `test_incidents.py`, `test_platform.py`, `test_platform_work.py`, `test_releases.py`, `test_suspensions.py`.
+
+### DEV-674: staff organization sign-ins only from the customer's own domains (GHE-06 AT-06, 16 December 2026)
+
+- **Why:** AT-06, a foreign global account presents a valid login. Organization sign-in (DEV-523) trusts what the provider vouches for, and providers are set for the whole service (Google among them). A staff member's link to a personal Google or Microsoft account kept working after they left the company directory, which undid DEV-614's "leaving the directory ends access".
+- **Lead decision:** "Allowed domains, per customer".
+- **What:** `Tenant.staff_sso_domains` (migration `trust 0057`), set by the clinic administrator through `staff/sso-rule` (`{"domains": [...]}`, up to 20, lower-cased, audited as `tenant.staff_sso_domains`). While set, a STAFF organization sign-in is refused, and audited `sso_login` denied `<provider>:foreign_account`, when:
+  - its address is not in one of the domains;
+  - the provider did not say the address is verified;
+  - for Google, the account is not a Workspace account of one of the domains (`hd`), so a personal account using the same address does not count.
+  It is checked at every sign-in, so links made earlier stop working too.
+- **Not affected:** patients and the people acting for them; an empty list allows any domain, as before; password sign-in follows the existing rules (and DEV-614 can close it for staff).
+- **Staff console:** the organization sign-in card shows the domains and lets the administrator change them.
+- **Checked:** `tests/test_sso_domains.py` (7 tests), `test_sso.py`, `test_sso_rule.py`. The staff console type-checks.
+
+### DEV-675: the same name and birth date always needs two reviewers (GHE-06 AT-07, 16 December 2026)
+
+- **Why:** AT-07, the same name and birth date for twins. Twins were flagged only when their first names differed (DEV-180). Two records with the very same name and birth date were the most confident kind of duplicate and not critical, so one receptionist could link and merge them alone, though that is also what twins recorded under one name look like, and a shared phone (common for twins) does not tell them apart.
+- **Lead decision:** "Always critical".
+- **What:** `identity_match.evaluate` adds the flag `same_name_and_birth` whenever name and birth date both match, and `_critical` counts it. Such a case needs two different reviewers, the deciding one a clinician or the administrator (DEV-655), before a link and so before a merge. Confidence stays "high". The staff console names the flag.
+- **Cost:** genuine duplicates with identical details, the common case, now need the second reviewer too.
+- **Not covered:** no outside identifier (NHS number) or multiple-birth marker is held to tell twins apart.
+- **Tests:** the shared test pair is now a non-critical duplicate (the same name and phone, one record without a birth date). `test_identity.py` has a new test for twins under one name.
+- **Checked:** `test_identity.py`, `test_identity_merge.py`, `test_identity_rules.py`, `test_audit_integrity_block.py`. The staff console type-checks.
+
+### DEV-676: a self-registered newcomer's case holds only the newcomer (GHE-06 AT-09, 16 December 2026)
+
+- **Why:** AT-09, a patient with no match registers successfully. The no-match path already worked: a self-registered patient gets their own record, and saving their details opens a case only when they look like another record. Proving it showed an abuse. An open case held BOTH records' results and notes (DEV-385), so anyone allowed to sign up could put a real patient's results on hold by signing up with their name and birth date.
+- **Lead decision:** "Only the newcomer".
+- **What:** `Person.self_registered` (set by the patient's own sign-up) and `MatchCase.hold_only` ("", "a" or "b"; migration `trust 0058`). A case opened when a self-registered record that nobody has checked saves its details holds only that record. `trust.held_people` now decides holds: patient views of notes and results, clinicians' reviews, and arriving FHIR results. Cases between records the clinic entered, or opened by a checked record, still hold both.
+- **Unchanged:** staff still see both records as under review (`open_case_people`), and no identity check is made while a case is open.
+- **Not covered:** a newcomer whose identity staff check later; a case already open keeps the side chosen when it opened (or reopened).
+
+### DEV-677: an older, broader country pack never widens the newest one (GHE-06 AT-26, 16 December 2026)
+
+- **Why:** what a country pack switches on was the union of every signed pack for the country, so an older pack for the same service that allowed more kept allowing it after a newer, narrower one was signed.
+- **What:** `jurisdiction.enabled_capabilities`: for each service only the newest approved pack decides (signed, or since suspended or retired). While the newest is suspended, retired or expired the service gets nothing; an older pack never stands in. Deadlines, smallest group and emergency wording are unchanged: the strictest pack already wins, or the two must agree (DEV-660).
+- **Test:** `test_packs.py::test_an_older_broader_pack_never_widens_what_the_newest_allows`.
+
+### DEV-678: emergency access that ran out is opened again from the start (GHE-06 AT-35, 16 December 2026)
+
+- **Why:** AT-35, the emergency hour ends before the doctor acts.
+- **What:** no code change. Once the hour has passed every read and write is refused; nothing carries over. The doctor opens a new access, again with a reason and their password, and the administrator reviews it as a second use. The answer says when each access ends.
+- **Test:** `test_safety_gaps.py::test_after_the_hour_a_doctor_opens_a_fresh_access_with_a_reason_and_the_password`.
+
+### DEV-680: a stopped partner's patients are handed to a person (GHE-12 WF-T59, 16 December 2026)
+
+- **Why:** when a partner's connection was suspended or revoked (a contract ended, DEV-594), workflows it had been moving just stopped, and nobody was told.
+- **What:** on each worker pass, `orchestration.escalate_partner_stops` finds live workflows with a step recorded under a suspended or revoked partner key. Each is marked at risk and one escalation opens for its owner (or someone present). The owner is emailed the approved `workflow_partner_stopped` message (clinic and date only). It is never escalated twice, and only a person closes it.
+- **Test:** `test_partner_workflow.py::test_when_the_partner_is_stopped_its_patients_are_handed_to_the_owner_once`.
+
+### DEV-681: a clinical task is taken back from a doctor whose registration lapsed (GHE-08 AT27, 16 December 2026)
+
+- **Why:** a lapsed registration already blocked reviewing and attesting (DEV-378, DEV-487), but an overdue review or handoff already given to that doctor stayed with them.
+- **What:** where the clinic enforces credentials, an open `clinical_review_overdue` or `handoff_overdue` escalation is moved to the administrator who published the journey once its doctor's registration is no longer in force there. This happens both when the timer fires and on the worker's reroute pass. It is audited with reason `registration_lapsed`, and the new owner is emailed. Non-clinical escalations stay where they are.
+- **Test:** `test_overdue_alert.py::test_a_clinical_task_is_taken_back_when_its_doctors_registration_lapses`.
+
+### DEV-682: an address that leads nowhere says so (GHE-16 TC38, 16 December 2026)
+
+- **Why:** an old bookmark or a mistyped or out-of-date link silently opened the home page.
+- **What:** the patient, doctor, staff and partner apps show a dismissible notice, "That link does not lead to a page here...", once, when the tab opened at an address (or `?page=`) that names no page. The address still grants nothing: the server checks every request. Expired email links were already handled (they expire and work once).
+
+### DEV-684: three rows closed by design (GHE-06 AT-31, GHE-12 WF-T08 and WF-T10, 16 December 2026)
+
+- **Lead decision:** "Keep opaque, close row", "No delegation, close row", "Nothing to withdraw, close row".
+- **WF-T08:** workflow subjects stay opaque references that never name a patient, so there is no patient relationship to check at the start. Only the clinic's staff start one.
+- **WF-T10:** workflow steps cannot be delegated. An ended role is already refused on the next request (DEV-188).
+- **AT-31:** no source record a workflow starts from carries a permission that can be withdrawn. Steps re-check rights as they are taken, and automatic steps re-read the source record.
+- **No code change.**
+- **Checked:** `tests/test_self_registration_match.py` (5 tests), `test_result_holds.py`, `test_identity.py`, `test_identity_merge.py`, `test_auth.py`, FHIR tests.
+
 ### CI fix: grant_ref is a stored identifier (16 December 2026)
 
 - `foundation/identifiers.py`: `grant_ref` is now stored (on the mail and push queues, DEV-666), so it is no longer marked as carried in events only. `test_identifiers.py`, `test_db_grants.py`: 64 passed.

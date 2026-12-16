@@ -130,8 +130,8 @@ def test_a_pack_that_lacks_one_of_two_needed_capabilities_is_not_enough(world, p
     signed(world, ref="gb-booking-only", manifest=manifest_with("booking"))
     set_country(world, p, "GB")
     assert start(p).status_code == 403
-    signed(world, ref="gb-messaging", manifest=manifest_with("messaging"))
-    assert start(p).status_code == 201                  # each is switched on by some signed pack
+    signed(world, ref="gb-messaging", manifest=manifest_with("messaging"), service="messaging")
+    assert start(p).status_code == 201     # each is switched on by a signed pack for its service
 
 
 def test_a_suspended_pack_stops_new_workflows_but_running_ones_carry_on(world, p):

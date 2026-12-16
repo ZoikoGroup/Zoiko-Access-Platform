@@ -52,6 +52,13 @@ class Tenant(models.Model):
     # refused for staff (DEV-614, modules/trust/sso_rule.py). Off unless the administrator turns
     # it on.
     staff_sso_required = models.BooleanField(default=False)
+    # A patient sees their own clinical records (notes, results, prescriptions, care plans) only
+    # once clinic staff have checked who they are (GHE-06 AT-01, DEV-671). Off unless the
+    # administrator turns it on (modules/trust/identity_rule.py).
+    records_need_identity = models.BooleanField(default=False)
+    # The email domains staff organization sign-ins must come from (GHE-06 AT-06, DEV-674); a
+    # Google account must also belong to one of them as a Workspace. Empty: any, as before.
+    staff_sso_domains = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(default=utc_now, editable=False)
 
     class Meta:
@@ -189,6 +196,8 @@ class Person(CellScopedModel):
     )
     preferred_language = models.CharField(max_length=16, blank=True, default="")
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
+    # Made by the patient's own sign-up, not by a clinic (GHE-06 AT-09, DEV-676).
+    self_registered = models.BooleanField(default=False)
     # The login this patient uses, if any (a person may have none). One login per person.
     linked_actor = models.OneToOneField(
         Actor, null=True, blank=True, on_delete=models.PROTECT, related_name="person"
@@ -368,6 +377,9 @@ class Credential(CellScopedModel):
     # Where mail for this person goes. Verified only after they click the link we send to it.
     email = models.CharField(max_length=254, blank=True, default="")
     email_verified_at = models.DateTimeField(null=True, blank=True)
+    # A patient's own sign-up not finished yet (GHE-06 AT-28, DEV-669): no password anyone knows;
+    # the link sent to the address sets it. Cleared when that link is used.
+    signup_pending = models.BooleanField(default=False)
     # Two-step sign-in with an authenticator app (DEV-380). The shared secret is ENCRYPTED, bound
     # to this login; `totp_pending_enc` holds a new one until its first code is entered.
     # `totp_last_step` stops one code being used twice. Recovery codes: keyed hashes only.
@@ -819,6 +831,9 @@ class MatchCase(CellScopedModel):
     critical = models.BooleanField(default=False)               # a wrong link could harm someone
     policy_version = models.CharField(max_length=40)
     first_reviewer_ref = models.CharField(max_length=22, blank=True, default="")
+    # Which record the open case holds (DEV-385): "" both; "a" or "b" only that one, when the
+    # case was opened by a self-registered record nobody has checked (GHE-06 AT-09, DEV-676).
+    hold_only = models.CharField(max_length=1, blank=True, default="")
     recheck_requested = models.BooleanField(default=False)
     evidence_digest = models.CharField(max_length=64)           # what was compared at the end
 

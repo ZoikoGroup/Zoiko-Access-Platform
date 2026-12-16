@@ -131,9 +131,10 @@ def staff_two_step_rule(request: HttpRequest, auth: trust.Authenticated) -> Http
 def staff_sso_rule(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """GET: whether this customer requires outside sign-in (SSO) for every staff login, whether
     it is in force (a provider is offered), and how many staff have no outside sign-in linked.
-    POST {"required": bool}: the clinic administrator (R13) only. Turning it ON needs their own
-    outside sign-in linked; either change is a risky act and re-asks for a two-step code
-    (DEV-614)."""
+    POST {"required": bool} and/or {"domains": [str]}: the clinic administrator (R13) only. Turning
+    it ON needs their own outside sign-in linked; either change is a risky act and re-asks for a
+    two-step code (DEV-614). `domains` are the customer's own email domains: staff organization
+    sign-ins from anywhere else are refused (GHE-06 AT-06, DEV-674); an empty list allows any."""
     org = _staff_only(auth)
     if org is None:
         raise ZoikoError(ErrorCode.POLICY_DENIED)
@@ -143,15 +144,21 @@ def staff_sso_rule(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
             raise ZoikoError(ErrorCode.POLICY_DENIED)
         _authorize(auth, "write:staff", organization_public_id=org)
         require_recent_second_step(auth)
+        body = json_body(request)
+        if "required" not in body and "domains" not in body:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["required"])
         with tenant_transaction():
-            trust.set_staff_sso_requirement(
-                json_body(request).get("required"), by=auth.actor_public_id)
+            if "domains" in body:
+                trust.set_staff_sso_domains(body["domains"], by=auth.actor_public_id)
+            if "required" in body:
+                trust.set_staff_sso_requirement(body["required"], by=auth.actor_public_id)
     with tenant_transaction():
         st = trust.staff_sso_status(auth.actor_public_id)
     return JsonResponse({
         "required": st["required"], "enforced": st["enforced"],
         "providers_offered": st["providers_offered"], "mine_linked": st["mine_linked"],
-        "staff_without_sso": st["staff_without_sso"], "can_set": "R13" in auth.roles})
+        "staff_without_sso": st["staff_without_sso"], "domains": st["domains"],
+        "can_set": "R13" in auth.roles})
 
 
 @endpoint("POST")

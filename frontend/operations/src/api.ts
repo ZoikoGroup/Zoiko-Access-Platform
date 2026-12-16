@@ -1024,6 +1024,8 @@ export const setTwoStepRule = (required: boolean) => post<TwoStepRule>("staff/tw
 export interface SsoRule {
   required: boolean; enforced: boolean; providers_offered: number; mine_linked: boolean;
   staff_without_sso: number; can_set: boolean;
+  /** DEV-674 (GHE-06 AT-06): staff organization sign-ins must come from these domains; empty = any. */
+  domains?: string[];
 }
 /** A reviewed result's follow-up nobody accepted in time: the administrator hands it on (DEV-615). */
 export const getResultHandoffs = (id: string) => v1<ResultHandoffData>(`exchange/requests/${encodeURIComponent(id)}/handoff`);
@@ -1045,7 +1047,12 @@ export const getContactNeedsList = (need = "", way = "", cursor?: string | null)
   return v1<ContactNeedsPage>(pagePath(`staff/contact-needs${qs ? `?${qs}` : ""}`, cursor));
 };
 export const getSsoRule = () => v1<SsoRule>("staff/sso-rule");
+/** DEV-671 (GHE-06 AT-01): patients see their clinical records only once their identity is checked. */
+export interface IdentityRule { required: boolean; patients_unchecked: number; can_set: boolean }
+export const getIdentityRule = () => v1<IdentityRule>("staff/identity-rule");
+export const setIdentityRule = (required: boolean) => post<IdentityRule>("staff/identity-rule", { required });
 export const setSsoRule = (required: boolean) => post<SsoRule>("staff/sso-rule", { required });
+export const setSsoDomains = (domains: string[]) => post<SsoRule>("staff/sso-rule", { domains });
 
 // ------------------------------------------------------------------ short-term support access (DEV-381)
 export interface SupportAccessRow {

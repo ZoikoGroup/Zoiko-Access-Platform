@@ -205,7 +205,7 @@ UNGATED: dict[str, str] = {
         "staff/critical-cover/protocols/<str:protocol_id>/end",
         "staff/settings", "staff/business-hours", "staff/compliance", "staff/reports",
         "staff/audit", "staff/audit/<int:seq>",
-        "staff/two-step-rule", "staff/sso-rule", "staff/support-access",
+        "staff/two-step-rule", "staff/sso-rule", "staff/identity-rule", "staff/support-access",
         "staff/support-access/<str:access_id>/<str:step>", "staff/insurance-status")},
     **{r: _MONEY for r in (
         "billing/invoices", "billing/invoices/<str:invoice_id>/payments",
@@ -335,3 +335,4 @@ def check(request: HttpRequest, auth: trust.Authenticated) -> None:
         log.warning("pack_gating would_refuse capability=%s route=%s", needed, route)
         return
     raise ZoikoError(ErrorCode.JURISDICTION_INACTIVE, fields=[needed])
+

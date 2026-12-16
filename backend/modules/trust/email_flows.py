@@ -24,7 +24,13 @@ from django.conf import settings
 from foundation.cell_context import build_context, require_context, tenant_transaction
 from foundation.crypto import CryptoError, decrypt, encrypt
 from foundation.errors import ErrorCode, ZoikoError
-from foundation.mail import cancel_queued, clean_address, mask_address, queue_email
+from foundation.mail import (
+    cancel_queued,
+    clean_address,
+    mask_address,
+    queue_email,
+    queued_since,
+)
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 
@@ -235,6 +241,40 @@ def _undo_email_change(row: AuthToken, cred: Any, now: dt.datetime) -> None:
     _audit(row.actor.public_id, "auth.email_change_undone")
 
 
+# ------------------------------------------------------------------ finishing a sign-up (AT-28)
+def send_signup_link(cred: Any, *, clock: Clock | None = None) -> bool:
+    """Email the link that finishes a patient's own sign-up (choose a password, valid 48 hours;
+    using it proves the address is theirs). At most once a minute and 5 a day per person: too
+    soon sends nothing, silently, so the answer on screen never changes (DEV-669)."""
+    now = utc_now(clock)
+    sent = AuthToken.objects.filter(actor=cred.actor, purpose=TokenPurpose.RESET_PASSWORD)
+    last = sent.order_by("-created_at").values_list("created_at", flat=True).first()
+    if (last and now - last < RESEND_MIN_GAP
+            or sent.filter(created_at__gte=now - dt.timedelta(days=1)).count() >= VERIFY_PER_DAY):
+        return False
+    token = _issue(cred.actor, TokenPurpose.RESET_PASSWORD, VERIFY_TTL, now)
+    queue_email(kind="finish_signup", to_address=cred.email,
+                values={"link": f"{app_url_for(cred.actor)}/?action=finish&token={token}"},
+                language=preferred_language(actor=cred.actor))
+    _audit(cred.actor.public_id, "auth.signup_link_sent")
+    return True
+
+
+def tell_signup_attempt(cred: Any, tenant_name: str, *, clock: Clock | None = None) -> bool:
+    """Someone tried to sign up with an address that already has an account: tell that address
+    (only if it is confirmed), at most once an hour, and nothing else (DEV-669)."""
+    now = utc_now(clock)
+    if not cred.email or cred.email_verified_at is None:
+        return False
+    if queued_since(kind="signup_attempt", to_address=cred.email,
+                    since=now - dt.timedelta(hours=1)):
+        return False
+    queue_email(kind="signup_attempt", to_address=cred.email, values={"tenant_name": tenant_name},
+                language=preferred_language(actor=cred.actor))
+    _audit(cred.actor.public_id, "auth.signup_attempt_told")
+    return True
+
+
 # ------------------------------------------------------------------ password reset
 def request_password_reset(*, tenant_name: str, login: str, clock: Clock | None = None) -> None:
     """Send a reset link if (and only if) the account exists, is active, and has a verified
@@ -369,6 +409,8 @@ def reset_password(token: str, new_password: str, *, clock: Clock | None = None)
         # The link only ever went to this person's address, so using it proves they own it.
         Credential.objects.filter(actor=row.actor, email__gt="", email_verified_at__isnull=True
                                   ).update(email_verified_at=now)
+        Credential.objects.filter(actor=row.actor, signup_pending=True).update(
+            signup_pending=False)                     # a sign-up is finished (AT-28)
         row.used_at = now
         row.save(update_fields=["used_at", "updated_at"])
         _audit(row.actor.public_id, "auth.password_reset")

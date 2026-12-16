@@ -427,6 +427,12 @@ def used_second_factor(claims: dict[str, Any]) -> bool:
         isinstance(m, str) and m.lower() in SECOND_FACTORS for m in amr)
 
 
+def _foreign(tenant: Tenant, actor: Any, claims: dict[str, Any], provider_key: str) -> bool:
+    from .sso_rule import foreign_account  # noqa: PLC0415 - sso_rule imports this module
+
+    return foreign_account(tenant, actor, claims, provider_key)
+
+
 def _sign_in(provider: Provider, claims: dict[str, Any], tenant: Tenant, now: dt.datetime
              ) -> LoginResult:
     ctx = build_context(tenant.id)
@@ -462,6 +468,9 @@ def _sign_in(provider: Provider, claims: dict[str, Any], tenant: Tenant, now: dt
         elif actor.status != Status.ACTIVE:
             _audit(actor.public_id, "auth.sso_login", AuditOutcome.DENIED,
                    f"{provider.key}:inactive")
+        elif _foreign(tenant, actor, claims, provider.key):            # AT-06 (DEV-674)
+            _audit(actor.public_id, "auth.sso_login", AuditOutcome.DENIED,
+                   f"{provider.key}:foreign_account")
         else:
             if link is None:
                 try:

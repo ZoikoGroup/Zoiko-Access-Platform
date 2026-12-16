@@ -224,6 +224,7 @@ urlpatterns = [
     path("staff/insurance-status", insurance.staff_insurance_status),
     path("staff/two-step-rule", two_step.staff_two_step_rule),
     path("staff/sso-rule", two_step.staff_sso_rule),
+    path("staff/identity-rule", identity.staff_identity_rule),                 # DEV-671
     path("staff/support-access", support_access.staff_support_access),
     path("staff/support-access/<str:access_id>/<str:step>",
          support_access.staff_support_access_step),

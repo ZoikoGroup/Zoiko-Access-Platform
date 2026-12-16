@@ -1,4 +1,5 @@
 import { ReadOnlyBanner } from "@shared/readOnly";
+import { LostLinkNotice } from "@shared/lostLink";
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
 import { ApiError, downloadMyData, resendVerification, getBookings, getCoverage, getMe, getAllProfiles, getActingFor, getProfiles, setActingFor, getReferrals, getWaitlist, getNotifications, loadSession, setSession, signOutEverywhere, type Booking, type Me, type Notice, type CoverageRow, type ProfileRow, type Referral, type Session, type WaitEntry } from "./api";
@@ -252,7 +253,7 @@ export default function App() {
           <div className="cell">{me?.cell ?? "…"}</div>
         </div>
       </nav>
-      <main className="content" id="main" tabIndex={0}><ReadOnlyBanner />
+      <main className="content" id="main" tabIndex={0}><ReadOnlyBanner /><LostLinkNotice />
         {me?.email?.email && !me.email.verified && <VerifyBanner address={me.email.email} />}
         {error && (
           <div className="error" role="alert">

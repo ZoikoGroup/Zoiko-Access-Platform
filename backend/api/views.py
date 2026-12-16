@@ -59,7 +59,13 @@ from modules.waitlist import api as waitlist
 from modules.workflow import api as workflow
 
 from . import result_checks
-from .result_holds import IDENTITY_CHECK, identity_held, refuse_if_identity_held
+from .result_holds import (
+    IDENTITY_CHECK,
+    UNVERIFIED,
+    identity_held,
+    refuse_if_identity_held,
+    unverified_held,
+)
 from .support import (
     allowed_among,
     endpoint,
@@ -1037,15 +1043,13 @@ def _login_json(result: trust.LoginResult) -> dict[str, Any]:
 @csrf_exempt
 @require_POST
 def register(request: HttpRequest) -> HttpResponse:
-    """A patient creates their own account, if the organization allows it. Signs them in."""
+    """A patient asks for their own account, if the organization allows it. Always the same
+    answer, "check your email", whether or not the address already has an account (GHE-06 AT-28,
+    DEV-669): the sign-up is finished, and the password chosen, from the link sent to it. A
+    `password` sent by an older app is not used."""
     body = json_body(request)
-    password = body.get("password")
-    if not isinstance(password, str):
-        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["password"])
-    result = trust.register_patient(
-        tenant_name=text(body, "organization"), login=text(body, "login"), password=password
-    )
-    response = JsonResponse(_login_json(result), status=201)
+    trust.register_patient(tenant_name=text(body, "organization"), login=text(body, "login"))
+    response = JsonResponse({"sent": True}, status=202)
     response["Cache-Control"] = "no-store"
     return response
 
@@ -4421,10 +4425,14 @@ def exchange_mine(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
         rows = exchange.list_for_patients(tenant_ref=mine, person_refs=reachable, page=pg)
     # Held while the patient is in an open duplicate-record case (DEV-385): no values shown.
     checking = identity_held([r["person"] for r in rows])
+    unchecked = unverified_held(auth, [r["person"] for r in rows])    # AT-01 (DEV-671)
     for r in rows:
         if r["person"] in checking:
             r["values_ready"] = False
             r["held"] = r.get("held") or IDENTITY_CHECK
+        elif r["person"] in unchecked:
+            r["values_ready"] = False
+            r["held"] = r.get("held") or UNVERIFIED
     readable = {
         operation: allowed_among(
             auth, operation,
@@ -4459,6 +4467,8 @@ def exchange_mine_values(
         raise ZoikoError(ErrorCode.NOT_FOUND)
     if identity_held([found["person"]]):        # held during a duplicate-record check (DEV-385)
         raise ZoikoError(ErrorCode.NOT_FOUND)
+    if unverified_held(auth, [found["person"]]):    # identity not checked yet (AT-01, DEV-671)
+        raise ZoikoError(ErrorCode.NOT_FOUND)
     with tenant_transaction(_platform_context()):
         got = exchange.patient_values(
             request_ref=request_id, tenant_ref=mine, person_refs=[found["person"]],
@@ -4491,6 +4501,8 @@ def exchange_mine_detail(
     got = result_checks.checked(got, found["person"])    # a wrong answer is a failure (E-02)
     if held:
         got.update(held="identity_check", values=None)
+    elif unverified_held(auth, [found["person"]]):     # identity not checked yet (DEV-671)
+        got.update(held=UNVERIFIED, values=None)
     with tenant_transaction():
         labels = trust.actor_labels()
         got["reviewed_by"] = labels.get(got.pop("reviewed_by_ref"), "")
@@ -4517,7 +4529,8 @@ def exchange_mine_trend(
         raise ZoikoError(ErrorCode.NOT_FOUND)
     if not is_allowed(auth, _EXCHANGE_READ[found["kind"]], subject_ref=found["person"]):
         raise ZoikoError(ErrorCode.NOT_FOUND)
-    if not found["values_ready"] or identity_held([found["person"]]):
+    if (not found["values_ready"] or identity_held([found["person"]])
+            or unverified_held(auth, [found["person"]])):          # AT-01 (DEV-671)
         # Asked from a result the patient may not see yet (as for its own values), or one held
         # during a duplicate-record check (DEV-385): not found.
         raise ZoikoError(ErrorCode.NOT_FOUND)
@@ -4928,13 +4941,15 @@ def my_care_plans(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
     from modules.careplan import api as careplan
 
     people = _my_people(auth, "read:person")
+    unchecked = unverified_held(auth, list(people))       # identity not checked yet (DEV-671)
+    people = [p for p in people if p not in unchecked]
     with tenant_transaction():
         rows = careplan.for_people(people)
         labels = trust.actor_labels()
     for p in rows:
         for t in p["tasks"]:
             t["owner_name"] = labels.get(t["owner"], "the clinic") if t["owner"] else "you"
-    return JsonResponse({"plans": rows})
+    return JsonResponse({"plans": rows, "held": UNVERIFIED if unchecked else None})
 
 
 # ------------------------------------------------------------------ prescriptions (DEV-385)
@@ -5002,6 +5017,8 @@ def clinician_prescription_step(
                    if t["public_id"] == json_body(request).get("partner")), None)
     if target is None:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["partner"])
+    with tenant_transaction():      # before anything goes to the pharmacy (AT-04, DEV-672)
+        medication.check_prescriber(auth.actor_public_id, org or "")
     with tenant_transaction(_platform_context()):
         sent = exchange.send(
             from_tenant_ref=mine, from_name=auth.tenant_name, to_tenant_ref=target["public_id"],
@@ -5019,6 +5036,8 @@ def my_prescriptions(request: HttpRequest, auth: trust.Authenticated) -> HttpRes
     from modules.medication import api as medication
 
     people = _my_people(auth, "read:medication")
+    unchecked = unverified_held(auth, list(people))       # identity not checked yet (DEV-671)
+    people = [p for p in people if p not in unchecked]
     mine = _my_customer(auth)
     with tenant_transaction():
         rows = medication.for_people(people)
@@ -5033,7 +5052,7 @@ def my_prescriptions(request: HttpRequest, auth: trust.Authenticated) -> HttpRes
                     "pharmacy": found["partner"] if found else None,
                     "state": found["state"] if found else r["state"],
                     "fulfilment": found.get("fulfilment") if found else None})
-    return JsonResponse({"prescriptions": out})
+    return JsonResponse({"prescriptions": out, "held": UNVERIFIED if unchecked else None})
 
 
 # ------------------------------------------------------------------ prior authorization (DEV-384)
@@ -10416,6 +10435,7 @@ def my_notes(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     notes = _notes_on()
     people = _note_people(auth, notes)
     checking = identity_held(list(people.keys()))  # DEV-385
+    unchecked = unverified_held(auth, list(people.keys()))  # AT-01 (DEV-671)
     rows: list[dict[str, Any]] = []
     for person, as_guardian in people.items():
         decision = _authorize(auth, notes.READ, subject_ref=person)
@@ -10429,6 +10449,8 @@ def my_notes(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
             row["for_name"] = who or None
             if person in checking:
                 row["held"] = IDENTITY_CHECK
+            elif person in unchecked:
+                row["held"] = UNVERIFIED
         rows += found
     with tenant_transaction():
         names = trust.actor_labels()
@@ -10450,6 +10472,8 @@ def my_note(request: HttpRequest, auth: trust.Authenticated, note_id: str) -> Ht
         raise ZoikoError(ErrorCode.NOT_FOUND)
     decision = _authorize(auth, notes.READ, subject_ref=found["person"])
     if identity_held([found["person"]]):  # held during a duplicate-record check (DEV-385)
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    if unverified_held(auth, [found["person"]]):  # identity not checked yet (AT-01, DEV-671)
         raise ZoikoError(ErrorCode.NOT_FOUND)
     with tenant_transaction():
         got = notes.patient_read(
@@ -10476,6 +10500,8 @@ def my_note_attachment(
         raise ZoikoError(ErrorCode.NOT_FOUND)
     decision = _authorize(auth, notes.READ, subject_ref=found["person"])
     if identity_held([found["person"]]):  # held during a duplicate-record check (DEV-385)
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    if unverified_held(auth, [found["person"]]):  # identity not checked yet (AT-01, DEV-671)
         raise ZoikoError(ErrorCode.NOT_FOUND)
     with tenant_transaction():
         name, ctype, data = notes.patient_open_attachment(

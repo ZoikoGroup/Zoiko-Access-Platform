@@ -87,6 +87,22 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "choose a new password and sign out every device (it works once and expires in "
         "7 days):\n\n{link}\n\nThen contact your clinic." + _SIGN,
         {"masked_address": _MASKED, "link": _URL}),
+    # GHE-06 AT-28 (DEV-669): sign-up is finished from the address, and an address that already
+    # has an account is told someone tried; the screen says the same in both cases.
+    EmailTemplate(
+        "finish_signup", SECURITY, "patient", "Finish creating your Zoiko Access account",
+        "Hello,\n\nTo finish creating your Zoiko Access account, open this link and choose "
+        "your password (it works once and expires in 48 hours):\n\n{link}\n\n"
+        "If you did not ask for an account, ignore this email: nothing has been set up "
+        "that anyone can sign in to." + _SIGN,
+        {"link": _URL}),
+    EmailTemplate(
+        "signup_attempt", SECURITY, "patient", "Someone tried to sign up with your email",
+        "Hello,\n\nSomeone tried to create a Zoiko Access account at {tenant_name} with this "
+        "email address. You already have an account there, so nothing was changed.\n\n"
+        "If it was you, sign in, or reset your password from the sign-in page. If it was "
+        "not you, you can ignore this email." + _SIGN,
+        {"tenant_name": _NAME}),
     EmailTemplate(
         "invite_staff", SECURITY, "staff",
         "You have been invited to {organization_name} on Zoiko Access",
@@ -162,6 +178,14 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "Hello,\n\nA step in a care journey at {name} that you are responsible for has been "
         "overdue since {day}. Please take it, or hand it to someone who can, in the staff app: "
         "{app_url}" + _SIGN,
+        {"name": _NAME, "day": _DAY,
+         "app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
+    EmailTemplate(       # GHE-12 WF-T59 (DEV-680)
+        "workflow_partner_stopped", ADMIN, "staff",
+        "A care journey you are responsible for needs a new partner",
+        "Hello,\n\nSince {day}, a care journey at {name} that you are responsible for cannot move "
+        "forward, because the partner connection it relied on has been suspended or ended. Please "
+        "decide what should happen to it, in the staff app: {app_url}" + _SIGN,
         {"name": _NAME, "day": _DAY,
          "app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
     EmailTemplate(

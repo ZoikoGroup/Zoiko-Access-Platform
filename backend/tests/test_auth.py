@@ -336,21 +336,30 @@ def test_registration_is_off_unless_the_organization_turns_it_on(site):
         assert Actor.objects.filter(subject="new.patient@example.org").count() == 0
 
 
-def test_a_patient_can_create_an_account_and_is_signed_in_as_a_patient(site):
+def test_a_patient_finishes_signing_up_from_the_email_and_is_then_a_patient(site):
+    from tests.signup import finish
+
     open_registration(site)
     client = Client()
     r = register(client, site)
-    assert r.status_code == 201 and r["Cache-Control"] == "no-store"
-    body = r.json()
+    assert r.status_code == 202 and r["Cache-Control"] == "no-store" and r.json() == {"sent": True}
+    with pytest.raises(ZoikoError):                       # nobody can sign in before the link
+        site.sign_in("new.patient@example.org")
+    assert finish("new.patient@example.org", PASSWORD).status_code == 200
+    signed = client.post("/api/v1/auth/login", json.dumps(
+        {"organization": site.tenant_name, "login": "new.patient@example.org",
+         "password": PASSWORD}), content_type="application/json")
+    body = signed.json()
     assert body["home"] == "patient" and body["actor"]["login"] == "new.patient@example.org"
     assert [x["role"] for x in body["roles"]] == ["R01"]
     me = client.get("/api/v1/me", **bearer(body["token"])).json()
     assert me["home"] == "patient" and len(me["persons"]) == 1
-    assert site.sign_in("new.patient@example.org").actor_type == "patient"   # can sign in again
     with tenant_transaction(site.ctx):
         from modules.trust.models import Person
         person = Person.objects.get(public_id=me["persons"][0])
         assert person.identity_status == "unverified"          # nothing about them is verified
+        cred = Credential.objects.get(login="new.patient@example.org")
+        assert cred.email_verified_at is not None and cred.signup_pending is False
         actions = set(AuditEvent.objects.values_list("action", flat=True))
         assert {"auth.register", "person.create", "auth.set_password"} <= actions
         assert verify_chain().ok
@@ -362,19 +371,16 @@ def test_registering_never_takes_over_an_existing_account(site):
     client = Client()
     for login in ("ops@north.example", "OPS@north.example"):
         r = register(client, site, login=login, password="Attacker-Passw0rd!")
-        assert r.status_code == 409
+        assert r.status_code == 202
     assert site.sign_in("ops@north.example").login == "ops@north.example"   # old password intact
     with pytest.raises(ZoikoError):
         site.sign_in("ops@north.example", password="Attacker-Passw0rd!")
 
 
-def test_a_failed_registration_leaves_nothing_behind(site):
+def test_a_badly_formed_registration_leaves_nothing_behind(site):
     open_registration(site)
     client = Client()
-    for body in ({"login": "a@b.org", "password": "short"},
-                 {"login": "not-an-email", "password": PASSWORD},
-                 {"login": "x" * 200 + "@b.org", "password": PASSWORD},
-                 {"login": "a@b.org", "password": "a@b.org"}):
+    for body in ({"login": "not-an-email"}, {"login": "x" * 200 + "@b.org"}, {"login": ""}):
         r = client.post("/api/v1/auth/register",
                         json.dumps({"organization": site.tenant_name, **body}),
                         content_type="application/json")
@@ -389,8 +395,8 @@ def test_registrations_are_capped_per_organization(site, monkeypatch):
     open_registration(site)
     monkeypatch.setattr(auth, "REGISTER_MAX", 2)
     client = Client()
-    assert register(client, site, login="one@example.org").status_code == 201
-    assert register(client, site, login="two@example.org").status_code == 201
+    assert register(client, site, login="one@example.org").status_code == 202
+    assert register(client, site, login="two@example.org").status_code == 202
     third = register(client, site, login="three@example.org")
     assert third.status_code == 429 and third.json()["code"] == "RATE_LIMITED"
 
@@ -416,3 +422,68 @@ def test_the_minimum_password_length_is_a_setting_that_defaults_to_ten(site, set
             trust.set_password(actor, login="someone", password="demo@12", by="system")
         with pytest.raises(ZoikoError):
             trust.set_password(actor, login="someone", password="aaaaaaaa", by="system")
+
+
+# ------------------------------------------------------------------ AT-28 (DEV-669): sign-up never
+# tells anyone who already has an account
+def mails_to(kind, address):
+    from foundation.models import QueuedEmail
+
+    return list(QueuedEmail.objects.filter(kind=kind, to_address=address))
+
+
+def test_an_existing_account_and_a_new_address_get_exactly_the_same_answer(site):
+    from tests.signup import signed_up
+
+    open_registration(site)
+    signed_up(site.tenant_name, "known@example.org", PASSWORD)
+    client = Client()
+    known = register(client, site, login="known@example.org")
+    fresh = register(client, site, login="fresh@example.org")
+    assert (known.status_code, known.json()) == (fresh.status_code, fresh.json()) == (
+        202, {"sent": True})
+    assert dict(known.items()).keys() == dict(fresh.items()).keys()
+
+
+def test_the_owner_of_an_existing_account_is_told_once_an_hour_and_nothing_changes(site):
+    from tests.signup import signed_up
+
+    open_registration(site)
+    signed_up(site.tenant_name, "known@example.org", PASSWORD)
+    client = Client()
+    register(client, site, login="known@example.org", password="Attacker-Passw0rd!")
+    register(client, site, login="known@example.org")
+    (told,) = mails_to("signup_attempt", "known@example.org")
+    assert site.tenant_name in told.body and "token=" not in told.body
+    assert mails_to("finish_signup", "known@example.org")[1:] == []   # only its own sign-up link
+    assert site.sign_in("known@example.org").login == "known@example.org"
+    with tenant_transaction(site.ctx):
+        assert AuditEvent.objects.filter(action="auth.register_existing").count() == 2
+
+
+def test_the_password_given_at_sign_up_is_never_used(site):
+    open_registration(site)
+    register(Client(), site, login="victim@example.org", password="Attacker-Passw0rd!")
+    with pytest.raises(ZoikoError):
+        site.sign_in("victim@example.org", password="Attacker-Passw0rd!")
+
+
+def test_signing_up_again_before_finishing_sends_a_new_link_and_ends_the_old_one(site):
+    from tests.signup import finish, finish_link
+
+    open_registration(site)
+    client = Client()
+    register(client, site, login="slow@example.org")
+    first = finish_link("slow@example.org")
+    with tenant_transaction(site.ctx):
+        from modules.trust.models import AuthToken
+        AuthToken.objects.update(created_at=utc_now() - dt.timedelta(minutes=5))   # past the gap
+    register(client, site, login="slow@example.org")
+    assert finish_link("slow@example.org") != first
+    bad = client.post("/api/v1/auth/reset-password", json.dumps(
+        {"token": first, "password": PASSWORD}), content_type="application/json")
+    assert bad.status_code == 422
+    assert finish("slow@example.org", PASSWORD).status_code == 200
+    with tenant_transaction(site.ctx):
+        from modules.trust.models import Actor
+        assert Actor.objects.filter(subject="slow@example.org").count() == 1   # one account

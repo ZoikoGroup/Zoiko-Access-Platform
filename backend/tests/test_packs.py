@@ -52,9 +52,10 @@ def full(days=30, **over):
     return manifest
 
 
-def make(w, ref="gb-care-navigation", country="GB", manifest=None, who="sam"):
+def make(w, ref="gb-care-navigation", country="GB", manifest=None, who="sam",
+         service="care_navigation"):
     r = call(w, "POST", "platform/packs",
-             {"pack_ref": ref, "country": country, "service": "care_navigation",
+             {"pack_ref": ref, "country": country, "service": service,
               "manifest": manifest if manifest is not None else full()}, who)
     assert r.status_code == 201, r.content
     return json.loads(r.content)["pack"]
@@ -383,3 +384,20 @@ def test_a_manifest_for_a_schema_version_we_do_not_support_is_refused(version):
 def test_version_one_stated_or_not_is_the_same_pack():    # signed packs keep their fingerprint
     stated = {**full(), "schema_version": 1}
     assert normalize(stated) == normalize(full())
+
+
+# ---------------------------------------------- GHE-06 AT-26: an older, broader pack never widens
+def gb_capabilities(world):
+    from modules.jurisdiction.services import enabled_capabilities
+    with tenant_transaction(world.ctx):
+        return enabled_capabilities("GB")
+
+
+def test_an_older_broader_pack_never_widens_what_the_newest_allows(world):
+    signed(world, ref="gb-old")
+    assert gb_capabilities(world) == {"provider_directory", "booking"}
+    newer = signed(world, ref="gb-new", manifest=full(
+        capabilities={"provider_directory": True, "booking": False}))
+    assert gb_capabilities(world) == {"provider_directory"}
+    step(world, newer, "suspend", "tess", note="Regulator query")
+    assert gb_capabilities(world) == set()                   # the old one does not stand in

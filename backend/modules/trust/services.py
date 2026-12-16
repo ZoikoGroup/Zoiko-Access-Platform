@@ -139,6 +139,10 @@ def _in_force(queryset: QuerySet[Any], at: dt.datetime) -> QuerySet[Any]:
 # that role goes only to such a login. The full table of which roles fit which customer type is
 # still the lead's decision (docs/CONFORMANCE-AUDIT.md item 7); this smaller check needs no table.
 _ONLY_FOR_ACTOR_TYPE = {"R07": "payer_user", "R08": "employer_user"}
+# GHE-06 AT-05 (DEV-673): a partner or service workload is an integration principal, never a
+# person: it may hold only the partner and integration roles, never a patient's, a guardian's, a
+# clinician's, a clinic's, a payer's, an employer's or Zoiko staff's.
+WORKLOAD_ROLES = frozenset({"R05", "R06", "R09", "R10"})
 _ONLY_ROLE_OF_ACTOR_TYPE = {"payer_user": "R07", "employer_user": "R08"}
 
 
@@ -174,6 +178,8 @@ def assign_role(
                 default_prohibitions=known[3])
         if actor.status != Status.ACTIVE or org.status != Status.ACTIVE:
             raise ZoikoError(ErrorCode.POLICY_DENIED)
+        if actor.actor_type == ActorType.WORKLOAD and role_code not in WORKLOAD_ROLES:
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["workload"])    # AT-05 (DEV-673)
         if (_ONLY_FOR_ACTOR_TYPE.get(role_code, actor.actor_type) != actor.actor_type
                 or _ONLY_ROLE_OF_ACTOR_TYPE.get(actor.actor_type, role_code) != role_code):
             raise ZoikoError(ErrorCode.POLICY_DENIED)

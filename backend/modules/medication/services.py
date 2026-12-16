@@ -17,6 +17,7 @@ from foundation.cell_context import require_context
 from foundation.crypto import CryptoError, decrypt, encrypt
 from foundation.errors import ErrorCode, ZoikoError
 from modules.evidence.api import AuditOutcome, record
+from modules.trust import api as trust
 
 from .models import Prescription, PrescriptionState
 
@@ -52,10 +53,20 @@ def prescription_dict(p: Prescription, *, with_dose: bool) -> dict[str, Any]:
     return out
 
 
+def check_prescriber(by: str, organization_ref: str) -> None:
+    """GHE-06 AT-04 (DEV-672): where the clinic enforces credentials, only a doctor whose checked
+    registration is in force (and not limited to another UK nation) records or sends a
+    prescription, however they signed in (password or their organization's sign-in). As for
+    signing notes (DEV-487). Cancelling an unsent one stays allowed."""
+    if not trust.credentials_allow(by, organization_ref):
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["credentials"])
+
+
 def issue(*, person_ref: str, organization_ref: str, prescriber_ref: str, medicine: Any,
           code: Any, dose: Any, quantity: Any, source_ref: Any) -> dict[str, Any]:
     """Record a prescription the doctor issued in their own system. The caller has checked the
     doctor treats this patient."""
+    check_prescriber(prescriber_ref, organization_ref)
     if not isinstance(medicine, str) or not _NAME.match(medicine.strip()):
         raise _bad("medicine")
     if code not in (None, "") and (not isinstance(code, str) or not _CODE.match(code)):
@@ -94,6 +105,7 @@ def mark_sent(prescription_ref: str, request_ref: str, *, by: str) -> dict[str, 
             raise ZoikoError(ErrorCode.NOT_FOUND)
         if p.state != PrescriptionState.RECORDED:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        check_prescriber(by, p.organization_ref)
         p.state, p.request_ref = PrescriptionState.SENT, request_ref
         p.entity_version += 1
         p.save()

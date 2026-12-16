@@ -125,6 +125,7 @@
   "GET /staff/fhir/partner-notices",
   "GET /staff/fhir/quarantine",
   "GET /staff/forecast",
+  "GET /staff/identity-rule",
   "GET /staff/incident-notices",
   "GET /staff/insurance-status",
   "GET /staff/integrations/deliveries",

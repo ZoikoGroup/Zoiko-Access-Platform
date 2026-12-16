@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { changePassword, clearDisplayName, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setEmail, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, getBusinessHours, setBusinessHours, getTwoStepRule, setTwoStepRule, getSsoRule, setSsoRule, twoStepApi, getSupportAccess, supportAccessStep, type SupportAccessRow, type Staff, getBookingSystem, setBookingSystem, setPrivilegesEnforced, setNation, setRegion, setUrgentContact, securityCall } from "../api";
+import { changePassword, clearDisplayName, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setEmail, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, getBusinessHours, setBusinessHours, getTwoStepRule, setTwoStepRule, getSsoRule, setSsoRule, setSsoDomains, getIdentityRule, setIdentityRule, twoStepApi, getSupportAccess, supportAccessStep, type SupportAccessRow, type Staff, getBookingSystem, setBookingSystem, setPrivilegesEnforced, setNation, setRegion, setUrgentContact, securityCall } from "../api";
 import { TwoStepCard } from "@shared/TwoStep";
 import { SecurityCards } from "@shared/Security";
 import { ChangePassword } from "../ChangePassword";
@@ -32,6 +32,17 @@ function SsoRule() {
         : e instanceof Error ? e.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
+  const [domains, setDomains] = useState<string | null>(null);
+  async function saveDomains(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError("");
+    const list = (domains ?? "").split(/[\s,;]+/).map((d) => d.trim()).filter(Boolean);
+    try { await setSsoDomains(list); setDomains(null); setVersion((v) => v + 1); }
+    catch (e2) {
+      const err = e2 as { code?: string };
+      setError(err.code === "VALIDATION_FAILED" ? t("ops.settings.ssoDomainsBad") : e2 instanceof Error ? e2.message : t("common.didNotWork"));
+    } finally { setBusy(false); }
+  }
   const r = rule.data;
   if (r && !r.required && r.providers_offered === 0) return null;   // nothing to choose
   return (
@@ -47,6 +58,44 @@ function SsoRule() {
             : <button className="btn" type="button" disabled={busy || !r.mine_linked} onClick={() => void save(true)}>{t("ops.settings.requireAll")}</button>}
         </div>}
         {r.can_set && !r.required && !r.mine_linked && <p className="muted">{t("ops.settings.ssoLinkOwnFirst")}</p>}
+        <p className="muted">{(r.domains ?? []).length ? t("ops.settings.ssoDomainsSet", { domains: (r.domains ?? []).join(", ") }) : t("ops.settings.ssoDomainsAny")}</p>
+        {r.can_set && <form onSubmit={(e) => void saveDomains(e)} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <label style={{ flex: 1, minWidth: 220 }}>{t("ops.settings.ssoDomainsLabel")}
+            <input value={domains ?? (r.domains ?? []).join(", ")} placeholder="northclinic.nhs.uk" onChange={(e) => setDomains(e.target.value)} />
+          </label>
+          <button className="btn ghost" type="submit" disabled={busy || domains === null}>{t("ops.settings.ssoDomainsSave")}</button>
+        </form>}
+        {error && <div className="error" role="alert">{error}</div>}
+      </>}
+    </Card>
+  );
+}
+
+/** The customer's rule (DEV-671, GHE-06 AT-01): patients see their own clinical records only once
+ *  someone here has checked their identity. Off until the administrator turns it on. */
+function IdentityRule() {
+  const [version, setVersion] = useState(0);
+  const rule = useLoad(getIdentityRule, 60_000, version);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function save(required: boolean) {
+    setBusy(true); setError("");
+    try { await setIdentityRule(required); setVersion((v) => v + 1); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
+    finally { setBusy(false); }
+  }
+  const r = rule.data;
+  return (
+    <Card title={t("ops.settings.idRuleTitle")} sub={t("ops.settings.idRuleSub")}>
+      {!r ? <p>{t("common.loading")}</p> : <>
+        <p><Pill kind={r.required ? "ok" : "info"}>{r.required ? t("ops.settings.required") : t("ops.settings.notRequired")}</Pill>{" "}
+          {t(r.patients_unchecked === 1 ? "ops.settings.idRuleUncheckedOne" : "ops.settings.idRuleUncheckedMany", { count: r.patients_unchecked })}
+          {r.required && r.patients_unchecked > 0 ? t("ops.settings.idRuleHeldNow") : ""}.</p>
+        {r.can_set && <div style={{ display: "flex", gap: 8 }}>
+          {r.required
+            ? <button className="btn ghost" type="button" disabled={busy} onClick={() => void save(false)}>{t("ops.settings.stopRequiring")}</button>
+            : <button className="btn" type="button" disabled={busy} onClick={() => void save(true)}>{t("ops.settings.idRuleRequire")}</button>}
+        </div>}
         {error && <div className="error" role="alert">{error}</div>}
       </>}
     </Card>
@@ -483,6 +532,7 @@ export function Settings({ staff }: { staff: Staff | null }) {
             <TwoStepCard api={twoStepApi} />
             <TwoStepRule />
             <SsoRule />
+            <IdentityRule />
             <SupportAccessCard />
             <SecurityCards call={securityCall} />
           </div>

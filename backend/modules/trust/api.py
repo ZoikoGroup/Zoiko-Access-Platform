@@ -61,6 +61,7 @@ from .identities import mine as my_identities
 from .identity_match import decide as decide_match
 from .identity_match import export_case as export_match_case
 from .identity_match import (
+    held_people,
     linked_people,
     list_cases,
     open_case_people,
@@ -74,6 +75,9 @@ from .identity_proof import record_check as record_identity_check
 from .identity_proof import refresh_expired as refresh_expired_identities
 from .identity_proof import status_of as identity_status_of
 from .identity_proof import withdraw as withdraw_identity_check
+from .identity_rule import set_requirement as set_records_identity_requirement
+from .identity_rule import status as records_identity_status
+from .identity_rule import unverified_own as records_unverified
 from .incidents import (
     add_incident,
     assess_incident,
@@ -208,6 +212,7 @@ from .services import (
 from .sso import finish as sso_finish
 from .sso import public_providers as sso_providers
 from .sso import start as sso_start
+from .sso_rule import set_staff_domains as set_staff_sso_domains
 from .sso_rule import set_staff_requirement as set_staff_sso_requirement
 from .sso_rule import status as staff_sso_status
 from .staff_admin import (
@@ -277,6 +282,8 @@ __all__ = [
     "cancel_change", "change_target", "decide_change", "list_changes", "request_change",
     "onboard_customer", "organization_names", "set_customer_country", "set_customer_sign_up",
     "sso_finish", "sso_providers", "sso_start", "set_staff_sso_requirement", "staff_sso_status",
+    "set_records_identity_requirement", "set_staff_sso_domains", "records_identity_status",
+    "records_unverified",
     "change_identity", "my_identities",
     "access_overview", "narrow_access", "proxy_person_of", "end_access", "keep_access",
     "tenant_country", "tenant_public_id",
@@ -289,7 +296,7 @@ __all__ = [
     "canonical_person_ref", "merge_of", "merge_people", "unmerge_people",
     "decide_match", "export_match_case", "identity_history", "identity_status_of",
     "linked_people", "list_cases",
-    "open_case_people", "rebuild_match_keys", "record_identity_check",
+    "open_case_people", "held_people", "rebuild_match_keys", "record_identity_check",
     "refresh_expired_identities", "withdraw_identity_check",
     "adult_proxy_persons", "adult_reviews_due", "review_adult_grant",
     "approve_family_member", "approved_family_grants", "ask_for_proof", "mark_proof_received",

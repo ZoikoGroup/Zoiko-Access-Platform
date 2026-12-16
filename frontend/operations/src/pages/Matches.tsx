@@ -22,6 +22,7 @@ const FACTOR: Record<MatchFactor, MessageKey> = {
 
 const FLAG: Record<string, MessageKey> = {
   twin: "ops.matches.flagTwin",
+  same_name_and_birth: "ops.matches.flagSameNameBirth",
   transposition: "ops.matches.flagTransposition",
   name_change: "ops.matches.flagNameChange",
   shared_phone: "ops.matches.flagSharedPhone",

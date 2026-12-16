@@ -272,6 +272,9 @@ def approve_family_member(
 ) -> dict[str, Any]:
     """Step 2. Staff confirm they checked proof of identity and authority (`verified`) and choose
     what the guardian may do (`scopes`, at least one; the minimum necessary, GHE-06)."""
+    from .identity_match import require_trusted_audit
+
+    require_trusted_audit()
     now = utc_now(clock)
     if verified is not True:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["verified"])

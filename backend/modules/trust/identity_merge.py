@@ -34,7 +34,15 @@ from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
 
-from .identity_match import _announce, _is_party, _log, _scope, _visible, case_dict
+from .identity_match import (
+    _announce,
+    _is_party,
+    _log,
+    _scope,
+    _visible,
+    case_dict,
+    require_trusted_audit,
+)
 from .models import (
     CareRelationship,
     MatchCase,
@@ -91,6 +99,7 @@ def merge(
 ) -> dict[str, Any]:
     """Merge the two records of a confirmed link. Raises CONFLICT_VERSION when the case is not a
     confirmed link, or is merged already."""
+    require_trusted_audit()
     now = utc_now(clock)
     scope = _scope()
     with transaction.atomic():
@@ -159,6 +168,7 @@ def unmerge(
 ) -> dict[str, Any]:
     """Undo a merge: move back what it moved. The case goes back to review. Raises
     CONFLICT_VERSION when the case has no merge in force."""
+    require_trusted_audit()
     now = utc_now(clock)
     scope = _scope()
     with transaction.atomic():

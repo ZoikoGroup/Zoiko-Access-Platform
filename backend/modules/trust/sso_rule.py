@@ -18,6 +18,7 @@ for staff, so leaving the company's directory ends access to Zoiko too.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from django.db import transaction
@@ -98,6 +99,47 @@ def staff_without_sso() -> int:
     return sum(1 for a in actors.only("id") if a.pk not in linked)
 
 
+# GHE-06 AT-06 (DEV-674): a global account (a Google or Microsoft account, or another company's
+# directory on the same provider) the provider vouches for is still foreign to this customer.
+# The administrator lists the customer's own domains; a staff organization sign-in must then come
+# from an address in one of them, and a Google account must belong to one of them as a Workspace
+# (its `hd` claim), so a personal account with the same address does not count. Checked at every
+# sign-in, so a link made earlier stops working too. Patients are not affected.
+MAX_DOMAINS = 20
+_DOMAIN = re.compile(r"^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
+
+
+def set_staff_domains(domains: object, *, by: str) -> list[str]:
+    """The customer's administrator sets the domains (an empty list: any, as before)."""
+    if not isinstance(domains, list) or len(domains) > MAX_DOMAINS:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["domains"])
+    clean = sorted({str(d).strip().lower().lstrip("@") for d in domains if str(d).strip()})
+    if any(not isinstance(d, str) or not _DOMAIN.match(d) for d in clean):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["domains"])
+    ctx = require_context()
+    with transaction.atomic():
+        Tenant.objects.filter(id=ctx.tenant_id, cell_id=ctx.cell_id).update(
+            staff_sso_domains=clean)
+        record(actor_ref=by, action="tenant.staff_sso_domains", object_type="tenant",
+               object_ref=str(ctx.tenant_id)[:36], outcome=AuditOutcome.ALLOWED,
+               reason_code=f"{len(clean)}_domains")
+    return clean
+
+
+def foreign_account(tenant: Tenant, actor: Actor, claims: dict[str, Any], provider_key: str
+                    ) -> bool:
+    """Is this organization sign-in from outside the customer's own domains (staff only)?"""
+    domains = set(tenant.staff_sso_domains or [])
+    if not domains or not _is_staff(actor.actor_type):
+        return False
+    email = str(claims.get("email") or "").strip().lower()
+    if "@" not in email or email.rsplit("@", 1)[1] not in domains:
+        return True
+    if claims.get("email_verified") not in (True, "true"):
+        return True
+    return provider_key == "google" and str(claims.get("hd") or "").lower() not in domains
+
+
 def status(actor_public_id: str) -> dict[str, Any]:
     tenant = _tenant()
     return {
@@ -106,4 +148,5 @@ def status(actor_public_id: str) -> dict[str, Any]:
         "providers_offered": len(providers()),
         "mine_linked": has_active_link(actor_public_id),
         "staff_without_sso": staff_without_sso(),
+        "domains": list(tenant.staff_sso_domains or []),
     }

@@ -9,7 +9,13 @@ import pytest
 from foundation.cell_context import tenant_transaction
 from foundation.timeutil import utc_now
 from modules.trust import api as trust
-from modules.trust.models import Actor, CareRelationship, Organization, Qualification
+from modules.trust.models import (
+    Actor,
+    CareRelationship,
+    EmergencyAccess,
+    Organization,
+    Qualification,
+)
 from tests.test_batch9_batch10 import PASSWORD, body, review, sent_row, started
 from tests.test_exchange import give_profile, step
 from tests.test_exchange import world as exchange_world  # noqa: F401 - a fixture
@@ -149,6 +155,33 @@ def test_once_emergency_access_has_ended_nothing_more_can_be_done(exchange_world
     assert clinic.get(plans, subject="doc2").status_code == 403
     assert clinic.post(plans, {"title": "Follow up", "goals": "Walk daily"},
                        subject="doc2").status_code == 403
+
+
+def test_after_the_hour_a_doctor_opens_a_fresh_access_with_a_reason_and_the_password(
+        exchange_world):
+    """GHE-06 AT-35 (DEV-678): the hour ran out before the doctor acted. Nothing carries over:
+    they open a new access, again with a reason and their password, and it is a second use for the
+    administrator to review. The answer says when each one ends."""
+    clinic, first = emergency(exchange_world)
+    assert first.status_code == 201, first.content
+    assert body(first)["access"]["expires_at"]
+    plans = f"clinician/patients/{clinic.person}/care-plans"
+    with tenant_transaction(clinic.clinic.ctx):
+        CareRelationship.objects.filter(actor__public_id=clinic.doc2).update(
+            valid_from=utc_now() - dt.timedelta(hours=2),
+            valid_until=utc_now() - dt.timedelta(minutes=1))
+        EmergencyAccess.objects.filter(actor_ref=clinic.doc2).update(
+            expires_at=utc_now() - dt.timedelta(minutes=1))
+    assert clinic.get(plans, subject="doc2").status_code == 403
+    ask = {"person": clinic.person, "reason": "unconscious", "note": "Still unresponsive"}
+    assert clinic.post("clinician/emergency-access", ask, subject="doc2").status_code == 422
+    again = clinic.post("clinician/emergency-access", {**ask, "password": PASSWORD},
+                        subject="doc2")
+    assert again.status_code == 201, again.content
+    assert clinic.get(plans, subject="doc2").status_code == 200
+    clinic.login("boss", trust.ActorType.FACILITY_USER, "R13")
+    uses = body(clinic.get("staff/emergency-access", subject="boss"))["uses"]
+    assert len(uses) == 2 and sum(u["active"] for u in uses) == 1
 
 
 # ------------------------------------------------------------------ the urgent contact

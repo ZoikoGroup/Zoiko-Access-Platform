@@ -1322,8 +1322,7 @@
          },
          "organization": {
           "type": "string"
-         },
-         "password": {}
+         }
         },
         "required": [
          "login",
@@ -1346,15 +1345,21 @@
       },
       "description": "Success."
      },
-     "201": {
+     "202": {
       "content": {
        "application/json": {
         "schema": {
+         "properties": {
+          "sent": {}
+         },
+         "required": [
+          "sent"
+         ],
          "type": "object"
         }
        }
       },
-      "description": "Created."
+      "description": "Accepted; finished later."
      },
      "default": {
       "content": {
@@ -1384,7 +1389,7 @@
      }
     },
     "security": [],
-    "summary": "A patient creates their own account, if the organization allows it. Signs them in."
+    "summary": "A patient asks for their own account, if the organization allows it. Always the same     answer, \"check your email\", whether or not the address already has an account (GHE-06 AT-28,     DEV-669): the "
    }
   },
   "/auth/resend-verification": {
@@ -11748,9 +11753,11 @@
        "application/json": {
         "schema": {
          "properties": {
+          "held": {},
           "plans": {}
          },
          "required": [
+          "held",
           "plans"
          ],
          "type": "object"
@@ -12778,9 +12785,11 @@
        "application/json": {
         "schema": {
          "properties": {
+          "held": {},
           "prescriptions": {}
          },
          "required": [
+          "held",
           "prescriptions"
          ],
          "type": "object"
@@ -19776,6 +19785,7 @@
           "type": "string"
          },
          "classification": {},
+         "intended_roles": {},
          "intended_users": {},
          "legal_manufacturer": {},
          "rto_minutes": {},
@@ -31856,6 +31866,149 @@
     "summary": "The next four weeks of appointments, the missed-visit rate of the last eight, and the     waiting list's flow (DEV-375). Counts only."
    }
   },
+  "/staff/identity-rule": {
+   "get": {
+    "operationId": "get_staff_identity_rule",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "can_set": {},
+          "patients_unchecked": {},
+          "required": {}
+         },
+         "required": [
+          "can_set",
+          "patients_unchecked",
+          "required"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: whether this customer requires a checked identity before patients see their clinical     records, and how many patients with a login are not checked yet. POST {\"required\": bool}: the     clinic a"
+   },
+   "post": {
+    "operationId": "post_staff_identity_rule",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "required": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "can_set": {},
+          "patients_unchecked": {},
+          "required": {}
+         },
+         "required": [
+          "can_set",
+          "patients_unchecked",
+          "required"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: whether this customer requires a checked identity before patients see their clinical     records, and how many patients with a login are not checked yet. POST {\"required\": bool}: the     clinic a"
+   }
+  },
   "/staff/incident-notices": {
    "get": {
     "operationId": "get_staff_incident_notices",
@@ -33197,10 +33350,12 @@
         "schema": {
          "properties": {
           "case": {},
+          "made_while_merged": {},
           "merge": {}
          },
          "required": [
           "case",
+          "made_while_merged",
           "merge"
          ],
          "type": "object"
@@ -35556,6 +35711,7 @@
         "schema": {
          "properties": {
           "can_set": {},
+          "domains": {},
           "enforced": {},
           "mine_linked": {},
           "providers_offered": {},
@@ -35564,6 +35720,7 @@
          },
          "required": [
           "can_set",
+          "domains",
           "enforced",
           "mine_linked",
           "providers_offered",
@@ -35630,6 +35787,7 @@
       "application/json": {
        "schema": {
         "properties": {
+         "domains": {},
          "required": {}
         },
         "type": "object"
@@ -35645,6 +35803,7 @@
         "schema": {
          "properties": {
           "can_set": {},
+          "domains": {},
           "enforced": {},
           "mine_linked": {},
           "providers_offered": {},
@@ -35653,6 +35812,7 @@
          },
          "required": [
           "can_set",
+          "domains",
           "enforced",
           "mine_linked",
           "providers_offered",

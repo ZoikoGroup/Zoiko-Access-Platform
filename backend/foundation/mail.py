@@ -101,6 +101,13 @@ def queue_email(*, kind: str, to_address: str, values: dict[str, str] | None = N
         content_digest=hashlib.sha256(f"{cleaned}\n{body}".encode()).hexdigest())
 
 
+def queued_since(*, kind: str, to_address: str, since: dt.datetime) -> bool:
+    """Was an email of this kind queued for this address since then? For a "not more than once
+    an hour" rule (DEV-669)."""
+    return QueuedEmail.objects.filter(kind=kind, to_address=to_address.strip().lower(),
+                                      created_at__gte=since).exists()
+
+
 def withdraw_for_grant(grant_ref: str) -> int:
     """Cancel every email still waiting (queued or held) that rests on this guardian access: the
     access was ended or suspended (GHE-06 AT-17, DEV-666). One already being sent cannot be taken

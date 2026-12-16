@@ -44,9 +44,9 @@ def post(path, token=None, **body):
 
 
 def sign_up(site):
-    r = post("auth/register", organization=site.tenant_name, login=LOGIN, password=PASSWORD)
-    assert r.status_code == 201
-    return r.json()["token"]
+    from tests.signup import signed_up
+
+    return signed_up(site.tenant_name, LOGIN, PASSWORD).json()["token"]
 
 
 def set_email(token, email="asha@example.org", current=PASSWORD):

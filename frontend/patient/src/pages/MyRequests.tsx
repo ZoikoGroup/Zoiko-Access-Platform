@@ -46,6 +46,7 @@ const OPEN = ["requested", "accepted", "in_progress"];
 // Why a result is held from you (DEV-385), in plain words.
 export const HELD: Record<string, MessageKey> = {
   identity_check: "req.heldIdentity",
+  identity_unverified: "req.heldUnverified",
   dispute: "req.heldDispute",
   not_theirs: "req.heldNotTheirs",
 };

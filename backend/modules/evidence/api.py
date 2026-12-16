@@ -8,6 +8,7 @@ from .audit import (
     Entry,
     action_families,
     activity_summary,
+    audit_trusted,
     chain_length,
     count_recent,
     event_detail,
@@ -27,5 +28,5 @@ __all__ = [
     "list_disclosures",
     "action_families", "event_detail", "recent_events", "search_events",
     "privileged_gaps", "record", "record_disclosure", "record_many", "verify_chain",
-    "verify_since_checkpoint",
+    "verify_since_checkpoint", "audit_trusted",
 ]

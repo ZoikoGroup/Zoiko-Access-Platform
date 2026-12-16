@@ -86,7 +86,7 @@ def test_the_same_name_and_birth_date_is_a_high_confidence_candidate():
     result = evaluate(person(), person(phone=""))
     assert result is not None
     assert result.factors == {"name": "same", "birth_date": "same", "phone": "missing"}
-    assert (result.confidence, result.flags) == ("high", [])
+    assert (result.confidence, result.flags) == ("high", ["same_name_and_birth"])   # DEV-675
 
 
 def test_a_typo_in_the_name_with_the_same_birth_date_is_a_medium_candidate():

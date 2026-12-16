@@ -166,9 +166,9 @@ def test_the_refusal_does_not_count_towards_the_lockout(site):
 
 def test_patients_keep_their_passwords(site):
     require(site)
-    r = call("POST", "auth/register", organization=site.tenant_name,
-             login="pat@example.org", password=PASSWORD)
-    assert r.status_code == 201
+    from tests.signup import signed_up
+
+    signed_up(site.tenant_name, "pat@example.org", PASSWORD)      # finished and signed in
     assert sign_in(site, "pat@example.org").status_code == 200
 
 

@@ -4,8 +4,8 @@
   "req_id": "AT-01",
   "group": "Verification",
   "title": "Unknown country/service returns DENY, not default UK/US allow.",
-  "status": "partly",
-  "evidence": "An unknown country gives no deadline and never an allow (test_country_deadline.py). Nothing else consults packs, so there is no resolver to deny anything."
+  "status": "met",
+  "evidence": "An unknown country gets no capabilities, no deadline and no emergency number: anything that needs a capability is refused with JURISDICTION_INACTIVE, never a default allow (test_country_deadline.py, test_capability_gate.py, test_batch9_batch10.py)."
  },
  {
   "source": "GHE-04",
@@ -148,8 +148,8 @@
   "req_id": "AT-19",
   "group": "Verification",
   "title": "Rollback cannot restore a now-prohibited configuration.",
-  "status": "partly",
-  "evidence": "A suspended pack comes back only as a new draft revision, never by rolling back (test_packs.py)."
+  "status": "met",
+  "evidence": "A suspended pack comes back only as a new draft revision that needs both approvals again, never by rolling back; the newest approved pack decides what is on, so an older one cannot return (test_packs.py, DEV-677)."
  },
  {
   "source": "GHE-04",
@@ -276,8 +276,8 @@
   "req_id": "AT-35",
   "group": "Verification",
   "title": "Local operator access is confined to approved cell, scope, purpose and ticket duration.",
-  "status": "partly",
-  "evidence": "Staff are confined to their own customer by row-level security and to their own organization by the rules (test_policy.py). There is no purpose or ticket duration."
+  "status": "met",
+  "evidence": "Staff are confined to their own customer by row-level security and to their own organization by the rules (test_policy.py). Zoiko support has no standing access: they ask one customer against a ticket with a stated reason, named views and 10, 20 or 30 minutes; the customer's administrator approves; it ends by itself, either side can end it, and every look is recorded on the customer's own record (DEV-381, test_support_access.py)."
  },
  {
   "source": "GHE-04",

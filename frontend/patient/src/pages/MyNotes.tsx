@@ -42,14 +42,14 @@ export function MyNotes() {
             : rows.map((n) => (
               <div className="appt" key={n.id}>
                 <div className="info">
-                  <b>{t("notes.visitOn", { date: n.note_date })} {n.corrected && <Pill kind="info">{t("notes.correctedLater")}</Pill>}{n.held === "identity_check" && <Pill kind="warn">{t("notes.onHold")}</Pill>}</b>
+                  <b>{t("notes.visitOn", { date: n.note_date })} {n.corrected && <Pill kind="info">{t("notes.correctedLater")}</Pill>}{n.held && <Pill kind="warn">{t("notes.onHold")}</Pill>}</b>
                   {n.for_name && <small>{t("notes.about", { name: n.for_name })}</small>}
                   <small>{t("notes.writtenBy", { author: n.author_name || t("notes.yourDoctor"), version: n.version })}{n.amend_reason ? ` (${n.amend_reason.replace(/_/g, " ")})` : ""}</small>
-                  {n.held === "identity_check" && (
-                    <small>{t("notes.heldExplained")}</small>
+                  {n.held && (
+                    <small>{t(n.held === "identity_unverified" ? "notes.heldUnverified" : "notes.heldExplained")}</small>
                   )}
                 </div>
-                {n.held !== "identity_check" && (
+                {!n.held && (
                   <button className="btn ghost" onClick={() => void show(n.id)}>{t("notes.read")}</button>
                 )}
               </div>

@@ -35,8 +35,9 @@ export function Medicines() {
     setBusy(true); setError("");
     try { await work(); await load(); }
     catch (e) {
-      const code = (e as { code?: string }).code;
-      setError(code === "POLICY_DENIED" ? t("clin.meds.notTreating")
+      const { code, fields } = e as { code?: string; fields?: string[] };
+      setError(code === "POLICY_DENIED" && fields?.includes("credentials") ? t("clin.meds.noRegistration")
+        : code === "POLICY_DENIED" ? t("clin.meds.notTreating")
         : code === "JURISDICTION_INACTIVE" ? t("clin.meds.notOn")
         : code === "VALIDATION_FAILED" ? t("clin.meds.checkFields")
         : e instanceof Error ? e.message : t("common.didNotWork"));

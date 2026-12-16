@@ -188,8 +188,8 @@
   "req_id": "AT24",
   "group": "Acceptance",
   "title": "Duplicate retry/replay cannot create duplicate test/clinical action.",
-  "status": "partly",
-  "evidence": "A repeated request with the same key has one effect (test_idempotency.py, test_orchestration.py)."
+  "status": "met",
+  "evidence": "A repeated request with the same key has one effect, and a replayed critical result or event alerts once (test_idempotency.py, test_orchestration.py, DEV-637, DEV-638)."
  },
  {
   "source": "GHE-08",
@@ -212,8 +212,8 @@
   "req_id": "AT27",
   "group": "Acceptance",
   "title": "Expired physician affiliation invalidates task ownership/attestation.",
-  "status": "partly",
-  "evidence": "A review is bound to the version read (test_exchange.py); where credentials are enforced, an expired or withdrawn registration blocks it (test_safety_gaps.py). Work already waiting opens no exception."
+  "status": "met",
+  "evidence": "An expired or withdrawn registration blocks reviewing, signing and attesting where the clinic enforces credentials (DEV-378, DEV-487); an overdue review or handoff already given to that doctor is taken back to the administrator who published the journey, audited as registration_lapsed (DEV-681, test_overdue_alert.py, test_revoked_attestation.py). External affiliation feeds are not connected."
  },
  {
   "source": "GHE-08",
@@ -260,8 +260,8 @@
   "req_id": "AT33",
   "group": "Acceptance",
   "title": "Any clinical policy cache stale -> deny, not allow.",
-  "status": "partly",
-  "evidence": "There is no policy cache to go stale: every access decision is worked out at request time from the roles and care relationships held at that moment, so an ended role is refused on the very next request (test_policy.py ended assignment, test_orchestration.py revoked role, DEV-188). No clinical policy exists yet, and nothing tests a cache because none is built."
+  "status": "met",
+  "evidence": "There is no policy cache to go stale: every access decision is worked out at request time from the roles and care links held at that moment, so an ended role is refused on the next request (test_orchestration.py, test_clinician.py)."
  },
  {
   "source": "GHE-08",

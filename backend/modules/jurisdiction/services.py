@@ -479,15 +479,26 @@ def pack_covers(
 
 
 def enabled_capabilities(country: str, clock: Clock | None = None) -> frozenset[str]:
-    """Every capability switched on by at least one SIGNED, unexpired, unsuspended pack for this
-    country (a suspended or draft pack counts for nothing). Call with the platform tenant bound
-    (DEV-156)."""
+    """Every capability switched on by a SIGNED, unexpired, unsuspended pack for this country (a
+    suspended or draft pack counts for nothing). Call with the platform tenant bound (DEV-156).
+
+    GHE-06 AT-26 (DEV-677): for each service only the NEWEST approved pack decides (signed, or
+    since suspended or retired). An older pack for the same service that switched on more stays
+    signed (its deadlines still count, the strictest wins) but never widens what the newest
+    allows, and never stands in for it while the newest is suspended, retired or expired: then
+    the service gets nothing."""
     if not country:
         return frozenset()
     today = utc_now(clock).date()
+    newest: dict[str, CountryPack] = {}
+    approved = (PackStatus.SIGNED, PackStatus.SUSPENDED, PackStatus.RETIRED)
+    for p in CountryPack.objects.filter(
+            country=country, status__in=approved,
+            **_scope()).order_by("created_at"):
+        newest[p.service] = p
     on: set[str] = set()
-    for p in CountryPack.objects.filter(country=country, status=PackStatus.SIGNED, **_scope()):
-        if _in_force(p, today):
+    for p in newest.values():
+        if p.status == PackStatus.SIGNED and _in_force(p, today):
             on |= {name for name, value in p.manifest["capabilities"].items() if value}
     return frozenset(on)
 

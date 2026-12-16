@@ -298,3 +298,27 @@ def person_death_withdraw(
                                     organization_ref=org)
         labels = trust.actor_labels()
     return JsonResponse({"death": _death_json(info, labels)})
+
+
+@endpoint("GET", "POST")
+def staff_identity_rule(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: whether this customer requires a checked identity before patients see their clinical
+    records, and how many patients with a login are not checked yet. POST {"required": bool}: the
+    clinic administrator (R13) only; a risky act that re-asks for a two-step code (GHE-06 AT-01,
+    DEV-671)."""
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "read:directory", organization_public_id=org)
+    if request.method == "POST":
+        if "R13" not in auth.roles:
+            raise ZoikoError(ErrorCode.POLICY_DENIED)
+        _authorize(auth, "write:staff", organization_public_id=org)
+        require_recent_second_step(auth)
+        with tenant_transaction():
+            trust.set_records_identity_requirement(
+                json_body(request).get("required"), by=auth.actor_public_id)
+    with tenant_transaction():
+        st = trust.records_identity_status()
+    return JsonResponse({"required": st["required"], "patients_unchecked": st["patients_unchecked"],
+                         "can_set": "R13" in auth.roles})
