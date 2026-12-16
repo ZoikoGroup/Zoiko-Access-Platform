@@ -239,6 +239,22 @@ def get_incident(incident_ref: str) -> dict[str, Any]:
     return incident_dict(row)
 
 
+RESTORATION_SHOWN_DAYS = 14
+
+
+def recent_restorations(clock: Clock | None = None) -> list[dict[str, str]]:
+    """The restoration notices customers and partners read (G-10, DEV-628): serious incidents
+    closed in the last two weeks, newest first. Call with the platform tenant bound."""
+    ctx = require_context()
+    since = utc_now(clock).date() - dt.timedelta(days=RESTORATION_SHOWN_DAYS)
+    rows = Incident.objects.filter(
+        cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, status=IncidentStatus.RESOLVED,
+        severity__in=(IncidentSeverity.SEV0, IncidentSeverity.SEV1),
+        resolved_on__gte=since).exclude(restoration_notice="").order_by("-resolved_on")
+    return [{"day": r.resolved_on.isoformat(), "notice": r.restoration_notice}
+            for r in rows[:10] if r.resolved_on]
+
+
 def resolve_incident(
     *,
     incident_ref: str,
@@ -588,6 +604,14 @@ def list_incidents(limit: int = 100) -> list[dict[str, Any]]:
     rows = list(Incident.objects.filter(cell_id=ctx.cell_id, tenant_id=ctx.tenant_id))
     rows.sort(key=_order)
     return [incident_dict(r) for r in rows[: max(1, min(limit, MAX_LIST))]]
+
+
+def incident_ever_opened(title: str) -> bool:
+    """Was a platform incident with this title ever opened, open or closed? Call with the platform
+    tenant bound. For warnings that must be raised once and not come back when closed."""
+    ctx = require_context()
+    return Incident.objects.filter(
+        title=title, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).exists()
 
 
 def open_platform_incident(

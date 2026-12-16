@@ -1,4 +1,5 @@
-import { getSchedule } from "../api";
+import { getServiceNotices, getSchedule } from "../api";
+import { ServiceNotices } from "@shared/ServiceNotices";
 import type { Appointment } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Patient, Pill } from "../ui";
@@ -31,6 +32,7 @@ export function Schedule() {
               <h1>{t("clin.nav.schedule")}</h1>
               <p>{t("clin.scheduleLead")}</p>
             </div></div>
+            <ServiceNotices load={getServiceNotices} />
             <div className="grid">
               <Card title={t("appts.upcoming", { n: upcoming.length })}>
                 {upcoming.length === 0 ? <div className="empty">{t("clin.nothingBooked")}</div> : [...byDay.entries()].map(([day, list]) => (

@@ -116,6 +116,7 @@ DEV_AUTH_STUB = False  # unsigned dev login; only dev settings turn it on
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "foundation",
+    "careiko",
     "modules.trust",
     "modules.policy",
     "modules.catalog",

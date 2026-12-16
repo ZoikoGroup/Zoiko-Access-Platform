@@ -226,9 +226,19 @@ def test_a_lost_reply_leaves_the_booking_requested_and_a_manual_settlement_is_no
     assert [o["subject_ref"] for o in waiting["attention"]] == [booking]
     (op,) = flow.operations(booking)
     settled = flow.web.post(f"staff/connector/{op['public_id']}/resolve",
-                            {"outcome": "confirmed", "note": "Phoned the clinic's provider"},
-                            subject="desk")
+                            {"outcome": "confirmed"}, subject="desk")
+    assert settled.status_code == 422                     # not without saying what was checked
+    settled = flow.web.post(f"staff/connector/{op['public_id']}/resolve",
+                            {"outcome": "confirmed", "checked_by": "partner_portal",
+                             "reference": "CASE 4411"}, subject="desk")
     assert settled.status_code == 200, settled.content
+    done = json.loads(settled.content)["operation"]
+    assert done["source_confirmed"] is False
+    assert done["settled"] == {"checked_by": "partner_portal", "reference": "CASE 4411"}
+    from modules.evidence.models import AuditEvent
+    with tenant_transaction(flow.ctx):                    # T-49: what the settlement rests on
+        assert AuditEvent.objects.get(action="connector.resolve").details == {
+            "checked_by": "partner_portal", "source_ref": "CASE 4411"}
     flow.pump()
     assert flow.status(booking) == "requested"            # a person's word is not the provider's
     assert flow.ask(booking).status_code == 200           # so the clinic may ask again

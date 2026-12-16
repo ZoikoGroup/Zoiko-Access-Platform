@@ -328,6 +328,7 @@ urlpatterns = [
     path("platform/templates/<str:channel>/<str:key>/approve",
          message_templates.platform_template_approve),
     path("platform/egress/<str:permit_id>/<str:step>", egress_permits.platform_egress_step),
+    path("service-notices", views.service_notices),
     path("platform/incidents", views.platform_incidents),
     path("platform/incidents/on-call-staff", views.platform_incident_on_call_staff),
     path("platform/incidents/<str:incident_id>/resolve", views.platform_incident_resolve),
@@ -379,7 +380,6 @@ urlpatterns = [
     path("staff/work/<str:item_id>/claim", views.staff_work_claim),
     path("staff/work/<str:item_id>/history", views.staff_work_history),
     path("staff/work/<str:item_id>/partner-told", views.staff_work_partner_told),
-    path("staff/work/<str:item_id>/send-cancel", views.staff_work_send_cancel),   # DEV-649
     path("staff/work/<str:item_id>/release", views.staff_work_release),
     path("staff/settings", views.staff_settings),
     path("staff/critical-cover", views.staff_critical_cover),

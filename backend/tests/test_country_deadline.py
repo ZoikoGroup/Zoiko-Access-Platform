@@ -31,6 +31,8 @@ def world():
     w = Platform()
     for subject, role in (("sam", "R11"), ("tess", "R11"), ("iyer", "R12"), ("noor", "R12")):
         w.staff(subject, role)
+    from tests.test_readiness import approve_purposes
+    approve_purposes(w)                      # a pack needs a stated purpose to be signed (DEV-612)
     return w
 
 

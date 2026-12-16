@@ -45,7 +45,13 @@ def staff_matches(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
         cases = trust.list_cases(org)
         labels = trust.actor_labels()
         merged = trust.merge_of([c["public_id"] for c in cases])
+        repairs = trust.repairs_of([c["public_id"] for c in cases])
     for case in cases:
+        repair = repairs.get(case["public_id"])
+        if repair:
+            checked = repair.pop("checked_by_ref")
+            repair["checked_by"] = _who(checked, labels) if checked else ""
+        case["repair"] = repair
         case["merge"] = merged.get(case["public_id"])
         for step in case["history"]:
             step["by"] = _who(step.pop("actor_ref"), labels)
@@ -65,11 +71,16 @@ def staff_match_decide(
     org = _org(auth)
     _authorize(auth, "write:person", organization_public_id=org)
     body = json_body(request)
+    action = text(body, "action")
     with tenant_transaction():
-        done = trust.decide_match(
-            case_ref=case_id, action=text(body, "action"), actor_public_id=auth.actor_public_id,
-            organization_ref=org, note=text(body, "note", required=False),
-            roles=set(auth.roles))
+        if action == "records_checked":            # AT-12: after an unmerge
+            done = trust.records_checked(
+                case_ref=case_id, actor_public_id=auth.actor_public_id, organization_ref=org)
+        else:
+            done = trust.decide_match(
+                case_ref=case_id, action=action, actor_public_id=auth.actor_public_id,
+                organization_ref=org, note=text(body, "note", required=False),
+                roles=set(auth.roles))
     return JsonResponse({"case": {"id": done["public_id"], "state": done["state"]}})
 
 

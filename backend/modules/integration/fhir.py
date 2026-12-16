@@ -39,6 +39,7 @@ from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 from modules.exchange import api as exchange
 from modules.policy import api as policy
+from modules.rights import api as rights
 from modules.trust import api as trust
 
 from .inbound import (
@@ -590,7 +591,12 @@ def _handle_diagnostic_report(
         problem = ("PID-7", "business-rule",
                    "the date of birth does not match the patient this order is about",
                    "wrong_patient")
-    elif req.get("person_ref") and trust.held_people([req["person_ref"]]):
+    elif rating is None:
+        problem = ("interpretation", "business-rule",
+                   "the rating in this result is not one this system understands: a person must "
+                   "read it", "unknown_rating")
+    elif req.get("person_ref") and (trust.held_people([req["person_ref"]])
+                                    or rights.identity_challenged([req["person_ref"]])):
         # DEV-385: hold arriving results in quarantine while a duplicate-record case is open.
         problem = (
             "subject",

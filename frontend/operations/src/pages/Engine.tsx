@@ -11,6 +11,8 @@ const STATE_TEXT: Record<string, MessageKey> = {
   in_progress: "ops.engine.stateInProgress", output_available: "ops.engine.stateOutputAvailable", clinical_reviewed: "ops.engine.stateClinicalReviewed",
   handoff_acknowledged: "ops.engine.stateHandoffAcknowledged", closed: "ops.engine.stateClosed", cancelled: "ops.engine.stateCancelled", blocked: "ops.engine.stateBlocked",
 };
+/** Escalations no deadline caused: why the journey was handed to a person. */
+const HANDED: Record<string, MessageKey> = { market_off: "ops.engine.marketOff", retired: "ops.engine.retired", owner_left: "ops.engine.ownerLeft" };
 const OVERLAY: Record<string, { textKey: MessageKey; kind: PillKind }> = {
   clear: { textKey: "ops.engine.overlayClear", kind: "ok" }, at_risk: { textKey: "ops.engine.overlayAtRisk", kind: "warn" },
   exception: { textKey: "ops.engine.overlayException", kind: "bad" }, reconciling: { textKey: "ops.engine.overlayReconciling", kind: "info" },
@@ -80,6 +82,7 @@ function EscalationRow({ e, onDone }: { e: Escalation; onDone: () => Promise<voi
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
         <b>{t("ops.engine.escalationTitle", { id: e.public_id.slice(0, 8) })}</b>
+        {e.reason && HANDED[e.reason] && <small style={{ display: "block", overflowWrap: "anywhere" }}><b>{t(HANDED[e.reason], { ref: e.subject ?? "" })}</b></small>}
         <small>{t("ops.engine.escalationSub", { at: e.created_at.slice(0, 16).replace("T", " "), attempts: e.attempts })}</small>
         <small>{e.alerted_at ? t("ops.engine.alerted", { at: e.alerted_at.slice(0, 16).replace("T", " ") }) : t("ops.engine.notAlerted")}</small>
         {e.raised_at && <small>{t("ops.engine.raised", { at: e.raised_at.slice(0, 16).replace("T", " ") })}</small>}

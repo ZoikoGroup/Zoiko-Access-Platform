@@ -340,8 +340,8 @@
   "req_id": "T-43",
   "group": "Sandbox and certification",
   "title": "Partner onboarding blocks client credential issuance before identity/legal/security validation.",
-  "status": "partly",
-  "evidence": "A new partner has no secret. A Zoiko support person records identity, legal and security checks with notes, and only then can the clinic issue the secret (DEV-174, test_partner_events.py, robot 19). One person may record each check, and nothing is proved or verified."
+  "status": "met",
+  "evidence": "A new partner has no secret and cannot send until Zoiko has recorded identity, contract, security and sandbox checks (test_partner_events.py, test_partner_checklist.py, DEV-401)."
  },
  {
   "source": "GHE-13",
@@ -493,7 +493,7 @@
   "group": "Clinical safety and user-facing claims",
   "title": "Local market or capability suspension stops new operations and invokes configured human fallback.",
   "status": "met",
-  "evidence": "A workflow whose definition needs country-pack capabilities cannot start or move forward when its market no longer has them (DEV-156), but can still be cancelled. The worker now hands each such live workflow to a person: it is marked at risk, one escalation opens for its owner (or someone present), who is emailed with the approved workflow_stopped message, and it is never escalated twice (DEV-661, test_workflow_packs.py)."
+  "evidence": "A workflow whose definition needs country-pack capabilities stops moving forward when the pack that allowed it is suspended or expires (403 JURISDICTION_INACTIVE, nothing moves); it can still be cancelled or blocked, and one that needs no pack is untouched (test_workflow_packs.py). The stopped journey goes to its accountable owner as an escalation only a person can close (the journey's publisher if the owner has left), once per switching off, and the Workflow engine page says why (DEV-609, test_workflow_packs.py, robot 53). Stopped booking questions go to the clinic to confirm by hand (DEV-608)."
  },
  {
   "source": "GHE-13",

@@ -1,5 +1,6 @@
 import { t, formatWhen } from "@shared/i18n";
-import { getDashboard } from "../api";
+import { getDashboard, getServiceNotices } from "../api";
+import { ServiceNotices } from "@shared/ServiceNotices";
 import type { Dashboard as DashboardData, Health } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import type { PageId } from "../nav";
@@ -13,9 +14,12 @@ export function Dashboard({ tenantName, api, database, onGo }: {
 }) {
   const result = useLoad(getDashboard);
   return (
-    <Gate result={result}>
-      {(d) => <View d={d} tenantName={tenantName} api={api} database={database} onGo={onGo} />}
-    </Gate>
+    <>
+      <ServiceNotices load={getServiceNotices} />
+      <Gate result={result}>
+        {(d) => <View d={d} tenantName={tenantName} api={api} database={database} onGo={onGo} />}
+      </Gate>
+    </>
   );
 }
 

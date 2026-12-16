@@ -104,6 +104,14 @@ def test_a_pack_for_another_country_counts_for_nothing(world, p):
     assert p.get("bookings", subject="pat").status_code == 403
 
 
+def test_an_unknown_country_gets_no_default_market(world, p):
+    """GHE-04 AT-01: no fallback to the UK or any other market."""
+    pack(world, "booking")                      # a signed GB pack exists
+    set_country(world, p, "ZZ")
+    r = p.get("bookings", subject="pat")
+    assert r.status_code == 403 and code_of(r)["code"] == "JURISDICTION_INACTIVE"
+
+
 def test_writing_is_refused_too_not_only_reading(p):
     r = p.post("bookings", {"slot": "nothing"}, subject="pat")
     assert r.status_code == 403 and code_of(r)["fields"] == ["booking"]

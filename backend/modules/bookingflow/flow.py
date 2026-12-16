@@ -29,7 +29,6 @@ from modules.scheduling import api as scheduling
 from modules.trust import api as trust
 
 OPERATION_TYPE = "booking.confirm"
-CANCEL_TYPE = "booking.cancel"          # WF-T27 (DEV-649): "that appointment is off"
 WRITE_BOOKING = "write:booking"
 MANUAL = "manual_resolution"            # a connector operation a person settled by hand
 LABELS = {"simulator": "Pretend partner (development only)"}
@@ -72,6 +71,19 @@ def market_allows(system: str) -> bool:
     if not _certified_here(system):    # DEV-230, DEV-611: live, for bookings, in this country
         return False
     return PACK_CAPABILITY in jurisdiction.customer_capabilities(require_context().tenant_id)
+
+
+MARKET_OFF_CODE = "market_off"
+
+
+def stop_rule(operation_type: str, system: str) -> str:
+    """GHE-08 AT34 (DEV-608): a question still queued when the market stops allowing partner
+    bookings is not sent. The clinic confirms by hand."""
+    if (operation_type != OPERATION_TYPE or system not in connector.registered()
+            or connector.is_simulated(system)):
+        return ""                       # one that is not loaded sends nothing anyway: it waits
+    allowed = jurisdiction.customer_capabilities(require_context().tenant_id)
+    return "" if PACK_CAPABILITY in allowed else MARKET_OFF_CODE
 
 
 def partner_decides(organization_ref: str) -> bool:
@@ -151,37 +163,6 @@ def ask_provider(
         requested_by_ref=actor_public_id, decision=decision, authorized_as=WRITE_BOOKING,
         receipt_subject_ref=booking["person_ref"])
     return stages([booking_ref])[booking_ref]
-
-
-def tell_provider_cancelled(
-    *, operation_ref: str, actor_public_id: str, decision: policy.Decision
-) -> dict[str, Any]:
-    """GHE-12 WF-T27 (DEV-649): an appointment was cancelled (or moved) after the clinic's booking
-    system may already have been asked to confirm it (`operation_ref`). Staff send the system a
-    cancellation, through the same connector, instead of only doing it in the partner's own
-    screens. References only: which booking, and the partner's own id for it. The work item to
-    tell the partner closes only when the PARTNER confirms the cancellation (the workflow module
-    listens); a refusal or no answer leaves it with a person. Sending twice sends once."""
-    if decision.role_code not in CONFIRMING_ROLES:
-        raise ZoikoError(ErrorCode.POLICY_DENIED)
-    asked = connector.get_operation(operation_ref)
-    if asked["operation_type"] != OPERATION_TYPE:
-        raise ZoikoError(ErrorCode.NOT_FOUND)
-    booking = scheduling.get_booking(asked["subject_ref"])
-    org = booking["slot"]["organization_ref"]
-    if asked["organization_ref"] != org:
-        raise ZoikoError(ErrorCode.NOT_FOUND)                      # never another clinic's
-    if booking["status"] != "cancelled":
-        raise ZoikoError(ErrorCode.CONFLICT_VERSION)               # it is still wanted
-    request = {"booking_ref": booking["public_id"], "cancels": operation_ref}
-    if asked["partner_ref"]:
-        request["partner_ref"] = asked["partner_ref"]
-    return connector.request_operation(
-        connector_key=asked["connector_key"], operation_type=CANCEL_TYPE,
-        subject_ref=operation_ref, organization_ref=org,
-        idempotency_key=f"cancel-{operation_ref}", request=request,
-        requested_by_ref=actor_public_id, decision=decision, authorized_as=WRITE_BOOKING,
-        receipt_subject_ref=booking["person_ref"])
 
 
 def stages(booking_refs: list[str]) -> dict[str, dict[str, str]]:

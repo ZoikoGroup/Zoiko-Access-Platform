@@ -9,15 +9,17 @@ test("staff see that a held result is a correction", async ({ page }) => {
   test.setTimeout(120_000);   // slow on a busy CI machine
   await page.route("**/api/v1/exchange/held", (r) => r.fulfill({ json: { held: [
     { id: "robot-held", request: "robot-request", ref_no: "EX-ROBOT01", token: "ORD-ROBOT01", label: "Blood test", partner: "E2E Lab", reason: "patient_mismatch", status: "held", is_correction: true, replaces: 2, created_at: "2026-12-04T09:00:00+00:00" },
+    { id: "robot-older", request: "robot-request-3", ref_no: "EX-ROBOT03", token: "ORD-ROBOT03", label: "Blood test", partner: "E2E Lab", reason: "older_version", status: "held", is_correction: true, replaces: 0, created_at: "2026-12-04T11:00:00+00:00" },
   ], closed: [
     { id: "robot-closed", ref_no: "EX-ROBOT02", token: "ORD-ROBOT02", label: "Blood test", partner: "E2E Lab", why: "delivered", closed_at: "2026-12-04T10:00:00+00:00" },
   ] } }));
   await signIn(page, "staff", LOGINS.admin);
   await page.locator(".nav-item", { hasText: "Exceptions" }).first().click();
-  const note = page.getByText("A correction to a result already delivered.", { exact: false });
+  const note = page.getByText("A correction to a result already delivered.", { exact: false }).first();
   await expect(note).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Earlier versions it replaces: 2.", { exact: false })).toBeVisible();
   await expect(page.getByText("A newer result was filed for this request.")).toBeVisible();
+  await expect(page.getByText("it repeats a version that was already replaced", { exact: false })).toBeVisible();  // GHE-13 T-37
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
   expect(result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
   await note.scrollIntoViewIfNeeded();

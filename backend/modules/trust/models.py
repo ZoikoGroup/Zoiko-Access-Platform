@@ -904,6 +904,11 @@ class PersonMerge(CellScopedModel):
     # Records on the ended record that a merge never moves (clinical notes and references, bills,
     # claims, data requests, lab exchanges, consent choices): counted so a reviewer knows.
     not_moved = models.PositiveIntegerField(default=0)
+    # AT-12 (DEV-626): records made for the kept record while the two were merged, counted by kind
+    # at unmerge, and who says they have checked whose each one is.
+    added_since = models.JSONField(default=dict, blank=True)
+    added_checked_by_ref = models.CharField(max_length=64, blank=True, default="")
+    added_checked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="personmerge_scope_idx")]

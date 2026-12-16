@@ -342,6 +342,9 @@ export function Incidents({ canWrite, canAssess = false }: { canWrite: boolean; 
                       <textarea aria-label={t("plat.incidents.restorationNotice")} placeholder={t("plat.incidents.whatWereCustomersAnd")} rows={2} maxLength={1000}
                         value={closing.notice} onChange={(e) => setClosing({ ...closing, notice: e.target.value })} />
                     )}
+                    {(r.severity === "sev0" || r.severity === "sev1") && (
+                      <small>{t("plat.incidents.closingSendsNotice")}</small>
+                    )}
                     <button className="btn" disabled={busy || !closing.note.trim() || ((r.severity === "sev0" || r.severity === "sev1") && closing.notice.trim().length < 10)}
                       onClick={() => void run(() => resolveIncident(r.id, closing.note, closing.notice), t("plat.incidents.incidentClosed"), () => setClosing(null))}>{t("plat.incidents.closeIt")}</button>
                     <button className="btn ghost" onClick={() => setClosing(null)}>{t("appts.cancel")}</button>

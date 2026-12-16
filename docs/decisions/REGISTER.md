@@ -4642,6 +4642,7 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 ### DEV-616: a country pack's review date is announced 30 days ahead (ADD, GHE-04 Packs AT-28, 14 December 2026)
 
+- **Merged (16 December 2026):** main had built the same thing as DEV-604 (review date warned before it arrives). When main was merged into this branch, main's version was kept and this one taken out.
 - **Why:** AT-28 asks for an alert ahead of the deadline and suspension at the required point. A pack past its `validity.expires_on` already gave nothing; nobody was told before.
 - **What:** `modules/jurisdiction/expiry.py`. Every 6 hours the worker opens one platform incident, "Country pack review date is close", while any signed, valid pack reaches its date within 30 days, naming each pack, its date and the days left (soonest first). Pack records carry `days_left` and `expires_soon`; the platform Packs page shows "Review date in N days" (or "features stop tomorrow" on the last day). The expiry date itself is still the last day a pack counts.
 - **Temporary rule to confirm:** 30 days of warning is the developer's choice.
@@ -4966,6 +4967,7 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 ### DEV-649: staff send the partner's booking system a cancellation (GHE-12 WF-T27, 15 December 2026)
 
+- **Merged (16 December 2026):** main had built the same thing as DEV-615 (the cancellation is sent automatically; the manual button and its route were removed). When main was merged into this branch, main's version was kept and this one taken out.
 - **Why:** when an appointment the partner may already hold was cancelled, staff got a task to cancel it in the partner's own system (DEV-589). Nothing was sent back to the partner.
 - **What:**
   - **Sending:** from the task, reception or the administrator sends the cancellation through the same connector (`staff/work/<id>/send-cancel`). It is an operation `booking.cancel`, carrying references only: the booking, the original question and the partner's own id.
@@ -5018,6 +5020,7 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 ### DEV-654: approved local alternatives when the emergency number cannot be reached (GHE-08 AT47, 15 December 2026)
 
+- **Merged (16 December 2026):** main had built the same thing as DEV-606 (approved places to call, by name and phone). When main was merged into this branch, main's version was kept and this one taken out.
 - **Why:** the Help page showed one emergency number and nothing else when it could not be reached.
 - **What:**
   - **Pack setting:** a country pack may list up to five alternatives, each a label (3 to 60 characters) and a number. It is kept only when stated, so existing packs keep their fingerprint.
@@ -5048,6 +5051,7 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 ### DEV-659: a pack with an unsupported schema version is refused (GHE-04 AT-11, 15 December 2026)
 
+- **Merged (16 December 2026):** main had built the same thing as DEV-617 (pack schema version). When main was merged into this branch, main's version was kept and this one taken out.
 - **Why:** manifests had no schema version, so a pack written for a future format could be read as today's.
 - **What:** a manifest may state `schema_version`. Only version 1 is supported; any other value, a non-number or true/false is refused. A pack that states version 1 and one that states nothing are the same pack.
 - **Checked:** `tests/test_packs.py`.
@@ -5060,6 +5064,7 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 ### DEV-661: a workflow stopped by its market is handed to a person (GHE-13 T-62, 15 December 2026)
 
+- **Merged (16 December 2026):** main had built the same thing as DEV-609 (stopped journeys go to their owner); escalate_market_stops and the workflow_stopped email were removed. When main was merged into this branch, main's version was kept and this one taken out.
 - **Why:** a running workflow whose pack was suspended or expired could not move (DEV-156), but nobody was told.
 - **What:** on each worker pass, a live workflow that needs capabilities its market no longer has is marked at risk, and one escalation is opened for its owner (or someone present, if the owner has gone), who is emailed with the approved `workflow_stopped` message. The message names the clinic and the date, nothing about the patient. Only a person closes it, and the same workflow is not escalated twice.
 - **Checked:** `tests/test_workflow_packs.py` (2 new tests).
@@ -6100,3 +6105,189 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** deny by default: a view answers only if marked `while_suspended`. Administrators are let in, though they may be part of why the customer was suspended, because otherwise nobody can answer. Other staff stay shut out.
 - **Not covered:** password reset and outside (SSO) sign-in during a suspension, and emails telling the patient an answer is ready.
 - **Checked:** `tests/test_suspended_rights.py`, robot 47. No migration.
+
+### DEV-604: a country pack's review date is warned about before it arrives (GHE-04 AT-28, 10 December 2026)
+
+- **Why:** a pack stopped counting on its review date with no notice, switching its features off.
+- **What:** a worker job opens one platform incident 30 days before, 7 days before and once the date has passed. The packs screen shows the days left.
+- **Choices made:** 30 and 7 days are my figures. Each warning is raised once per revision, so a closed one does not come back. A platform incident is used, as for a pack whose signature fails, so no new state or migration is needed.
+- **Not covered:** dates on individual evidence items; no email of its own.
+- **Checked:** `tests/test_pack_expiry.py`, robot 48. No migration.
+
+### DEV-605: a doctor whose registration lapses keeps no clinical work (GHE-08 AT27, 10 December 2026)
+
+- **Why:** where registrations are enforced a lapsed doctor was refused when they acted, but work already waiting on them stayed in their name.
+- **What:** treated like somebody who left. Hand-offs offered to them go to the fallback or back, with their own reason; work items held only as a doctor are released; no new hand-off can be offered to them; results, appointments and referral ownership are listed on the Team page.
+- **Choices made:** only where the clinic enforces credentials. The worker acts within 5 minutes. A doctor who is also an administrator keeps administrative work. Referral ownership and appointments are listed, not changed, because only the clinic can name a replacement.
+- **Not covered:** care plan tasks stay with them; nobody is emailed.
+- **Checked:** `tests/test_lapsed_registration.py`, robot 49. No migration.
+
+### DEV-606: approved places to call when the emergency number cannot be reached (GHE-08 AT47)
+
+- **What:** a country pack can list up to 5 places (a name and a phone number). Patients see them under the local emergency number, also while their clinic is suspended.
+- **Choices made:** shown always, because nothing can tell whether a call got through. A list needs the clinical evidence, like emergency wording. Packs listing different numbers show none. Names are shown as written, never translated.
+- **Not covered:** no check that a number is reachable; no list is supplied by us.
+- **Checked:** `tests/test_emergency_number.py`, robot 50. No migration.
+
+### DEV-607: a doctor without a registration in force cannot act clinically (GHE-08 AT11)
+
+- **Why:** sign-offs already checked it (DEV-487), but referring, prescribing, ordering, care plan goals and deciding a disputed result did not.
+- **What:** those are refused too, and the doctor app says so on every page.
+- **Choices made:** only where the clinic enforces credentials. Cancelling an unsent prescription stays allowed, since it only stops something. Clinic staff sending an order are not checked: they are not doctors.
+- **Not covered:** nothing checks the registration against a national register.
+- **Checked:** `tests/test_revoked_attestation.py`, robot 51. No migration.
+
+### DEV-608: a suspension also stops what was already queued (GHE-08 AT34)
+
+- **Why:** after a country pack or a customer was suspended, queued booking questions and webhooks still went out, and a patient could still agree to share details on a held order.
+- **What:** unsent booking questions go to the clinic to confirm by hand; a suspended customer's webhooks wait; agreeing is refused while the order is on hold or the market is off.
+- **Choices made:** webhooks are held, not dropped. Calls already sent are still asked about, so no outcome is left unknown. Declining and taking back agreement always work.
+- **Not covered:** a webhook already being sent at the moment of suspension.
+- **Checked:** `tests/test_suspend_queued.py`, robot 52. No migration.
+
+### DEV-609: journeys stopped by a switched-off market go to a person (GHE-13 T-62)
+
+- **Why:** a journey whose country pack was suspended or expired could not move, but nobody was told.
+- **What:** the worker opens an escalation for the accountable owner, marks the journey at risk, and the Workflow engine page says why.
+- **Choices made:** the owner already named on the journey is the fallback person, so nothing new has to be configured. Asked once per switching off. Blocked journeys are left alone, as they already have a named owner.
+- **Not covered:** nobody is emailed; an escalation nobody takes raises the existing platform incident.
+- **Checked:** `tests/test_workflow_packs.py`, robot 53. No migration.
+
+### DEV-610: a clinician takes on the next step after a review (GHE-13 T-57)
+
+- **Why:** a reviewed result said nothing about whether anyone was dealing with what comes next.
+- **What:** a doctor treating the patient records that they take it on; the patient's status says someone has.
+- **Choices made:** it is a step in the request's history, so no migration. The patient is not told who. It does not claim the next step is done. A correction or withdrawal cancels it.
+- **Not covered:** handing the follow-up to a colleague, and a list of reviewed results nobody has taken on.
+- **Checked:** `tests/test_exchange.py`, robot 54. No migration.
+
+### Matrix correction: 14 rows put back to Met (DEV-485 to DEV-500)
+
+- **Why:** these were built on 9 December and traced as Met above, but the matrix seeds still said partly, so they were offered as work to do.
+- **What:** WF-T02, T26, T29, T33, T44, T45, T47 and AT04, AT21, AT35, AT36, AT39, AT42, AT53 now read Met, each citing its decision and test.
+- **Checked:** the tests named in each row were run. No behaviour changed.
+
+### DEV-611: retiring a journey hands over what is still running (GHE-12 WF-T59)
+
+- **Why:** retiring stopped new starts, but nobody was told about the journeys already under way.
+- **What:** each running journey goes to its accountable owner as an escalation, and the Workflow engine page says why.
+- **Choices made:** the owner already named on it takes it. Asked once. Blocked ones already have a named owner. The journey itself is not changed, so work on it carries on; like any open escalation, it has to be recorded before the journey can close.
+- **Not covered:** no written wind-down plan; nothing is cancelled automatically.
+- **Checked:** `tests/test_orchestration.py`, robot 55. No migration.
+
+### DEV-612: a country pack cannot switch on a feature with no stated purpose (GHE-08 AT01)
+
+- **Why:** a release needed approved intended-purpose statements, but a country pack could switch a feature on without one.
+- **What:** neither reviewer can approve a pack while a feature it asks for has no approved statement; the Country packs page names them. Withdrawing a statement switches its feature off for every market.
+- **Choices made:** a pack already signed whose features never had a statement stays on, so nothing running stops on deploy; the page flags it.
+- **Not covered:** statements have no review date.
+- **Checked:** `tests/test_packs.py`, robot 56. No migration.
+
+### DEV-613: settling a partner operation by hand says what was checked (GHE-13 T-63)
+
+- **Why:** one click recorded an unknown outcome as done or refused, and the Partner systems page then showed it like a real answer.
+- **What:** the person chooses how they checked (phone, email, partner's website, document) and gives the partner's reference. Both pages label it "settled by hand".
+- **Choices made:** the reference is required, in letters, numbers and `. / # _ -` only, so it holds no free text about a patient. Kept in the operation's history, so no migration.
+- **Not covered:** the reference is not checked with the partner.
+- **Checked:** `tests/test_connector.py`, `tests/test_bookingflow.py`, robot 46. API snapshot refreshed. No migration.
+
+### DEV-614: a partner that changes how it signs in is certified again (GHE-13 T-48)
+
+- **Why:** only a new version number ended a certification, and calls already queued were still sent to the changed system.
+- **What:** how an adapter signs in is part of what is certified. A system changed since it went live is sent nothing; queued work goes to the clinic; the platform page says why.
+- **Choices made:** an adapter says its sign-in method (`auth_method`); the usual one is `hmac-sha256`, so existing certifications are unaffected. A new secret is not a change.
+- **Not covered:** no automated compatibility check; an adapter that does not declare a change is not detected.
+- **Checked:** the connector tests, robot 58. No migration.
+
+### DEV-615: a cancellation is sent to the booking system (GHE-12 WF-T46)
+
+- **Why:** only "confirm this booking" was ever sent; every cancellation was a person's job.
+- **What:** a system that says it takes cancellations is sent `booking.cancel`. Refused, unanswered, suspended or changed: the work queue says it was not confirmed.
+- **Choices made:** a system must say so (`cancels`), because sending something unsupported halts a connector. Sent even when the market is off, since it only takes something back.
+- **Not covered:** no real partner takes cancellations yet. Cancellations made before this are not sent.
+- **Checked:** `tests/test_cancel_partner.py`, the connector and work queue tests, robot 59. No migration.
+
+### DEV-616: the audit trail says what was asked and where it came from (GHE-13 T-49)
+
+- **Why:** an entry did not say which permission an access decision was about, or what a settlement rested on.
+- **What:** access decisions record the permission; hand settlements record the partner's reference; the entry screen shows both and where it came from.
+- **Choices made:** origin is worked out from what is already sealed in the entry, so old entries show it too.
+- **Not covered:** other decisions do not yet name the record they relied on.
+- **Checked:** the audit, policy and connector tests, robot 60. No migration.
+
+### DEV-617: late result copies, pack schema version, missing partner checks (GHE-13 T-37, GHE-04 AT-11, AT-27)
+
+- **Why:** an old correction arriving late replaced a newer one; a pack could not say which shape it was written for; a clinic could not see why a partner was not connected.
+- **What:** a result identical to a replaced version is held for two people; a pack may state `schema_version` 1 and nothing else; the Partners panel names the checks still missing. 19 other matrix rows that tests already proved are now Met, with tests added for TC47, AT-28, AT-36 and AT-01.
+- **Choices made:** held rather than refused, since a lab may really be going back to an earlier value. Version 1 is not stored, so signed packs keep their fingerprint.
+- **Not covered:** an older version that never reached Zoiko.
+- **Checked:** the pack, exchange, partner and gate tests, robots 33 and 61. No migration.
+
+### DEV-618: a journey whose owner leaves moves to a deputy (GHE-12 WF-T42)
+
+- **Why:** the journey was only flagged, and waited until an administrator noticed and reassigned it.
+- **What:** the worker moves it to the publishing administrator, else another one, records the change and raises an escalation saying why.
+- **Choices made:** the deputy is the one timer escalations already use (DEV-500). The journey is marked at risk so it stays on the workbench. A tampered history is left for a person.
+- **Not covered:** no clinic on-call rota; an incident owner named on a block who leaves, while the journey owner stays, is not replaced.
+- **Checked:** the new and existing workflow tests, robot 62. No migration.
+
+### DEV-619: a patient can challenge what is in their record (GHE-06 AT-40)
+
+- **Why:** a patient could dispute one result, but had no way to say their record holds somebody else's details.
+- **What:** a new kind of data request, "something in my record is about someone else". While it is open their results are held, as during a duplicate-record check.
+- **Choices made:** it is a data request, so it has a reference, an owner, a deadline and an outcome without anything new to learn. Closing it in any way lifts the hold.
+- **Not covered:** bookings and messages are not held, and the record is corrected by hand.
+- **Checked:** the new tests, data requests, held results, robot 63. Migration rights 0006 (choices only).
+
+### DEV-620: a capability can be limited to named roles (GHE-08 AT07)
+
+- **Why:** intended users were written down as free text that nothing checked.
+- **What:** a purpose statement may list the roles that may use the capability; everyone else is refused once it is approved.
+- **Choices made:** an empty list means no limit, so nothing changes until a safety officer sets one. It follows the country-pack setting: report only logs, enforce refuses.
+- **Not covered:** patient population and clinician specialty. The check made inside a request (lab orders) does not apply it.
+- **Checked:** the new tests, purposes, the gate, robot 63. Migration safety 0006 (adds one column).
+### DEV-622 A retried order is not sent twice
+
+- **Gap:** sending an order to a laboratory, pharmacy or home-care partner had no repeat protection, so pressing send again after a lost connection could create a second order.
+- **Built:** the send takes an Idempotency-Key; a repeat answers with the first order (200, `Idempotent-Replayed: true`). The doctor's and the staff screens send one, and reuse it until the order is known to be sent.
+- **Not covered:** a caller that sends no key is still accepted, as for other requests (DEV-148).
+- **Checked:** test_order_retry.py, both screens type-checked. No migration.
+
+### DEV-623 The audit chain is signed
+
+- **Gap:** each audit entry carries the hash of the one before it, so someone with full database access could rewrite the whole chain and recompute the hashes.
+- **Built:** the proven point of each customer's chain is signed (HMAC with a key derived from the field keys, which are not in the database). The screens' fast check and the daily full check both refuse an unsigned or non-matching point. The migration signs the points already there.
+- **Not covered:** someone who deletes the checkpoint row altogether starts a new proven point; a copy of the signatures kept elsewhere would be needed to notice that. Keep an old field key until the daily check has run after a rotation.
+- **Checked:** test_audit_signed.py, test_audit_checkpoint.py, test_audit.py. Migration evidence 0005.
+
+### DEV-625 An employer login cannot read patient messages
+
+- **Found while testing TC12:** the employer role held read access to messages across its organisation, so an employer login at a clinic could open a patient's message thread by its address.
+- **Fixed:** the right is removed and messages are now on the role's "never" list, checked before any rule.
+- **Not covered:** nothing else used it; there is no employer screen for messages.
+- **Also proven by new tests:** a partner credential is refused on every signed-in route (AT-05), a doctor cannot reach an unlinked patient (TC04), a removed guardian cannot open an earlier notice (TC10), and measurements and logs carry no patient detail (AT30). No migration.
+
+### DEV-626 Undoing a wrong merge leaves a list to check
+
+- **Gap:** undoing a merge moved back what the merge had moved, but said nothing about appointments, messages or notes made for the kept record while the two were one. Those could belong to either person.
+- **Built:** the undo counts them by kind; the case on the Duplicates screen lists them until a reviewer records that they have checked them.
+- **Not covered:** the screen gives kinds and counts, not the records themselves; nothing is moved automatically.
+- **Also:** T-59 is recorded as Met; the text to the doctor already existed (DEV-334).
+- **Checked:** test_identity_merge.py, robot 64. Migration trust 0047.
+
+### DEV-627 The demo data check runs on every build
+
+- **Gap:** the check for real-looking personal details could not run in CI, because the demo sign-ins used gmail addresses.
+- **Built:** the demo and setup scripts and their notes now use example.org addresses, and the check is a CI step.
+- **To know:** a database seeded earlier keeps its old sign-ins; run the seed scripts again to get the new ones.
+- **Checked:** the script reports 94 files clean.
+
+### DEV-628 Closing a serious incident tells customers and partners
+
+- **Gap:** the restoration notice was written down but sent to nobody.
+- **Built:** closing a SEV-0 or SEV-1 incident queues an email to each active customer's administrators and each partner's people, and the notice shows for two weeks on the staff dashboard, the doctor's schedule and the partner home page. The email carries no free text, only the date and a link.
+- **Choice made:** everyone is told, because an incident does not record which customers it touched.
+- **To know:** the new email wording has to be approved (clinical and privacy) like any other; until then, where approval is enforced, it waits and goes once approved.
+- **Not covered:** there is no public status page.
+- **Checked:** test_service_restored.py, API description and contract tests, robot 65, four apps type-checked. No migration.
+

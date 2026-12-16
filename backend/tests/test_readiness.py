@@ -76,7 +76,9 @@ def approve_purposes(w):
     from modules.jurisdiction.manifest import CAPABILITIES
     from modules.safety.models import IntendedPurpose
     with tenant_transaction(w.ctx):
-        for name in CAPABILITIES:
+        stated = set(IntendedPurpose.objects.filter(tenant_id=w.ctx.tenant_id)
+                     .values_list("capability", flat=True))
+        for name in set(CAPABILITIES) - stated:
             IntendedPurpose.objects.create(
                 capability=name, version=1, statement="A test statement of what it is for.",
                 classification="administrative", intended_users="Test users", status="approved",

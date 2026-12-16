@@ -80,6 +80,6 @@ def test_settling_it_by_hand_closes_the_work():
     op = dead_operation(world)
     with tenant_transaction(world.ctx):
         connector.resolve_by_hand(operation_ref=op["public_id"], outcome="rejected",
-                                  actor_ref="manager1")
+                                  checked_by="phone", reference="T-100", actor_ref="manager1")
     pump()
     assert queue(world) == []

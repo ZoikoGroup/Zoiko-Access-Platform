@@ -13,6 +13,7 @@ export interface ConnectorOp {
   state: OperationState;
   attempts: number;
   polls: number;
+  settled: { checked_by: string; reference: string } | null;   // set when a person settled it
   partner_ref: string;
   last_code: string;
   last_error: string;
@@ -91,6 +92,8 @@ export interface MatchCase {
   chain_ok: boolean;
   /** The merge in force for this case, if the two records have been merged. */
   merge: MergeInfo | null;
+  /** Records made while the two were merged, to be checked after the merge was undone. */
+  repair: { kept: string; added: Record<string, number>; checked_by: string; checked_at: string | null } | null;
 }
 
 export interface MatchesData {

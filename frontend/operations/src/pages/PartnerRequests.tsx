@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "@shared/i18n";
 import { OlderButton, usePagedList } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
@@ -26,12 +26,18 @@ function Send({ partners, patients, onDone }: { partners: { id: string; name: st
   const [urgency, setUrgency] = useState("routine");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The same key is used again until this exact request is known to be sent (DEV-622).
+  const attempt = useRef<{ form: string; key: string } | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError("");
+    const order = { partner, kind, label, token, urgency, patient };
+    const form = JSON.stringify(order);
+    if (attempt.current?.form !== form) attempt.current = { form, key: crypto.randomUUID() };
     try {
-      await sendExchangeRequest({ partner, kind, label, token, urgency, patient });
+      await sendExchangeRequest(order, attempt.current.key);
+      attempt.current = null;
       setLabel(""); setToken("");
       await onDone();
     } catch (err) {

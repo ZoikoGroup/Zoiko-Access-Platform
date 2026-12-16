@@ -2,7 +2,7 @@ import { ReadOnlyBanner } from "@shared/readOnly";
 import { LostLinkNotice } from "@shared/lostLink";
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
-import { changePassword, clearDisplayName, getDisplayName, getNameCheck, getPartnerRequests, getThreads, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, getPurpose, loadSession, setPurpose, setSession, signOutEverywhere, twoStepApi, type Purpose, type Session, securityCall } from "./api";
+import { changePassword, clearDisplayName, getDisplayName, getNameCheck, getPartnerRequests, getThreads, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, getPurpose, loadSession, setPurpose, setSession, signOutEverywhere, twoStepApi, getMyCredentials, type Purpose, type Session, securityCall } from "./api";
 import { NAV, type PageId } from "./nav";
 import { Account } from "./Account";
 import { AlertPhone } from "./pages/AlertPhone";
@@ -84,6 +84,13 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
     return () => clearInterval(timer);
   }, [poll]);
 
+  // AT11: say up front when this clinic will refuse their clinical actions.
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    if (!session) return;
+    getMyCredentials().then((c) => setBlocked(!!c.blocked)).catch(() => undefined);
+  }, [session, page]);
+
   const item = NAV.find((n) => n.id === page) ?? NAV[0];
   const off = me.data?.switched_off ?? [];
   let body;
@@ -123,6 +130,12 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
           </label>
           {why === "CONTINUITY_OF_CARE" && <small style={{ display: "block" }}>{t("clin.readOnly")}</small>}
         </div>
+        {blocked && (
+          <div className="notice" role="alert" style={{ marginBottom: 12 }}>
+            <b>{t("clin.cred.blocked")}</b>{" "}
+            {page !== "credentials" && <button className="btn ghost" onClick={() => setPage("credentials")}>{t("clin.cred.see")}</button>}
+          </div>
+        )}
         <div key={why}>{body}</div>
       </main>
     </div>

@@ -58,9 +58,11 @@ def _audit(actor: str, action: str, h: Handoff) -> None:
 
 
 def recipients(organization_ref: str) -> list[str]:
-    """Who may receive a handoff at this clinic."""
+    """Who may receive a handoff at this clinic: not a doctor whose registration has lapsed where
+    the clinic enforces credentials (DEV-605)."""
     return sorted({ref for role in RECEIVING_ROLES
-                   for ref in trust.actors_with_role(organization_ref, role)})
+                   for ref in trust.actors_with_role(organization_ref, role)
+                   if not trust.registration_lapsed(ref, organization_ref)})
 
 
 def handoff_dict(h: Handoff) -> dict[str, Any]:

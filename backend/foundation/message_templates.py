@@ -169,6 +169,11 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "waiting).\n\nOpen the staff app: {app_url}\n",
         {"name": _NAME, "day": _DAY, "requests": _REQUESTS, "app_url": _URL}),
     EmailTemplate(
+        "service_restored", ADMIN, "staff", "Zoiko Access service restored on {day}",
+        "Hello,\n\nThe problem with Zoiko Access was resolved on {day}. Sign in to read what "
+        "happened: {app_url}" + _SIGN,
+        {"day": _DAY, "app_url": _URL}),
+    EmailTemplate(
         "incident_escalation", ADMIN, "staff", "A Zoiko incident needs you",
         "Hello,\n\nAn incident you are deputy for was not acknowledged in time. "
         "Sign in to see it: {app_url}/?page=incidents" + _SIGN,
@@ -186,13 +191,6 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "Hello,\n\nSince {day}, a care journey at {name} that you are responsible for cannot move "
         "forward, because the partner connection it relied on has been suspended or ended. Please "
         "decide what should happen to it, in the staff app: {app_url}" + _SIGN,
-        {"name": _NAME, "day": _DAY,
-         "app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
-    EmailTemplate(
-        "workflow_stopped", ADMIN, "staff", "A care journey you are responsible for has stopped",
-        "Hello,\n\nSince {day}, a care journey at {name} that you are responsible for cannot move "
-        "forward, because the country rules that allowed it are no longer in force. Please decide "
-        "what should happen to it, in the staff app: {app_url}" + _SIGN,
         {"name": _NAME, "day": _DAY,
          "app_url": re.compile(r"^(https?://[A-Za-z0-9.:/_-]{1,200})?$")}),
     EmailTemplate(

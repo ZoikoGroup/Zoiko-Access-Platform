@@ -50,6 +50,26 @@ def count_kept(*, person_ref: str, scope: dict[str, Any]) -> int:
                for model in _kept.values())
 
 
+# System notices and the disclosure log are not records a person has to re-check.
+_NOT_REPAIRED = ("comms.Notification", "comms.ContactFallback", "evidence.Disclosure")
+
+
+def added_since(*, person_ref: str, since: Any, moved: Iterable[tuple[str, str]],
+                scope: dict[str, Any]) -> dict[str, int]:
+    """How many rows of each kind were made for this patient from `since` on, leaving out the ones
+    a merge itself moved. After an unmerge these may belong to either person (AT-12)."""
+    moved_here = {pk for _, pk in moved}
+    found: dict[str, int] = {}
+    for label, model in sorted({**_holders, **_kept}.items()):
+        if label in _NOT_REPAIRED or not any(f.name == "created_at" for f in model._meta.fields):
+            continue
+        rows = model.objects.filter(person_ref=person_ref, created_at__gte=since, **scope)
+        count = sum(1 for pk in rows.values_list("pk", flat=True) if str(pk) not in moved_here)
+        if count:
+            found[label] = count
+    return found
+
+
 def _move_one(model: Any, pk: Any, scope: dict[str, Any], src: str, dst: str) -> bool:
     try:
         with transaction.atomic():

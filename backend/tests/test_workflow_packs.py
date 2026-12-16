@@ -7,6 +7,7 @@ import pytest
 
 from foundation.cell_context import tenant_transaction
 from modules.jurisdiction.models import CountryPack
+from modules.orchestration import api as orchestration
 from modules.trust import api as trust
 from tests.test_clinician import Practice
 from tests.test_country_deadline import set_country
@@ -218,34 +219,39 @@ def test_a_workflow_that_needs_no_pack_is_never_stopped_by_one(world, p):
     assert advance_to(p, inst, "validated").status_code == 200
 
 
-# ------------------------------------------------------------------ T-62: handed to a person
-def stops(p):
-    from modules.orchestration import api as orchestration
-    with tenant_transaction(p.clinic.ctx):
-        return orchestration.escalate_market_stops()
+# ------------------------------------------------- the stopped work goes to a person (DEV-609)
+def escalations(p):
+    return json.loads(p.get("staff/workflows/escalations", subject="boss").content)["escalations"]
 
 
-def test_a_stopped_workflow_is_marked_at_risk_and_its_owner_is_told_once(world, p):
-    from tests.test_orchestration import escalations
-    from tests.test_overdue_alert import give_address, mail
+def test_a_switched_off_market_hands_each_stopped_journey_to_its_owner_once(world, p):
     define(p, ["booking"])
+    define(p, None, key="plain-flow")
     pack = signed(world, ref="gb-care-navigation", manifest=manifest_with("booking"))
     set_country(world, p, "GB")
     inst = json.loads(start(p).content)["instance"]
-    give_address(p, p.desk, "desk@clinic.example")
-    assert stops(p) == 0                                                # the pack is in force
+    assert start(p, key="plain-flow", subject="subject-0002").status_code == 201
+    orchestration.hand_over_all_tenants()
+    assert escalations(p) == []                                    # the market allows it
     step(world, pack, "suspend", "iyer", note="Regulator query")
-    assert stops(p) == 1
-    assert stops(p) == 0                                                # not escalated twice
-    [esc] = escalations(p)
-    assert esc["status"] == "open" and esc["alerted_at"]
+    orchestration.hand_over_all_tenants()
+    orchestration.hand_over_all_tenants()                          # asked once, not every pass
+    (found,) = escalations(p)
+    assert (found["instance"], found["owner"], found["reason"], found["subject"]) == (
+        inst["public_id"], p.desk, "market_off", "subject-0001")
     assert fetch(p, inst, who="ops")["instance"]["overlay"] == "at_risk"
-    [(to, kind, body)] = mail(p)
-    assert (to, kind) == ("desk@clinic.example", "workflow_stopped")
-    assert "subject-0001" not in body
 
 
-def test_a_workflow_that_needs_no_pack_is_never_escalated_for_one(world, p):
-    define(p, None, key="plain-flow")
-    start(p, key="plain-flow")
-    assert stops(p) == 0
+def test_a_market_switched_off_again_asks_again(world, p):
+    define(p, ["booking"])
+    first = signed(world, ref="gb-one", manifest=manifest_with("booking"))
+    set_country(world, p, "GB")
+    assert start(p).status_code == 201
+    step(world, first, "suspend", "iyer", note="Regulator query")
+    orchestration.hand_over_all_tenants()
+    second = signed(world, ref="gb-two", manifest=manifest_with("booking"))
+    orchestration.hand_over_all_tenants()                          # allowed again: mark cleared
+    assert len(escalations(p)) == 1                                # a person still closes it
+    step(world, second, "suspend", "iyer", note="Regulator query")
+    orchestration.hand_over_all_tenants()
+    assert len(escalations(p)) == 2

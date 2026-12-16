@@ -251,7 +251,7 @@ export interface WorkItem {
   status: "open" | "done" | "cancelled";
   closed_at: string | null;
   /** Which appointment to cancel in the booking system (kind "tell_cancelled" only). */
-  appointment?: { when: string; zone: string; service: string; partner_ref: string; cancel_state?: string };
+  appointment?: { when: string; zone: string; service: string; partner_ref: string; asked?: boolean };
 }
 
 export interface ClinicSettings {
@@ -443,6 +443,8 @@ export interface Escalation {
   created_at: string;
   alerted_at?: string | null;   // C-04 (DEV-647): when the owner was emailed; null: no confirmed address
   raised_at?: string | null;    // TC29 (DEV-662): when administrators were told nobody was reached
+  reason?: string;
+  subject?: string;
 }
 
 export interface FeeRow {

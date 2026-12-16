@@ -7,6 +7,7 @@ detail travels in an event. Each handler is safe to run twice.
 from __future__ import annotations
 
 import datetime as dt
+from typing import Any
 
 from foundation.dispatch import subscribe, subscriptions
 from foundation.errors import ErrorCode, ZoikoError
@@ -22,6 +23,7 @@ from modules.scheduling import api as scheduling
 from .models import Kind, Status
 from .services import close_item, open_item
 
+CANCEL_TYPE = "booking.cancel"
 BOOKING_CONSUMER = "workflow.booking_queue"
 REFERRAL_CONSUMER = "workflow.referral_queue"
 MESSAGE_CONSUMER = "workflow.message_queue"
@@ -75,20 +77,25 @@ def on_booking_event(event: PublishedEvent) -> None:
 
 def _withdraw_from_partner(booking_ref: str) -> None:
     """The appointment is off while the clinic's booking system was involved (WF-T27, DEV-589):
-    stop what has not gone, and give a person the job of cancelling what may be there already."""
+    stop what has not gone. What may be there already is cancelled by asking the system (WF-T46,
+    DEV-615), or, when it takes no cancellations, by a person."""
     for op in connector.withdraw(subject_ref=booking_ref, operation_type="booking.confirm"):
+        if connector.can_cancel(op["connector_key"]):
+            connector.request_retraction(
+                operation_ref=op["public_id"], operation_type=CANCEL_TYPE)
+        else:
+            open_item(organization_ref=op["organization_ref"], kind=Kind.TELL_CANCELLED,
+                      subject_ref=op["public_id"], due_at=_due(op["organization_ref"]))
+
+
+def _on_cancel_answer(event_type: str, op: dict[str, Any]) -> None:
+    """The system did not take the cancellation (refused, or no answer after trying): a person
+    cancels it there. It did, or a person recorded that it did: nothing left to do."""
+    if event_type == "connector.operation.confirmed.v1":
+        close_item(kind=Kind.TELL_CANCELLED, subject_ref=op["public_id"])
+    elif event_type in ("connector.operation.rejected.v1", "connector.operation.dead.v1"):
         open_item(organization_ref=op["organization_ref"], kind=Kind.TELL_CANCELLED,
                   subject_ref=op["public_id"], due_at=_due(op["organization_ref"]))
-
-
-def _cancel_confirmed(operation_ref: str) -> None:
-    """WF-T27 (DEV-649): the booking system itself confirmed that the appointment is cancelled, so
-    the job of telling it is done. Only the partner's own word counts: a person settling the
-    cancellation by hand does not close it here (they record that they told it)."""
-    op = connector.get_operation(operation_ref)
-    if op["operation_type"] != "booking.cancel" or not op["source_confirmed"]:
-        return
-    close_item(kind=Kind.TELL_CANCELLED, subject_ref=op["subject_ref"], actor_ref="system")
 
 
 def on_referral_event(event: PublishedEvent) -> None:
@@ -151,6 +158,10 @@ def on_partner_event(event: PublishedEvent) -> None:
     closes it."""
     ref = str(event.payload.get("operation_ref", ""))
     try:
+        found = connector.get_operation(ref)
+        if found["operation_type"] == CANCEL_TYPE:
+            _on_cancel_answer(event.event_type, found)
+            return
         if event.event_type == "connector.operation.dead.v1":
             op = connector.get_operation(ref)
             if op["state"] == "dead":
@@ -169,8 +180,6 @@ def on_partner_event(event: PublishedEvent) -> None:
             close_item(kind=Kind.SETTLE_PARTNER_OPERATION, subject_ref=ref)
             if event.event_type == "connector.operation.rejected.v1":    # it holds nothing
                 close_item(kind=Kind.TELL_CANCELLED, subject_ref=ref, status=Status.CANCELLED)
-            elif event.event_type == "connector.operation.confirmed.v1":
-                _cancel_confirmed(ref)
     except ZoikoError as exc:
         _gone(exc)
 

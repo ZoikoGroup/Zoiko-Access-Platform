@@ -6,6 +6,7 @@ import type { PushApi, PushState } from "@shared/PushCard";
 import type { AttachmentPayload, AttachmentRef } from "@shared/Attachments";
 // The only file that talks to the backend. Pages call these functions, never fetch().
 import { pagePath } from "@shared/paging";
+import { t } from "@shared/i18n";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
 import { finishSignIn, makeTwoStepApi, needsSetUp, recheckIfAsked, SET_UP_FIRST } from "@shared/twoStepApi";
 import { friendlyEmailError } from "@shared/EmailCard";
@@ -128,6 +129,8 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
       setSession({ ...current, token: fresh });
       return v1<T>(path, init, true);
     }
+    // AT11: say why, whatever page the refused action was on.
+    if (sent.fields?.includes("credentials")) throw new ApiError(t("clin.cred.refused"), "CREDENTIALS_NOT_IN_FORCE", sent.fields);
     if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
     throw new ApiError(readOnlyMessage(res.status, body) ?? (isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`), body.code, sent.fields ?? []);
   }
@@ -183,7 +186,7 @@ export const addReference = (person: string, body: { system: string; external_id
 export const withdrawReference = (id: string, reason: string) =>
   v1<unknown>(`clinician/references/${encodeURIComponent(id)}/withdraw`, { method: "POST", body: JSON.stringify({ reason }) });
 export const getMyCredentials = () =>
-  v1<{ qualifications: Qualification[]; privileges: Privilege[]; registration_in_force?: boolean; registration_expires_soon?: string | null }>("clinician/qualifications");
+  v1<{ qualifications: Qualification[]; privileges: Privilege[]; blocked?: boolean; registration_in_force?: boolean; registration_expires_soon?: string | null }>("clinician/qualifications");
 export const addQualification = (q: NewQualification) =>
   v1<unknown>("clinician/qualifications", { method: "POST", body: JSON.stringify(q) });
 export const getPartnerRequests = async () => (await v1<{ requests: PartnerRequest[] }>("exchange/requests")).requests;
@@ -196,6 +199,8 @@ export const reviewPartnerResult = (id: string, version: number) =>
 export const getResultHandoffs = (id: string) => v1<ResultHandoffData>(`exchange/requests/${encodeURIComponent(id)}/handoff`);
 export const handOnResult = (id: string, body: { to: string; fallback: string; note: string }) =>
   v1<{ handoff: unknown }>(`exchange/requests/${encodeURIComponent(id)}/handoff`, { method: "POST", body: JSON.stringify(body) });
+export const acceptFollowup = (id: string) =>
+  v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/followup`, { method: "POST", body: "{}" });
 export const getMe = () => v1<{ cell: string; tenant: string; switched_off?: string[] }>("me");
 /** Decide a patient's dispute of a result (DEV-385): it is theirs, or it is not (a note needed). */
 export const decidePartnerDispute = (id: string, outcome: "confirmed" | "not_theirs", note: string) =>
@@ -417,8 +422,8 @@ export interface PartnerChoice { id: string; name: string }
 export const getPartners = async () =>
   (await v1<{ partners: (PartnerChoice & { disconnected?: boolean })[] }>("exchange/partners")).partners
     .filter((p) => !p.disconnected);                       // T-39 (DEV-610): no new requests to it
-export const placeOrder = async (o: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string; order_code?: string }) =>
-  (await v1<{ request: PartnerRequest }>("exchange/requests", { method: "POST", body: JSON.stringify(o) })).request;
+export const placeOrder = async (o: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string; order_code?: string }, key: string) =>
+  (await v1<{ request: PartnerRequest }>("exchange/requests", { method: "POST", body: JSON.stringify(o), headers: { "Idempotency-Key": key } })).request;
 
 
 // The lab's summary of a delivered result (encrypted at rest; opening it is recorded).
@@ -482,3 +487,6 @@ export const setPushSubscription = (subscription: PushSubscriptionJSON, label: s
 export const turnPushOff = (device: string) =>
   v1<PushState>("my/push", { method: "POST", body: JSON.stringify({ off: device }) });
 export const pushApi: PushApi = { get: getPush, subscribe: setPushSubscription, off: turnPushOff };
+
+export const getServiceNotices = async () =>
+  (await v1<{ notices: { day: string; notice: string }[] }>("service-notices")).notices;

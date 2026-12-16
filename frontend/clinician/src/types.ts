@@ -89,6 +89,8 @@ export interface PartnerRequest {
   result_preliminary?: boolean;
   /** T-59: the one reminder went out for a critical result still not reviewed. */
   critical_reminded_at?: string | null;
+  /** T-57: who took on the next step after the review. */
+  followup_accepted?: boolean; followup_by_name?: string;
   created_at: string; result_at: string | null; reviewed_at: string | null;
   /** DEV-385: the patient is in an open duplicate-record case, so this is held. */
   identity_check_open?: boolean;

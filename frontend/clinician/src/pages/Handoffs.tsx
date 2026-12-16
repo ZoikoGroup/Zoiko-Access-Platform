@@ -14,6 +14,7 @@ const STATE: Record<Handoff["state"], { text: MessageKey; kind: PillKind }> = {
 };
 const when = (iso: string) => formatWhen(iso);
 const LEFT = "recipient_left";          // the server's code, not somebody's words (DEV-588)
+const LAPSED = "recipient_lapsed";      // likewise (DEV-605)
 
 /** Hand a patient's care to a named colleague, who accepts or declines (DEV-380, DEV-383). */
 export function Handoffs() {
@@ -108,7 +109,7 @@ export function Handoffs() {
             <div key={h.id} className="appt">
               <div className="info">
                 <b>{t("clin.hand.toLine", { patient: h.patient_name || t("clin.hand.aPatient"), to: h.to_name ?? "" })} <Pill kind={STATE[h.state].kind}>{t((h.state === "timed_out" || h.state === "declined") && h.decline_reason === LEFT ? "clin.hand.cameBack" : STATE[h.state].text)}</Pill></b>
-                <small>{t("clin.hand.nowWith", { who: h.holder_name || t("clin.hand.you") })}{h.decline_reason === LEFT ? ` ${t("clin.hand.recipientLeft")}` : h.decline_reason ? ` ${t("clin.hand.reasonGiven", { reason: h.decline_reason })}` : ""}</small>
+                <small>{t("clin.hand.nowWith", { who: h.holder_name || t("clin.hand.you") })}{h.decline_reason === LEFT ? ` ${t("clin.hand.recipientLeft")}` : h.decline_reason === LAPSED ? ` ${t("clin.hand.recipientLapsed")}` : h.decline_reason ? ` ${t("clin.hand.reasonGiven", { reason: h.decline_reason })}` : ""}</small>
               </div>
               {h.state === "offered" && <button className="btn ghost" disabled={busy} onClick={() => void run(() => handoffStep(h.id, "cancel"))}>{t("clin.hand.withdraw")}</button>}
             </div>

@@ -28,6 +28,7 @@ NOT_BUILT: frozenset[str] = frozenset()
 EVIDENCE_KINDS = ("legal", "dpia", "cyber", "clinical")
 EVIDENCE_STATES = ("PENDING", "PROVIDED", "NOT_APPLICABLE_REVIEW_NEEDED")
 REQUIRED_TO_SIGN = ("legal", "dpia", "cyber")      # clinical may be "needs review", never PENDING
+SCHEMA_VERSION = 1
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
 _SLUG = re.compile(r"^[a-z][a-z0-9-]{2,60}$")
 _SERVICE = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
@@ -35,6 +36,8 @@ _NUMBER = re.compile(r"^\+?[0-9]{2,15}$")
 _LANGUAGE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2})?$")
 _BASE_LANGUAGE = re.compile(r"^[a-z]{2,3}$")
 MAX_WORDINGS, WORDING_LENGTH = 20, (10, 600)
+_PHONE = re.compile(r"^\+?[0-9][0-9 -]{0,22}$")
+MAX_ALTERNATIVES, NAME_LENGTH = 5, (3, 80)
 
 
 def _bad(field: str) -> ZoikoError:
@@ -48,29 +51,6 @@ def check_identity(pack_ref: str, country: str, service: str) -> None:
         raise _bad("country")
     if not _SERVICE.match(service or ""):
         raise _bad("service")
-
-
-MAX_ALTERNATIVES, LABEL_LENGTH = 5, (3, 60)
-
-
-def _alternatives(given: Any) -> list[dict[str, str]]:
-    """GHE-08 AT47 (DEV-654): approved other numbers for when the emergency number cannot be used
-    or is not the right one (a crisis line, a non-emergency medical line), each a short plain label
-    and a number, in the order to show them. A qualified person approves them with the pack."""
-    if not isinstance(given, list) or len(given) > MAX_ALTERNATIVES:
-        raise _bad("settings.emergency_alternatives")
-    out = []
-    for item in given:
-        if not isinstance(item, dict) or set(item) != {"label", "number"}:
-            raise _bad("settings.emergency_alternatives")
-        label = " ".join(str(item["label"]).split())
-        number = str(item["number"]).replace(" ", "")
-        if (not LABEL_LENGTH[0] <= len(label) <= LABEL_LENGTH[1]
-                or any(ch in "<>{}" or not ch.isprintable() for ch in label)
-                or not _NUMBER.match(number)):
-            raise _bad("settings.emergency_alternatives")
-        out.append({"label": label, "number": number})
-    return out
 
 
 def _wordings(given: Any) -> dict[str, str]:
@@ -91,26 +71,44 @@ def _wordings(given: Any) -> dict[str, str]:
     return out
 
 
-# GHE-13 AT-11 (DEV-659): the manifest shapes this code understands. A pack written for a later
-# (or unknown) shape is refused whole, never read as if it were this one. No version stated means
-# version 1, the shape every pack signed so far has.
-SCHEMA_VERSIONS = frozenset({1})
+def _alternatives(given: Any) -> list[dict[str, str]]:
+    """Who else to call when the emergency number cannot be reached (GHE-08 AT47, DEV-606): a name
+    and a phone number each, written or approved by a qualified person."""
+    bad = _bad("settings.emergency_alternatives")
+    if not isinstance(given, list) or len(given) > MAX_ALTERNATIVES:
+        raise bad
+    out: list[dict[str, str]] = []
+    for item in given:
+        if (not isinstance(item, dict) or set(item) != {"name", "phone"}
+                or not all(isinstance(v, str) for v in item.values())):
+            raise bad
+        name, phone = " ".join(item["name"].split()), " ".join(item["phone"].split())
+        digits = sum(ch.isdigit() for ch in phone)
+        if (not NAME_LENGTH[0] <= len(name) <= NAME_LENGTH[1]
+                or any(ch in "<>{}" or not ch.isprintable() and ch not in "\u200c\u200d\u200e\u200f"
+                       for ch in name)
+                or not _PHONE.match(phone) or not 2 <= digits <= 15
+                or any(one["phone"] == phone for one in out)):
+            raise bad
+        out.append({"name": name, "phone": phone})
+    return out
 
 
 def normalize(raw: Any) -> dict[str, Any]:
-    """Return the manifest in one canonical shape, or refuse it. Unknown keys are refused, and so
-    is a schema version this code does not support (AT-11)."""
-    if not isinstance(raw, dict) or set(raw) - {
-            "settings", "capabilities", "evidence", "validity", "schema_version"}:
+    """Return the manifest in one canonical shape, or refuse it. Unknown keys are refused."""
+    if not isinstance(raw, dict) or set(raw) - {"schema_version", "settings", "capabilities",
+                                                "evidence", "validity"}:
         raise _bad("manifest")
-    version = raw.get("schema_version", 1)
-    if isinstance(version, bool) or not isinstance(version, int) or version not in SCHEMA_VERSIONS:
+    # AT-11: a pack written for a later shape is refused, not half understood. Version 1 is what
+    # an unmarked pack is, and is not kept, so packs signed before keep their fingerprint.
+    version = raw.get("schema_version", SCHEMA_VERSION)
+    if type(version) is not int or version != SCHEMA_VERSION:
         raise _bad("schema_version")
     settings = raw.get("settings") or {}
     if not isinstance(settings, dict) or set(settings) - {
         "data_request_days", "emergency_number", "default_language", "time_zone", "emergency_text",
         "min_group",                    # GHE-16 TC55 (DEV-652): smallest group a count may show
-        "emergency_alternatives",       # GHE-08 AT47 (DEV-654): other numbers to call
+        "emergency_alternatives",
     }:
         raise _bad("settings")
     alternatives = _alternatives(settings.get("emergency_alternatives") or [])
@@ -129,6 +127,7 @@ def normalize(raw: Any) -> dict[str, Any]:
     if language and not _LANGUAGE.match(str(language)):
         raise _bad("settings.default_language")
     wordings = _wordings(settings.get("emergency_text") or {})
+    alternatives = _alternatives(settings.get("emergency_alternatives") or [])
     zone = settings.get("time_zone") or ""
     if zone:
         try:
@@ -192,9 +191,10 @@ def ready_to_sign(manifest: dict[str, Any]) -> list[str]:
     own = (settings.get("default_language") or "").split("-")[0]
     if own and own != "en" and own not in wordings:
         missing.append("settings.emergency_text")   # DEV-591: not live without it in its language
-    if wordings and manifest["evidence"]["clinical"] != "PROVIDED":
+    approvable = wordings or settings.get("emergency_alternatives")
+    if approvable and manifest["evidence"]["clinical"] != "PROVIDED":
         if "evidence.clinical" not in missing:
-            missing.append("evidence.clinical")     # health wording needs a qualified approval
+            missing.append("evidence.clinical")     # health content needs a qualified approval
     return missing
 
 

@@ -50,6 +50,15 @@ function summary(lead: string, m: MergeInfo): string {
 }
 
 const when = (iso: string) => formatWhen(iso);
+const KINDS: Record<string, MessageKey> = {
+  "scheduling.Booking": "ops.matches.kindBooking", "messaging.Thread": "ops.matches.kindMessages",
+  "coverage.Coverage": "ops.matches.kindCoverage", "referral.Referral": "ops.matches.kindReferral",
+  "waitlist.WaitEntry": "ops.matches.kindWaiting", "clinicalnote.ClinicalNote": "ops.matches.kindNotes",
+  "clinicalref.ClinicalReference": "ops.matches.kindReferences",
+  "medication.Prescription": "ops.matches.kindPrescriptions", "careplan.CarePlan": "ops.matches.kindCarePlans",
+  "exchange.ExchangeRequest": "ops.matches.kindExchange", "claim.Claim": "ops.matches.kindClaims",
+  "billing.Invoice": "ops.matches.kindBills",
+};
 const isOpen = (c: MatchCase) => c.state === "possible_match" || c.state === "matched_pending_auth" || c.state === "split_review";
 
 export function Matches() {
@@ -136,7 +145,20 @@ function Case({ c, canDecide, canAuthorize, busy, run, combine, undo }: {
           {c.critical && <>{" "}<Pill kind="bad">{t("ops.matches.criticalPill")}</Pill></>}</b>
         <small>{t("ops.matches.openedAt", { at: when(c.created_at) })}{c.recheck_requested && t("ops.matches.recheckAsked")}</small>
         {merged && c.merge && <small>{summary(t("ops.matches.mergedShort"), c.merge)}</small>}
+        {c.repair?.checked_at && <small>{t("ops.matches.repairCheckedBy", { who: c.repair.checked_by, at: when(c.repair.checked_at) })}</small>}
       </div>
+      {c.repair && !c.repair.checked_at && (
+        <div className="notice" role="status">
+          {t("ops.matches.repairLead", { ref: c.repair.kept })}
+          <ul>{Object.entries(c.repair.added).map(([kind, count]) => (
+            <li key={kind}>{t("ops.matches.repairLine", { kind: t(KINDS[kind] ?? "ops.matches.kindOther"), count })}</li>
+          ))}</ul>
+          {canDecide && (
+            <button className="btn" disabled={busy} onClick={() => void run(c.public_id, "records_checked", "", t("ops.matches.repairSaved"))}>
+              {t("ops.matches.repairDone")}<span className="sr-only">{t("ops.matches.srParen", { label })}</span></button>
+          )}
+        </div>
+      )}
       <div className="table-wrap">
         <table>
           <caption className="sr-only">{t("ops.matches.compareCaption", { label })}</caption>

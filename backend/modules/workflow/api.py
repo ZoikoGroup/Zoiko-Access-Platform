@@ -7,7 +7,6 @@ from . import critical_cover, departures, handoffs
 from .history import item_history
 from .services import (
     MAX_CLOSED_DAYS,
-    cancellation_to_send,
     claim,
     list_closed,
     list_items,
@@ -22,7 +21,6 @@ __all__ = [
     "critical_cover", "departures", "handoffs",
     "MAX_CLOSED_DAYS", "claim", "item_history", "list_closed", "list_items",
     "partner_told", "register_subscribers", "release",
-    "cancellation_to_send",                                   # WF-T27, DEV-649
     "release_all_held_by",                                    # TC11, DEV-436
     "open_count",                                             # D-09, DEV-478
 ]

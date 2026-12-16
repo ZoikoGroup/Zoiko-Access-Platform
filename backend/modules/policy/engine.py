@@ -275,6 +275,7 @@ def decide_each(
                 object_ref=row.public_id,
                 outcome=AuditOutcome.ALLOWED if row.allowed else AuditOutcome.DENIED,
                 reason_code=row.reason_code,
+                details={"scope": row.operation},        # what was asked for (GHE-13 T-49)
                 purpose_code=purpose_code[:32] if purpose_code in PURPOSES else "",
                 policy_digest=POLICY_DIGEST,
             )

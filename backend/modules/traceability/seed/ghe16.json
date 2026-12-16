@@ -148,24 +148,24 @@
   "req_id": "TC19",
   "group": "Acceptance",
   "title": "Vendor sends signed callback with invalid signature",
-  "status": "partly",
-  "evidence": "The signed-message mechanism refuses a bad signature (test_partner_events.py), but there is no communications vendor."
+  "status": "met",
+  "evidence": "A text receipt with a wrong or missing signature is refused and changes nothing (test_text_receipts.py); a partner message with a bad signature is refused (test_partner_events.py)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC20",
   "group": "Acceptance",
   "title": "Callback replay with reused nonce",
-  "status": "partly",
-  "evidence": "A repeated delivery id is stored once and a reused id with new content is refused (test_partner_events.py); no vendor callbacks."
+  "status": "met",
+  "evidence": "A repeated receipt changes nothing (test_text_receipts.py), and a repeated partner delivery id is stored once, or refused when its content differs (test_partner_events.py)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC21",
   "group": "Acceptance",
   "title": "Receipt arrives out of order / delayed",
-  "status": "partly",
-  "evidence": "Twilio's delivery receipts for texts are accepted only with a valid Twilio signature over the exact public address and fields; a receipt only ever moves a text forward (a late \"sent\" after \"delivered\" changes nothing), repeats change nothing, and unknown messages are ignored without saying so (DEV-199, test_text_receipts.py). E-mail has no receipts: \"accepted by the mail server\" is all that is recorded."
+  "status": "met",
+  "evidence": "A late receipt never moves a text backwards, and receipts need a valid signature (test_text_receipts.py)."
  },
  {
   "source": "GHE-16",
@@ -372,8 +372,8 @@
   "req_id": "TC47",
   "group": "Acceptance",
   "title": "Recovery replays old webhook events",
-  "status": "partly",
-  "evidence": "Replayed partner deliveries are stored once (test_partner_events.py). There is no recovery replay."
+  "status": "met",
+  "evidence": "A replayed old message is refused as too old, and the same delivery signed again is stored once (test_trace_gaps.py)."
  },
  {
   "source": "GHE-16",

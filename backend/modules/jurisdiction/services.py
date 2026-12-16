@@ -17,7 +17,6 @@ Only Zoiko's own platform staff can use this. The steps and who may take them:
 from __future__ import annotations
 
 import datetime as dt
-import json
 from typing import Any
 
 from django.db import transaction
@@ -27,6 +26,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
+from modules.safety import api as safety
 
 from . import signing
 from .manifest import check_identity, fingerprint, normalize, ready_to_sign
@@ -55,15 +55,12 @@ def _expired(pack: CountryPack, today: dt.date) -> bool:
     return bool(expires) and dt.date.fromisoformat(str(expires)) < today
 
 
-EXPIRY_WARN_DAYS = 30      # warn this long before a pack's review date (AT-28, DEV-616)
-
-
-def _days_left(pack: CountryPack, today: dt.date) -> int | None:
+def days_left(pack: CountryPack, today: dt.date) -> int | None:
+    """Whole days until a signed pack's review date (negative once passed); None if not signed."""
     expires = (pack.manifest.get("validity") or {}).get("expires_on")
-    try:
-        return (dt.date.fromisoformat(str(expires)) - today).days if expires else None
-    except ValueError:
+    if pack.status != PackStatus.SIGNED or not expires:
         return None
+    return (dt.date.fromisoformat(str(expires)) - today).days
 
 
 def _in_force(pack: CountryPack, today: dt.date) -> bool:
@@ -72,10 +69,13 @@ def _in_force(pack: CountryPack, today: dt.date) -> bool:
     return not _expired(pack, today) and signing.is_valid(pack)
 
 
+def _asked(pack: CountryPack) -> list[str]:
+    return sorted(n for n, v in pack.manifest.get("capabilities", {}).items() if v)
+
+
 def pack_dict(pack: CountryPack, clock: Clock | None = None) -> dict[str, Any]:
     approvals = {a.role: a for a in PackApproval.objects.filter(pack=pack, **_scope())}
     today = utc_now(clock).date()
-    left = _days_left(pack, today) if pack.status == PackStatus.SIGNED else None
     return {
         "public_id": pack.public_id, "pack_ref": pack.pack_ref, "country": pack.country,
         "service": pack.service, "revision": pack.revision, "status": pack.status,
@@ -83,11 +83,12 @@ def pack_dict(pack: CountryPack, clock: Clock | None = None) -> dict[str, Any]:
         "author": pack.author_ref, "note": pack.note, "created_at": pack.created_at.isoformat(),
         "approvals": {r: {"by": a.approver_ref, "at": a.created_at.isoformat()}
                       for r, a in approvals.items()},
+        # Capabilities it asks for whose purpose has no approved statement (DEV-612).
+        "no_purpose": safety.missing_for(_asked(pack)),
         "missing": ready_to_sign(pack.manifest) if pack.status in (
             PackStatus.DRAFT, PackStatus.VALIDATED) else [],
         "expired": pack.status == PackStatus.SIGNED and _expired(pack, today),
-        "days_left": left,
-        "expires_soon": left is not None and 0 <= left <= EXPIRY_WARN_DAYS,
+        "days_left": days_left(pack, today),                 # AT-28 (DEV-604)
         "signature": {"key_id": pack.signing_key_id, "valid": signing.is_valid(pack)}
         if pack.status == PackStatus.SIGNED else None,
     }
@@ -108,7 +109,7 @@ def _check(decision: policy.Decision, actor: str, operation: str, org: str | Non
 def _features(pack: CountryPack) -> dict[str, Any]:
     """GHE-08 AT53 (DEV-492): which features the pack asks to switch on, for which country, so the
     audit trail shows what was requested and approved, not only that a pack moved."""
-    asked = sorted(n for n, v in pack.manifest.get("capabilities", {}).items() if v)
+    asked = _asked(pack)
     # Audit details are flat (foundation.payloads): one key per feature, never a list.
     return {"country": pack.country, "revision": pack.revision, "asks_count": len(asked),
             **{f"asks_{name}": True for name in asked}}
@@ -262,6 +263,10 @@ def approve(
             return pack_dict(row)                               # repeating it is harmless
         if any(a.approver_ref == actor_public_id for a in existing):
             raise ZoikoError(ErrorCode.POLICY_DENIED)          # two different people
+        # GHE-08 AT01 (DEV-612): nothing is switched on whose purpose nobody has stated.
+        unknown = safety.missing_for(_asked(row))
+        if unknown:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[f"purpose.{c}" for c in unknown])
         PackApproval(pack=row, role=role, approver_ref=actor_public_id,
                      content_hash=row.content_hash, **_scope()).save()
         record(actor_ref=actor_public_id, action=f"jurisdiction.approved_{role}",
@@ -427,18 +432,20 @@ def emergency_number(country: str, clock: Clock | None = None) -> tuple[str, str
 
 
 def emergency_alternatives(country: str, clock: Clock | None = None) -> list[dict[str, str]]:
-    """GHE-08 AT47 (DEV-654): the other numbers SIGNED, unexpired packs for this country approve,
-    in their order. Packs that state different lists give none: a wrong number in a crisis is
-    worse than none, so nothing is merged or guessed. Platform tenant bound."""
+    """Who else to call, as the signed, unexpired packs for this country that list anyone state it
+    (GHE-08 AT47, DEV-606). Packs that list different numbers give no list, as for the emergency
+    number itself. Platform tenant bound."""
     if not country:
         return []
     today = utc_now(clock).date()
-    stated = {
-        json.dumps(p.manifest["settings"]["emergency_alternatives"], sort_keys=True)
-        for p in CountryPack.objects.filter(country=country, status=PackStatus.SIGNED, **_scope())
-        if p.manifest["settings"].get("emergency_alternatives") and _in_force(p, today)
-    }
-    return json.loads(stated.pop()) if len(stated) == 1 else []
+    listed = [p.manifest["settings"]["emergency_alternatives"]
+              for p in CountryPack.objects.filter(
+                  country=country, status=PackStatus.SIGNED, **_scope()
+              ).order_by("pack_ref", "-revision")
+              if p.manifest["settings"].get("emergency_alternatives") and _in_force(p, today)]
+    if len({frozenset(one["phone"] for one in entries) for entries in listed}) != 1:
+        return []
+    return [dict(one) for one in listed[0]]
 
 
 def emergency_text(country: str, languages: list[str],
@@ -500,6 +507,8 @@ def enabled_capabilities(country: str, clock: Clock | None = None) -> frozenset[
     for p in newest.values():
         if p.status == PackStatus.SIGNED and _in_force(p, today):
             on |= {name for name, value in p.manifest["capabilities"].items() if value}
+    if on:      # a statement that was withdrawn takes its capability with it (AT01, DEV-612)
+        on -= set(safety.retired_for(sorted(on)))
     return frozenset(on)
 
 
@@ -593,6 +602,20 @@ def get_pack(ref: str) -> dict[str, Any]:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     return pack_dict(found)
 
+
+
+def users_allowed(capability: str) -> frozenset[str]:
+    """The roles a capability is limited to by its approved statement (GHE-08 AT07). Empty: no
+    limit. Read in the platform's space, safe inside a customer's transaction."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if platform is None:
+        return frozenset()
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return safety.users_of(capability)
 
 
 def customer_capabilities(tenant_id: Any, clock: Clock | None = None) -> frozenset[str]:

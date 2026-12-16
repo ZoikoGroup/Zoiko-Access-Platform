@@ -8,6 +8,7 @@ import {
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, Table } from "../ui";
 import { NoStaff } from "./Appointments";
+import { checkedText, SettleByHand } from "../SettleByHand";
 
 const STATE: Record<PartnerOperation["state"], { textKey: MessageKey; kind: "ok" | "warn" | "bad" | "info" }> = {
   pending: { textKey: "ops.psys.statePending", kind: "info" },
@@ -98,11 +99,9 @@ function Circuits() {
   );
 }
 
-function Actions({ op, onDone }: { op: PartnerOperation; onDone: () => void }) {
+function Actions({ op, onDone, onSettle }: { op: PartnerOperation; onDone: () => void; onSettle: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [how, setHow] = useState("");
-  const ready = how.trim().length >= 5;          // T-63: say how you checked before settling
   async function run(work: () => Promise<unknown>) {
     setBusy(true); setError("");
     try { await work(); onDone(); }
@@ -111,25 +110,40 @@ function Actions({ op, onDone }: { op: PartnerOperation; onDone: () => void }) {
   }
   return (
     <span>
-      {op.state === "dead" && op.last_code !== "connector_suspended" && <button className="btn" disabled={busy} onClick={() => void run(() => redriveOperation(op.public_id))}>{t("ops.integ.tryAgain")}</button>}{" "}
-      <input value={how} maxLength={200} aria-label={t("ops.exc.howLabel")} placeholder={t("ops.exc.howPlaceholder")}
-        onChange={(e) => setHow(e.target.value)} />{" "}
-      <button className="btn ghost" disabled={busy || !ready} title={t("ops.psys.resolveTitle")}
-        onClick={() => void run(() => resolveOperation(op.public_id, "confirmed", how.trim()))}>{t("ops.psys.partnerSaysDone")}</button>{" "}
-      <button className="btn ghost" disabled={busy || !ready} onClick={() => void run(() => resolveOperation(op.public_id, "rejected", how.trim()))}>{t("ops.psys.partnerSaysNo")}</button>
+      {op.state === "dead" && op.last_code !== "connector_suspended" && op.last_code !== "market_off" && <button className="btn" disabled={busy} onClick={() => void run(() => redriveOperation(op.public_id))}>{t("ops.integ.tryAgain")}</button>}{" "}
+      <button className="btn ghost" disabled={busy} onClick={onSettle}>{t("ops.exc.settle")}</button>
       {error && <span className="error" role="alert"> {error}</span>}
     </span>
+  );
+}
+
+/** The settle form sits under the table, where it has the full width on a small screen. */
+function Settle({ op, onClose, onDone }: { op: PartnerOperation; onClose: () => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function settle(outcome: "confirmed" | "rejected", how: string, reference: string) {
+    setBusy(true); setError("");
+    try { await resolveOperation(op.public_id, outcome, how, reference); onDone(); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); setBusy(false); }
+  }
+  return (
+    <>
+      <SettleByHand label={`${op.operation_type} ${op.subject_ref}`} busy={busy} onCancel={onClose}
+        onSettle={(o, how, reference) => void settle(o, how, reference)} />
+      {error && <div className="error" role="alert">{error}</div>}
+    </>
   );
 }
 
 export function PartnerSystems({ staff }: { staff: Staff | null }) {
   const [version, setVersion] = useState(0);
   const result = useLoad(getPartnerOperations, 30_000, version);
+  const [settling, setSettling] = useState("");
   if (!staff) return <NoStaff />;
   const row = (op: PartnerOperation, act: boolean) => [
-    op.operation_type, <Pill key="s" kind={STATE[op.state].kind}>{t(STATE[op.state].textKey)}</Pill>,
-    `${t("ops.psys.triesCount", { attempts: op.attempts })}${op.polls ? t("ops.psys.askedTimes", { polls: op.polls }) : ""}`, op.last_code === "connector_suspended" ? t("ops.psys.suspendedByZoiko") : op.last_code || op.last_error || "",
-    when(op.created_at), act ? <Actions key="a" op={op} onDone={() => setVersion((v) => v + 1)} /> : "",
+    op.operation_type, <Pill key="s" kind={op.settled ? "warn" : STATE[op.state].kind}>{op.settled ? t(op.state === "confirmed" ? "ops.psys.doneByHand" : "ops.psys.refusedByHand") : t(STATE[op.state].textKey)}</Pill>,
+    `${t("ops.psys.triesCount", { attempts: op.attempts })}${op.polls ? t("ops.psys.askedTimes", { polls: op.polls }) : ""}`, op.settled ? checkedText(op.settled) : op.last_code === "connector_suspended" ? t("ops.psys.suspendedByZoiko") : op.last_code === "market_off" ? t("ops.psys.marketOff") : op.last_code === "connector_changed" ? t("ops.psys.changed") : op.last_code || op.last_error || "",
+    when(op.created_at), act ? <Actions key="a" op={op} onDone={() => setVersion((v) => v + 1)} onSettle={() => setSettling(op.public_id)} /> : "",
   ];
   return (
     <>
@@ -146,6 +160,10 @@ export function PartnerSystems({ staff }: { staff: Staff | null }) {
               <Card title={t("ops.engine.needsPersonTitle", { count: r.attention.length })} sub={t("ops.psys.needsPersonSub")}>
                 <Table headers={[t("ops.psys.colWhat"), t("ops.psys.colState"), t("ops.psys.colTries"), t("ops.psys.colLastCode"), t("ops.psys.colAsked"), ""]} empty={t("ops.psys.nothingNeedsPerson")}
                   rows={r.attention.map((op) => row(op, r.can_act))} />
+                {r.attention.filter((op) => op.public_id === settling).map((op) => (
+                  <Settle key={op.public_id} op={op} onClose={() => setSettling("")}
+                    onDone={() => { setSettling(""); setVersion((v) => v + 1); }} />
+                ))}
               </Card>
               <Card title={t("ops.psys.waitingPartnerTitle", { count: r.waiting.length })}>
                 <Table headers={[t("ops.psys.colWhat"), t("ops.psys.colState"), t("ops.psys.colTries"), t("ops.psys.colLastCode"), t("ops.psys.colAsked"), ""]} empty={t("ops.psys.nothingWaiting")}

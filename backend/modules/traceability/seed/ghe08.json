@@ -4,8 +4,8 @@
   "req_id": "AT01",
   "group": "Acceptance",
   "title": "Unknown intended purpose -> block enable; no default classification.",
-  "status": "partly",
-  "evidence": "Each capability needs a written intended-purpose statement with a class someone had to choose (there is no default), approved by a safety officer who did not write it; a release cannot be authorised for a country while any of its capabilities has none (DEV-184, test_purposes.py, test_readiness.py). A country pack can still switch a capability on without one, and nothing stops a statement being out of date."
+  "status": "met",
+  "evidence": "Each capability needs a written intended-purpose statement with a class someone had to choose (there is no default), approved by a safety officer who did not write it. A country pack cannot be approved while any capability it switches on has none, and withdrawing a statement switches that capability off (DEV-612, test_packs.py); a release cannot be authorised either (DEV-184, test_purposes.py, test_readiness.py)."
  },
  {
   "source": "GHE-08",
@@ -53,7 +53,7 @@
   "group": "Acceptance",
   "title": "Unapproved use population, clinician specialty or intended user blocked.",
   "status": "partly",
-  "evidence": "Each capability states its intended users in an approved statement (test_purposes.py, DEV-184). Nothing blocks a user outside them."
+  "evidence": "An approved statement can name the roles that may use a capability, and a real server refuses everyone else (test_intended_users.py, DEV-620). Patient population and clinician specialty are not modelled."
  },
  {
   "source": "GHE-08",
@@ -84,8 +84,8 @@
   "req_id": "AT11",
   "group": "Acceptance",
   "title": "Revoked clinical professional cannot review/attest.",
-  "status": "partly",
-  "evidence": "A revoked doctor privilege is handled for referrals (test_referral_privilege.py). Review attestations do not check a credential."
+  "status": "met",
+  "evidence": "Where a clinic enforces credentials, a doctor with no checked registration in force cannot sign a note, attest a record, move a workflow to clinically reviewed, review a result, decide a disputed result or a referral, refer, prescribe, send an order, set care plan goals or accept a handoff (DEV-487, DEV-607, test_revoked_attestation.py, robot 51). Stopping an unsent prescription is still allowed. A clinic that does not enforce credentials is not checked."
  },
  {
   "source": "GHE-08",
@@ -268,8 +268,8 @@
   "req_id": "AT34",
   "group": "Acceptance",
   "title": "Immediate suspend blocks already queued sensitive actions.",
-  "status": "partly",
-  "evidence": "A suspended partner or pack stops applying at the next request (test_partner_events.py, test_packs.py). Already-queued actions are not cancelled."
+  "status": "met",
+  "evidence": "A suspension also stops what was already queued: operations for a suspended connector go to the clinic (DEV-602); booking questions not yet sent when the country pack is suspended do the same; a suspended customer's webhooks wait until it is reinstated; and a patient cannot agree to share their details on an order that is on hold or whose market is off (DEV-608, test_connector_suspension.py, test_suspend_queued.py, robot 52). Calls already sent to a partner are still asked about."
  },
  {
   "source": "GHE-08",
@@ -380,8 +380,8 @@
   "req_id": "AT48",
   "group": "Acceptance",
   "title": "Partner-offboard withdraws feature access and preserves evidence.",
-  "status": "partly",
-  "evidence": "test_partner_events.py: a revoked partner keeps its history and is refused at once."
+  "status": "met",
+  "evidence": "A revoked partner is final and refused at once, and its history is kept (test_partner_events.py)."
  },
  {
   "source": "GHE-08",

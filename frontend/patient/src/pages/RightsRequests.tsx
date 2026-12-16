@@ -4,11 +4,12 @@ import type { MessageKey } from "@shared/locales/en";
 import { ApiError, fileRights, getRights, withdrawRights, type RightsRequest } from "../api";
 import { Card, Pill } from "../ui";
 
-// The seven kinds of request the specification lists (GHE-06, data rights). Keys only: the words
+// The kinds of request the specification lists (GHE-06, data rights). Keys only: the words
 // are looked up when the screen is drawn, in the chosen language.
 const TYPES: [string, MessageKey][] = [
   ["access", "rights.type.access"],
   ["correction", "rights.type.correction"],
+  ["identity", "rights.type.identity"],
   ["portability", "rights.type.portability"],
   ["restriction", "rights.type.restriction"],
   ["objection", "rights.type.objection"],

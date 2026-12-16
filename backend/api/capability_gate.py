@@ -126,6 +126,7 @@ UNGATED: dict[str, str] = {
         "my/phone-check/confirm", "my/contact-problem",
         "my/emergency")},
     **{r: _PUBLIC for r in ("openapi.json", "asyncapi.json", "version")},
+    "service-notices": "Zoiko telling its customers a fault is fixed: no patient data",
     # DEV-451: the public website's demo form, and which clinics let patients sign up themselves.
     **{r: "the public website: no account, no patient data" for r in (
         "public/inquiries", "public/clinics", "public/capabilities")},
@@ -185,7 +186,6 @@ UNGATED: dict[str, str] = {
         "staff/alert-phone/confirm", "staff/work", "staff/work/<str:item_id>/claim",
         "staff/work/<str:item_id>/history", "staff/work/<str:item_id>/release",
         "staff/work/<str:item_id>/partner-told",      # DEV-589: tidying up after a cancellation
-        "staff/work/<str:item_id>/send-cancel",       # DEV-649: tell the booking system it is off
         "staff/workflows", "staff/workflows/<str:instance_id>",
         "staff/workflows/<str:instance_id>/closure-export",                   # WF-T34
         "staff/workflows/<str:instance_id>/<str:step>", "staff/workflows/definitions",
@@ -330,7 +330,13 @@ def check(request: HttpRequest, auth: trust.Authenticated) -> None:
     if needed is None:
         return
     if needed in jurisdiction.customer_capabilities(auth.context.tenant_id):
-        return
+        users = jurisdiction.users_allowed(needed)      # GHE-08 AT07: who it was approved for
+        if not users or users & set(auth.roles):
+            return
+        if current == REPORT:
+            log.warning("pack_gating would_refuse user capability=%s route=%s", needed, route)
+            return
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=[needed])
     if current == REPORT:
         log.warning("pack_gating would_refuse capability=%s route=%s", needed, route)
         return

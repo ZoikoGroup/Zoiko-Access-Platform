@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { HeldResults } from "./SafetyCards";
+import { checkedText, SettleByHand } from "../SettleByHand";
 import {
   getConnectorHistory, getExceptions, redriveOperation, resolveOperation,
 } from "../api";
@@ -31,7 +32,6 @@ const EVENT: Record<string, MessageKey> = {
 const DOUBT: Record<string, MessageKey> = {
   unknown: "ops.exc.fromUnknown", dead: "ops.exc.fromDead", held: "ops.exc.fromHeld",
 };
-const NOTE_MIN = 5;
 
 /** T-63: a person's settlement keeps the doubt it came from and how it was checked. */
 function settledLine(op: ConnectorOp): string {
@@ -91,7 +91,7 @@ function View({ data, onChanged }: { data: ExceptionsData; onChanged: () => void
           {attention.map((op) => (
             <AttentionRow key={op.public_id} op={op} canAct={data.can_act} busy={busy === op.public_id}
               onRedrive={() => void run(op.public_id, () => redriveOperation(op.public_id), t("ops.exc.putBack"))}
-              onSettle={(o, how) => void run(op.public_id, () => resolveOperation(op.public_id, o, how),
+              onSettle={(o, how, reference) => void run(op.public_id, () => resolveOperation(op.public_id, o, how, reference),
                 o === "confirmed" ? t("ops.exc.recordedConfirmed") : t("ops.exc.recordedRefused"))} />
           ))}
         </Card>
@@ -111,7 +111,7 @@ function View({ data, onChanged }: { data: ExceptionsData; onChanged: () => void
             <div key={op.public_id} className="appt">
               <div className="info">
                 <b>{op.operation_type} <small>{t("ops.exc.for", { ref: op.subject_ref })}</small></b>
-                <small>{when(op.finished_at)}</small>
+                <small>{when(op.finished_at)}{op.settled ? ` · ${checkedText(op.settled)}` : ""}</small>
                 {op.settled_by_person && <small>{settledLine(op)}</small>}
               </div>
               <Pill kind={STATE[op.state].kind}>{outcome(op)}</Pill>
@@ -124,12 +124,10 @@ function View({ data, onChanged }: { data: ExceptionsData; onChanged: () => void
 }
 
 function AttentionRow({ op, canAct, busy, onRedrive, onSettle }: {
-  op: ConnectorOp; canAct: boolean; busy: boolean; onRedrive: () => void; onSettle: (o: "confirmed" | "rejected", how: string) => void;
+  op: ConnectorOp; canAct: boolean; busy: boolean; onRedrive: () => void; onSettle: (o: "confirmed" | "rejected", how: string, reference: string) => void;
 }) {
   const [showHistory, setShowHistory] = useState(false);
   const [settling, setSettling] = useState(false);
-  const [how, setHow] = useState("");
-  const ready = how.trim().length >= NOTE_MIN;
   const label = `${op.operation_type} ${t("ops.exc.for", { ref: op.subject_ref })}`;
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
@@ -158,20 +156,8 @@ function AttentionRow({ op, canAct, busy, onRedrive, onSettle }: {
         )}
       </div>
       {settling && (
-        <div className="notice" role="group" aria-label={t("ops.exc.settleLabel", { label })}>
-          {t("ops.exc.settleWarning")}
-          <label className="field">
-            <span>{t("ops.exc.howLabel")}</span>
-            <input value={how} maxLength={200} onChange={(e) => setHow(e.target.value)}
-              placeholder={t("ops.exc.howPlaceholder")} />
-            <small>{t("ops.exc.howHint")}</small>
-          </label>
-          <div className="form-row">
-            <button className="btn" disabled={busy || !ready} onClick={() => { setSettling(false); onSettle("confirmed", how.trim()); setHow(""); }}>{t("ops.exc.recordConfirmed")}</button>
-            <button className="btn" disabled={busy || !ready} onClick={() => { setSettling(false); onSettle("rejected", how.trim()); setHow(""); }}>{t("ops.exc.recordRefused")}</button>
-            <button className="btn ghost" onClick={() => setSettling(false)}>{t("ops.exc.cancel")}</button>
-          </div>
-        </div>
+        <SettleByHand label={label} busy={busy} onCancel={() => setSettling(false)}
+          onSettle={(o, how, reference) => { setSettling(false); onSettle(o, how, reference); }} />
       )}
       {showHistory && <History id={op.public_id} />}
     </div>
@@ -186,7 +172,7 @@ function History({ id }: { id: string }) {
         <b>{h.chain_ok ? t("ops.exc.chainOk") : t("ops.exc.chainBad", { step: h.bad_seq ?? "" })}</b>
         <ol>
           {h.events.map((e) => (
-            <li key={e.seq}>{when(e.occurred_at)}: {EVENT[e.event_type] ? t(EVENT[e.event_type]) : e.event_type}{e.code ? ` (${e.code})` : ""} {t("ops.exc.by", { who: e.by })}</li>
+            <li key={e.seq}>{when(e.occurred_at)}: {EVENT[e.event_type] ? t(EVENT[e.event_type]) : e.event_type}{e.code ? ` (${e.event_type === "resolved" && e.code.split(":").length === 3 ? checkedText({ checked_by: e.code.split(":")[1], reference: e.code.split(":")[2] }) : e.code})` : ""} {t("ops.exc.by", { who: e.by })}</li>
           ))}
         </ol>
       </div>

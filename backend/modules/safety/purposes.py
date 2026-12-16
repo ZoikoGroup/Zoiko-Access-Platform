@@ -34,11 +34,24 @@ def _text(value: object, field: str, low: int, high: int) -> str:
     return text
 
 
+# the roles that can be named as a capability's users (patients, carers, clinic and partner staff)
+USER_ROLES = ("R01", "R02", "R03", "R04", "R05", "R06", "R09", "R13")
+
+
+def users_of(capability: str) -> frozenset[str]:
+    """The roles the APPROVED statement limits this capability to (GHE-08 AT07). Empty: no limit.
+    Needs a bound tenant."""
+    row = IntendedPurpose.objects.filter(
+        capability=capability, status=PurposeStatus.APPROVED, **_scope()).first()
+    return frozenset(row.allowed_roles) if row else frozenset()
+
+
 def purpose_dict(p: IntendedPurpose) -> dict[str, Any]:
     return {
         "public_id": p.public_id, "capability": p.capability, "version": p.version,
         "statement": p.statement, "classification": p.classification,
         "intended_users": p.intended_users, "legal_manufacturer": p.legal_manufacturer,
+        "allowed_roles": p.allowed_roles,
         "status": p.status, "author_ref": p.author_ref, "approved_by_ref": p.approved_by_ref,
         "reclassifies": p.reclassifies, "reviews": 1 if p.first_reviewer_ref else 0,
         "reviews_needed": 2 if p.reclassifies else 1,
@@ -54,6 +67,7 @@ def list_purposes() -> list[dict[str, Any]]:
 def propose(
     *, capability: str, statement: object, classification: object, intended_users: object,
     legal_manufacturer: object, actor_ref: str, rto_minutes: object = None,
+    allowed_roles: object = None,
 ) -> dict[str, Any]:
     """A new version of the statement for one capability, as a proposal. The caller has checked
     that `capability` is a real one."""
@@ -61,6 +75,9 @@ def propose(
     if classification not in Classification.values:
         raise _bad("classification")
     users = _text(intended_users, "intended_users", 3, 200)
+    roles = [] if allowed_roles is None else allowed_roles
+    if not isinstance(roles, list) or not all(r in USER_ROLES for r in roles):
+        raise _bad("allowed_roles")
     maker = " ".join(legal_manufacturer.split()) if isinstance(legal_manufacturer, str) else ""
     if len(maker) > 120 or any(ord(ch) < 32 for ch in maker):
         raise _bad("legal_manufacturer")
@@ -76,6 +93,7 @@ def propose(
             capability=capability, version=(newest.version + 1) if newest else 1,
             statement=clean, classification=classification, intended_users=users,
             legal_manufacturer=maker, author_ref=actor_ref, rto_minutes=rto_minutes,
+            allowed_roles=sorted(set(roles)),
             reclassifies=approved is not None and approved.classification != classification,
             **_scope())
         record(actor_ref=actor_ref, action="safety.purpose_proposed", object_type="purpose",

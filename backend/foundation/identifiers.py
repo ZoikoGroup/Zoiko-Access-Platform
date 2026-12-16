@@ -290,7 +290,7 @@ FIELDS.update(dict.fromkeys((
     "responsible_ref", "reviewed_by_ref", "reviewer_ref", "set_by_ref", "signer_ref",
     "started_by_ref", "updated_by_ref", "viewer_ref", "withdrawn_by_ref",
     "enrolled_by_ref", "certified_by_ref", "live_by_ref",          # DEV-230
-    "merged_by_ref", "unmerged_by_ref",                            # identity merge
+    "merged_by_ref", "unmerged_by_ref", "added_checked_by_ref",   # identity merge (DEV-626)
     "prioritized_by_ref",                                          # waiting-list priority
     "uploaded_by_ref",                                             # message attachments
     "granted_by_ref",                                              # DEV-357

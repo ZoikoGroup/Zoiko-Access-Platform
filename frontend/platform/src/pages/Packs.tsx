@@ -60,6 +60,31 @@ function Wordings({ texts, onChange }: { texts: Record<string, string>; onChange
   );
 }
 
+/** Who else to call when the emergency number cannot be reached (DEV-606). */
+function Alternatives({ list, onChange }: { list: { name: string; phone: string }[]; onChange: (list: { name: string; phone: string }[]) => void }) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const ready = name.trim().length >= 3 && /^\+?[0-9][0-9 -]{0,22}$/.test(phone.trim())
+    && list.length < 5 && !list.some((x) => x.phone === phone.trim());
+  return (
+    <fieldset><legend>{t("plat.packs.alternatives")}</legend>
+      <small>{t("plat.packs.alternativesNote")}</small>
+      {list.map((one) => (
+        <div key={one.phone} style={{ overflowWrap: "anywhere" }}>
+          <bdi>{one.name}</bdi>: <bdi dir="ltr">{one.phone}</bdi>{" "}
+          <button type="button" className="btn ghost" onClick={() => onChange(list.filter((x) => x.phone !== one.phone))}>
+            {t("plat.packs.removeAlternative", { name: one.name })}
+          </button>
+        </div>
+      ))}
+      <label>{t("plat.packs.alternativeName")}<input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+      <label>{t("plat.packs.alternativePhone")}<input type="tel" value={phone} maxLength={24} onChange={(e) => setPhone(e.target.value)} /></label>
+      <button type="button" className="btn ghost" disabled={!ready}
+        onClick={() => { onChange([...list, { name: name.trim(), phone: phone.trim() }]); setName(""); setPhone(""); }}>{t("plat.packs.addAlternative")}</button>
+    </fieldset>
+  );
+}
+
 function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackManifest) => void }) {
   const set = (s: Partial<PackManifest["settings"]>) => onChange({ ...m, settings: { ...m.settings, ...s } });
   return (
@@ -70,6 +95,7 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
         <small>{t("plat.packs.minGroupSub")}</small>
       </label>
       <label>{t("plat.packs.emergencyNumber")}<input value={m.settings.emergency_number} onChange={(e) => set({ emergency_number: e.target.value })} placeholder="112" /></label>
+      <Alternatives list={m.settings.emergency_alternatives ?? []} onChange={(emergency_alternatives) => set({ emergency_alternatives })} />
       <label>{t("plat.packs.defaultLanguage")}<input value={m.settings.default_language} onChange={(e) => set({ default_language: e.target.value })} placeholder={t("plat.packs.enGb")} /></label>
       <label>{t("plat.packs.timeZone")}<input value={m.settings.time_zone} onChange={(e) => set({ time_zone: e.target.value })} placeholder={t("plat.packs.europeLondon")} /></label>
       <Wordings texts={m.settings.emergency_text ?? {}} onChange={(emergency_text) => set({ emergency_text })} />
@@ -117,11 +143,13 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">
-        <b>{p.country} · {p.pack_ref} (revision {p.revision}) <Pill kind={STATUS[p.status].kind}>{STATUS[p.status].text}</Pill>{p.expired && <> <Pill kind="bad">{t("plat.packs.reviewDatePassed")}</Pill></>}{p.expires_soon && <> <Pill kind="warn">{p.days_left === 0 ? t("plat.packs.reviewDateToday") : t("plat.packs.reviewDateClose", { days: p.days_left ?? 0 })}</Pill></>}{p.signature && !p.signature.valid && <> <Pill kind="bad">{t("plat.packs.signatureDoesNotMatch")}</Pill></>}</b>
+        <b>{p.country} · {p.pack_ref} (revision {p.revision}) <Pill kind={STATUS[p.status].kind}>{STATUS[p.status].text}</Pill>{p.expired && <> <Pill kind="bad">{t("plat.packs.reviewDatePassed")}</Pill></>}{p.days_left !== null && p.days_left >= 0 && p.days_left <= 30 && <> <Pill kind="warn">{t("plat.packs.reviewDueIn", { days: p.days_left })}</Pill></>}{p.signature && !p.signature.valid && <> <Pill kind="bad">{t("plat.packs.signatureDoesNotMatch")}</Pill></>}</b>
         <small>Written by {p.author}. Fingerprint {p.content_hash.slice(0, 12)}.{p.signature?.valid && t("plat.packs.signedWithKeyKey", { key_id: p.signature.key_id })}</small>
         <small>Data requests: {p.manifest.settings.data_request_days ? `${p.manifest.settings.data_request_days} days` : t("plat.packs.noDeadlineSet")}. Emergency number: {p.manifest.settings.emergency_number || t("ops.services.noMap")}. Review by {p.manifest.validity.expires_on ?? t("ops.services.noMap")}.</small>
         <small>{t("plat.packs.wordingLanguages", { list: Object.keys(p.manifest.settings.emergency_text ?? {}).join(", ") || t("plat.packs.englishOnly") })}</small>
+        {!!p.manifest.settings.emergency_alternatives?.length && <small style={{ overflowWrap: "anywhere" }}>{t("plat.packs.alternativeList", { list: p.manifest.settings.emergency_alternatives.map((x) => `${x.name} ${x.phone}`).join(", ") })}</small>}
         {p.missing.length > 0 && <small>{t("plat.packs.stillMissing", { list: p.missing.join(", ") })}</small>}
+        {p.status !== "retired" && p.no_purpose.length > 0 && <small style={{ color: "var(--bad)" }}>{t("plat.packs.noPurpose", { list: p.no_purpose.map((c) => c.replace(/_/g, " ")).join(", ") })}</small>}
         {Object.keys(p.approvals).length > 0 && <small>{t("plat.packs.approvedBy", { list: Object.entries(p.approvals).map(([r, a]) => `${r} (${a.by})`).join(", ") })}</small>}
         {p.note && <small>{t("plat.packs.lastNote", { note: p.note })}</small>}
         {error && <small style={{ color: "var(--bad)" }} role="alert">{error}</small>}
@@ -154,8 +182,8 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
         {canWrite && p.status === "draft" && !draft && <button className="btn ghost" disabled={busy} onClick={() => setDraft(p.manifest)}>{t("plat.packs.edit")}</button>}
         {canWrite && p.status === "draft" && <button className="btn ghost" disabled={busy || p.missing.length > 0} onClick={() => void run("validate")}>{t("plat.packs.markAsChecked")}</button>}
         {canWrite && p.status === "validated" && <button className="btn ghost" disabled={busy} onClick={() => void run("submit")}>{t("plat.packs.sendToTheReviewers")}</button>}
-        {canWrite && p.status === "expert_review" && !p.approvals.legal && <button className="btn" disabled={busy} onClick={() => void run("approve-legal")}>{t("plat.packs.approveLegal")}</button>}
-        {canAttest && p.status === "expert_review" && !p.approvals.clinical && <button className="btn" disabled={busy} onClick={() => void run("approve-clinical")}>{t("plat.packs.approveClinicalSafety")}</button>}
+        {canWrite && p.status === "expert_review" && !p.approvals.legal && <button className="btn" disabled={busy || p.no_purpose.length > 0} onClick={() => void run("approve-legal")}>{t("plat.packs.approveLegal")}</button>}
+        {canAttest && p.status === "expert_review" && !p.approvals.clinical && <button className="btn" disabled={busy || p.no_purpose.length > 0} onClick={() => void run("approve-clinical")}>{t("plat.packs.approveClinicalSafety")}</button>}
         {reviewer && ["validated", "expert_review", "signed"].includes(p.status) && (
           <>
             <input aria-label={t("plat.packs.reasonForPackRef", { pack_ref: p.pack_ref })} placeholder={t("plat.packs.reasonNeededToSend")} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />

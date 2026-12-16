@@ -90,3 +90,11 @@ def test_every_known_status_still_reads():
     for code, fhir_status in (("F", "final"), ("P", "preliminary"), ("C", "corrected"),
                               ("A", "amended"), ("X", "cancelled"), ("f", "final")):
         assert fhir.report_of(to_fhir(oru(status=code)))["status"] == fhir_status
+
+
+def test_an_acknowledgement_is_never_taken_as_a_result_or_acceptance():
+    """GHE-13 T-26: an HL7 ACK is refused before anything is read from it, so it cannot move a
+    request on. (Zoiko sends no HL7 messages, so there is no receipt of ours for it to update.)"""
+    ack = "MSH|^~\\&|LAB|F|ZOIKO|C|202601011200||ACK^R01|m1|P|2.5.1\rMSA|AA|m0\r"
+    with pytest.raises(Hl7Error, match="only ORU"):
+        to_fhir(ack)

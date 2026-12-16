@@ -8,6 +8,7 @@ from .services import (
     confirm_identity,
     file_request,
     get_case,
+    identity_challenged,
     lift_hold,
     list_cases,
     obligations,
@@ -18,6 +19,7 @@ from .services import (
     withdraw,
 )
 
-__all__ = ["close", "confirm_identity", "file_request", "get_case", "legal_holds", "lift_hold",
+__all__ = ["close", "confirm_identity", "file_request", "get_case", "identity_challenged",
+           "legal_holds", "lift_hold",
            "list_cases", "obligations", "open_count", "overdue_count", "place_hold", "start",
            "withdraw"]

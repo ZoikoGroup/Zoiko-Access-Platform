@@ -104,6 +104,7 @@ HARD_PROHIBITIONS: dict[str, frozenset[str]] = {
             "coverage",
             "evidence",
             "note",
+            "comms",        # TC12 (DEV-625): message threads carry health detail
         }
     ),
     # Support sees metadata only (07-roles-access-matrix): never message content either.
@@ -209,7 +210,6 @@ RULES: dict[str, dict[str, Rule]] = {
         "program": (_v("rw"), "ORG"),
         "billing": (_v("r"), "ORG"),
         "analytics": (_v("r"), "ORG"),
-        "comms": (_v("r"), "ORG"),
         "catalog": (_v("r"), "ANY"),
     },
     "R09": {

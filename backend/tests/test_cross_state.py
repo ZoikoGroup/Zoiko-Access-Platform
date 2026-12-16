@@ -104,6 +104,8 @@ def platform():
     w.staff("sam", "R11")          # author and support
     w.staff("tess", "R11")         # a second support officer
     w.staff("iyer", "R12")         # a safety officer
+    from tests.test_readiness import approve_purposes
+    approve_purposes(w)                      # a pack needs a stated purpose to be signed (DEV-612)
     return w
 
 
@@ -465,10 +467,8 @@ def work_snapshot(d):
 def test_the_work_table_covers_every_state_and_step():
     assert set(WORK_STATUS.values()) == set(Status.values)
     assert set(WORK_STATUS) == set(WORK_ALLOWED)
-    # "partner-told" and "send-cancel" (DEV-649) belong to one kind of item only: checked below
-    # and in test_cancel_partner.py
-    assert routes("staff/work/<str:item_id>/") - {"history"} == {
-        "claim", "release", "partner-told", "send-cancel"}
+    # "partner-told" belongs to one kind of item only: checked below
+    assert routes("staff/work/<str:item_id>/") - {"history"} == {"claim", "release", "partner-told"}
     assert {a.removeprefix("close_") for a in WORK_ACTIONS if a.startswith("close_")} == (
         set(Status.values) - {"open"})
     check_table(WORK_ALLOWED, WORK_ACTIONS)

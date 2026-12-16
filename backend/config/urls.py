@@ -7,6 +7,8 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("api/v1/", include("api.urls")),
     # The public partner API (DEV-393): API keys, not people. Before the catch-all below.
     path("api/public/v1/", include("api.public_urls")),
+    # Careiko public chatbot (ZA-CHAT-004): anonymous, segregated, approved content only.
+    path("api/public/careiko/v1/", include("careiko.urls")),
 ]
 
 # Every API version, its state and successor (DEV-601). Then any other /api/public/<version>/ and

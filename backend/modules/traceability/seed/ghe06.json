@@ -92,8 +92,8 @@
   "req_id": "AT-12",
   "group": "Acceptance",
   "title": "Erroneous historical merge discovered",
-  "status": "partly",
-  "evidence": "A confirmed link can be sent back and split, and the decision history keeps every step and cannot be rewritten (DEV-180, test_identity.py). Only the decision is recorded: records are not actually merged or unmerged, so there is nothing downstream to repair."
+  "status": "met",
+  "evidence": "A confirmed duplicate is merged as a separate step and can be undone exactly; after an undo, staff see what was added to the kept record while the two were one, by kind, and record that they have checked it (test_identity_merge.py, robot 64, DEV-626)."
  },
  {
   "source": "GHE-06",
@@ -316,7 +316,7 @@
   "req_id": "AT-40",
   "group": "Acceptance",
   "title": "Patient challenges identity association",
-  "status": "partly",
-  "evidence": "A patient can say a result is not theirs and it is withheld (test_result_holds.py). Challenging which record a login is linked to is not built."
+  "status": "met",
+  "evidence": "A patient can report that something in their record is about someone else; the clinic gets it as a data request, and while it is open their results are held: not shown, not reviewable, and new lab reports wait for a person (test_identity_challenge.py, DEV-619). Correcting the record itself is done by the clinic."
  }
 ]

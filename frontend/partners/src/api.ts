@@ -402,3 +402,6 @@ export const authorizationStep = (id: string, step: "approve" | "decline" | "ask
 /** How the account page's security cards call the API as this person. */
 export const securityCall = <T,>(path: string, body?: unknown): Promise<T> =>
   v1<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
+
+export const getServiceNotices = async () =>
+  (await v1<{ notices: { day: string; notice: string }[] }>("service-notices")).notices;

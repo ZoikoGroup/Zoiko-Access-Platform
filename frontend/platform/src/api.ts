@@ -444,7 +444,7 @@ export const releaseStep = (id: string, step: "sign" | "veto" | "evaluate", body
   v1<{ release: ReleaseReadiness }>(`platform/readiness/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 
 export interface PackManifest {
-  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string>; min_group?: number };
+  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string>; min_group?: number; emergency_alternatives?: { name: string; phone: string }[] };
   capabilities: Record<string, boolean>;
   evidence: Record<string, string>;
   validity: { expires_on: string | null };
@@ -464,8 +464,8 @@ export interface PackRow {
   approvals: Record<string, { by: string; at: string }>;
   missing: string[];
   expired: boolean;
-  /** Days until a signed pack stops counting, and whether that is within 30 (AT-28, DEV-616). */
-  days_left?: number | null; expires_soon?: boolean;
+  days_left: number | null;                             // until the review date (DEV-604)
+  no_purpose: string[];                                 // asked for, with no approved statement (DEV-612)
   signature: { key_id: string; valid: boolean } | null;   // DEV-210: null unless signed
 }
 /** Per country with a pack: what a signed, current pack switches on now, and for how many customers. */
@@ -622,7 +622,7 @@ export const recordPartnerCheck = (customer: string, client: string, check: Part
 export interface PurposeRow {
   public_id: string; capability: string; version: number; statement: string;
   classification: "administrative" | "clinical_support" | "regulated";
-  intended_users: string; legal_manufacturer: string;
+  intended_users: string; legal_manufacturer: string; allowed_roles?: string[];
   status: "draft" | "approved" | "superseded" | "retired"; note: string; created_at: string;
   reclassifies: boolean; reviews: number; reviews_needed: number;
   rto_minutes: number | null;          // H-09 (DEV-471): recovery-time objective
@@ -630,7 +630,7 @@ export interface PurposeRow {
 export const getPurposes = async () => v1<{ purposes: PurposeRow[]; capabilities: string[] }>("platform/purposes");
 export const proposePurpose = (body: {
   capability: string; statement: string; classification: string; intended_users: string; legal_manufacturer: string;
-  rto_minutes?: number | null;
+  rto_minutes?: number | null; allowed_roles?: string[];
 }) => v1<{ purpose: PurposeRow }>("platform/purposes", { method: "POST", body: JSON.stringify(body) });
 export const purposeStep = (id: string, step: "approve" | "retire", reason = "") =>
   v1<{ purpose: PurposeRow }>(`platform/purposes/${encodeURIComponent(id)}/${step}`, {
@@ -656,6 +656,8 @@ export interface Compatibility {
 }
 export interface ConnectorRow {
   connector_key: string; profile_version: string; simulated: boolean; certification: ConnectorCert | null;
+  changed?: boolean;                                 // certified before, not as it is now (DEV-614)
+  cancels?: boolean;                                 // cancellations are sent to it (DEV-615)
   auth_scheme?: string; change?: Compatibility | null;
   source?: "built_in" | "plugin" | "http";
 }

@@ -299,7 +299,8 @@ def test_a_partner_that_never_gives_a_final_answer_ends_up_needing_a_person(worl
     assert get(world, op)["state"] == "dead"
     with tenant_transaction(world.ctx):
         settled = connector.resolve_by_hand(
-            operation_ref=op["public_id"], outcome="confirmed", actor_ref="manager1", clock=clock)
+            operation_ref=op["public_id"], outcome="confirmed",
+                checked_by="phone", reference="T-100", actor_ref="manager1", clock=clock)
     # A person settled it: the state says so, but it is never passed off as the partner's word.
     assert (settled["state"], settled["source_confirmed"]) == ("confirmed", False)
     assert settled["last_code"] == "manual_resolution"
@@ -307,18 +308,24 @@ def test_a_partner_that_never_gives_a_final_answer_ends_up_needing_a_person(worl
         history = connector.operation_history(op["public_id"])
     last = history["events"][-1]
     assert (last["event_type"], last["actor_ref"], last["code"]) == (
-        "resolved", "manager1", "confirmed")                   # the record says WHO settled it
+        "resolved", "manager1", "confirmed:phone:T-100")    # the record says WHO settled
 
 
 def test_settling_by_hand_is_limited_to_operations_that_are_stuck(world, clock):
     fresh = ask_partner(world, clock)
     with tenant_transaction(world.ctx):
         assert code_of(connector.resolve_by_hand, operation_ref=fresh["public_id"],
-                       outcome="confirmed", actor_ref="m1") == ErrorCode.UNSAFE_REPLAY
+                       outcome="confirmed",
+                           checked_by="phone", reference="T-100",
+                       actor_ref="m1") == ErrorCode.UNSAFE_REPLAY
         assert code_of(connector.resolve_by_hand, operation_ref=fresh["public_id"],
-                       outcome="maybe", actor_ref="m1") == ErrorCode.VALIDATION_FAILED
+                       outcome="maybe",
+                           checked_by="phone", reference="T-100",
+                       actor_ref="m1") == ErrorCode.VALIDATION_FAILED
         assert code_of(connector.resolve_by_hand, operation_ref="nope",
-                       outcome="confirmed", actor_ref="m1") == ErrorCode.NOT_FOUND
+                       outcome="confirmed",
+                           checked_by="phone", reference="T-100",
+                       actor_ref="m1") == ErrorCode.NOT_FOUND
 
 
 def test_an_adapter_that_is_not_enabled_here_is_treated_as_down(world, clock):
@@ -378,7 +385,8 @@ def test_redriving_and_settling_are_audited(world, clock):
         connector.redrive(operation_ref=op["public_id"], actor_ref="manager1", clock=clock)
         ExternalOperation.objects.filter(public_id=op["public_id"]).update(state="unknown")
         connector.resolve_by_hand(
-            operation_ref=op["public_id"], outcome="rejected", actor_ref="manager1", clock=clock)
+            operation_ref=op["public_id"], outcome="rejected",
+                checked_by="phone", reference="T-100", actor_ref="manager1", clock=clock)
         actions = sorted(AuditEvent.objects.filter(
             action__startswith="connector.").values_list("action", flat=True))
     assert actions == ["connector.redrive", "connector.request", "connector.resolve"]
@@ -431,7 +439,8 @@ def test_a_person_settling_an_operation_by_hand_is_not_the_partners_confirmation
     assert get(world, op)["state"] == "dead"
     with tenant_transaction(world.ctx):
         settled = connector.resolve_by_hand(
-            operation_ref=op["public_id"], outcome="confirmed", actor_ref="manager1", clock=clock)
+            operation_ref=op["public_id"], outcome="confirmed",
+                checked_by="phone", reference="T-100", actor_ref="manager1", clock=clock)
     assert settled["state"] == "confirmed"
     assert settled["source_confirmed"] is False                # nothing may treat it as the source
 
@@ -481,7 +490,8 @@ def test_an_operation_that_may_have_arrived_is_never_redriven_for_a_non_idempote
         assert code_of(connector.redrive, operation_ref=op["public_id"],
                        actor_ref="manager1") == ErrorCode.UNSAFE_REPLAY
         settled = connector.resolve_by_hand(
-            operation_ref=op["public_id"], outcome="rejected", actor_ref="manager1", clock=clock)
+            operation_ref=op["public_id"], outcome="rejected",
+                checked_by="phone", reference="T-100", actor_ref="manager1", clock=clock)
     assert settled["state"] == "rejected" and broken.submitted == 1
 
 
@@ -494,3 +504,17 @@ def test_a_dead_operation_that_never_reached_the_partner_can_still_be_redriven(w
     with tenant_transaction(world.ctx):
         assert connector.redrive(operation_ref=op["public_id"],
                                  actor_ref="manager1")["state"] == "pending"
+
+
+@pytest.mark.parametrize("checked_by, reference, field", [
+    ("", "T-100", "checked_by"), ("guess", "T-100", "checked_by"), (None, "T-100", "checked_by"),
+    ("phone", "", "reference"), ("phone", "ab", "reference"), ("phone", "x" * 37, "reference"),
+    ("phone", "a:b:c", "reference"), ("phone", None, "reference")])
+def test_nothing_is_settled_without_saying_what_was_checked(world, clock, checked_by, reference,
+                                                           field):
+    """GHE-13 T-63 (DEV-613)."""
+    op = ask_partner(world, clock)
+    with tenant_transaction(world.ctx), pytest.raises(ZoikoError) as refused:
+        connector.resolve_by_hand(operation_ref=op["public_id"], outcome="confirmed",
+                                  checked_by=checked_by, reference=reference, actor_ref="m1")
+    assert refused.value.fields == (field,)

@@ -4,6 +4,8 @@ import json
 
 import pytest
 
+from foundation.errors import ZoikoError
+from modules.jurisdiction.manifest import normalize, ready_to_sign
 from modules.trust import api as trust
 from tests.test_api import API
 from tests.test_clinician import Practice
@@ -105,54 +107,58 @@ def test_only_patients_ask_for_it(p):
         assert p.get("my/emergency", subject=who).status_code == 403
 
 
-# ------------------------------------------------------------------ AT47 (DEV-654)
-SAMARITANS = {"label": "Samaritans (any time, free)", "number": "116123"}
-NHS_111 = {"label": "NHS 111 (urgent, not an emergency)", "number": "111"}
+# ------------------------------------------- approved alternatives (GHE-08 AT47, DEV-606)
+CRISIS = {"name": "Crisis line (example)", "phone": "116 123"}
+HOSPITAL = {"name": "City Hospital emergency department", "phone": "+44 20 7946 0000"}
 
 
-def with_alternatives(items, number_="999"):
-    manifest = with_number(number_)
-    manifest["settings"]["emergency_alternatives"] = items
+def with_others(others, clinical="PROVIDED"):
+    manifest = with_number("999")
+    manifest["settings"]["emergency_alternatives"] = others
+    manifest["evidence"] = {**manifest["evidence"], "clinical": clinical}
     return manifest
 
 
-def alternatives(p):
-    r = p.get("my/emergency", subject="pat")
-    assert r.status_code == 200, r.content
-    return json.loads(r.content)["alternatives"]
+def others(p):
+    return json.loads(p.get("my/emergency", subject="pat").content)["alternatives"]
 
 
-def test_a_patient_sees_the_approved_alternatives_in_the_packs_order(world, p):
-    assert alternatives(p) == []
-    signed(world, ref="gb-care-navigation", manifest=with_alternatives([NHS_111, SAMARITANS]))
+def test_a_patient_sees_the_approved_alternatives_of_a_signed_pack(world, p):
+    signed(world, ref="gb-care-navigation", manifest=with_others([CRISIS, HOSPITAL]))
+    assert others(p) == []                                       # no country set yet
     set_country(world, p, "GB")
-    assert alternatives(p) == [NHS_111, SAMARITANS]
+    assert others(p) == [CRISIS, HOSPITAL]
 
 
-def test_alternatives_stop_with_the_pack_and_a_contradicting_list_is_not_signed(world, p):
-    pack = signed(world, ref="gb-one", manifest=with_alternatives([NHS_111]))
+def test_alternatives_stop_with_their_pack_and_differing_lists_give_none(world, p):
+    pack = signed(world, ref="gb-one", manifest=with_others([CRISIS]))
     set_country(world, p, "GB")
-    assert alternatives(p) == [NHS_111]
-    assert refused_signing(world, "gb-two", with_alternatives([SAMARITANS])) == [
-        "conflict.emergency_alternatives"]
+    signed(world, ref="gb-two", manifest=with_number("999"))     # lists nobody: no disagreement
+    assert others(p) == [CRISIS]
+    signed(world, ref="gb-three", manifest=with_others([HOSPITAL]))
+    assert others(p) == []                                       # two lists: guess neither
     step(world, pack, "suspend", "iyer", note="Regulator query")
-    assert alternatives(p) == []                                  # the one in force is gone
-    signed(world, ref="gb-three", manifest=with_alternatives([SAMARITANS]))
-    assert alternatives(p) == [SAMARITANS]
+    assert others(p) == [HOSPITAL]
 
 
-@pytest.mark.parametrize("bad", [
-    [{"label": "Crisis line", "number": "call us"}],               # not a number
-    [{"label": "<b>Crisis</b>", "number": "116123"}],             # markup
-    [{"label": "OK", "number": "116123"}],                         # label too short
-    [{"label": "Crisis line", "number": "116123", "note": "x"}],   # an unknown key
-    [NHS_111] * 6,                                                 # too many
-    "116123",
+def test_a_list_needs_clinical_evidence_and_a_pack_without_one_keeps_its_fingerprint():
+    plain = normalize(with_number("999"))
+    assert normalize(with_others([], clinical="NOT_APPLICABLE_REVIEW_NEEDED")) == plain
+    assert "emergency_alternatives" not in plain["settings"]
+    unapproved = normalize(with_others([CRISIS], clinical="NOT_APPLICABLE_REVIEW_NEEDED"))
+    assert "evidence.clinical" in ready_to_sign(unapproved)
+    assert ready_to_sign(normalize(with_others([CRISIS]))) == []
+
+
+@pytest.mark.parametrize("given", [
+    "116123", [CRISIS] * 2, [{"name": "x", "phone": "116123"}],
+    [{"name": "A line", "phone": "call"}],
+    [{"name": "A <b>line</b>", "phone": "116123"}],
+    [{**CRISIS, "url": "https://example.org"}],
+    [{"name": "A line", "phone": "1"}],
+    [{"name": f"Line {i}", "phone": f"11{i}"} for i in range(6)],
 ])
-def test_an_alternative_must_be_a_short_label_and_a_real_number(bad):
-    from foundation.errors import ZoikoError
-    from modules.jurisdiction.manifest import normalize
-
+def test_a_bad_list_is_refused(given):
     with pytest.raises(ZoikoError) as refused:
-        normalize(with_alternatives(bad))
-    assert list(refused.value.fields) == ["settings.emergency_alternatives"]
+        normalize(with_others(given))
+    assert refused.value.fields == ("settings.emergency_alternatives",)

@@ -160,15 +160,6 @@ def partner_told(item_ref: str, organization_ref: str, actor_public_id: str) -> 
         return item_dict(item)
 
 
-def cancellation_to_send(item_ref: str, organization_ref: str) -> str:
-    """WF-T27 (DEV-649): the booking-system question an open "cancel it in the booking system"
-    item is about, for sending the system a cancellation. Anything else is a conflict."""
-    item = _own(item_ref, organization_ref)
-    if item.kind != Kind.TELL_CANCELLED or item.status != Status.OPEN:
-        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
-    return item.subject_ref
-
-
 def release(item_ref: str, organization_ref: str, actor_public_id: str) -> dict[str, Any]:
     """Give an item back. Only the person holding it can."""
     with transaction.atomic():

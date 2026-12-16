@@ -1,6 +1,6 @@
 """Organization "appolo" for manual testing, with the logins below. DEVELOPMENT ONLY.
 
-    appolopatient@example.org    patient       -> patient app  http://localhost:5174/
+    venky.admin@example.org    patient       -> patient app  http://localhost:5174/
     reception@appolo.example.org receptionist  -> staff console http://localhost:5173/
 
 Both use the password  demo@123  (allowed only because the development Docker setup sets
@@ -15,7 +15,7 @@ import urllib.request
 BASE = "http://127.0.0.1:8000/dev/api/"
 ORG = "appolo"
 PASSWORD = "demo@123"
-PATIENT = "appolopatient@example.org"
+PATIENT = "venky.admin@example.org"
 RECEPTION = "reception@appolo.example.org"
 
 
