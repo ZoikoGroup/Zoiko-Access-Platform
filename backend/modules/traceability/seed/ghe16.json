@@ -52,8 +52,8 @@
   "req_id": "TC07",
   "group": "Acceptance",
   "title": "Change country pack to expired/unsigned revision",
-  "status": "partly",
-  "evidence": "The check reads only signed, unexpired, unsuspended packs whose signature is valid (DEV-210), so a pack that expires, is suspended or loses its signature stops new texts at once (test_text_market.py, DEV-228). Texts already queued before the change are not withdrawn."
+  "status": "met",
+  "evidence": "The check reads only signed, unexpired, unsuspended packs whose signature is valid (DEV-210), so a pack that expires, is suspended or loses its signature stops new texts at once (test_text_market.py, DEV-228). A text already queued is cancelled at the worker's next run (every 30 seconds): its body is wiped and its number masked, and one already handed to the provider cannot be taken back (test_text_market.py, DEV-639)."
  },
  {
   "source": "GHE-16",

@@ -89,3 +89,40 @@ def test_a_suspended_pack_stops_texts_again(world, p, real_texts):
 def test_the_development_stand_in_is_not_checked(p, settings):
     settings.TEXT_PROVIDER = "console"
     assert ask_code(p).status_code in (200, 201)
+
+
+def send_ok(sent):
+    """A provider stand-in that records the numbers it was asked to text."""
+    def deliver(number, body):
+        sent.append(number)
+        return "ref"
+    return deliver
+
+
+def test_a_text_queued_before_the_pack_is_suspended_is_never_sent(world, p, real_texts):
+    """GHE-16 TC07 (DEV-639): suspending the pack stops what was already waiting, not only what
+    would be queued next."""
+    set_country(world, p, "GB")
+    pack = messaging_pack(world)
+    assert ask_code(p).status_code in (200, 201)
+    sent: list[str] = []
+    comms.send_texts_and_alert(send=send_ok(sent))
+    assert sent, "with the pack in force the text goes"
+    assert ask_code(p).status_code in (200, 201)           # a second one, waiting
+    assert step(world, pack, "suspend", "iyer", note="privacy review reopened").status_code == 200
+    comms.send_texts_and_alert(send=send_ok(sent))
+    assert len(sent) == 1                                   # the waiting one did not go
+    waiting = QueuedText.objects.filter(kind="phone_check").order_by("created_at")
+    last = waiting.last()
+    assert last is not None and last.state == "cancelled" and last.last_error == "market_off"
+    assert last.body == "" and "*" in last.to_number        # nothing readable is kept
+
+
+def test_other_customers_keep_their_queued_texts(world, p, real_texts):
+    set_country(world, p, "GB")
+    messaging_pack(world)
+    assert ask_code(p).status_code in (200, 201)
+    sent: list[str] = []
+    comms.send_texts_and_alert(send=send_ok(sent))
+    assert len(sent) == 1                                   # market on: nothing withdrawn
+    assert not QueuedText.objects.filter(last_error="market_off").exists()

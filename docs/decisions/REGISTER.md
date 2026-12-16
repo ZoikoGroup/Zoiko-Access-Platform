@@ -5692,3 +5692,10 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** someone with direct database access can run SQL by hand. No screen, no migration.
 - **Checked:** `tests/test_no_backward_migrate.py`.
 
+### DEV-639: a text already queued is withdrawn when its market is switched off (GHE-16 TC07)
+
+- **Why:** a suspended, expired or unsigned country pack stopped new texts, but a text queued before the change still went out when the worker next ran.
+- **What:** the worker's text job first looks at every customer with a text waiting and cancels those whose country pack no longer switches messaging on (body wiped, number masked, reason `market_off`). A text already handed to the provider cannot be taken back. The stand-in providers send nothing real, so nothing is withdrawn for them.
+- **Not covered:** a text is withdrawn at the next worker run, up to 30 seconds after the change, not at the instant of suspension. No screen, no migration.
+- **Checked:** `tests/test_text_market.py`.
+
