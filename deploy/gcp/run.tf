@@ -87,7 +87,7 @@ resource "google_cloud_run_v2_job" "migrate" {
       }
       containers {
         image   = var.image
-        command = ["sh", "-c", "${local.release_gate} && python manage.py migrate --noinput"]
+        command = ["sh", "-c", "${local.release_gate} && python manage.py migrate --noinput && python manage.py pack_check"]
         dynamic "env" {
           for_each = merge(local.plain_env, { POSTGRES_USER = "zoiko_owner" })
           content {

@@ -160,15 +160,34 @@ def test_a_migration_task_must_ask_the_readiness_register_first(tmp_path):
 resource "aws_ecs_task_definition" "migrate" {
   container_definitions = jsonencode([{ command = ["sh", "-c", "python manage.py migrate"] }])
 }'''
-    found = terraform(tmp_path, bare)
-    assert len(found) == 1 and "readiness register" in found[0]
+    found = [f for f in terraform(tmp_path, bare) if "readiness register" in f]
+    assert len(found) == 1
     late = bare.replace("python manage.py migrate",
-                        "python manage.py migrate && python manage.py release_gate")
+                        "python manage.py migrate && python manage.py release_gate"
+                        " && python manage.py pack_check")
     assert len(terraform(tmp_path, late)) == 1                     # asked, but only afterwards
     first = bare.replace("python manage.py migrate",
-                         "python manage.py release_gate --release x && python manage.py migrate")
+                         "python manage.py release_gate --release x && python manage.py migrate"
+                         " && python manage.py pack_check")
     assert terraform(tmp_path, first) == []
     job = first.replace("aws_ecs_task_definition", "google_cloud_run_v2_job")
     assert terraform(tmp_path, job) == []
     assert "readiness register" in terraform(
         tmp_path, bare.replace("aws_ecs_task_definition", "google_cloud_run_v2_job"))[0]
+
+
+def test_a_migration_task_must_check_the_signed_country_packs_afterwards(tmp_path):
+    """GHE-18 A-01 (DEV-689): a region does not start on a pack changed after signing."""
+    gated = '''
+resource "aws_ecs_task_definition" "migrate" {
+  container_definitions = jsonencode([{ command = ["sh", "-c",
+    "python manage.py release_gate --release x && python manage.py migrate"] }])
+}'''
+    found = terraform(tmp_path, gated)
+    assert len(found) == 1 and "country packs" in found[0]
+    before = gated.replace("release_gate --release x && python manage.py migrate",
+                           "release_gate --release x && python manage.py pack_check"
+                           " && python manage.py migrate")
+    assert len(terraform(tmp_path, before)) == 1                   # checked, but before migrating
+    done = gated.replace('manage.py migrate"', 'manage.py migrate && python manage.py pack_check"')
+    assert terraform(tmp_path, done) == []
