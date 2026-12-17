@@ -17,7 +17,7 @@ from collections.abc import Callable
 
 from django.http import Http404, HttpRequest, HttpResponse
 
-from . import api_versions, metrics, read_only, sli
+from . import api_versions, cell_context, log_redaction, metrics, read_only, sli
 from .errors import ErrorCode, ZoikoError
 from .problem import problem_response
 from .request_context import (
@@ -88,6 +88,10 @@ class RequestIdMiddleware:
             reset_device(device_token)
             reset_stated_purpose(purpose_token)
             reset_request_id(token)
+            # A secret caught in this request's logs becomes a security incident (B-05, DEV-625).
+            log_redaction.report_caught()
+            # Work refused for another cell is audited locally (AT-22, DEV-635).
+            cell_context.report_refused()
         response["X-Request-ID"] = request_id
         return response
 
@@ -184,7 +188,6 @@ class ErrorHandlingMiddleware:
 # Requests that try a password, a code or an email address: far fewer per network address.
 _AUTH_PATHS = ("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/forgot-password",
                "/api/v1/auth/reset-password", "/api/v1/auth/verify-email",
-               "/api/v1/auth/email/undo",
                "/api/v1/public/inquiries")                       # DEV-451: the open website form
 
 

@@ -5,6 +5,7 @@ import datetime as dt
 import json
 
 import pytest
+from django.conf import settings
 from django.db import DatabaseError, transaction
 
 from foundation.cell_context import tenant_transaction
@@ -85,8 +86,8 @@ def approve_purposes(w):
                 tenant_id=w.ctx.tenant_id)
 
 
-def seed_matrix(w, status="partly"):
-    """The clinical-safety requirements are in the matrix and none is "not built" (DEV-190)."""
+def seed_matrix(w, status="met"):
+    """The clinical-safety requirements are in the matrix, every one met (DEV-190, DEV-640)."""
     from modules.traceability.models import Requirement
     with tenant_transaction(w.ctx):
         for n in range(1, 4):
@@ -116,7 +117,8 @@ def bare():
 
 
 def make(w, ref="rel-2026-11-1", caps=("booking",), country="GB", who="sam", **over):
-    body = {"release_ref": ref, "build": "build-2026.11.1", "cell": "TEST-01", "country": country,
+    body = {"release_ref": ref, "build": "build-2026.11.1", "cell": settings.ZOIKO_CELL_ID,
+            "country": country,
             "capabilities": list(caps), **over}
     return call(w, "POST", "platform/readiness", body, who)
 
@@ -145,7 +147,22 @@ def show(w, rel, who="sam"):
     return json.loads(r.content)["release"]
 
 
+ROBOT_REPORT = (b'<?xml version="1.0"?><testsuites><testsuite name="10-accessibility.spec.ts">'
+                b'<testcase name="accessibility: staff console" '
+                b'classname="10-accessibility.spec.ts"/>'
+                b"</testsuite></testsuites>")
+
+
+def pass_accessibility(w, rel, report=ROBOT_REPORT):
+    """The build's accessibility robot passed (H-06, DEV-626), as the deploy step records it."""
+    from modules.readiness.accessibility import record_run
+    with tenant_transaction(w.ctx):
+        return record_run(release_ref=rel["release_ref"], build=rel["build"], report=report,
+                          actor_ref="test")
+
+
 def sign_g3(w, rel):
+    pass_accessibility(w, rel)
     for n, requirement in enumerate(G3, start=1):
         assert attest(w, rel, requirement, f"s{n}").status_code == 200
     # DEV-397: the named CTO and Clinical safety lead sign every production release.
@@ -168,12 +185,14 @@ def decision_of(w, rel):
 def test_a_new_release_is_not_ready_and_lists_everything_missing(world):
     rel = release(world)
     assert rel["decision"] == "no_go" and len(rel["tuple_digest"]) == 64
-    assert len(rel["blockers"]) == 14            # eight G3, five G4, and the country pack
+    # eight G3, five G4, the country pack, and (DEV-626) no accessibility scan recorded yet
+    assert len(rel["blockers"]) == 15
     assert "g4.country_pack:missing" in rel["blockers"]
+    assert "g3.accessibility:missing" in rel["blockers"]
     # the six system checks (hazards, incidents, purposes, matrix and, DEV-388, the error
     # budget with no traffic yet, DEV-390, Zoiko staff two-step, DEV-396, two key holders, and
     # DEV-460, a complete record of privileged disclosures) are already clear here
-    assert sorted(q["status"] for q in rel["requirements"]) == ["missing"] * 14 + ["signed"] * 12
+    assert sorted(q["status"] for q in rel["requirements"]) == ["missing"] * 15 + ["signed"] * 12
 
 
 def test_only_support_creates_a_release_and_nobody_else_can_see_them(world):
@@ -562,7 +581,24 @@ def test_a_clinical_safety_requirement_that_is_not_built_blocks_authorisation(wo
     now = show(world, rel)
     assert "g4.clinical_safety_matrix:missing" in now["blockers"]
     row = next(q for q in now["requirements"] if q["requirement"] == "clinical_safety_matrix")
-    assert row["reference"] == "1 of 3 are not built" and row["signer"] == ""
+    assert row["reference"] == "1 of 3 are not met (0 partly built, 1 not built)"
+    assert row["signer"] == ""
+
+
+def test_a_partly_built_clinical_safety_requirement_also_blocks_authorisation(world):
+    """WF-T60 (DEV-640, lead decision 15 December 2026): partly built is not built enough."""
+    from modules.traceability.models import Requirement
+    rel = release(world)
+    with tenant_transaction(world.ctx):
+        Requirement.objects.filter(req_id="AT03").update(status="partly")
+    now = show(world, rel)
+    assert "g4.clinical_safety_matrix:missing" in now["blockers"]
+    row = next(q for q in now["requirements"] if q["requirement"] == "clinical_safety_matrix")
+    assert row["reference"] == "1 of 3 are not met (1 partly built, 0 not built)"
+    assert now["decision"] != "g4_authorized"
+    with tenant_transaction(world.ctx):
+        Requirement.objects.filter(req_id="AT03").update(status="met")
+    assert "g4.clinical_safety_matrix:missing" not in show(world, rel)["blockers"]
 
 
 def test_an_empty_matrix_is_not_a_clean_one(bare):

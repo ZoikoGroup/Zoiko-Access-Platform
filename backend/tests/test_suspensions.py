@@ -460,3 +460,80 @@ def test_reinstating_never_needs_a_plan(platform, busy_clinic):
     back = post(platform, f"platform/customers/{busy_clinic.clinic.tenant_public_id}/suspension",
                 {"action": "reinstate", "reason": "Contract renewed"})
     assert back.status_code == 201
+
+
+# ---------------------------------------- H-05, DEV-620: ending the contract
+PLAN = "Dr Rao at the City Clinic takes over the open referral; the patient is told by phone."
+
+
+def end(world, clinic, plan=None, subject="sam"):
+    body = {"action": "end", "reason": "Contract not renewed"}
+    if plan is not None:
+        body["continuity_plan"] = plan
+    return post(world, f"platform/customers/{clinic.tenant_public_id}/suspension", body, subject)
+
+
+def close_referrals(practice):
+    from modules.referral.models import Referral
+    with tenant_transaction(practice.clinic.ctx):
+        Referral.objects.update(state="accepted")
+
+
+def test_ending_a_quiet_customer_takes_two_people_and_is_permanent(platform, customer):
+    r = end(platform, customer)
+    assert r.status_code == 201, r.content
+    request_id = r.json()["id"]
+    assert status_of(customer) == "active"                               # nothing yet
+    assert approve(platform, request_id, "sam").status_code == 403       # not the asker
+    assert approve(platform, request_id).status_code == 200
+    assert status_of(customer) == "ended"
+    assert sign_in(customer).status_code == 401
+    assert ask(platform, customer, "reinstate").status_code == 409       # nothing brings it back
+    assert ask(platform, customer, "suspend").status_code == 409
+    assert end(platform, customer).status_code == 409
+    assert audits(customer, "tenant.contract_ended") == 1
+
+
+def test_a_suspended_customer_can_have_its_contract_ended(platform, customer):
+    approve(platform, asked(platform, customer))
+    r = end(platform, customer)
+    assert r.status_code == 201
+    assert approve(platform, r.json()["id"]).status_code == 200
+    assert status_of(customer) == "ended"
+
+
+def test_ending_with_open_referrals_needs_a_plan(platform, busy_clinic):
+    assert end(platform, busy_clinic.clinic).status_code == 422
+    assert end(platform, busy_clinic.clinic, "Too short").status_code == 422
+    r = end(platform, busy_clinic.clinic, PLAN)
+    assert r.status_code == 201, r.content
+    [row] = listed(platform)
+    assert row["kind"] == "end" and row["open_items"] == 1 and row["open_items_now"] == 1
+
+
+def test_the_end_cannot_be_approved_until_the_plan_is_carried_out(platform, busy_clinic):
+    request_id = end(platform, busy_clinic.clinic, PLAN).json()["id"]
+    r = approve(platform, request_id)
+    assert r.status_code == 409 and "open_items" in r.content.decode()
+    assert status_of(busy_clinic.clinic) == "active"
+    [row] = listed(platform)
+    assert row["status"] == "pending"                                    # still waiting
+    assert audits(platform, "platform.suspension_approve") == 0
+    close_referrals(busy_clinic)                                         # the plan is done
+    assert listed(platform)[0]["open_items_now"] == 0
+    assert approve(platform, request_id).status_code == 200
+    assert status_of(busy_clinic.clinic) == "ended"
+
+
+def test_a_suspension_in_force_shows_what_is_still_open(platform, busy_clinic):
+    request_id = ask_with(platform, busy_clinic, PLAN).json()["id"]
+    approve(platform, request_id)
+    [row] = listed(platform)
+    assert row["status"] == "applied" and row["open_items_now"] == 1
+    close_referrals(busy_clinic)
+    assert listed(platform)[0]["open_items_now"] == 0
+
+
+def test_a_rejected_request_shows_no_live_count(platform, customer):
+    reject(platform, asked(platform, customer))
+    assert listed(platform)[0]["open_items_now"] is None

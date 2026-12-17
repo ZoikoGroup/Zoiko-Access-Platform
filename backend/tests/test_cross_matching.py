@@ -119,3 +119,85 @@ def test_another_space_sees_none_of_it(space, ctx_b):
 def test_the_patient_can_say_no():
     choice = PURPOSES["cross_matching"]
     assert choice["resource"] == "person" and choice.get("default") is True
+
+
+# ------------------------------------------------------------- the score (GHE-06 AT-10, DEV-621)
+FULL = {"postcode": "SW1A 1AA", "email": "Anna@Example.org"}
+
+
+def test_the_score_is_explained_detail_by_detail():
+    from modules.crossmatch import scoring
+
+    every = scoring.score({f: scoring.AGREE for f in scoring.FIELDS})
+    assert every["band"] == "strong"
+    assert [r["field"] for r in every["reasons"]] == list(scoring.FIELDS)
+    assert every["total"] == round(sum(scoring.weight(f, scoring.AGREE)
+                                       for f in scoring.FIELDS), 1)
+    some = scoring.score({"birth_date": "agree", "surname": "agree", "phone": "disagree"})
+    phone = next(r for r in some["reasons"] if r["field"] == "phone")
+    assert phone["outcome"] == "disagree" and phone["weight"] < 0
+    assert next(r for r in some["reasons"] if r["field"] == "email") == {
+        "field": "email", "outcome": "unknown", "weight": 0.0}
+    assert some["total"] < every["total"]
+
+
+def test_a_top_score_still_links_nothing(space):
+    with tenant_transaction(space):
+        share(A, "p1", **FULL)
+        (ref,) = share(B, "p9", postcode="sw1a1aa", email="anna@example.org ")
+        case = crossmatch.get_case(ref, A)
+        assert case["score"]["band"] == "strong"
+        assert {r["field"]: r["outcome"] for r in case["score"]["reasons"]} == {
+            "birth_date": "agree", "surname": "agree", "given_name": "agree", "phone": "agree",
+            "postcode": "agree", "email": "agree"}
+        assert case["state"] == CaseState.OPEN and case["other_organization"] is None
+        assert CrossCase.objects.get().a_answer == "" == CrossCase.objects.get().b_answer
+
+
+def test_a_rejection_wins_over_any_score_and_every_attempt_is_refused_and_audited(space):
+    from modules.evidence.models import AuditEvent, AuditOutcome
+
+    with tenant_transaction(space):
+        share(A, "p1", **FULL)
+        (ref,) = share(B, "p9", **FULL)
+        assert crossmatch.get_case(ref, A)["score"]["band"] == "strong"
+        crossmatch.answer(case_ref=ref, customer_ref=B, answer="not_same", by="u2")
+        tried = crossmatch.answer(case_ref=ref, customer_ref=A, answer="same", by="u1")
+        assert tried["refused"] == "rejected_not_same" and tried["state"] == CaseState.NOT_SAME
+        again = crossmatch.answer(case_ref=ref, customer_ref=B, answer="same", by="u2")
+        assert again["refused"]
+        case = CrossCase.objects.get()
+        assert case.state == CaseState.NOT_SAME and case.a_answer == ""
+        assert share(B, "p9", **FULL) == [] and share(A, "p1", **FULL) == []
+        assert CrossCase.objects.count() == 1
+        refused = AuditEvent.objects.filter(object_ref=ref, outcome=AuditOutcome.DENIED)
+        assert refused.filter(action="crossmatch.answer_refused").count() == 2
+        assert refused.filter(action="crossmatch.suggestion_refused").count() == 2
+
+
+def test_a_weak_pair_is_not_suggested(space):
+    with tenant_transaction(space):
+        share(A, "p1", **FULL)
+        assert share(B, "p9", name="Beth Smith", phone="+44 7700 900999", postcode="LS1 4AP",
+                     email="beth@example.org") == []
+        assert CrossCase.objects.count() == 0
+
+
+def test_an_open_case_shows_the_details_as_they_are_now(space):
+    with tenant_transaction(space):
+        share(A, "p1", **FULL)
+        (ref,) = share(B, "p9", **FULL)
+        share(B, "p9", postcode="LS1 4AP", email="anna@example.org")
+        reasons = {r["field"]: r["outcome"]
+                   for r in crossmatch.get_case(ref, B)["score"]["reasons"]}
+        assert reasons["postcode"] == "disagree" and reasons["email"] == "agree"
+
+
+def test_an_older_case_is_scored_from_what_was_equal(space):
+    with tenant_transaction(space):
+        share(A, "p1")
+        (ref,) = share(B, "p9")
+        CrossCase.objects.update(comparison={})
+        score = crossmatch.get_case(ref, A)["score"]
+        outcomes = {r["field"]: r["outcome"] for r in score["reasons"]}
+        assert outcomes["phone"] == "agree" and outcomes["given_name"] == "unknown"

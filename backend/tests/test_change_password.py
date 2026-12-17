@@ -40,9 +40,9 @@ def post(path, token=None, **body):
 
 
 def sign_up(site):
-    r = post("auth/register", organization=site.tenant_name, login=LOGIN, password=PASSWORD)
-    assert r.status_code == 201
-    return r.json()["token"]
+    from tests.signup import signed_up
+
+    return signed_up(site.tenant_name, LOGIN, PASSWORD).json()["token"]
 
 
 def sign_in(site, password):
@@ -131,6 +131,8 @@ def test_a_verified_address_gets_a_notice_that_never_holds_a_password(site):
 
 def test_an_unverified_address_gets_nothing(site):
     token = sign_up(site)
+    with tenant_transaction(site.ctx):      # finishing sign-up confirmed it; say it changed since
+        Credential.objects.filter(login=LOGIN).update(email_verified_at=None)
     QueuedEmail.objects.filter(kind="password_changed").delete()
     change(token)
     assert QueuedEmail.objects.filter(kind="password_changed").count() == 0

@@ -12,6 +12,7 @@ import { PatientContact } from "./PatientContact";
 import { PatientCoverage } from "./PatientCoverage";
 import { PatientDetails } from "./PatientDetails";
 import { PatientIdentity } from "./PatientIdentity";
+import { ContactNeedsList } from "./ContactNeedsList";
 
 /** The rows shown, as a spreadsheet. */
 function downloadPatients(rows: PatientRow[]) {
@@ -91,6 +92,9 @@ export function Patients({ initialSearch = "" }: { initialSearch?: string }) {
               <PatientContact person={editing} />
             </div>
           )}
+          <div className="grid">
+            <ContactNeedsList onOpen={setEditing} />
+          </div>
         </>
         );
       }}

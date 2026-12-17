@@ -66,8 +66,9 @@ def post(path, token=None, **body):
 
 
 def sign_up(site, login=LOGIN, email=EMAIL, verified=True):
-    assert post("auth/register", organization=site.tenant_name, login=login,
-                password=PASSWORD).status_code == 201
+    from tests.signup import signed_up
+
+    signed_up(site.tenant_name, login, PASSWORD)
     with tenant_transaction(site.ctx):
         Credential.objects.filter(login=login).update(
             email=email, email_verified_at=utc_now() if verified else None)

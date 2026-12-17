@@ -22,12 +22,19 @@ from typing import Any
 from django.conf import settings
 
 from foundation.cell_context import build_context, require_context, tenant_transaction
+from foundation.crypto import CryptoError, decrypt, encrypt
 from foundation.errors import ErrorCode, ZoikoError
-from foundation.mail import clean_address, mask_address, queue_email
+from foundation.mail import (
+    cancel_queued,
+    clean_address,
+    mask_address,
+    queue_email,
+    queued_since,
+)
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 
-from .auth import check_current_password, check_password_rules, hash_password, set_password
+from .auth import check_current_password, check_password_rules, set_password
 from .models import (
     Actor,
     ActorType,
@@ -44,7 +51,7 @@ from .people import preferred_language
 VERIFY_TTL = dt.timedelta(hours=48)
 RESET_TTL = dt.timedelta(hours=1)
 INVITE_TTL = dt.timedelta(days=7)
-UNDO_TTL = dt.timedelta(days=7)
+UNDO_TTL = dt.timedelta(days=7)      # an email change can be undone from the old address (AT-02)
 RESEND_MIN_GAP = dt.timedelta(seconds=60)
 VERIFY_PER_DAY = 5
 RESET_PER_HOUR = 3
@@ -81,25 +88,38 @@ def _audit(actor: str, action: str) -> None:
            outcome=AuditOutcome.ALLOWED)
 
 
-def _issue(actor: Actor, purpose: str, ttl: dt.timedelta, now: dt.datetime) -> str:
-    """Create a new link for this person and cancel their older unused ones of the same kind."""
+def _restore_context(token_hash: str) -> str:
+    return f"authtoken:{token_hash}:restore"
+
+
+def _issue(actor: Actor, purpose: str, ttl: dt.timedelta, now: dt.datetime,
+           *, restore: str = "") -> str:
+    """Create a new link for this person and cancel their older unused ones of the same kind. An
+    undo link keeps the address to put back and never cancels an earlier one: a second change
+    must not take the first owner's way back away (AT-02)."""
     ctx = require_context()
-    AuthToken.objects.filter(actor=actor, purpose=purpose, used_at__isnull=True).update(used_at=now)
+    if purpose != TokenPurpose.UNDO_EMAIL:
+        AuthToken.objects.filter(actor=actor, purpose=purpose, used_at__isnull=True
+                                 ).update(used_at=now)
     secret = secrets.token_urlsafe(32)
+    hashed = _hash(secret)
     AuthToken.objects.create(
-        actor=actor, purpose=purpose, token_hash=_hash(secret), expires_at=now + ttl)
+        actor=actor, purpose=purpose, token_hash=hashed, expires_at=now + ttl,
+        restore_enc=encrypt(restore, tenant_id=ctx.tenant_id, context=_restore_context(hashed))
+        if restore else "")
     tenant = Tenant.objects.get(id=ctx.tenant_id)
     return f"{tenant.public_id}.{secret}"
 
 
-def _open(token: str, purpose: str, now: dt.datetime) -> tuple[AuthToken, Any]:
+def _open(token: str, purpose: str | tuple[str, ...], now: dt.datetime) -> tuple[AuthToken, Any]:
     """Find a live token inside ITS tenant (already bound by the caller). Raises a generic error."""
     secret = token.partition(".")[2]
     ctx = require_context()
+    purposes = (purpose,) if isinstance(purpose, str) else purpose
     row = (
         AuthToken.objects.select_for_update().select_related("actor")
         .filter(cell_id=ctx.cell_id, tenant_id=ctx.tenant_id,     # explicit, as well as RLS
-                purpose=purpose, token_hash=_hash(secret), used_at__isnull=True,
+                purpose__in=purposes, token_hash=_hash(secret), used_at__isnull=True,
                 expires_at__gt=now).first()
         if secret else None
     )
@@ -203,6 +223,58 @@ def email_status(actor_public_id: str) -> dict[str, Any]:
     return {"email": mask_address(cred.email), "verified": cred.email_verified_at is not None}
 
 
+def _undo_email_change(row: AuthToken, cred: Any, now: dt.datetime) -> None:
+    """Put the old address back, confirmed (the link reached it), and cancel every other link this
+    person has: a reset or verification sent to the address being removed, and later undo links."""
+    try:
+        old = decrypt(row.restore_enc, tenant_id=require_context().tenant_id,
+                      context=_restore_context(row.token_hash))
+    except CryptoError:
+        raise _bad_link() from None
+    taken_from = cred.email
+    Credential.objects.filter(pk=cred.pk).update(email=old, email_verified_at=now, updated_at=now)
+    AuthToken.objects.filter(actor=row.actor, used_at__isnull=True).exclude(pk=row.pk
+                                                                          ).update(used_at=now)
+    if taken_from and taken_from != old:
+        cancel_queued(kind="verify_email", to_address=taken_from)
+        cancel_queued(kind="reset_password", to_address=taken_from)
+    _audit(row.actor.public_id, "auth.email_change_undone")
+
+
+# ------------------------------------------------------------------ finishing a sign-up (AT-28)
+def send_signup_link(cred: Any, *, clock: Clock | None = None) -> bool:
+    """Email the link that finishes a patient's own sign-up (choose a password, valid 48 hours;
+    using it proves the address is theirs). At most once a minute and 5 a day per person: too
+    soon sends nothing, silently, so the answer on screen never changes (DEV-669)."""
+    now = utc_now(clock)
+    sent = AuthToken.objects.filter(actor=cred.actor, purpose=TokenPurpose.RESET_PASSWORD)
+    last = sent.order_by("-created_at").values_list("created_at", flat=True).first()
+    if (last and now - last < RESEND_MIN_GAP
+            or sent.filter(created_at__gte=now - dt.timedelta(days=1)).count() >= VERIFY_PER_DAY):
+        return False
+    token = _issue(cred.actor, TokenPurpose.RESET_PASSWORD, VERIFY_TTL, now)
+    queue_email(kind="finish_signup", to_address=cred.email,
+                values={"link": f"{app_url_for(cred.actor)}/?action=finish&token={token}"},
+                language=preferred_language(actor=cred.actor))
+    _audit(cred.actor.public_id, "auth.signup_link_sent")
+    return True
+
+
+def tell_signup_attempt(cred: Any, tenant_name: str, *, clock: Clock | None = None) -> bool:
+    """Someone tried to sign up with an address that already has an account: tell that address
+    (only if it is confirmed), at most once an hour, and nothing else (DEV-669)."""
+    now = utc_now(clock)
+    if not cred.email or cred.email_verified_at is None:
+        return False
+    if queued_since(kind="signup_attempt", to_address=cred.email,
+                    since=now - dt.timedelta(hours=1)):
+        return False
+    queue_email(kind="signup_attempt", to_address=cred.email, values={"tenant_name": tenant_name},
+                language=preferred_language(actor=cred.actor))
+    _audit(cred.actor.public_id, "auth.signup_attempt_told")
+    return True
+
+
 # ------------------------------------------------------------------ password reset
 def request_password_reset(*, tenant_name: str, login: str, clock: Clock | None = None) -> None:
     """Send a reset link if (and only if) the account exists, is active, and has a verified
@@ -266,43 +338,14 @@ def set_email(
                              used_at__isnull=True).update(used_at=now)
     _audit(actor_public_id, "auth.email_changed")
     if old and was_verified:
-        cred.previous_email, cred.previous_email_until = old, now + UNDO_TTL
-        cred.save(update_fields=["previous_email", "previous_email_until", "updated_at"])
-        undo = _issue(cred.actor, TokenPurpose.UNDO_EMAIL, UNDO_TTL, now)
-        link = f"{app_url_for(cred.actor)}/?action=undo&token={undo}"
+        # The old address can undo it for 7 days (AT-02, DEV-668): whoever holds a stolen session
+        # or the new address cannot take the account away from the person who had it.
+        undo = _issue(cred.actor, TokenPurpose.UNDO_EMAIL, UNDO_TTL, now, restore=old)
         queue_email(kind="email_changed", to_address=old,
-                    values={"masked_address": mask_address(address), "link": link})
+                    values={"masked_address": mask_address(address),
+                            "link": f"{app_url_for(cred.actor)}/?action=undo&token={undo}"},
+                    language=preferred_language(actor=cred.actor))
     return EmailChange(ok=True, sent=_try_send_verification(actor_public_id, clock))
-
-
-def undo_email_change(token: str, *, clock: Clock | None = None) -> None:
-    """The old address's owner says "that was not me" from the link we sent there. The old
-    address comes back (verified: the link proved they hold it), everyone is signed out, the
-    password is made unusable and a reset link goes to the old address, because whoever changed
-    the address knew the password. One generic error for anything wrong with the link."""
-    now = utc_now(clock)
-    tenant = _tenant_for(token)
-    with tenant_transaction(build_context(tenant.id)):
-        row, cred = _open(token, TokenPurpose.UNDO_EMAIL, now)
-        if (cred is None or not cred.previous_email or cred.previous_email_until is None
-                or cred.previous_email_until <= now or row.actor.status != Status.ACTIVE):
-            raise _bad_link()
-        row.used_at = now
-        row.save(update_fields=["used_at", "updated_at"])
-        cred.email, cred.email_verified_at = cred.previous_email, now
-        cred.previous_email, cred.previous_email_until = "", None
-        cred.password_hash = hash_password(secrets.token_urlsafe(32))
-        cred.password_changed_at = now
-        cred.session_epoch += 1
-        cred.save()
-        AuthToken.objects.filter(
-            actor=row.actor, purpose__in=(TokenPurpose.VERIFY_EMAIL, TokenPurpose.RESET_PASSWORD),
-            used_at__isnull=True).update(used_at=now)
-        reset = _issue(row.actor, TokenPurpose.RESET_PASSWORD, RESET_TTL, now)
-        link = f"{app_url_for(row.actor)}/?action=reset&token={reset}"
-        queue_email(kind="reset_password", to_address=cred.email, values={"link": link},
-                    language=preferred_language(actor=row.actor))
-        _audit(row.actor.public_id, "auth.email_change_undone")
 
 
 def _try_send_verification(actor_public_id: str, clock: Clock | None) -> bool:
@@ -346,15 +389,18 @@ def send_invitation(
 
 
 def reset_password(token: str, new_password: str, *, clock: Clock | None = None) -> None:
-    """Choose a new password from a reset link. The link is only used up if the password is
-    accepted. Signs the person out everywhere."""
+    """Choose a new password from a reset link, or from the link that undoes an email change
+    (AT-02: the old address is put back as confirmed, and every other link is cancelled). The
+    link is only used up if the password is accepted. Signs the person out everywhere."""
     now = utc_now(clock)
     tenant = _tenant_for(token)
     with tenant_transaction(build_context(tenant.id)):
-        row, cred = _open(token, TokenPurpose.RESET_PASSWORD, now)
+        row, cred = _open(token, (TokenPurpose.RESET_PASSWORD, TokenPurpose.UNDO_EMAIL), now)
         if cred is None or row.actor.status != Status.ACTIVE:
             raise _bad_link()
         check_password_rules(new_password, cred.login)       # refused BEFORE the link is used up
+        if row.purpose == TokenPurpose.UNDO_EMAIL:
+            _undo_email_change(row, cred, now)
         set_password(row.actor.public_id, login=cred.login, password=new_password,
                      by=row.actor.public_id, clock=clock)
         AuthToken.objects.filter(
@@ -363,6 +409,8 @@ def reset_password(token: str, new_password: str, *, clock: Clock | None = None)
         # The link only ever went to this person's address, so using it proves they own it.
         Credential.objects.filter(actor=row.actor, email__gt="", email_verified_at__isnull=True
                                   ).update(email_verified_at=now)
+        Credential.objects.filter(actor=row.actor, signup_pending=True).update(
+            signup_pending=False)                     # a sign-up is finished (AT-28)
         row.used_at = now
         row.save(update_fields=["used_at", "updated_at"])
         _audit(row.actor.public_id, "auth.password_reset")

@@ -167,6 +167,25 @@ def withdraw(control_ref: str, *, actor_ref: str, reason: object) -> dict[str, A
     return control_dict(c)
 
 
+def control_in_force(control_ref: str) -> bool:
+    """Is this risk control on the register and verified, not withdrawn (G-08, DEV-645)? An
+    incident's hand-off may rest on it only while it is."""
+    if not isinstance(control_ref, str) or not control_ref:
+        return False
+    return HazardControl.objects.filter(public_id=control_ref, state=ControlState.VERIFIED,
+                                        **_scope()).exists()
+
+
+def verified_controls() -> list[dict[str, Any]]:
+    """Every verified control, with its hazard: what an incident's hand-off can rest on."""
+    hazards = {h.public_id: h for h in Hazard.objects.filter(**_scope())}
+    return [{"id": c.public_id, "control_no": c.control_no, "description": c.description,
+             "hazard": c.hazard_ref,
+             "hazard_title": hazards[c.hazard_ref].title if c.hazard_ref in hazards else ""}
+            for c in HazardControl.objects.filter(state=ControlState.VERIFIED, **_scope())
+            .order_by("control_no")]
+
+
 def controls_of(hazard_ref: str, labels: dict[str, str] | None = None) -> list[dict[str, Any]]:
     rows = HazardControl.objects.filter(hazard_ref=hazard_ref, **_scope()).order_by("control_no")
     return [control_dict(c, labels) for c in rows]
@@ -208,6 +227,13 @@ def ready_to_accept(hazard_ref: str) -> bool:
     states = list(HazardControl.objects.filter(hazard_ref=hazard_ref, **_scope())
                   .values_list("state", flat=True))
     return ControlState.VERIFIED in states and ControlState.PROPOSED not in states
+
+
+def verified_tests_of(hazard_ref: str) -> list[str]:
+    """The tests named by this hazard's verified controls (T-45, DEV-656)."""
+    return sorted(set(HazardControl.objects.filter(
+        hazard_ref=hazard_ref, state=ControlState.VERIFIED, **_scope())
+        .values_list("test_ref", flat=True)))
 
 
 def verified_test_refs() -> list[str]:

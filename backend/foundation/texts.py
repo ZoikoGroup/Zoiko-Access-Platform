@@ -36,6 +36,7 @@ from foundation.timeutil import Clock, utc_now
 log = logging.getLogger("zoiko.texts")
 REJECTED = "rejected"          # last_error of a message the provider refused (GHE-16 TC23)
 UNCONFIRMED = "unconfirmed"    # last_error of a send whose answer never came (GHE-16 TC22)
+MARKET_OFF = "market_off"      # last_error of a text withdrawn: its market closed (TC07, DEV-650)
 # last_error while a text is with the provider: if the worker stops here, it may have gone.
 HANDED_OVER = "handed_over"
 # The queued text being handed to the provider right now, so Twilio's delivery receipt can name it
@@ -111,6 +112,27 @@ def _drop_routine_over_budget(rows: list[QueuedText], now: dt.datetime) -> list[
     return keep
 
 
+def _drop_closed_markets(rows: list[QueuedText], market_open: Callable[[Any], bool],
+                         now: dt.datetime) -> list[QueuedText]:
+    """TC07 (DEV-650): withdraw the texts whose customer's market is no longer open; the rest go
+    on. Each customer is asked once per batch."""
+    asked: dict[Any, bool] = {}
+    keep = []
+    for row in rows:
+        if row.tenant_id not in asked:
+            asked[row.tenant_id] = market_open(row.tenant_id)
+        if asked[row.tenant_id]:
+            keep.append(row)
+            continue
+        row.state, row.last_error, row.locked_until = MailState.FAILED, MARKET_OFF, None
+        row.body, row.to_number = "", mask_number(row.to_number)
+        row.save(update_fields=["state", "last_error", "locked_until", "body", "to_number",
+                                "updated_at"])
+    if len(keep) < len(rows):
+        log.warning("texts withdrawn, their market is closed: %d", len(rows) - len(keep))
+    return keep
+
+
 def budget_state(clock: Clock | None = None) -> dict[str, int]:
     """This month: the budget, and the routine texts it held back and for how many customers."""
     start = _month_start(utc_now(clock))
@@ -158,6 +180,23 @@ def localized_text(template: str, language: str = "") -> tuple[str, str, dict[st
         template, wording, allowed)
 
 
+MAX_BODY = 320          # QueuedText.body
+
+
+def _body(template: str, wording: str, given: dict[str, Any]) -> str:
+    from .message_locales import is_rtl, isolate, mark_rtl
+
+    rtl = ":" in template and is_rtl(template.rsplit(":", 1)[-1])    # a right-to-left translation
+    body = wording.format(**({k: isolate(v) for k, v in given.items()} if rtl else given))
+    return mark_rtl(body) if rtl else body                          # GHE-16 TC35 (DEV-448)
+
+
+def _fits(body: str) -> bool:
+    from .sms_length import fits
+
+    return len(body) <= MAX_BODY and fits(body)
+
+
 def queue_text(*, kind: str, to_number: str, template: str,
                values: dict[str, Any] | None = None, language: str = "") -> QueuedText:
     """Queue one text built from an approved template, in the recipient's `language` when it has
@@ -177,12 +216,14 @@ def queue_text(*, kind: str, to_number: str, template: str,
     number = (to_number or "").replace(" ", "")
     if not _NUMBER.match(number):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["to_number"])
-    from .message_locales import is_rtl, isolate, mark_rtl
-
-    rtl = ":" in template and is_rtl(template.rsplit(":", 1)[-1])    # a right-to-left translation
-    body = wording.format(**({k: isolate(v) for k, v in given.items()} if rtl else given))
-    if rtl:
-        body = mark_rtl(body)                                       # GHE-16 TC35 (DEV-448)
+    body = _body(template, wording, given)
+    if ":" in template and not _fits(body):
+        # TC35 (DEV-628): a translation too long for MAX_PARTS parts goes in approved English.
+        log.warning("text translation %s is too long; English sent instead", template)
+        template, wording = template.split(":", 1)[0], TEMPLATES[template.split(":", 1)[0]][0]
+        body = _body(template, wording, given)
+    if not _fits(body):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["template"])
     from .message_templates import version_of
     from .template_policy import HOLD, decide
 
@@ -354,9 +395,15 @@ def circuit_state(clock: Clock | None = None) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ the worker
 def send_due_texts(*, limit: int = 20, clock: Clock | None = None,
-                   send: Provider | None = None) -> int:
+                   send: Provider | None = None,
+                   market_open: Callable[[Any], bool] | None = None) -> int:
     """Send due texts. With no provider configured nothing is sent and texts keep waiting. Claims
-    rows briefly, sends outside the transaction, then records the result. Returns how many went."""
+    rows briefly, sends outside the transaction, then records the result. Returns how many went.
+
+    `market_open(tenant_id)` (GHE-16 TC07, DEV-650) is asked again for each text as it is picked
+    up: a text queued while its customer's country pack allowed messaging, whose pack has since
+    expired, been suspended or lost its signature, is withdrawn, never sent (body wiped, number
+    masked, `market_off`). Withdrawn, not held: a pack coming back does not send stale texts."""
     deliver = send or provider()
     if deliver is None:
         return 0
@@ -377,6 +424,8 @@ def send_due_texts(*, limit: int = 20, clock: Clock | None = None,
             Q(state=MailState.QUEUED, next_attempt_at__lte=now)
             | Q(state=MailState.SENDING, locked_until__lt=now)).order_by("created_at")[:limit])
         rows = _drop_routine_over_budget(rows, now)          # H-02: never an essential text
+        if market_open is not None:
+            rows = _drop_closed_markets(rows, market_open, now)
         for row in rows:
             row.state, row.attempts = MailState.SENDING, row.attempts + 1
             row.locked_until = now + CLAIM_FOR

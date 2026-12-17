@@ -34,10 +34,12 @@ from foundation.crypto import blind_index
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.outbox import emit
 from foundation.timeutil import Clock, utc_now
+from modules.evidence.api import audit_trusted
 
 from .models import (
     OPEN_MATCH_STATES,
     CareRelationship,
+    IdentityStatus,
     MatchAction,
     MatchCase,
     MatchDecision,
@@ -154,6 +156,11 @@ def evaluate(a: dict[str, str], b: dict[str, str]) -> Evaluation | None:
     if birth == "same" and name in ("close", "differ") and same_surname(
             a.get("name", ""), b.get("name", "")):
         flags.append("twin")                      # same birth date, same family name: maybe twins
+    if name == "same" and birth == "same":
+        # GHE-06 AT-07 (DEV-675): the same name and birth date is the likeliest duplicate, but
+        # also what twins recorded under one name look like, and nothing else here tells them
+        # apart (a shared phone is common for twins). So it is always critical: two reviewers.
+        flags.append("same_name_and_birth")
     if birth == "transposed":
         flags.append("transposition")
     if birth == "same" and phone == "same" and name == "differ" and "twin" not in flags:
@@ -207,9 +214,10 @@ def _pair(a: Person, b: Person) -> tuple[Person, Person]:
 
 
 def _critical(a: Person, b: Person, flags: list[str]) -> bool:
-    """A wrong link could harm someone: the records might be twins or a date slip, or one of them
+    """A wrong link could harm someone: the records might be twins (a different first name, or
+    the very same name, DEV-675) or a date slip, or one of them
     already has a doctor or a guardian relying on it. (Our own proposed definition.)"""
-    if {"twin", "transposition"} & set(flags):
+    if {"twin", "transposition", "same_name_and_birth"} & set(flags):
         return True
     for person in (a, b):
         if (CareRelationship.objects.filter(
@@ -262,10 +270,21 @@ def _next_ref() -> str:
     return f"M-{MatchCase.objects.filter(**_scope()).count() + 1:04d}"
 
 
+def _newcomer_side(newcomer: Person, pa: Person) -> str:
+    """GHE-06 AT-09 (DEV-676): a case opened by a self-registered record that nobody has checked
+    holds only that record, so a stranger signing up with a real patient's name and birth date
+    cannot put the real patient's results and notes on hold."""
+    if not newcomer.self_registered or newcomer.identity_status == IdentityStatus.VERIFIED:
+        return ""
+    return "a" if newcomer.pk == pa.pk else "b"
+
+
 def _open_case(
     a: Person, b: Person, ev: Evaluation, digest: str, now: dt.datetime
 ) -> MatchCase | None:
+    """`a` is the record whose details were just saved."""
     pa, pb = _pair(a, b)
+    hold_only = _newcomer_side(a, pa)
     existing = MatchCase.objects.select_for_update().filter(
         person_a=pa, person_b=pb, **_scope()).first()
     if existing is not None:
@@ -274,6 +293,7 @@ def _open_case(
             existing.factors, existing.conflict_flags = ev.factors, ev.flags
             existing.confidence = ev.confidence
             existing.critical = _critical(pa, pb, ev.flags)
+            existing.hold_only = hold_only
             existing.first_reviewer_ref = ""
             existing.entity_version += 1
             existing.save()
@@ -289,7 +309,8 @@ def _open_case(
                     ref_no=f"M-{MatchCase.objects.filter(**_scope()).count() + 1 + attempt:04d}",
                     person_a=pa, person_b=pb, factors=ev.factors, conflict_flags=ev.flags,
                     confidence=ev.confidence, critical=_critical(pa, pb, ev.flags),
-                    policy_version=POLICY_VERSION, evidence_digest=digest, **_scope())
+                    hold_only=hold_only, policy_version=POLICY_VERSION, evidence_digest=digest,
+                    **_scope())
         except IntegrityError:
             continue
         _log(case, MatchAction.OPENED, "system", "", now)
@@ -365,20 +386,31 @@ def _is_party(actor_public_id: str, case: MatchCase) -> bool:
             person_id__in=people, delegate__public_id=actor_public_id, **_scope()).exists())
 
 
+# GHE-04 AT-14 (DEV-655): who may give the second, deciding agreement on a critical match.
+AUTHORIZING_ROLES = frozenset({"R03", "R13"})      # a clinician or the clinic administrator
+
+
+def require_trusted_audit() -> None:
+    """GHE-06 AT-36 (DEV-670): while this customer's audit trail has failed its daily full check,
+    identity decisions are refused (matches, merges, match exports, guardian approvals), because
+    they could not be proven later. Emergency access and normal care are not affected."""
+    if not audit_trusted():
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["audit_integrity"])
+
+
 def decide(
     *, case_ref: str, action: str, actor_public_id: str, organization_ref: str, note: str = "",
-    approver: bool = False, clock: Clock | None = None,
+    clock: Clock | None = None, roles: frozenset[str] | set[str] = AUTHORIZING_ROLES,
 ) -> dict[str, Any]:
     """A reviewer's decision on a case. The caller has authorized the person to review patients of
-    this clinic. Raises CONFLICT_VERSION for a decision the case's state does not allow.
-
-    `approver` says the person holds the clinic's approving role (its administrator). A critical
-    case is linked only by a second, different person who is an approver (GHE-06 AT-14, DEV-640):
-    any reviewer may give the first opinion, but not the one that links two people."""
+    this clinic and passes their `roles`. Raises CONFLICT_VERSION for a decision the case's state
+    does not allow. The second agreement that links a CRITICAL match comes only from a clinician
+    or the clinic administrator, never the first reviewer (AT-14, DEV-655)."""
     if action not in ACTIONS:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["action"])
     if note and note not in NOTES:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["note"])
+    require_trusted_audit()
     now = utc_now(clock)
     with transaction.atomic():
         case = (MatchCase.objects.select_for_update(of=("self",))
@@ -408,8 +440,10 @@ def decide(
                 else:
                     new = MatchState.LINKED
             elif state == MatchState.MATCHED_PENDING_AUTH:
-                if actor_public_id == case.first_reviewer_ref or not approver:
-                    raise ZoikoError(ErrorCode.POLICY_DENIED)   # a second, different approver
+                if actor_public_id == case.first_reviewer_ref:
+                    raise ZoikoError(ErrorCode.POLICY_DENIED)   # a second, different reviewer
+                if not set(roles) & AUTHORIZING_ROLES:
+                    raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["authorizer"])
                 new = MatchState.LINKED
             else:
                 raise ZoikoError(ErrorCode.CONFLICT_VERSION)
@@ -467,20 +501,55 @@ def list_cases(
 
     refs = {r.person_a.public_id for r in rows} | {r.person_b.public_id for r in rows}
     plain = get_person_profiles(sorted(refs))
-    out = []
-    for r in rows:
-        decisions = list(MatchDecision.objects.select_related("case").filter(
-            case=r, **scope).order_by("seq"))
-        ok, bad = verify_chain(decisions, _parts)
-        out.append(case_dict(r) | {
-            "people": [
-                {"id": p.public_id, "at_this_clinic": p.id in here,
-                 **_mask(plain.get(p.public_id, {}))} for p in (r.person_a, r.person_b)],
-            "history": [{"seq": d.seq, "action": d.action, "state_after": d.state_after,
-                         "actor_ref": d.actor_ref, "note": d.note,
-                         "occurred_at": d.occurred_at.isoformat()} for d in decisions],
-            "chain_ok": ok, "bad_seq": bad})
-    return out
+    return [_case_view(r, set(here), plain) for r in rows]
+
+
+def _case_view(r: MatchCase, here: set[Any], plain: dict[str, dict[str, str]]) -> dict[str, Any]:
+    """One case as a reviewer sees it: masked people, the decision chain and whether it holds."""
+    decisions = list(MatchDecision.objects.select_related("case").filter(
+        case=r, **_scope()).order_by("seq"))
+    ok, bad = verify_chain(decisions, _parts)
+    return case_dict(r) | {
+        "people": [
+            {"id": p.public_id, "at_this_clinic": p.id in here,
+             **_mask(plain.get(p.public_id, {}))} for p in (r.person_a, r.person_b)],
+        "history": [{"seq": d.seq, "action": d.action, "state_after": d.state_after,
+                     "actor_ref": d.actor_ref, "note": d.note,
+                     "occurred_at": d.occurred_at.isoformat()} for d in decisions],
+        "chain_ok": ok, "bad_seq": bad}
+
+
+def export_case(
+    *, case_ref: str, organization_ref: str, actor_public_id: str,
+    roles: frozenset[str] | set[str], clock: Clock | None = None,
+) -> dict[str, Any]:
+    """GHE-06 AT-39 (DEV-665): the evidence of one identity-match case, for a complaint, audit or
+    regulator. Only a clinician or the clinic administrator may take it out (the same people who
+    give the deciding agreement, AT-14), never one of the two patients or someone acting for them.
+    It holds what the review screen holds, masked: no name, full birth date or phone number, plus
+    the decision chain and whether it is intact, and the fingerprint of what was compared. Every
+    export is audited. A refused one is audited too, so it returns {"refused": True} rather than
+    raising (raising would roll the audit back); the caller refuses after its transaction ends."""
+    require_trusted_audit()
+    with transaction.atomic():
+        case = (MatchCase.objects.select_related("person_a", "person_b")
+                .filter(public_id=case_ref, **_scope()).first())
+        if case is None or not _visible(case, organization_ref):
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        if _is_party(actor_public_id, case) or not set(roles) & AUTHORIZING_ROLES:
+            _audit(actor_public_id, "match.export_refused", "match_case", case.public_id)
+            return {"refused": True}
+        from .profile import get_person_profiles
+
+        here = set(PersonSite.objects.filter(
+            organization_ref=organization_ref, **_scope()).values_list("person_id", flat=True))
+        plain = get_person_profiles([case.person_a.public_id, case.person_b.public_id])
+        view = _case_view(case, here, plain)
+        view.pop("first_reviewer_ref", None)
+        _audit(actor_public_id, "match.exported", "match_case", case.public_id)
+        return {"case": view, "evidence_digest": case.evidence_digest or None,
+                "exported_at": utc_now(clock).isoformat(), "exported_by": actor_public_id,
+                "masked": True}
 
 
 def open_case_people(person_refs: list[str]) -> set[str]:
@@ -494,6 +563,23 @@ def open_case_people(person_refs: list[str]) -> set[str]:
         Q(person_a__public_id__in=person_refs) | Q(person_b__public_id__in=person_refs))
     for r in rows:
         found |= {r.person_a.public_id, r.person_b.public_id}
+    return found & set(person_refs)
+
+
+def held_people(person_refs: list[str]) -> set[str]:
+    """Which of these patients have their results and notes held by an open case (DEV-385):
+    both records of a case, or only the self-registered newcomer's (DEV-676)."""
+    if not person_refs:
+        return set()
+    found: set[str] = set()
+    rows = MatchCase.objects.select_related("person_a", "person_b").filter(
+        state__in=OPEN_MATCH_STATES, **_scope()).filter(
+        Q(person_a__public_id__in=person_refs) | Q(person_b__public_id__in=person_refs))
+    for r in rows:
+        if r.hold_only != "b":
+            found.add(r.person_a.public_id)
+        if r.hold_only != "a":
+            found.add(r.person_b.public_id)
     return found & set(person_refs)
 
 

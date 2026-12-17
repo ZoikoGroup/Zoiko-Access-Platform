@@ -191,6 +191,13 @@ jobs:
       - name: Run the robots
         working-directory: frontend/e2e
         run: npx playwright test
+      - name: Keep the robots' report (the release gate reads its accessibility scans, DEV-626)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-report
+          path: frontend/e2e/test-results/junit.xml
+          if-no-files-found: warn
       - name: Keep screenshots, traces and logs of a failure
         if: failure()
         run: docker compose logs > app-logs/stack.log 2>&1 || true

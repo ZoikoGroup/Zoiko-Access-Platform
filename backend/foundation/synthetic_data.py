@@ -20,7 +20,8 @@ from __future__ import annotations
 import re
 
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
-_DIGITS10 = re.compile(r"(?<![\d.])(\d{3})[ -]?(\d{3})[ -]?(\d{4})(?![\d.])")
+# Not inside a longer code: a hex digest or a cloud id ("Z0123456789ABC") is not an NHS number.
+_DIGITS10 = re.compile(r"(?<![\w.])(\d{3})[ -]?(\d{3})[ -]?(\d{4})(?![\w.])")
 _UK_PHONE = re.compile(r"(?<!\d)(?:\+44\s?|0)(\d[\d ]{8,12}\d)(?!\d)")
 RESERVED_DOMAINS = ("example.com", "example.org", "example.net", "example.co.uk",
                     "example.org.uk", "zoiko.example")       # the .uk two by Nominet

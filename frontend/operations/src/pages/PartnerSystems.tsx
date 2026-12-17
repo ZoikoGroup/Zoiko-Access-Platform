@@ -84,6 +84,15 @@ function Circuits() {
               String(c.failures), c.last_code, when(c.open_until),
               r.can_act && c.state !== "closed" ? <button key="b" className="btn ghost" onClick={() => void reset(c.connector_key)}>{t("ops.services.startAgain")}</button> : ""])} />
           {error && <div className="error" role="alert">{error}</div>}
+          {(r.backlog ?? []).length > 0 && <>
+            <h3>{t("ops.psys.backlogTitle")}</h3>
+            <p className="muted">{t("ops.psys.backlogSub")}</p>
+            <Table headers={[t("ops.psys.colSystem"), t("ops.psys.colState"), t("ops.psys.colWaiting"), t("ops.psys.colWaitingSince")]} empty=""
+              rows={(r.backlog ?? []).map((b) => {
+                const state = r.circuits.find((c) => c.connector_key === b.connector_key)?.state ?? "closed";
+                return [b.connector_key, <Pill key="s" kind={CIRCUIT[state].kind}>{t(CIRCUIT[state].textKey)}</Pill>, String(b.waiting), when(b.waiting_since)];
+              })} />
+          </>}
         </Card>
       )}
     </Gate>

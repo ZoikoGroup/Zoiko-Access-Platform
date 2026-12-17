@@ -21,6 +21,7 @@ from .certification import is_live
 from .circuit import circuits, is_down
 from .circuit import reset as reset_circuit
 from .services import (
+    backlog,
     cancel_unsent,
     get_operation,
     hold_switched_off,
@@ -41,7 +42,7 @@ from .services import (
 __all__ = [
     "Adapter", "AdapterTimeout", "AdapterUnavailable", "AdapterUnsupported", "OperationView",
     "Outcome", "certification", "circuits", "is_down", "is_live", "is_simulated", "plugins",
-    "reset_circuit",
+    "reset_circuit", "backlog",
     "PartnerResult", "get_operation", "is_source_confirmed", "list_operations",
     "operation_history", "reconcile_due", "recover_stuck", "hold_switched_off", "redrive",
     "register", "register_stop_rule", "registered", "can_cancel", "request_operation",

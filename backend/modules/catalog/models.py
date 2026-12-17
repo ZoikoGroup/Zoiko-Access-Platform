@@ -73,6 +73,14 @@ class Service(CellScopedModel):
     requested_by_ref = models.CharField(max_length=22, blank=True, default="")
     reviewed_by_ref = models.CharField(max_length=22, blank=True, default="")
     published_by_ref = models.CharField(max_length=22, blank=True, default="")
+    # A listing suspended FOR SAFETY (GHE-18 C-10, DEV-643) cannot be restarted until Zoiko's
+    # clinical safety officer records a clearance. A new safety suspension clears the old clearance.
+    safety_hold_at = models.DateTimeField(null=True, blank=True)
+    safety_hold_by_ref = models.CharField(max_length=22, blank=True, default="")
+    safety_hold_reason = models.CharField(max_length=200, blank=True, default="")
+    safety_cleared_at = models.DateTimeField(null=True, blank=True)
+    safety_cleared_by_ref = models.CharField(max_length=22, blank=True, default="")
+    safety_clearance_note = models.CharField(max_length=300, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [

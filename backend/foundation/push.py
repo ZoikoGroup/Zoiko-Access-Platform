@@ -162,7 +162,7 @@ def _target_context(subscription_ref: str) -> str:
 
 def queue_push(*, kind: str, subscription_ref: str, target: Target, template: str = "update",
                language: str = "", urgency: str = "normal",
-               not_before: dt.datetime | None = None) -> QueuedPush | None:
+               not_before: dt.datetime | None = None, grant_ref: str = "") -> QueuedPush | None:
     """Queue one push with an approved text wording, in the recipient's language when it has a
     translation. Call inside the change's transaction, in the recipient's tenant. Returns None
     (nothing queued) when that wording is not approved yet: a push is a nudge, not a record, so
@@ -191,7 +191,16 @@ def queue_push(*, kind: str, subscription_ref: str, target: Target, template: st
     return QueuedPush.objects.create(
         batch_ref=current_batch(), cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, kind=kind[:32],
         subscription_ref=subscription_ref, target_enc=sealed, title=TITLE, body=wording,
-        urgency=urgency, next_attempt_at=not_before or utc_now())
+        urgency=urgency, next_attempt_at=not_before or utc_now(), grant_ref=grant_ref[:22])
+
+
+def withdraw_for_grant(grant_ref: str) -> int:
+    """Cancel every push still waiting that rests on this guardian access (GHE-06 AT-17,
+    DEV-666), wiping its device address and text. Returns how many."""
+    if not grant_ref:
+        return 0
+    return QueuedPush.objects.filter(grant_ref=grant_ref, state=MailState.QUEUED).update(
+        state=MailState.CANCELLED, body="", target_enc="")
 
 
 # ------------------------------------------------------------------ providers

@@ -34,6 +34,8 @@ function ListingCell({ s, onChange }: { s: ServiceRow; onChange: (work: () => Pr
   const info = LISTING[s.listing_state];
   const mine = s.listing?.you_requested ?? false;
   const approver = s.listing?.can_approve ?? false;
+  const held = !!s.safety_hold && !s.safety_hold.cleared_at;      // waiting for Zoiko's safety officer
+  const cleared = !!s.safety_hold?.cleared_at;
   const field = (label: string, ph: string) => (
     <input aria-label={t("ops.services.fieldFor", { label, name: s.name })} placeholder={ph} value={text} maxLength={200}
       onChange={(e) => setText(e.target.value)} style={{ marginTop: 4 }} />
@@ -66,11 +68,28 @@ function ListingCell({ s, onChange }: { s: ServiceRow; onChange: (work: () => Pr
         <span style={{ display: "block" }}>
           {field(t("ops.services.reasonLabel"), t("ops.services.reasonWithdraw"))}{" "}
           <button className="btn ghost" disabled={text.trim().length < 3}
-            onClick={() => onChange(() => changeListing(s.id, "suspend", text), t("ops.services.withdrawnMsg"))}>{t("ops.services.withdraw")}</button>
+            onClick={() => onChange(() => changeListing(s.id, "suspend", text), t("ops.services.withdrawnMsg"))}>{t("ops.services.withdraw")}</button>{" "}
+          <button className="btn ghost" disabled={text.trim().length < 3}
+            onClick={() => onChange(() => changeListing(s.id, "suspend", text, true), t("ops.services.safetyWithdrawnMsg"))}>{t("ops.services.withdrawForSafety")}</button>
         </span>
       )}
-      {s.listing_state === "suspended" && approver && (
-        <button className="btn ghost" style={{ marginTop: 4 }} onClick={() => onChange(() => changeListing(s.id, "restart"), t("ops.services.restartMsg"))}>{t("ops.services.startAgain")}</button>
+      {s.listing_state === "suspended" && held && (
+        <small style={{ display: "block" }}>{t("ops.services.safetyHeld", { reason: s.safety_hold?.reason ?? "" })}</small>
+      )}
+      {s.listing_state === "suspended" && cleared && (
+        <small style={{ display: "block" }}>{t("ops.services.safetyCleared", { note: s.safety_hold?.clearance_note ?? "" })}</small>
+      )}
+      {s.listing_state === "suspended" && approver && !held && (
+        <span style={{ display: "block" }}>
+          <button className="btn ghost" style={{ marginTop: 4 }} onClick={() => onChange(() => changeListing(s.id, "restart"), t("ops.services.restartMsg"))}>{t("ops.services.startAgain")}</button>
+          {!cleared && (
+            <span style={{ display: "block" }}>
+              {field(t("ops.services.reasonLabel"), t("ops.services.reasonSafety"))}{" "}
+              <button className="btn ghost" disabled={text.trim().length < 3}
+                onClick={() => onChange(() => changeListing(s.id, "suspend", text, true), t("ops.services.safetyWithdrawnMsg"))}>{t("ops.services.markSafety")}</button>
+            </span>
+          )}
+        </span>
       )}
     </span>
   );

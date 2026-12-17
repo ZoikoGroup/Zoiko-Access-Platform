@@ -34,7 +34,7 @@ const plans = [
 const users = [
   { name: "Aarav Sharma", email: "aarav@medicore.in", plan: "Family Care", date: "Oct 28, 2026", status: "Active" },
   { name: "Emily Carter", email: "emily.c@northwell.org", plan: "Organisation", date: "Oct 27, 2026", status: "Active" },
-  { name: "Rohan Patel", email: "rohan.p@gmail.com", plan: "Individual Plus", date: "Oct 27, 2026", status: "Pending" },
+  { name: "Rohan Patel", email: "rohan.p@example.com", plan: "Individual Plus", date: "Oct 27, 2026", status: "Pending" },
   { name: "Sofia Martinez", email: "sofia@healthbridge.io", plan: "Basic", date: "Oct 26, 2026", status: "Active" },
   { name: "Daniel Kim", email: "d.kim@carepoint.com", plan: "Family Care", date: "Oct 25, 2026", status: "Suspended" },
 ];

@@ -48,6 +48,7 @@ const OPEN = ["requested", "accepted", "in_progress"];
 // Why a result is held from you (DEV-385), in plain words.
 export const HELD: Record<string, MessageKey> = {
   identity_check: "req.heldIdentity",
+  identity_unverified: "req.heldUnverified",
   dispute: "req.heldDispute",
   not_theirs: "req.heldNotTheirs",
 };
@@ -142,6 +143,7 @@ export function MyRequests() {
                     <b>{r.label}</b>
                     <small>{t("req.meta", { kind: t(KIND[r.kind]), partner: r.partner, date: r.created_at.slice(0, 10) })}</small>
                     <small>{w.hint}</small>
+                    {r.followup_by && r.followup_since && <small>{t("res.followupBy", { who: r.followup_by, date: r.followup_since.slice(0, 10) })}</small>}
                     {r.held && <small role="status"><Pill kind={r.held === "not_theirs" ? "info" : "warn"}>{t("req.onHold")}</Pill> {HELD[r.held] ? t(HELD[r.held]) : ""}</small>}
                     {r.dispute === "confirmed" && !r.held && <small>{t("req.confirmedYours")}</small>}
                     {r.on_hold && OPEN.includes(r.state) && <small role="status"><Pill kind="warn">{t("req.onHold")}</Pill> {t("req.waitingHold", { partner: r.partner })}</small>}

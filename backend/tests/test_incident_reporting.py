@@ -45,7 +45,10 @@ def made(world, **fields):
             "happened_on": utc_now().date().isoformat(), **fields}
     r = post(world, "platform/incidents", body, "sam")
     assert r.status_code == 201, r.content
-    return json.loads(r.content)["incident"]
+    made_ = json.loads(r.content)["incident"]
+    # G-10 (DEV-646): a serious incident names who it affects before it can close.
+    post(world, f"platform/incidents/{made_['id']}/affected", {"affected": ["*"]}, "sam")
+    return made_
 
 
 def limit(world, country, severity, hours, subject="tess"):

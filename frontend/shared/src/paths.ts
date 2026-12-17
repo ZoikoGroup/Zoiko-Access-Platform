@@ -61,10 +61,25 @@ export function pathFor<P extends string>(table: PathTable<P>, page: P, id = "")
   return sub ? `${table.base}/${sub}${tail}` : `${table.base}${tail}`;
 }
 
+// GHE-16 TC38 (DEV-682): an address that names none of this app's pages (an old bookmark, a
+// mistyped or out-of-date link) opens the home page AND says so, once, instead of silently.
+let lostAddress = false;
+
+/** True when the address this tab opened with named no page here. */
+export function openedWithUnknownAddress(): boolean {
+  return lostAddress;
+}
+
+export function forgetUnknownAddress(): void {
+  lostAddress = false;
+}
+
 function fromLocation<P extends string>(table: PathTable<P>, known: (p: string) => p is P): { page: P; id: string } {
   const byPath = pageFromPath(table, window.location.pathname);
   const asked = new URLSearchParams(window.location.search).get("page") ?? "";
   if (asked && known(asked) && (!byPath || byPath.page === table.home)) return { page: asked, id: "" };
+  const path = clean(window.location.pathname);
+  if ((!byPath && path !== "/") || (asked && !known(asked))) lostAddress = true;
   return byPath ?? { page: table.home, id: "" };
 }
 

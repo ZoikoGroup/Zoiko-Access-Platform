@@ -7,8 +7,6 @@ from foundation.texts import Provider, budget_state, circuit_state, send_due_tex
 from foundation.timeutil import Clock
 from modules.trust import api as trust
 
-from .market import withdraw_unlicensed_texts
-
 BREAKER_INCIDENT_TITLE = "Text provider circuit breaker open"
 BUDGET_INCIDENT_TITLE = "Monthly text budget reached"
 
@@ -35,8 +33,9 @@ def send_texts_and_alert(
     *, limit: int = 20, clock: Clock | None = None, send: Provider | None = None
 ) -> int:
     """Worker entrypoint: deliver due texts and raise a platform incident if the breaker is open."""
-    withdraw_unlicensed_texts(clock)          # TC07: a market switched off sends nothing queued
-    sent = send_due_texts(limit=limit, clock=clock, send=send)
+    from .market import market_open
+
+    sent = send_due_texts(limit=limit, clock=clock, send=send, market_open=market_open)
     check_text_breaker_alert(clock=clock)
     check_text_budget_alert(clock=clock)
     return sent

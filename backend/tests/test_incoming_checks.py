@@ -1,8 +1,9 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
 """What a partner's system sends is held when it cannot safely be used (DEV-592): a rating nobody
-understands (GHE-08 AT23), a normal range that cannot be compared with its value (AT44), one report
-number for two patients (GHE-13 T-27) and patient numbers from the wrong issuer (GHE-06 AT-11).
-And a strong match never overrides a "not the same" from the source (GHE-06 AT-10)."""
+understands (GHE-08 AT23; since DEV-622 delivered marked "priority could not be read"), a normal
+range that cannot be compared with its value (AT44), one report number for two patients
+(GHE-13 T-27) and patient numbers from the wrong issuer (GHE-06 AT-11). And a strong match never
+overrides a "not the same" from the source (GHE-06 AT-10)."""
 import pytest
 
 from foundation import fhir
@@ -145,14 +146,14 @@ def test_an_unrated_result_is_delivered_as_not_rated_never_as_normal(world):
 
 
 @end_to_end
-def test_a_rating_nobody_understands_is_held_for_a_person(world):
+def test_a_rating_nobody_understands_goes_to_the_doctor_marked_for_a_person(world):
+    """DEV-622 (GHE-08 AT23) replaces DEV-592's hold: the result reaches the doctor, with no
+    priority worked out from it, marked "priority could not be read"."""
     clinic, sender, request_id = order(world)
     r = _send_hl7(sender, undated(placer=request_id, obx=one_value("PANIC")), "in-panic-001")
-    assert r.json()["quarantined"] is True and r.json()["error"] == "unknown_rating", r.content
-    assert not filed(clinic, request_id)
-    again = clinic.post(f"staff/fhir/quarantine/{held(clinic)['public_id']}/retry", {},
-                        subject="boss")
-    assert again.status_code == 200 and not filed(clinic, request_id)
+    assert r.json()["quarantined"] is False and r.json()["priority"] == "not_read", r.content
+    assert filed(clinic, request_id)["flag"] == "unreadable"
+    assert mails("critical_result") == []
 
 
 @end_to_end

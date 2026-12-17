@@ -322,6 +322,7 @@ def login(
 
     ctx = build_context(tenant.id)
     result: LoginResult | None = None
+    sso_required = False
     with tenant_transaction(ctx):
         cred = (
             Credential.objects.select_for_update().select_related("actor")
@@ -339,7 +340,14 @@ def login(
                 may_use_while_suspended(
                     actor.actor_type, [r for r, _ in active_roles(actor.public_id, at=now)]))
             usable = usable and not shut_out
-            if usable and cred.totp_enabled_at is not None:
+            from .sso_rule import refuses_password  # noqa: PLC0415 - sso imports this module
+
+            if usable and refuses_password(tenant, actor):
+                # The customer requires outside sign-in for staff (DEV-614). Said only once the
+                # password is right; the failure counter is not touched.
+                sso_required = True
+                _audit(actor.public_id, "auth.login", AuditOutcome.DENIED, "sso_required")
+            elif usable and cred.totp_enabled_at is not None:
                 # The password is right, but the code is still to come. The counter is NOT reset.
                 kept = remember and actor.actor_type == ActorType.PATIENT
                 ticket = issue_second_step_ticket(
@@ -379,6 +387,8 @@ def login(
                         reason = "locked_now"
                     cred.save(update_fields=["failed_attempts", "locked_until", "updated_at"])
                 _audit(actor.public_id, "auth.login", AuditOutcome.DENIED, reason)
+    if sso_required:
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["sso_required"])
     if result is None:
         raise _fail()      # raised AFTER the transaction commits, so the counters are kept
     return result
@@ -387,14 +397,15 @@ def login(
 _sign_in = login
 
 
-def register_patient(
-    *, tenant_name: str, login: str, password: str, clock: Clock | None = None
-) -> LoginResult:
-    """A patient creates their own account, if the organization allows it. Signs them in.
+def register_patient(*, tenant_name: str, login: str, clock: Clock | None = None) -> None:
+    """A patient asks for their own account, if the organization allows it (GHE-06 AT-28,
+    DEV-669, LEAD DECISION 16 December 2026: sign-up is finished from an email link).
 
-    Never takes over an existing account. The login must look like an email address. NOTE: the
-    email is NOT verified (no email sending yet), so it proves nothing about who owns it.
-    """
+    The answer is the same whether or not the address already has an account, so sign-up never
+    tells anyone who is a patient here. A NEW address gets an account nobody can sign in to yet,
+    and a link to choose its password: opening it proves the address is theirs. An address that
+    already has an account is told someone tried; one whose sign-up was never finished gets a
+    fresh link. Never takes over an account. The login must look like an email address."""
     now = utc_now(clock)
     login_id = login.strip().lower()
     if len(login_id) > 128 or not _EMAIL.match(login_id):
@@ -416,26 +427,38 @@ def register_patient(
         org = orgs.order_by("created_at").first()
         if org is None:
             raise ZoikoError(ErrorCode.POLICY_DENIED)
-        if (
-            Actor.objects.filter(issuer="local", subject=login_id, **scope).exists()
-            or Credential.objects.filter(login=login_id, **scope).exists()
-        ):
-            raise ZoikoError(ErrorCode.CONFLICT_VERSION)         # never take over an account
+        from .email_flows import send_signup_link, tell_signup_attempt  # noqa: PLC0415 - a cycle
+
+        existing = Credential.objects.select_related("actor").filter(
+            login=login_id, **scope).first()
+        if existing is not None or Actor.objects.filter(
+                issuer="local", subject=login_id, **scope).exists():
+            # Never take over an account, and never say so on screen (AT-28). The same slow hash as
+            # a new account, so the time taken does not tell the two apart either.
+            hash_password(secrets.token_urlsafe(32))
+            if existing is not None and existing.signup_pending:
+                send_signup_link(existing, clock=clock)
+            elif existing is not None:
+                tell_signup_attempt(existing, tenant.name, clock=clock)
+            record(actor_ref="self", action="auth.register_existing", object_type="actor",
+                   object_ref=existing.actor.public_id if existing else "",
+                   outcome=AuditOutcome.DENIED, reason_code="exists")
+            return
         actor = register_actor(
             actor_type=ActorType.PATIENT, issuer="local", subject=login_id, by="self")
         person = create_person(by=actor.public_id)
+        Person.objects.filter(pk=person.pk).update(self_registered=True)   # DEV-676
         link_person_to_actor(person.public_id, actor.public_id, by=actor.public_id)
         assign_role(
             actor_public_id=actor.public_id, organization_public_id=org.public_id,
             role_code="R01", by=actor.public_id, clock=clock)
-        set_password(actor.public_id, login=login_id, password=password, by=actor.public_id,
-                     email=login_id, clock=clock)
+        # A password nobody knows: the link below sets the real one.
+        cred = Credential.objects.create(
+            actor=actor, login=login_id, password_hash=hash_password(secrets.token_urlsafe(32)),
+            email=login_id, signup_pending=True)
         record(actor_ref=actor.public_id, action="auth.register", object_type="actor",
                object_ref=actor.public_id, outcome=AuditOutcome.ALLOWED)
-        from .email_flows import send_verification  # noqa: PLC0415 - avoids an import cycle
-
-        send_verification(actor.public_id, clock=clock)
-    return _sign_in(tenant_name=tenant.name, login=login_id, password=password, clock=clock)
+        send_signup_link(cred, clock=clock)
 
 
 def login_of_deceased(actor: Actor) -> bool:

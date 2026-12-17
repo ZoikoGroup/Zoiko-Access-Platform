@@ -45,7 +45,6 @@ urlpatterns = [
     path("platform/inquiries", views.platform_inquiries),                        # DEV-451
     path("platform/inquiries/<str:inquiry_id>/<str:step>", views.platform_inquiry_step),
     path("auth/verify-email", views.auth_verify_email),
-    path("auth/email/undo", views.auth_undo_email),
     path("auth/resend-verification", views.auth_resend_verification),
     path("auth/forgot-password", views.auth_forgot_password),
     path("auth/reset-password", views.auth_reset_password),
@@ -64,6 +63,11 @@ urlpatterns = [
     path("exchange/mine/<str:request_id>/dispute", result_holds.exchange_mine_dispute),
     path("exchange/requests/<str:request_id>/dispute", result_holds.exchange_request_dispute),
     path("programme/codes", views.programme_codes),
+    path("programme/benefits", views.programme_benefits),                         # DEV-663
+    path("programme/handoffs", views.programme_handoffs),                         # DEV-664
+    path("programme/handoffs/<str:handoff_id>/<str:step>", views.programme_handoff_step),
+    path("programme/mine/<str:link_id>/occupational-health/<str:step>",
+         views.programme_handoff_mine),
     path("programme/codes/<str:member_ref>/revoke", views.programme_code_revoke),
     path("programme/activity", views.programme_activity),
     path("programme/mine", views.programme_mine),
@@ -72,6 +76,11 @@ urlpatterns = [
     path("platform/codemaps", views.platform_codemaps),
     path("platform/delivery-attempts", views.platform_delivery_attempts),
     path("platform/codemaps/<str:mapping_id>/<str:step>", views.platform_codemap_step),
+    path("platform/units", views.platform_units),                                 # DEV-622
+    path("platform/safety-holds", views.platform_safety_holds),                   # DEV-643
+    path("platform/safety-holds/<str:customer_id>/<str:service_id>/clear",
+         views.platform_safety_hold_clear),
+    path("platform/units/<str:rule_id>/<str:step>", views.platform_unit_step),
     path("claims/payers", views.claim_payers),
     path("clinician/patients/<str:person_id>/prescriptions",
          views.clinician_patient_prescriptions),
@@ -120,6 +129,7 @@ urlpatterns = [
     path("exchange/requests/<str:request_id>/attachments", views.exchange_request_attachments),
     path("exchange/requests/<str:request_id>/attachments/<str:attachment_id>",
          views.exchange_request_attachment_file),
+    path("exchange/requests/<str:request_id>/handoff", views.exchange_request_handoff),
     path("exchange/requests/<str:request_id>/<str:step>", views.exchange_request_step),
     path("exchange/incoming", views.exchange_incoming),
     path("exchange/held", views.staff_held_results),
@@ -214,6 +224,8 @@ urlpatterns = [
     path("staff/rights", views.staff_rights),
     path("staff/insurance-status", insurance.staff_insurance_status),
     path("staff/two-step-rule", two_step.staff_two_step_rule),
+    path("staff/sso-rule", two_step.staff_sso_rule),
+    path("staff/identity-rule", identity.staff_identity_rule),                 # DEV-671
     path("staff/support-access", support_access.staff_support_access),
     path("staff/support-access/<str:access_id>/<str:step>",
          support_access.staff_support_access_step),
@@ -326,9 +338,13 @@ urlpatterns = [
     path("platform/incidents/<str:incident_id>/handoff-check",
          views.platform_incident_handoff_check),
     path("platform/incidents/<str:incident_id>/safety", views.platform_incident_safety),
+    path("platform/incidents/<str:incident_id>/affected", views.platform_incident_affected),
     path("platform/on-call", views.platform_on_call),
     path("platform/on-call/<str:shift_id>/end", views.platform_on_call_end),
     path("platform/incidents/<str:incident_id>/followup", views.platform_incident_followup),
+    path("platform/requalifications", views.platform_requalifications),        # AT54, DEV-619
+    path("platform/requalifications/<str:requalification_id>/followup",
+         views.platform_requalification_followup),
     path("platform/incidents/<str:incident_id>/assign", views.platform_incident_assign),
     path("platform/incidents/<str:incident_id>/acknowledge", views.platform_incident_acknowledge),
     path("platform/incidents/<str:incident_id>/timeline", views.platform_incident_timeline),
@@ -385,6 +401,7 @@ urlpatterns = [
     path("staff/billing", billing.staff_billing),
     path("staff/matches", identity.staff_matches),
     path("staff/matches/<str:case_id>/decide", identity.staff_match_decide),
+    path("staff/matches/<str:case_id>/export", identity.staff_match_export),     # DEV-665
     path("staff/matches/<str:case_id>/merge", identity.staff_match_merge),
     path("staff/matches/<str:case_id>/unmerge", identity.staff_match_unmerge),
     path("people/<str:person_id>/identity", identity.person_identity),
@@ -412,7 +429,9 @@ urlpatterns = [
     path("staff/clinic-notices/<str:batch_id>/recall", views.recall_clinic_notice),  # TC24
     path("people/<str:person_id>/contact-problems", views.person_contact_problems),  # TC15, TC46
     path("people/<str:person_id>/contact-needs", views.person_contact_needs),      # TC39
+    path("staff/contact-needs", views.staff_contact_needs),                       # TC39
     path("staff/contact-tasks/<str:task_id>", views.staff_contact_task),           # TC39
+    path("staff/contact-tasks/<str:task_id>/letter", views.staff_contact_letter),  # DEV-620
     path("staff/alert-phone", views.staff_alert_phone),
     path("staff/alert-phone/confirm", views.staff_alert_phone_confirm),
     path("my/emergency", views.my_emergency),

@@ -69,7 +69,7 @@
   "group": "Isolation, jurisdiction and IaC",
   "title": "Production data copied to synthetic staging -> Data scanner rejects and quarantines.",
   "status": "partly",
-  "evidence": "Seed, demo and robot files are scanned on every build and one with a real-looking email address, NHS number or UK phone number fails it, naming the file and line (scripts/check_synthetic_data.py, test_synthetic_data.py, DEV-473, DEV-627). There is no separate staging copy of production to scan or quarantine; production data is never copied."
+  "evidence": "A scanner flags real-looking email addresses, NHS numbers and phone numbers in seed files (test_synthetic_data.py, DEV-473). It is not yet a CI step, and it does not scan copied data."
  },
  {
   "source": "GHE-18",
@@ -116,8 +116,8 @@
   "req_id": "B-05",
   "group": "Keys, access and release supply chain",
   "title": "Secret embedded in CI output or logging -> Redacted/rejected and security incident raised.",
-  "status": "partly",
-  "evidence": "Every application log line passes the scrubber (test_log_redaction.py, DEV-186, DEV-636), and CI fails when a tracked file holds something shaped like a cloud key, private key, signed token, partner or webhook secret or a literal password in a settings file (`scripts/check_secrets.py`, test_secret_scan.py, DEV-637). A secret of a shape neither knows would pass, CI output is not itself scrubbed, and no security incident is raised when one is caught."
+  "status": "met",
+  "evidence": "Every application log line and exception text passes a filter that replaces partner and webhook secrets, bearer tokens, signatures, sealed field values and `password=`-style values with `[redacted]`, and never drops a line or raises (DEV-186, test_log_redaction.py). Each catch is counted by kind and opens one platform security incident (after the web request, or within a minute in the worker), carrying the kinds and counts but never the secret or the line (DEV-625, test_leaked_secrets.py). CI holds no stored secrets (its keys are generated for the run), and gitleaks rejects a secret committed anywhere in the history. A secret of a shape the filter does not know would still pass."
  },
  {
   "source": "GHE-18",
@@ -165,15 +165,15 @@
   "group": "Durable operations and clinical integrity",
   "title": "Worker restarts after write before response -> Exactly one downstream effect; persisted idempotent receipt.",
   "status": "met",
-  "evidence": "A request that was written but never answered can be repeated with the same key: the saved answer is returned and the work is not redone, even for two identical requests at once (test_idempotency.py), and a crash after the event was committed still gives one effect (test_crash_recovery.py)."
+  "evidence": "Repeating a request with the same key gives one effect (test_orchestration.py, test_partner_events.py). A process killed after the booking commits and before its answer is sent leaves the booking and its saved receipt; the retry from a restarted server gets the same booking back (200, replayed) and nothing is booked twice. Killed before the commit, the booking and the receipt roll back together and the retry books once (DEV-637, test_restart_after_write.py). (updated 2026-12-14)"
  },
  {
   "source": "GHE-18",
   "req_id": "C-02",
   "group": "Durable operations and clinical integrity",
   "title": "Queue broker stops for one partner -> Other partner queues continue; affected backlog visible.",
-  "status": "partly",
-  "evidence": "Each webhook delivery is its own row, so one failing address does not stop others (test_webhooks.py). No broker exists and the case is not tested as stated."
+  "status": "met",
+  "evidence": "Each partner connector and each webhook receiver now gets its own share of every send pass: a stopped or halted partner's backlog waits without holding back the others, a partner on trial takes one slot, and a receiver that is down is tried once a pass while the others still get their events. Staff see the work waiting per partner, with the oldest, next to the circuits (DEV-639, test_partner_fairness.py; test_webhooks.py). No broker exists: the queue is the database. (updated 2026-12-15)"
  },
  {
   "source": "GHE-18",
@@ -188,8 +188,8 @@
   "req_id": "C-04",
   "group": "Durable operations and clinical integrity",
   "title": "Workflow timer overdue in regional cell -> SLO/safety sentinel alerts named owner per protocol.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: an overdue timer marks a workflow at risk and opens an escalation for the named owner. There is no safety sentinel."
+  "status": "met",
+  "evidence": "When a workflow timer runs out it marks the workflow at risk, opens an escalation for the named owner and emails that owner at once (DEV-647): approved wording naming only the clinic and the date, never the patient or the step. A fallback person named after a failed try is emailed too, once. The email never closes the escalation; only a person recording that someone was reached does. Without a confirmed address nothing is sent and the audit says so; the staff app shows when the owner was emailed (test_overdue_alert.py, test_orchestration.py)."
  },
  {
   "source": "GHE-18",
@@ -205,7 +205,7 @@
   "group": "Durable operations and clinical integrity",
   "title": "Event replay duplicates critical notification -> Idempotency suppresses unsafe duplicate actions.",
   "status": "met",
-  "evidence": "A critical result delivered again, by the partner or as a FHIR report under a new delivery id, alerts the person who ordered it once (test_critical_replay.py, test_exchange.py), and the event inbox handles each event once per consumer (test_inbox.py)."
+  "evidence": "A critical delivery the lab sends three times alerts the orderer once (one email, one text, one push) and each duty doctor once; a changed critical result is new information and alerts again. An event the outbox hands out again after a relay died before marking it published reaches the patient once: the inbox records each event once per consumer (DEV-638, test_critical_replay.py). (updated 2026-12-14)"
  },
  {
   "source": "GHE-18",
@@ -220,8 +220,8 @@
   "req_id": "C-08",
   "group": "Durable operations and clinical integrity",
   "title": "Partner latency exceeds contract -> Circuit open, local pending state and defined alternate path.",
-  "status": "partly",
-  "evidence": "Each partner connector has a circuit: after 5 failed or timed-out calls in a row it opens, nothing is sent or asked, and operations wait in their own local state; after a cool-down one trial call decides. While a clinic's booking system is paused or stopped, staff may confirm by hand (the alternate path), and the staff app shows it (test_connector_circuit.py, DEV-221). The thresholds are the developer's, not a partner contract's, and slow-but-successful answers are not measured."
+  "status": "met",
+  "evidence": "Each partner connector has a circuit: after a run of failed, timed-out or too-slow calls it opens, nothing is sent or asked, and operations wait in their own local state; after a cool-down one trial call decides. The partner's certified contract may set how fast it must answer and how many bad calls open the circuit: a slower answer is still used but counts as a failed call (DEV-644, test_contract_speed.py). While a clinic's booking system is paused or stopped, staff may confirm by hand (the alternate path), and the staff app shows it (test_connector_circuit.py, DEV-221). Without contract terms the developer's numbers apply. (updated 2026-12-15)"
  },
  {
   "source": "GHE-18",
@@ -229,7 +229,7 @@
   "group": "Durable operations and clinical integrity",
   "title": "Restored workflow differs from source evidence -> Reconciliation blocks closure and flags safety event.",
   "status": "met",
-  "evidence": "A live workflow that no longer agrees with its stored history is frozen and cannot be closed or moved, and the worker opens one platform incident marked as touching patient safety (test_workflow_integrity.py, DEV-497)."
+  "evidence": "A workflow whose stored state no longer agrees with its chained history is frozen: nothing can move it, closing included (test_orchestration.py, test_workflow_integrity.py). An hourly check raises one platform incident marked as touching patient safety (DEV-497). After a restore, `manage.py check_workflow_history` raises it at once and stops the runbook, and the recovery drill fails on any such workflow in the restored copy (DEV-624)."
  },
  {
   "source": "GHE-18",
@@ -237,7 +237,7 @@
   "group": "Durable operations and clinical integrity",
   "title": "Unsafe service resumed without CSO clearance -> Feature activation rejected.",
   "status": "met",
-  "evidence": "A suspended country pack never comes back. Only a new draft revision can, and it switches nothing on until a safety officer has given the clinical approval (test_suspension_is_immediate.py, test_packs.py)."
+  "evidence": "A clinic can withdraw a service for safety, with the reason. It cannot be listed again until Zoiko's clinical safety officer (R12) clears it on the platform app, saying what was checked; support can see the list but not clear it, and the clinic's restart is refused until then. A cleared service is reviewed and published again before anyone can book it, and a new safety problem needs a new clearance (DEV-643, test_safety_hold.py). Release sign-off still needs the safety officer (test_readiness.py). (updated 2026-12-15)"
  },
  {
   "source": "GHE-18",
@@ -460,8 +460,8 @@
   "req_id": "F-08",
   "group": "F",
   "title": "Signed artifact deployed to wrong cell -> Digest/pack binding mismatch blocks.",
-  "status": "partly",
-  "evidence": "An approval counts only for the exact release fingerprint, which includes the cell (test_readiness.py), and the deploy gate refuses a release made for another cell (test_named_roles.py, DEV-634). The image that runs is not compared with the one approved: the release names a build label, not the image digest."
+  "status": "met",
+  "evidence": "The deploy step's gate refuses a release signed for another cell, a release record whose stored digest no longer matches its own release, build, cell, country and capabilities, and a --digest that is not the signed one (DEV-633, test_named_roles.py). (updated 2026-12-14)"
  },
  {
   "source": "GHE-18",
@@ -541,7 +541,7 @@
   "group": "G",
   "title": "Incident closure with unresolved safety item -> Close denied until handoff/fallback evidence resolved.",
   "status": "met",
-  "evidence": "An incident touching patient safety, marked when logged or later, cannot be closed until a safety officer records the hand-off or fallback with what shows it is in place, and a second person confirms it; one found not in place is sent back. While open it also holds a release back (test_incident_cover.py, test_incidents.py, test_readiness.py, DEV-191, DEV-590). The evidence is a written reference a person checks; the system cannot verify it."
+  "evidence": "An incident touching patient safety cannot be closed until a safety officer records the hand-off or fallback that covers it, resting on a verified risk control of the hazard register, and a second person checks it is in place (DEV-191, DEV-590, DEV-645). The control is checked when the hand-off is recorded and again at closing: if it was withdrawn since, the close is refused until the hand-off is recorded again on a control that stands, and checked again (test_incident_cover.py, test_incidents.py). While open it also holds a release back (test_readiness.py). (updated 2026-12-15)"
  },
  {
   "source": "GHE-18",
@@ -557,7 +557,7 @@
   "group": "G",
   "title": "Restoration notification omitted -> Support/public status and affected partners informed per policy.",
   "status": "met",
-  "evidence": "A SEV-0 or SEV-1 incident cannot be closed without a restoration notice; closing it emails every customer's administrators and each partner that service is restored, and staff, doctors and partners read the notice after signing in (test_service_restored.py, test_incident_oncall.py, robot 65, DEV-202, DEV-628). There is no public status page."
+  "evidence": "When a SEV-0 or SEV-1 incident closes, Zoiko emails the administrators of every customer and partner it affected that the service is restored (DEV-646). Support must first say which ones it affected (one, several, or everyone); the close is refused until they do. The email is approved fixed wording with dates only, goes only to confirmed addresses, and the incident keeps how many organisations and addresses were told (test_restoration_notice.py). There is no public status page; customers are told by email."
  },
  {
   "source": "GHE-18",
@@ -596,16 +596,16 @@
   "req_id": "H-05",
   "group": "H",
   "title": "Tenant cancels contract with active patient referral -> Continuity and ownership plan required before shutdown.",
-  "status": "partly",
-  "evidence": "Asking to suspend a customer that still has open referrals or open partner requests needs a written continuity plan (who looks after those patients), recorded with the count of open items and shown to the second person who approves it (DEV-193, test_suspensions.py). Reinstating never needs one. Nothing checks that the plan is carried out, and there is no separate contract-end step: suspension is the only way to stop a customer."
+  "status": "met",
+  "evidence": "A customer is stopped by suspension, which can be reversed, or by ending the contract, which cannot (DEV-623). Both take two different support people. Asking for either while the customer still has open referrals or open partner requests needs a written continuity plan (who looks after those patients), recorded with the count of open items and shown to the second person (DEV-193). The end of a contract cannot be approved while anything is still open: the plan has to be carried out first, and the request keeps waiting until then. A waiting request and a suspension still in force show how much is open now next to what was open when it was asked (test_suspensions.py)."
  },
  {
   "source": "GHE-18",
   "req_id": "H-06",
   "group": "H",
   "title": "Monitoring dashboard inaccessible to keyboard-only operator -> WCAG 2.2 AA accessibility test fails release.",
-  "status": "partly",
-  "evidence": "The accessibility scan passes on the Service levels page (browser robot 10). It does not gate a release."
+  "status": "met",
+  "evidence": "Browser robot 10 scans every page of every app against the WCAG 2.2 AA rules and fails on any serious or critical finding. In CI the robots keep a JUnit report; the deploy step records its scans for the release's build (`manage.py record_accessibility`), and system requirement `accessibility` (G3) holds the release until every scan in a run for that exact build passed: no run, a failed or skipped scan, or a report with no scan is a no-go (DEV-626, test_accessibility_gate.py). An automated scan finds only part of the problems; a keyboard and screen-reader check by a person stays part of the G3 sign-off."
  },
  {
   "source": "GHE-18",

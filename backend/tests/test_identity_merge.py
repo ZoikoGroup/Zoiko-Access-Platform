@@ -134,7 +134,7 @@ def test_a_critical_case_cannot_be_merged_before_the_second_reviewer(reg):
     reg.decide("confirm_same", subject="desk")
     case = reg.case()["public_id"]
     assert merge(reg, case).status_code == 409              # one reviewer so far
-    reg.decide("confirm_same", subject="boss")
+    reg.decide("confirm_same", subject="boss")              # the administrator agrees (AT-14)
     assert merge(reg, case).status_code == 200
 
 
@@ -170,6 +170,7 @@ def test_the_clinic_connection_moves_to_the_survivor(reg):
     reg.patient("pat2", "Asha Rao", "1990-03-12")        # only the second is known to the clinic
     drop_login(reg, "pat2")
     reg.decide("confirm_same")
+    reg.decide("confirm_same", subject="boss")       # the same name and birth date (DEV-675)
     case = reg.case()["public_id"]
     assert merge(reg, case).status_code == 200
     with tenant_transaction(reg.ctx):

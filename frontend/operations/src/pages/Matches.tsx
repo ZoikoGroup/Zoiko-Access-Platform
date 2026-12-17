@@ -22,6 +22,7 @@ const FACTOR: Record<MatchFactor, MessageKey> = {
 
 const FLAG: Record<string, MessageKey> = {
   twin: "ops.matches.flagTwin",
+  same_name_and_birth: "ops.matches.flagSameNameBirth",
   transposition: "ops.matches.flagTransposition",
   name_change: "ops.matches.flagNameChange",
   shared_phone: "ops.matches.flagSharedPhone",
@@ -111,19 +112,19 @@ function View({ data, onChanged }: { data: MatchesData; onChanged: () => void })
       <div className="grid">
         <Card title={t("ops.matches.needsDecisionTitle", { count: open.length })} sub={t("ops.matches.needsDecisionSub")}>
           {open.length === 0 ? <div className="empty">{t("ops.matches.noPending")}</div>
-            : open.map((c) => <Case key={c.public_id} c={c} canDecide={data.can_decide} canApprove={data.can_approve} busy={busy === c.public_id} run={run} combine={combine} undo={undo} />)}
+            : open.map((c) => <Case key={c.public_id} c={c} canDecide={data.can_decide} canAuthorize={data.can_authorize !== false} busy={busy === c.public_id} run={run} combine={combine} undo={undo} />)}
         </Card>
         <Card title={t("ops.matches.settledTitle", { count: settled.length })} sub={t("ops.matches.settledSub")}>
           {settled.length === 0 ? <div className="empty">{t("ops.matches.noSettled")}</div>
-            : settled.map((c) => <Case key={c.public_id} c={c} canDecide={data.can_decide} canApprove={data.can_approve} busy={busy === c.public_id} run={run} combine={combine} undo={undo} />)}
+            : settled.map((c) => <Case key={c.public_id} c={c} canDecide={data.can_decide} canAuthorize={data.can_authorize !== false} busy={busy === c.public_id} run={run} combine={combine} undo={undo} />)}
         </Card>
       </div>
     </>
   );
 }
 
-function Case({ c, canDecide, canApprove, busy, run, combine, undo }: {
-  c: MatchCase; canDecide: boolean; canApprove: boolean; busy: boolean;
+function Case({ c, canDecide, canAuthorize, busy, run, combine, undo }: {
+  c: MatchCase; canDecide: boolean; canAuthorize: boolean; busy: boolean;
   run: (id: string, action: string, reason: string, success: string) => Promise<void>;
   combine: (id: string, primary: string) => Promise<void>;
   undo: (id: string) => Promise<void>;
@@ -186,7 +187,7 @@ function Case({ c, canDecide, canApprove, busy, run, combine, undo }: {
           {c.you_agreed_first
             ? t("ops.matches.youAgreedFirst")
             : t("ops.matches.otherAgreedFirst", { who: c.first_reviewer || t("ops.matches.aColleague") })}
-          {!c.you_agreed_first && !canApprove && <> {t("ops.matches.needsAdministrator")}</>}
+          {!c.you_agreed_first && !canAuthorize && <> {t("ops.matches.needsAuthorizer")}</>}
         </div>
       )}
       {canDecide && (isOpen(c) || c.state === "linked") && (
@@ -197,7 +198,7 @@ function Case({ c, canDecide, canApprove, busy, run, combine, undo }: {
                 <button className="btn ghost" disabled={busy} onClick={() => void run(c.public_id, "request_recheck", "", t("ops.matches.recheckAskedMsg"))}>
                   {t("ops.matches.askRecheck")}<span className="sr-only">{t("ops.matches.srOf", { label })}</span></button>
               )}
-              {isOpen(c) && !(pending && (c.you_agreed_first || !canApprove)) && (
+              {isOpen(c) && !(pending && (c.you_agreed_first || !canAuthorize)) && (
                 <button className="btn" disabled={busy} onClick={() => setAsking("same")}>{t("ops.matches.samePerson")}<span className="sr-only">{t("ops.matches.srParen", { label })}</span></button>
               )}
               {isOpen(c) && (

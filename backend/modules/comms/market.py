@@ -8,37 +8,31 @@ and security emails and messages to staff are not patient content and are not he
 """
 from __future__ import annotations
 
+from typing import Any
+
 from django.conf import settings
 
 from foundation.cell_context import require_context
-from foundation.models import MailState, QueuedText
-from foundation.texts import withdraw_waiting_for
-from foundation.timeutil import Clock
 from modules.jurisdiction import api as jurisdiction
 
 CAPABILITY = "messaging"
 
 
-def _allowed(setting: str, real: tuple[str, ...]) -> bool:
-    if getattr(settings, setting, "") not in real:
+def _allowed(setting: str, real: tuple[str, ...], tenant_id: Any = None) -> bool:
+    if getattr(settings, setting, "") not in real:      # only real providers are held back
         return True
-    return CAPABILITY in jurisdiction.customer_capabilities(require_context().tenant_id)
+    tenant = tenant_id if tenant_id is not None else require_context().tenant_id
+    return CAPABILITY in jurisdiction.customer_capabilities(tenant)
 
 
 def texts_allowed() -> bool:
     return _allowed("TEXT_PROVIDER", ("twilio", "sns"))
 
 
-def withdraw_unlicensed_texts(clock: Clock | None = None) -> int:
-    """GHE-16 TC07 (DEV-639): a real text already queued is not sent once its customer's market is
-    off. Every customer with a text waiting is checked, so a pack that expires, is suspended or
-    loses its signature stops what was queued before it did, not only what is queued after."""
-    if getattr(settings, "TEXT_PROVIDER", "") not in ("twilio", "sns"):
-        return 0                                    # the stand-ins send nothing real
-    waiting = QueuedText.objects.filter(state__in=[MailState.QUEUED, MailState.HELD])
-    off = {tenant for tenant in set(waiting.values_list("tenant_id", flat=True))
-           if CAPABILITY not in jurisdiction.customer_capabilities(tenant, clock)}
-    return withdraw_waiting_for(off) if off else 0
+def market_open(tenant_id: Any) -> bool:
+    """For one customer by id, also outside its space: the text worker asks it again for every
+    text it picks up, so a text queued before the pack changed is withdrawn (TC07, DEV-650)."""
+    return _allowed("TEXT_PROVIDER", ("twilio", "sns"), tenant_id)
 
 
 def emails_allowed() -> bool:

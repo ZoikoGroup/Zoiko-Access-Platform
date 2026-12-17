@@ -356,6 +356,7 @@ def finish_sign_in(*, ticket: object, code: object, clock: Clock | None = None) 
     is the same UNAUTHENTICATED, raised after the wrong-attempt counter is committed."""
     now = utc_now(clock)
     proof = read_second_step_ticket(ticket, now=now)
+
     tenant = Tenant.objects.filter(
         public_id=proof.tenant, cell_id=settings.ZOIKO_CELL_ID,
         status__in=SIGN_IN_WHILE_SUSPENDED).first()

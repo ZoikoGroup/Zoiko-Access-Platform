@@ -89,6 +89,10 @@ class Provider:
     token_endpoint: str
     jwks_uri: str
     scopes: str = "openid email"
+    # DEV-632: refuse a sign-in the provider did not do with a second factor (its `amr` claim),
+    # and ask it for one (`acr_values`, e.g. Entra/Okta policies) when set.
+    require_mfa: bool = False
+    acr_values: str = ""
 
 
 def _make_provider(raw: dict[str, Any]) -> Provider | None:
@@ -104,7 +108,9 @@ def _make_provider(raw: dict[str, Any]) -> Provider | None:
             client_secret=str(merged["client_secret"]),
             authorization_endpoint=str(merged["authorization_endpoint"]),
             token_endpoint=str(merged["token_endpoint"]), jwks_uri=str(merged["jwks_uri"]),
-            scopes=str(merged.get("scopes") or "openid email"))
+            scopes=str(merged.get("scopes") or "openid email"),
+            require_mfa=merged.get("require_mfa") in (True, "true", "1", 1),
+            acr_values=str(merged.get("acr_values") or "")[:200])
     except (KeyError, SsoError):
         return None
     if not all((provider.key, provider.client_id, provider.client_secret)):
@@ -339,7 +345,8 @@ def start(*, provider_key: str, tenant_name: str, redirect_uri: str,
     query = urllib.parse.urlencode({
         "response_type": "code", "client_id": provider.client_id, "redirect_uri": redirect_uri,
         "scope": provider.scopes, "state": state, "nonce": nonce,
-        "code_challenge": challenge, "code_challenge_method": "S256"})
+        "code_challenge": challenge, "code_challenge_method": "S256",
+        **({"acr_values": provider.acr_values} if provider.acr_values else {})})
     return f"{provider.authorization_endpoint}?{query}"
 
 
@@ -397,7 +404,33 @@ def finish(*, provider_key: str, code: str, state: str, redirect_uri: str,
         with tenant_transaction(ctx):
             _audit("system", "auth.sso_login", AuditOutcome.DENIED, f"{provider.key}:bad_token")
         raise _fail() from None
+    if provider.require_mfa and not used_second_factor(claims):
+        with tenant_transaction(ctx):
+            _audit("system", "auth.sso_login", AuditOutcome.DENIED, f"{provider.key}:no_mfa")
+        raise _fail()
     return _sign_in(provider, claims, tenant, now)
+
+
+# RFC 8176 authentication method references that are a second factor, or say MFA was done.
+SECOND_FACTORS = frozenset({"mfa", "otp", "hwk", "swk", "sms", "tel", "sc", "fpt", "face",
+                            "iris", "retina", "vbm"})
+
+
+def used_second_factor(claims: dict[str, Any]) -> bool:
+    """Did the provider say this sign-in used more than a password (DEV-632)? Read from `amr`
+    (RFC 8176): "mfa" itself, or a possession or biometric method. A provider that sends no `amr`
+    has not said so, and is refused where MFA is required."""
+    amr = claims.get("amr")
+    if isinstance(amr, str):
+        amr = [amr]
+    return isinstance(amr, list) and any(
+        isinstance(m, str) and m.lower() in SECOND_FACTORS for m in amr)
+
+
+def _foreign(tenant: Tenant, actor: Any, claims: dict[str, Any], provider_key: str) -> bool:
+    from .sso_rule import foreign_account  # noqa: PLC0415 - sso_rule imports this module
+
+    return foreign_account(tenant, actor, claims, provider_key)
 
 
 def _sign_in(provider: Provider, claims: dict[str, Any], tenant: Tenant, now: dt.datetime
@@ -435,6 +468,9 @@ def _sign_in(provider: Provider, claims: dict[str, Any], tenant: Tenant, now: dt
         elif actor.status != Status.ACTIVE:
             _audit(actor.public_id, "auth.sso_login", AuditOutcome.DENIED,
                    f"{provider.key}:inactive")
+        elif _foreign(tenant, actor, claims, provider.key):            # AT-06 (DEV-674)
+            _audit(actor.public_id, "auth.sso_login", AuditOutcome.DENIED,
+                   f"{provider.key}:foreign_account")
         else:
             if link is None:
                 try:

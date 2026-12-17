@@ -48,7 +48,14 @@ function Row({ tpl, mayAs, onSigned }: { tpl: MessageTemplate; mayAs: string[]; 
       <div className="info">
         <b><code>{tpl.key}</code> · {tpl.channel} · {CLASS[tpl.class] ?? tpl.class}{" "}
           <Pill kind={tpl.approved ? "ok" : "warn"}>{tpl.approved ? t("claims.approved") : t("plat.templates.notApproved")}</Pill>
-          {tpl.held > 0 && <> <Pill kind="bad">{tpl.held} held</Pill></>}</b>
+          {tpl.held > 0 && <> <Pill kind="bad">{tpl.held} held</Pill></>}
+          {tpl.length && <> <Pill kind={tpl.length.fits ? (tpl.length.parts > 1 ? "warn" : "info") : "bad"}>
+            {t(tpl.length.parts === 1 ? "plat.templates.textPartsOne" : "plat.templates.textPartsMany", { parts: tpl.length.parts })}
+          </Pill></>}</b>
+        {tpl.length && (
+          <small>{t(tpl.length.encoding === "gsm7" ? "plat.templates.textGsm" : "plat.templates.textUnicode", { units: tpl.length.units })}
+            {!tpl.length.fits && <> {t("plat.templates.textTooLong", { max: tpl.length.max_parts })}</>}</small>
+        )}
         <small>Version {tpl.version} · gaps: {tpl.variables.length ? tpl.variables.join(", ") : "none"} · health information: {tpl.exposure}
           {tpl.clinical_by ? t("plat.templates.clinicalClinicalBy", { clinical_by: tpl.clinical_by }) : ""}{tpl.privacy_by ? t("plat.templates.privacyPrivacyBy", { privacy_by: tpl.privacy_by }) : ""}</small>
       </div>

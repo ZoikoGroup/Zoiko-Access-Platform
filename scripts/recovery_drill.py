@@ -7,7 +7,8 @@ at the size of one development machine): a backup of the live database can be re
 database, every table comes back with the same number of rows, each customer's audit chain still checks
 out, encrypted names still decrypt with our keys, no stored value needs a key this environment
 does not hold (D-02), and the work still to do (unsent events, emails, texts and push messages,
-and the clinics' open work) came back exactly as it was at backup time (D-09). It does NOT prove a regional failover, a restore on
+and the clinics' open work) came back exactly as it was at backup time (D-09), and no live workflow's
+restored state disagrees with its stored history (C-09). It does NOT prove a regional failover, a restore on
 different hardware, or a restore time at production size.
 
 It writes docs/evidence/recovery-drill-<date>.md and removes the scratch database and the dump file.
@@ -41,7 +42,8 @@ from modules.trust import api as trust
 from modules.readiness.api import restore_check
 
 out = {"database": connection.settings_dict["NAME"], "chains": [], "skipped": 0,
-       "names_readable": 0, "names_stored": 0, "keys_in_use": {}, "queues": {}}
+       "names_readable": 0, "names_stored": 0, "keys_in_use": {}, "queues": {},
+       "workflows_disagreeing": 0}
 with connection.cursor() as c:
     c.execute("select distinct tenant_id from evidence_auditevent")
     tenants = [r[0] for r in c.fetchall()]
@@ -56,6 +58,7 @@ for tenant in tenants:
             for key_id, n in restore_check.key_ids_in_use().items():
                 out["keys_in_use"][key_id] = out["keys_in_use"].get(key_id, 0) + n
             out["queues"][str(tenant)] = restore_check.queue_state()
+            out["workflows_disagreeing"] += restore_check.workflows_disagreeing()
     except Exception as error:
         out["skipped"] += 1
 out["keys_missing"] = restore_check.missing_keys(out["keys_in_use"])
@@ -192,6 +195,11 @@ def run() -> int:
     checks.append(((f"The work still to do came back exactly as it was ({waiting} unsent or open "
                     f"items across {len(queues_before)} customers)"), bool(verify) and not queue_problems,
                    "; ".join(queue_problems[:5])))
+    disagreeing = verify.get("workflows_disagreeing", 0)
+    checks.append(("No live workflow in the restored copy disagrees with its stored history (C-09)",
+                   bool(verify) and disagreeing == 0,
+                   f"{disagreeing} workflow(s) frozen: run manage.py check_workflow_history after a real "
+                   "restore" if disagreeing else ""))
     names_ok = bool(verify) and verify.get("names_readable") == verify.get("names_stored")
     checks.append((f"All {verify.get('names_stored', '?')} encrypted display names still decrypt with our keys",
                    names_ok, ""))

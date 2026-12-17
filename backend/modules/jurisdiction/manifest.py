@@ -137,9 +137,15 @@ def normalize(raw: Any) -> dict[str, Any]:
     settings = raw.get("settings") or {}
     if not isinstance(settings, dict) or set(settings) - {
         "data_request_days", "emergency_number", "default_language", "time_zone", "emergency_text",
+        "min_group",                    # GHE-16 TC55 (DEV-652): smallest group a count may show
         "emergency_alternatives", "quiet_hours",
     }:
         raise _bad("settings")
+    alternatives = _alternatives(settings.get("emergency_alternatives") or [])
+    group = settings.get("min_group")
+    if group is not None and (isinstance(group, bool) or not isinstance(group, int)
+                              or not 2 <= group <= 1000):
+        raise _bad("settings.min_group")
     days = settings.get("data_request_days")
     if days is not None and (isinstance(days, bool) or not isinstance(days, int)
                              or not 1 <= days <= 365):
@@ -196,7 +202,9 @@ def normalize(raw: Any) -> dict[str, Any]:
                             "default_language": str(language), "time_zone": str(zone)}
     if wordings:        # left out when empty, so packs signed before keep their fingerprint
         kept["emergency_text"] = wordings
-    if alternatives:    # likewise
+    if group is not None:                                   # the same: only when it is stated
+        kept["min_group"] = group
+    if alternatives:
         kept["emergency_alternatives"] = alternatives
     if quiet:           # likewise
         kept["quiet_hours"] = quiet

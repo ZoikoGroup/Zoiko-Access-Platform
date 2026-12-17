@@ -30,12 +30,24 @@ IDENTITY_CHECK = "identity_check"
 
 
 def identity_held(person_refs: list[str]) -> set[str]:
-    """Which of these patients are in doubt: a duplicate-record case still waiting for a decision,
-    or their own open report that something in their record is about someone else (AT-40).
-    Runs in the customer's own space (where both are)."""
+    """Which of these patients are in doubt: a duplicate-record case still waiting for a decision
+    (both records, or only a self-registered newcomer's, DEV-676), or their own open report that
+    something in their record is about someone else (AT-40). Runs in the customer's own space
+    (where both are)."""
     with tenant_transaction():
         refs = sorted(set(person_refs))
-        return trust.open_case_people(refs) | rights.identity_challenged(refs)
+        return trust.held_people(refs) | rights.identity_challenged(refs)
+
+
+UNVERIFIED = "identity_unverified"
+
+
+def unverified_held(auth: trust.Authenticated, person_refs: list[str]) -> set[str]:
+    """Which of these records are the patient's OWN and held because the customer requires a
+    checked identity before records are shown and theirs has not been checked (GHE-06 AT-01,
+    DEV-671). Only for the patient apps' own-record views, never for staff or clinicians."""
+    with tenant_transaction():
+        return trust.records_unverified(auth.actor_public_id, sorted(set(person_refs)))
 
 
 def refuse_if_identity_held(person_ref: str) -> None:

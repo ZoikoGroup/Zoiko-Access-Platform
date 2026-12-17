@@ -11,6 +11,7 @@ import datetime as dt
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 
+from foundation import mail, push
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.outbox import emit
@@ -217,28 +218,31 @@ def _guardian_grants(person_public_id: str, at: dt.datetime | None) -> list[Prox
     return [g for g in grants if GUARDIAN_EMAIL_SCOPE in (g.rights or [])]
 
 
-def guardian_logins(person_public_id: str, *, at: dt.datetime | None = None) -> list[str]:
-    """The login of each parent or guardian who may be told about this patient's appointments
-    (the grants above), whether or not they have an email address: for a push (A11), where the
-    guardian turning push on for a device is their own choice. The caller has checked the
-    patient's own consent."""
-    return [g.delegate.public_id for g in _guardian_grants(person_public_id, at)]
+def guardian_logins(
+    person_public_id: str, *, at: dt.datetime | None = None
+) -> list[tuple[str, str]]:
+    """(login public id, grant public id) of each parent or guardian who may be told about this
+    patient's appointments (the grants above), whether or not they have an email address: for a
+    push (A11), where the guardian turning push on for a device is their own choice. The grant is
+    what the push rests on (AT-17). The caller has checked the patient's own consent."""
+    return [(g.delegate.public_id, g.public_id) for g in _guardian_grants(person_public_id, at)]
 
 
 def guardian_email_targets(
     person_public_id: str, *, at: dt.datetime | None = None
-) -> list[tuple[str, str]]:
-    """(login public id, confirmed email address) of each parent or guardian who may be told about
-    this patient's appointments (the grants above) and has a confirmed address. The caller has
-    checked the patient's own consent."""
+) -> list[tuple[str, str, str]]:
+    """(login public id, confirmed email address, grant public id) of each parent or guardian who
+    may be told about this patient's appointments (the grants above) and has a confirmed address.
+    The grant is what the email rests on (AT-17). The caller has checked the patient's own
+    consent."""
     ctx = require_context()
     scope = {"cell_id": ctx.cell_id, "tenant_id": ctx.tenant_id}
-    out: list[tuple[str, str]] = []
+    out: list[tuple[str, str, str]] = []
     for grant in _guardian_grants(person_public_id, at):
         cred = Credential.objects.filter(
             actor=grant.delegate, email__gt="", email_verified_at__isnull=False, **scope).first()
         if cred is not None:
-            out.append((grant.delegate.public_id, cred.email))
+            out.append((grant.delegate.public_id, cred.email, grant.public_id))
     return out
 
 
@@ -330,6 +334,8 @@ def propose_proxy_grant(
         person = _own(Person, person_public_id)
         if delegate.status != Status.ACTIVE or person.status != Status.ACTIVE:
             raise ZoikoError(ErrorCode.POLICY_DENIED)
+        if delegate.actor_type == ActorType.WORKLOAD:   # a machine is nobody's guardian (DEV-673)
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["workload"])
         if person.linked_actor_id == delegate.pk:  # you do not need a proxy for yourself
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["delegate"])
         grant = ProxyGrant.objects.create(
@@ -366,6 +372,8 @@ def approve_proxy_grant(
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         if approver.pk == grant.delegate_id or approver.status != Status.ACTIVE:
             raise ZoikoError(ErrorCode.POLICY_DENIED)
+        if ActorType.WORKLOAD in (approver.actor_type, grant.delegate.actor_type):  # DEV-673
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["workload"])
         grant.status = ProxyStatus.ACTIVE
         grant.approved_by = approver
         grant.valid_from = now
@@ -396,7 +404,19 @@ def revoke_proxy_grant(
         _audit(by, "proxy.revoke", "proxy_grant", grant.public_id)
         if was_in_use:     # a request that was never active ceased to authorize nothing
             _announce_ceased(grant)
+            withdraw_messages(grant, by=by)
         return grant
+
+
+def withdraw_messages(grant: ProxyGrant, *, by: str) -> int:
+    """GHE-06 AT-17 (DEV-666): what was queued for a guardian on the strength of this access and
+    has not gone yet (an update email or push waiting out their quiet hours) is withdrawn in the
+    same transaction that ends, suspends or narrows the access. Audited with the count only.
+    Returns how many."""
+    withdrawn = mail.withdraw_for_grant(grant.public_id) + push.withdraw_for_grant(grant.public_id)
+    if withdrawn:
+        _audit(by, "proxy.messages_withdrawn", "proxy_grant", grant.public_id, count=withdrawn)
+    return withdrawn
 
 
 def _announce_ceased(grant: ProxyGrant) -> None:
@@ -418,6 +438,7 @@ def suspend_proxy_grant(grant_public_id: str, *, by: str, reason: str) -> ProxyG
         grant.save(update_fields=["status", "entity_version", "updated_at"])
         _audit(by, "proxy.suspend", "proxy_grant", grant.public_id, reason=reason)
         _announce_ceased(grant)
+        withdraw_messages(grant, by=by)
         return grant
 
 

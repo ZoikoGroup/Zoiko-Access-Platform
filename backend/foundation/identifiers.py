@@ -122,7 +122,8 @@ IDENTIFIERS: dict[str, Kind] = {
     "entry_ref": _ref("a waiting list entry (waitlist WaitEntry)", in_models=False),
     "thread_ref": _ref("a message thread (messaging Thread)", in_models=False),
     "case_ref": _ref("a data rights case (rights RightsCase)", in_models=False),
-    "grant_ref": _ref("a family or delegation grant (trust ProxyGrant)", in_models=False),
+    "grant_ref": _ref("a family or delegation grant (trust ProxyGrant); stored on the mail and "
+                      "push queues since DEV-666"),
     "assignment_ref": _ref("a role given to a login (trust RoleAssignment)", in_models=False),
     "instance_ref": _ref("a running workflow (orchestration WorkflowInstance)", in_models=False),
     "consent_ref": _ref(
@@ -221,6 +222,7 @@ FIELDS: dict[str, str] = {
     "id": "id", "public_id": "public_id", "tenant_id": "tenant_id", "cell_id": "cell_id",
     "from_tenant_ref": "tenant_ref", "to_tenant_ref": "tenant_ref", "customer_ref": "tenant_ref",
     "employer_tenant_ref": "tenant_ref", "clinic_tenant_ref": "tenant_ref",
+    "provider_tenant_ref": "tenant_ref", "occupational_health_ref": "tenant_ref",   # DEV-664
     "partner_tenant_ref": "tenant_ref",                             # DEV-610
     "person_ref": "person_ref",
     "subscription_ref": "subscription_ref",                         # A11 push notifications
@@ -231,6 +233,7 @@ FIELDS: dict[str, str] = {
     "booking_ref": "booking_ref", "related_ref": "booking_ref",
     "rescheduled_from_ref": "booking_ref",
     "permit_ref": "permit_ref", "request_ref": "request_ref", "hazard_ref": "hazard_ref",
+    "handoff_control_ref": "object_ref",                            # DEV-645: a HazardControl
     "email_ref": "email_ref", "object_ref": "object_ref", "aggregate_ref": "object_ref",
     "subject_ref": "subject_ref", "decision_ref": "decision_ref",
     "slot_ref": "slot_ref", "referral_ref": "referral_ref", "entry_ref": "entry_ref",
@@ -270,6 +273,7 @@ FIELDS: dict[str, str] = {
 # Every name for a login: who did, approved, checked, owns or watches something.
 FIELDS.update(dict.fromkeys((
     "actor_ref", "delegate_ref", "acknowledged_by_ref", "co_acknowledged_by_ref", "added_by_ref",
+    "alerted_ref",                                                  # DEV-647
     "approved_by_ref",
     "holder_ref", "appointed_by_ref",                               # DEV-396
     "prepared_by_ref",                                              # DEV-398
@@ -290,6 +294,7 @@ FIELDS.update(dict.fromkeys((
     "prioritized_by_ref",                                          # waiting-list priority
     "uploaded_by_ref",                                             # message attachments
     "granted_by_ref",                                              # DEV-357
+    "safety_hold_by_ref", "safety_cleared_by_ref",                 # DEV-643
     "safety_plan_by_ref", "safety_plan_approved_by_ref",           # DEV-438
     "a_answered_by_ref", "b_answered_by_ref",                      # DEV-363
     "applicant_actor_ref",                                         # DEV-373

@@ -71,9 +71,12 @@ def escalate(world, minutes):
 
 
 def handoff(world, ref, subject="iyer", note="Clinic phones the patients",
-            evidence="Support ticket 1182"):
+            evidence="Support ticket 1182", control=None):
+    from tests.handoff_controls import verified_control
+
     return post(world, f"platform/incidents/{ref}/handoff",
-                {"note": note, "evidence": evidence}, subject)
+                {"note": note, "evidence": evidence,
+                 "control": verified_control(world) if control is None else control}, subject)
 
 
 def check(world, ref, subject="sam", in_place=True, note="Rang the clinic: they are calling"):
@@ -198,7 +201,8 @@ def test_it_closes_only_after_a_second_person_has_checked_the_hand_off(world):
     assert check(world, ref).status_code == 200
     assert check(world, ref).status_code == 409                       # once
     assert resolve(world, ref).status_code == 200
-    assert kinds(world, ref)[-3:] == ["handoff", "handoff_checked", "resolved"]
+    steps = [k for k in kinds(world, ref) if k not in ("affected_set", "restoration_sent")]
+    assert steps[-3:] == ["handoff", "handoff_checked", "resolved"]
 
 
 def test_a_hand_off_found_not_to_be_in_place_must_be_recorded_again(world):
@@ -213,11 +217,66 @@ def test_a_hand_off_found_not_to_be_in_place_must_be_recorded_again(world):
     assert resolve(world, ref).status_code == 200
 
 
-def test_a_hand_off_recorded_before_evidence_was_asked_for_still_needs_the_check(world):
+def test_a_hand_off_recorded_before_controls_were_asked_for_is_recorded_again(world):
     ref = made(world, severity="sev3", safety_impact=True)
     with tenant_transaction(world.ctx):
         Incident.objects.filter(public_id=ref).update(handoff_note="Phone line",
                                                       handoff_by_ref=world.iyer)
     assert resolve(world, ref).status_code == 422
     assert check(world, ref).status_code == 200
+    refused = resolve(world, ref)                            # DEV-645: it rests on no control
+    assert refused.status_code == 422 and json.loads(refused.content)["fields"] == [
+        "handoff_control"]
+    assert handoff(world, ref).status_code == 200            # recorded again, so checked again
+    assert row(world, ref)["handoff_checked_at"] is None
+    assert check(world, ref).status_code == 200
     assert resolve(world, ref).status_code == 200
+
+
+# --------------------------------------------- G-08: the hand-off rests on a control (DEV-645)
+def test_the_hand_off_must_name_a_verified_risk_control(world):
+    from modules.safety.models import ControlState
+    from tests.handoff_controls import verified_control
+
+    ref = made(world, severity="sev3", safety_impact=True)
+    for bad in ("", "no-such-control", verified_control(world, ControlState.PROPOSED),
+                verified_control(world, ControlState.WITHDRAWN)):
+        r = handoff(world, ref, control=bad)
+        assert r.status_code == 422 and json.loads(r.content)["fields"] == ["control"], bad
+    assert handoff(world, ref).status_code == 200
+    assert row(world, ref)["handoff_control"] == verified_control(world)
+    assert handoff(world, ref).status_code == 409            # once, while its control stands
+
+
+def test_a_control_withdrawn_after_the_check_stops_the_close_until_handed_off_again(world):
+    from modules.safety.models import HazardControl
+    from tests.handoff_controls import verified_control
+
+    ref = made(world, severity="sev3", safety_impact=True)
+    assert handoff(world, ref).status_code == 200 and check(world, ref).status_code == 200
+    with tenant_transaction(world.ctx):
+        HazardControl.objects.filter(public_id=verified_control(world)).update(state="withdrawn")
+    refused = resolve(world, ref)
+    assert refused.status_code == 422 and json.loads(refused.content)["fields"] == [
+        "handoff_control"]
+    with tenant_transaction(world.ctx):
+        old = HazardControl.objects.get(public_id=verified_control(world))
+        other = HazardControl.objects.create(
+            hazard_ref=old.hazard_ref, control_no="C-NEW1", kind="fallback",
+            description="A second clinic line", implementation="procedure",
+            test_ref=old.test_ref, proposed_by_ref="system", state="verified",
+            cell_id=world.ctx.cell_id, tenant_id=world.ctx.tenant_id)
+    assert handoff(world, ref, control=other.public_id).status_code == 200
+    assert "handoff_replaced" in kinds(world, ref)
+    assert resolve(world, ref).status_code == 422            # the new one is checked too
+    assert check(world, ref).status_code == 200
+    assert resolve(world, ref).status_code == 200
+
+
+def test_the_incident_list_offers_the_verified_controls(world):
+    from tests.handoff_controls import verified_control
+
+    control = verified_control(world)
+    got = json.loads(get(world, "platform/incidents", "iyer").content)
+    assert [c["id"] for c in got["controls"]] == [control]
+    assert got["controls"][0]["hazard_title"] == "Results reach the wrong clinic"

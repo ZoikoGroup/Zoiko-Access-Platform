@@ -11,6 +11,7 @@ class ProgrammeConfig(AppConfig):
         # A patient-record merge (DEV-365): these rows never move, they are only counted.
         from foundation import person_refs
 
-        from .models import ProgrammeLink
+        from .models import OccupationalHandoff, ProgrammeLink
 
         person_refs.keep("programme.ProgrammeLink", ProgrammeLink)
+        person_refs.keep("programme.OccupationalHandoff", OccupationalHandoff)

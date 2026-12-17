@@ -139,6 +139,10 @@ def _in_force(queryset: QuerySet[Any], at: dt.datetime) -> QuerySet[Any]:
 # that role goes only to such a login. The full table of which roles fit which customer type is
 # still the lead's decision (docs/CONFORMANCE-AUDIT.md item 7); this smaller check needs no table.
 _ONLY_FOR_ACTOR_TYPE = {"R07": "payer_user", "R08": "employer_user"}
+# GHE-06 AT-05 (DEV-673): a partner or service workload is an integration principal, never a
+# person: it may hold only the partner and integration roles, never a patient's, a guardian's, a
+# clinician's, a clinic's, a payer's, an employer's or Zoiko staff's.
+WORKLOAD_ROLES = frozenset({"R05", "R06", "R09", "R10"})
 _ONLY_ROLE_OF_ACTOR_TYPE = {"payer_user": "R07", "employer_user": "R08"}
 
 
@@ -174,6 +178,8 @@ def assign_role(
                 default_prohibitions=known[3])
         if actor.status != Status.ACTIVE or org.status != Status.ACTIVE:
             raise ZoikoError(ErrorCode.POLICY_DENIED)
+        if actor.actor_type == ActorType.WORKLOAD and role_code not in WORKLOAD_ROLES:
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["workload"])    # AT-05 (DEV-673)
         if (_ONLY_FOR_ACTOR_TYPE.get(role_code, actor.actor_type) != actor.actor_type
                 or _ONLY_ROLE_OF_ACTOR_TYPE.get(actor.actor_type, role_code) != role_code):
             raise ZoikoError(ErrorCode.POLICY_DENIED)
@@ -477,6 +483,29 @@ def region_of(organization_public_id: str) -> str:
     return str(Organization.objects.filter(
         public_id=organization_public_id, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id
     ).values_list("region", flat=True).first() or "")
+
+
+def nation_of(organization_public_id: str) -> str:
+    """The site's UK nation code (DEV-641), or "" when not set."""
+    ctx = require_context()
+    return str(Organization.objects.filter(
+        public_id=organization_public_id, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id
+    ).values_list("nation", flat=True).first() or "")
+
+
+def set_nation(organization_public_id: str, nation: Any, *, by: str) -> str:
+    """The UK nation this site is in, from the fixed list (DEV-641). "" clears it."""
+    from .models import Nation
+
+    if nation not in ("", *Nation.values):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["nation"])
+    with transaction.atomic():
+        org = _own(Organization, organization_public_id)
+        org.nation = nation
+        org.entity_version += 1
+        org.save(update_fields=["nation", "entity_version", "updated_at"])
+        _audit(by, "organization.set_nation", "organization", org.public_id)
+    return str(nation)
 
 
 def set_region(organization_public_id: str, region: Any, *, by: str) -> str:

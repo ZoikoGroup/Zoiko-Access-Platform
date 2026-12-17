@@ -296,16 +296,38 @@ def full_check(clock: Clock | None = None) -> ChainReport:
     return report
 
 
+def audit_trusted() -> bool:
+    """GHE-06 AT-36 (DEV-670): may this customer's audit trail be relied on? False while its last
+    daily full check failed, until a full check passes again. Identity decisions are refused
+    meanwhile (trust.require_trusted_audit)."""
+    ctx = require_context()
+    point = AuditCheckpoint.objects.filter(cell_id=ctx.cell_id, tenant_id=ctx.tenant_id).first()
+    return point is None or point.full_ok
+
+
+INTEGRITY_TITLE = "Audit trail failed its integrity check: {name}"
+
+
 def full_check_all_tenants() -> int:
-    """For the worker, once a day: every customer's whole chain. Returns how many failed."""
+    """For the worker, once a day: every customer's whole chain. Returns how many failed. Each
+    failure opens a platform security incident for that customer (one while it stays open), with
+    the first event that does not match and never the events themselves (AT-36, DEV-670)."""
     from foundation.cell_context import tenant_transaction
     from modules.trust import api as trust
 
     failed = 0
     for tenant in trust.list_tenants():
         with tenant_transaction(trust.context_for(tenant["public_id"])):
-            if not full_check().ok:
-                failed += 1
+            report = full_check()
+        if not report.ok:
+            failed += 1
+            trust.open_platform_incident(
+                title=INTEGRITY_TITLE.format(name=tenant["name"])[:120],
+                details=(f"The daily full check of this customer's audit trail failed at event "
+                         f"{report.first_bad_seq} ({report.problem or 'chain mismatch'}). "
+                         "Identity decisions (matches, merges, match exports, guardian "
+                         "approvals) are refused until a full check passes again."),
+                safety_impact=False, security=True)
     return failed
 
 

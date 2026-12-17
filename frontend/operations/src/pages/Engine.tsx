@@ -84,6 +84,8 @@ function EscalationRow({ e, onDone }: { e: Escalation; onDone: () => Promise<voi
         <b>{t("ops.engine.escalationTitle", { id: e.public_id.slice(0, 8) })}</b>
         {e.reason && HANDED[e.reason] && <small style={{ display: "block", overflowWrap: "anywhere" }}><b>{t(HANDED[e.reason], { ref: e.subject ?? "" })}</b></small>}
         <small>{t("ops.engine.escalationSub", { at: e.created_at.slice(0, 16).replace("T", " "), attempts: e.attempts })}</small>
+        <small>{e.alerted_at ? t("ops.engine.alerted", { at: e.alerted_at.slice(0, 16).replace("T", " ") }) : t("ops.engine.notAlerted")}</small>
+        {e.raised_at && <small>{t("ops.engine.raised", { at: e.raised_at.slice(0, 16).replace("T", " ") })}</small>}
         {error && <small role="alert" style={{ color: "var(--bad)" }}>{error}</small>}
       </div>
       <div className="form-row">

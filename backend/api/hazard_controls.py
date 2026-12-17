@@ -15,6 +15,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 
 from foundation.cell_context import tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
+from modules.readiness import api as readiness
 from modules.safety import api as safety
 from modules.trust import api as trust
 
@@ -43,6 +44,8 @@ def platform_hazard_controls(
     _reader(auth)
     with tenant_transaction():
         rows = safety.controls_of(hazard_id, trust.actor_labels())
+        for row in rows:                # T-45 (DEV-656): its test in the latest CI run, if any
+            row["ci"] = readiness.latest_safety_result(row["test_ref"])
     return JsonResponse({"controls": rows, "can_decide": "R12" in auth.roles})
 
 

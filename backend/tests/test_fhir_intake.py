@@ -500,7 +500,7 @@ def _intake(mock_exchange, mock_dec, mock_trust, mock_pclient, mock_quar, report
     mock_trust.tenant_public_id.return_value = "cust12345"
     mock_trust.list_tenants.return_value = [
         {"type": "platform", "status": "active", "public_id": "plat0001"}]
-    mock_trust.open_case_people.return_value = set()
+    mock_trust.held_people.return_value = set()
     mock_quar.filter.return_value.count.return_value = 0
     mock_quar.filter.return_value.first.return_value = None
     mock_exchange.report_number_of_another_patient.return_value = False
@@ -612,7 +612,7 @@ def test_a_report_for_a_patient_in_a_duplicate_check_is_quarantined(
     mock_trust.tenant_public_id.return_value = "cust12345"
     mock_trust.list_tenants.return_value = [
         {"type": "platform", "status": "active", "public_id": "plat0001"}]
-    mock_trust.open_case_people.return_value = {"per_001"}
+    mock_trust.held_people.return_value = {"per_001"}
     mock_quar.filter.return_value.count.return_value = 0
     mock_quar.filter.return_value.first.return_value = None
     mock_exchange.report_number_of_another_patient.return_value = False

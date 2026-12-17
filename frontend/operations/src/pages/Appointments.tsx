@@ -42,12 +42,14 @@ export function Appointments({ staff, windDown = false }: { staff: Staff | null;
   // DEV-221: while that system is paused or stopped, staff may confirm by hand again.
   const [partner, setPartner] = useState("");
   const [partnerDown, setPartnerDown] = useState(false);
+  const [offReason, setOffReason] = useState("");
   useEffect(() => {
     if (!staff) return;
     getBookingSystem().then((s) => {
       setPartner(s.system);
       setPartnerDown(Boolean(s.system) && !s.partner_decides);
-    }).catch(() => { setPartner(""); setPartnerDown(false); });
+      setOffReason(s.system && !s.partner_decides ? s.partner_off_reason ?? "" : "");
+    }).catch(() => { setPartner(""); setPartnerDown(false); setOffReason(""); });
   }, [staff]);
   const handConfirm = !partner || partnerDown;
 
@@ -131,6 +133,13 @@ export function Appointments({ staff, windDown = false }: { staff: Staff | null;
         </label>
       </div>
       {error && <div className="error">{error}</div>}
+      {partnerDown && (
+        <div className="notice" role="status">
+          {offReason === "not_certified" ? t("ops.appts.partnerOffContract")
+            : offReason === "market" ? t("ops.appts.partnerOffCountry")
+            : t("ops.appts.partnerOffDown")} {t("ops.appts.partnerOffByHand")}
+        </div>
+      )}
       {note && <div className="notice" role="status" style={{ background: "var(--ok-bg)", color: "var(--ok)" }}>{note}</div>}
       {moving && (
         <div className="grid">
@@ -156,7 +165,12 @@ export function Appointments({ staff, windDown = false }: { staff: Staff | null;
               empty={t("ops.appts.empty")}
               rows={shown.map((b) => [
                 when(b.local_start, b.local_zone), b.service.name, b.location.name,
-                <Patient key="p" name={b.patient_name} id={b.person} />,
+                <span key="p"><Patient name={b.patient_name} id={b.person} />
+                  {b.interpreter && (  /* TC39, DEV-620: someone must book the interpreter */
+                    <small style={{ display: "block" }}><Pill kind="warn">{b.interpreter.language
+                      ? t("ops.appts.interpreterIn", { language: b.interpreter.language })
+                      : t("ops.appts.interpreter")}</Pill></small>
+                  )}</span>,
                 b.attendance === "attended" ? <Pill key="s" kind="ok">{t("ops.appts.attended")}</Pill>
                   : b.attendance === "no_show" ? <Pill key="s" kind="bad">{t("ops.appts.noShow")}</Pill>
                   : b.late ? <Pill key="s" kind="bad">{t("ops.appts.late")}</Pill>

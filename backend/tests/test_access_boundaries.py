@@ -105,7 +105,8 @@ def test_an_employer_can_get_no_messages_and_there_is_no_export_of_them(p):
         assert secret not in r.content.decode(), path
         assert thread not in r.content.decode(), path
     exports = [path for path in SPEC["paths"] if "export" in path]
-    assert exports == ["/my/export", "/staff/workflows/{instance_id}/closure-export"]
+    assert exports == ["/my/export", "/staff/matches/{case_id}/export",
+                       "/staff/workflows/{instance_id}/closure-export"]
 
 
 def test_measurements_and_logs_carry_no_patient_detail(world, settings, caplog):  # noqa: F811

@@ -62,10 +62,13 @@ def test_a_suspended_pack_stops_showing_its_wording(world, p):  # noqa: F811
     assert seen(p, "ar") is None
 
 
-def test_two_packs_that_disagree_give_no_answer(world, p):  # noqa: F811
+def test_a_pack_whose_wording_contradicts_the_one_in_force_is_not_signed(world, p):  # noqa: F811
+    from tests.test_emergency_number import refused_signing
+
     live(world, p, {"ar": AR})
-    signed(world, ref="gb-second", manifest=with_wording({"ar": AR + " different"}))
-    assert seen(p, "ar") is None
+    assert refused_signing(world, "gb-second", with_wording({"ar": AR + " different"})) == [
+        "conflict.emergency_text"]
+    assert seen(p, "ar")                                          # the approved wording stands
 
 
 @pytest.mark.parametrize("bad", [

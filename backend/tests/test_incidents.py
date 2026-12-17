@@ -47,7 +47,13 @@ def add(world, subject="sam", **fields):
     return post(world, "platform/incidents", body, subject)
 
 
-def resolve(world, incident, subject="sam", note="Mail provider recovered", **extra):
+def resolve(world, incident, subject="sam", note="Mail provider recovered", affected=("*",),
+            **extra):
+    """Close it. A serious one must name who it affected first (G-10, DEV-646): everyone, unless a
+    test says otherwise (None: leave it as it is)."""
+    if affected is not None:
+        post(world, f"platform/incidents/{incident}/affected", {"affected": list(affected)},
+             subject)
     return post(world, f"platform/incidents/{incident}/resolve", {"resolution": note, **extra},
                 subject)
 
@@ -310,8 +316,11 @@ def test_an_incident_is_assessed_once_and_only_while_it_is_unknown_and_open(plat
 
 # ---------------------------------------------------------- G-08: a safety item must be handed off
 def handoff(world, incident, subject="iyer", note="Covered by the clinic's own phone line"):
+    from tests.handoff_controls import verified_control
+
     return post(world, f"platform/incidents/{incident}/handoff",
-                {"note": note, "evidence": "Support ticket 1182"}, subject)
+                {"note": note, "evidence": "Support ticket 1182",
+                 "control": verified_control(world)}, subject)
 
 
 def checked(world, incident, subject="sam"):

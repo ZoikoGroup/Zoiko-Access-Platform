@@ -1,4 +1,5 @@
 import { ReadOnlyBanner } from "@shared/readOnly";
+import { LostLinkNotice } from "@shared/lostLink";
 import { useCallback, useEffect, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
 import { t } from "@shared/i18n";
@@ -156,7 +157,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut}
         onGo={(p, query) => { setPatientQuery(query ?? ""); setPage(p); }} />
       <Sidebar page={page} onPage={(p) => { setPatientQuery(""); setPage(p); }} cell={me.data?.cell ?? ""} api={health.api} database={health.database} off={off} />
-      <main className="content" id="main" tabIndex={0}><ReadOnlyBanner />{body}</main>
+      <main className="content" id="main" tabIndex={0}><ReadOnlyBanner /><LostLinkNotice />{body}</main>
     </div>
   );
 }

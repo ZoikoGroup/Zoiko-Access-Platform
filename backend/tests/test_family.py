@@ -331,8 +331,10 @@ def test_a_guardian_cannot_be_approved_without_saying_what_proof_was_seen(p, ove
 
 
 def test_the_proof_is_recorded_with_the_approval_and_staff_can_see_it(p):
+    p.staff("ops2")
     made = requested(p)
-    r = decide(p, made["id"], "approve", verified=True, proof_kind="court_order",
+    assert decide(p, made["id"], "proof-received").status_code == 200   # a court order: two people
+    r = decide(p, made["id"], "approve", subject="ops2", verified=True, proof_kind="court_order",
                proof_ref="file-1042")
     assert r.status_code == 200
     [row] = json.loads(p.get("staff/family-requests", subject="ops").content)["approved"]
@@ -427,3 +429,48 @@ def test_these_relationships_are_for_adults_only_and_are_reviewed_yearly(p):
     child = approved(p)  # a parent's link has no yearly review
     assert p.post(f"staff/family-requests/{child['id']}/review", {"still_in_force": True},
                   subject="ops").status_code == 409
+
+
+# ------------------------------------------------------------------ AT-15 (DEV-667): a child's
+# guardian shows a document that fits the relationship
+CHILD_OK = {"verified": True, "proof_ref": "file-2201"}
+
+
+@pytest.mark.parametrize("relationship,kind,ok", [
+    ("parent", "birth_record", True), ("parent", "adoption_record", True),
+    ("parent", "other_document", False), ("parent", "patient_written_consent", False),
+    ("parent", "carer_registration", False), ("guardian", "birth_record", False),
+    ("guardian", "other_document", False), ("caregiver", "carer_registration", False),
+    ("caregiver", "patient_written_consent", False),
+])
+def test_for_a_child_only_a_document_that_fits_the_relationship_counts(p, relationship, kind, ok):
+    made = requested(p, relationship=relationship)
+    answer = decide(p, made["id"], "approve", proof_kind=kind, **CHILD_OK)
+    assert answer.status_code == (200 if ok else 422), answer.content
+    if not ok:
+        assert json.loads(answer.content)["fields"] == ["proof_kind"]
+        assert json.loads(p.get("staff/family-requests", subject="ops").content)["approved"] == []
+
+
+@pytest.mark.parametrize("relationship", ["parent", "guardian", "caregiver"])
+def test_a_court_order_for_a_child_is_checked_by_one_and_approved_by_another(p, relationship):
+    p.staff("ops2")
+    made = requested(p, relationship=relationship)
+    order = {"proof_kind": "court_order", **CHILD_OK}
+    assert decide(p, made["id"], "approve", subject="ops2", **order).status_code == 409  # unchecked
+    assert decide(p, made["id"], "proof-received").status_code == 200
+    assert decide(p, made["id"], "approve", **order).status_code == 403   # the checker cannot
+    done = decide(p, made["id"], "approve", subject="ops2", **order)
+    assert done.status_code == 200, done.content
+    assert json.loads(done.content)["request"]["status"] == "active"
+
+
+def test_staff_are_shown_what_counts_for_a_child_and_an_adult_patient_is_not_limited(p):
+    requested(p, relationship="guardian")
+    requested(p, relationship="caregiver", name="Asha Rao", birth_date="1980-01-01")
+    rows = json.loads(p.get("staff/family-requests", subject="ops").content)["requests"]
+    shown = {r["relationship"]: r["child_proof"] for r in rows}
+    assert shown == {"guardian": ["court_order"], "caregiver": None}
+    adult = next(r for r in rows if r["relationship"] == "caregiver")
+    assert decide(p, adult["id"], "approve", proof_kind="patient_written_consent",
+                  **CHILD_OK).status_code == 200                 # an adult patient: as before

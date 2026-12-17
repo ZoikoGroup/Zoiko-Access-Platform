@@ -14,6 +14,7 @@ import json
 import random
 import re
 import secrets
+import uuid
 from typing import Any
 
 from django.conf import settings
@@ -199,6 +200,13 @@ def _send(
     ep: WebhookEndpoint, body: bytes, delivery_id: str, transport: Transport, now: dt.datetime
 ) -> tuple[int, bytes]:
     if not egress.may_send(_customer_ref(), ep.url, egress.EgressPurpose.WEBHOOK):
+        # Every refused send is audited here, in the customer's own record (AT-22, DEV-635): the
+        # endpoint, the purpose and the host only, never what would have been sent.
+        record(actor_ref="system", action="egress.refused", object_type="webhook_endpoint",
+               object_ref=ep.public_id, outcome=AuditOutcome.DENIED,
+               reason_code="address_not_approved",
+               details={"purpose": egress.EgressPurpose.WEBHOOK.value,
+                        "host": egress.host_of(ep.url)})
         raise EgressNotPermitted("address not approved")
     stamp = int(now.timestamp())
     headers = {
@@ -434,23 +442,38 @@ def _attempt(row: WebhookDelivery, transport: Transport, now: dt.datetime) -> No
     ep.save(update_fields=["failure_streak", "state", "updated_at"])
 
 
+PER_ENDPOINT = 10     # deliveries one receiver may take in one pass (C-02, DEV-639)
+
+
 def deliver_due(
     *, transport: Transport | None = None, limit: int = 50, clock: Clock | None = None
 ) -> dict[str, int]:
-    """Send what is due in the CURRENT tenant. A paused endpoint's deliveries wait."""
+    """Send what is due in the CURRENT tenant. A paused endpoint's deliveries wait.
+
+    Fair between receivers (GHE-18 C-02, DEV-639): each address gets at most PER_ENDPOINT
+    deliveries a pass, and once one fails in a pass the rest of that address's wait for the next
+    pass, so a receiver that is down never holds the others up, however much it has queued."""
     send = transport or http_post
     now = utc_now(clock)
     counts = {"delivered": 0, "retrying": 0, "dead_letter": 0}
     with transaction.atomic():
-        due = list(
-            WebhookDelivery.objects.select_for_update(skip_locked=True, of=("self",))
-            .select_related("endpoint")
-            .filter(state__in=(DeliveryState.PENDING, DeliveryState.RETRYING),
-                    next_attempt_at__lte=now, **_scope())
-            .exclude(endpoint__state=EndpointState.PAUSED)
-            .order_by("next_attempt_at")[:limit])
+        waiting = (WebhookDelivery.objects
+                   .filter(state__in=(DeliveryState.PENDING, DeliveryState.RETRYING),
+                           next_attempt_at__lte=now, **_scope())
+                   .exclude(endpoint__state=EndpointState.PAUSED))
+        due: list[WebhookDelivery] = []
+        for endpoint_id in sorted(set(waiting.values_list("endpoint_id", flat=True))):
+            due.extend(waiting.filter(endpoint_id=endpoint_id)
+                       .select_for_update(skip_locked=True, of=("self",))
+                       .select_related("endpoint").order_by("next_attempt_at")[:PER_ENDPOINT])
+        due = sorted(due, key=lambda d: d.next_attempt_at)[:limit]
+        failing: set[uuid.UUID] = set()
         for row in due:
+            if row.endpoint_id in failing:
+                continue                     # this address failed already in this pass
             _attempt(row, send, now)
+            if row.state != DeliveryState.DELIVERED:
+                failing.add(row.endpoint_id)
             row.entity_version += 1
             row.save(update_fields=["state", "attempts", "next_attempt_at", "last_status",
                                     "last_error", "delivered_at", "entity_version", "updated_at"])

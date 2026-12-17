@@ -4,14 +4,14 @@ import { resetPassword, verifyEmail } from "../api";
 import { t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
-export interface LinkAction { action: "verify" | "reset" | "undo"; token: string }
+export interface LinkAction { action: "verify" | "reset"; token: string }
 
 /** Reads ?action=verify|reset&token=... from the address bar (the links we email). */
 export function readLinkAction(): LinkAction | null {
   const q = new URLSearchParams(window.location.search);
   const action = q.get("action");
   const token = q.get("token");
-  return token && (action === "verify" || action === "reset" || action === "undo") ? { action, token } : null;
+  return token && (action === "verify" || action === "reset") ? { action, token } : null;
 }
 
 export function clearLink(): void {
@@ -26,7 +26,6 @@ export function LinkPage({ link, onDone }: { link: LinkAction; onDone: () => voi
     <AuthShell headline={t("link.headline")} points={POINTS.map((k) => t(k))}>
       <div className="auth-card">
         {link.action === "verify" ? <Verify token={link.token} onDone={onDone} />
-          : link.action === "undo" ? <Undo token={link.token} onDone={onDone} />
           : <Reset token={link.token} onDone={onDone} />}
       </div>
     </AuthShell>
@@ -52,32 +51,6 @@ function Verify({ token, onDone }: { token: string; onDone: () => void }) {
         {state === "working" && t("link.oneMoment")}
       </p>
       {state !== "working" && <button className="btn wide" onClick={onDone}>{t("link.continue")}</button>}
-    </>
-  );
-}
-
-/** "That was not me": the old address's owner undoes an email change from the link sent there. */
-function Undo({ token, onDone }: { token: string; onDone: () => void }) {
-  const [state, setState] = useState<"working" | "ok" | "bad">("working");
-  const started = useRef(false);        // a link works once: never call twice (React dev double-run)
-
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    fetch("/api/v1/auth/email/undo", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }),
-    }).then((res) => setState(res.ok ? "ok" : "bad")).catch(() => setState("bad"));
-  }, [token]);
-
-  return (
-    <>
-      <h2>{state === "ok" ? t("link.undone") : state === "bad" ? t("link.didNotWork") : t("link.undoing")}</h2>
-      <p className="lead">
-        {state === "ok" && t("link.undoneBody")}
-        {state === "bad" && t("link.undoDidNotWork")}
-        {state === "working" && t("link.oneMoment")}
-      </p>
-      {state !== "working" && <button className="btn wide" onClick={onDone}>{t("link.goToSignIn")}</button>}
     </>
   );
 }

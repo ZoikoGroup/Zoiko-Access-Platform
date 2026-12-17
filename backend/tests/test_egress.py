@@ -122,6 +122,31 @@ def test_revoking_stops_the_next_delivery_and_says_why(zoiko, p, receiver):
     assert row["last_error"] == "address_not_approved"
 
 
+def test_a_refused_send_is_audited_in_the_customers_own_record(zoiko, p, receiver):
+    """GHE-18 AT-22 (DEV-635): the refusal leaves a DENIED audit row with the endpoint, purpose
+    and host only."""
+    from foundation.cell_context import tenant_transaction
+    from modules.evidence.models import AuditEvent
+
+    made(p)
+    decide(zoiko, permit_for(zoiko, p), "approve")
+    ep = active(p, label="Live")
+    decide(zoiko, permit_for(zoiko, p), "revoke", reason="Partner contract ended")
+    happen(p)
+    sent_before = len(receiver.calls)
+    send(p, receiver)
+    assert len(receiver.calls) == sent_before                       # nothing left the cell
+    assert deliveries(p, "dead_letter")
+    with tenant_transaction(p.clinic.ctx):
+        rows = list(AuditEvent.objects.filter(action="egress.refused").values(
+            "object_ref", "outcome", "reason_code", "details"))
+    assert rows and all(r["outcome"] == "denied" for r in rows)
+    assert rows[0]["object_ref"] == ep["public_id"]
+    assert rows[0]["reason_code"] == "address_not_approved"
+    assert rows[0]["details"] == {"purpose": "webhook", "host": HOST}
+    assert services.EgressNotPermitted.__name__ not in json.dumps(rows)
+
+
 def test_an_approval_for_one_clinic_does_not_cover_another(zoiko, p, receiver):
     from modules.trust import api as trust
     from tests.test_clinician import Practice

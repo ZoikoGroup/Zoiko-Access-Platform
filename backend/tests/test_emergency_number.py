@@ -9,7 +9,7 @@ from modules.jurisdiction.manifest import normalize, ready_to_sign
 from modules.trust import api as trust
 from tests.test_api import API
 from tests.test_clinician import Practice
-from tests.test_packs import full, signed, step
+from tests.test_packs import full, signed, status_of, step, to_review
 from tests.test_platform import Platform
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
@@ -82,14 +82,24 @@ def test_a_pack_that_states_no_number_shows_none(world, p):
     assert number(p) is None
 
 
-def test_packs_that_disagree_give_no_answer_but_packs_that_agree_do(world, p):
+def refused_signing(world, ref, manifest):
+    """AT-16 (DEV-660): a pack that contradicts one in force cannot be signed at all."""
+    pack = to_review(world, ref=ref, manifest=manifest)
+    step(world, pack, "approve-legal", "tess")
+    r = step(world, pack, "approve-clinical", "iyer")
+    assert r.status_code == 422, r.content
+    assert status_of(world, pack) == "expert_review"
+    return json.loads(r.content)["fields"]
+
+
+def test_a_pack_that_contradicts_the_number_in_force_is_not_signed_but_one_that_agrees_is(world, p):
     signed(world, ref="gb-one", manifest=with_number("999"))
     set_country(world, p, "GB")
     assert number(p) == "999"
-    signed(world, ref="gb-two", manifest=with_number("112"))
-    assert number(p) is None                                     # two numbers: guess neither
+    assert refused_signing(world, "gb-two", with_number("112")) == ["conflict.emergency_number"]
+    assert number(p) == "999"                                    # the patient's number stands
     signed(world, ref="gb-three", manifest=with_number("999"))
-    assert number(p) is None                                     # still one that differs
+    assert number(p) == "999"
 
 
 def test_only_patients_ask_for_it(p):

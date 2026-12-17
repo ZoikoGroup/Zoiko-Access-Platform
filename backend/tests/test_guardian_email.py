@@ -243,3 +243,65 @@ def test_no_push_to_a_carer_who_is_not_a_parent_or_guardian(p, push_on):
     parent_device(p)
     confirm_a_visit_for_the_child(p)
     assert guardian_pushes() == []
+
+
+# ------------------------------------------------------------------ AT-17 (DEV-666): access ended
+# while something is still waiting to go to the guardian
+def withdrawn_audits(p):
+    from modules.evidence.models import AuditEvent
+
+    with tenant_transaction(p.clinic.ctx):
+        return list(AuditEvent.objects.filter(action="proxy.messages_withdrawn"))
+
+
+def waiting(p, push_on_too=True):
+    """A parent with an approved grant, an update email and push queued and not yet sent."""
+    _, grant = setup(p)
+    if push_on_too:
+        parent_device(p)
+    confirm_a_visit_for_the_child(p)
+    (mail,) = guardian_mail()
+    assert mail.state == "queued" and mail.grant_ref == grant
+    return grant
+
+
+def test_the_patient_ending_a_guardians_access_withdraws_what_is_still_waiting(p, push_on):
+    grant = waiting(p)
+    (push,) = guardian_pushes()
+    assert push.state == "queued" and push.grant_ref == grant
+    assert act(p, grant, "end", "kid").status_code == 200
+    (mail,) = guardian_mail()
+    (push,) = guardian_pushes()
+    assert (mail.state, mail.body, mail.to_address) == ("cancelled", "", "p***@example.org")
+    assert (push.state, push.body, push.target_enc) == ("cancelled", "", "")
+    (audit,) = withdrawn_audits(p)
+    assert audit.object_ref == grant and audit.details == {"count": 2}
+
+
+def test_suspending_a_guardians_access_withdraws_what_is_still_waiting(p):
+    from modules.trust.people import suspend_proxy_grant
+
+    grant = waiting(p, push_on_too=False)
+    with tenant_transaction(p.clinic.ctx):
+        suspend_proxy_grant(grant, by=p.desk, reason="safeguarding concern")
+    assert [m.state for m in guardian_mail()] == ["cancelled"]
+
+
+def test_narrowing_away_appointments_withdraws_them_but_other_narrowing_does_not(p):
+    grant = waiting(p, push_on_too=False)
+    assert act(p, grant, "narrow", "kid", scopes=["appointments"]).status_code == 200
+    assert [m.state for m in guardian_mail()] == ["queued"]           # still sees appointments
+    assert withdrawn_audits(p) == []
+    assert act(p, grant, "narrow", "kid", scopes=[]).status_code == 200  # nothing left: ended
+    assert [m.state for m in guardian_mail()] == ["cancelled"]
+
+
+def test_an_email_already_sent_and_other_peoples_emails_are_left_alone(p):
+    grant = waiting(p, push_on_too=False)
+    QueuedEmail.objects.filter(kind="guardian_update").update(state="sent")
+    others = QueuedEmail.objects.exclude(kind="guardian_update").exclude(state="cancelled")
+    before = sorted((m.pk, m.state) for m in others)
+    assert act(p, grant, "end", "kid").status_code == 200
+    assert [m.state for m in guardian_mail()] == ["sent"]
+    assert sorted((m.pk, m.state) for m in others) == before
+    assert withdrawn_audits(p) == []                     # nothing was waiting: nothing to log

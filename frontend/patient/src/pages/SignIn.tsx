@@ -48,7 +48,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   const [organization, setOrganization] = useState("");
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
+  const [signUpSent, setSignUpSent] = useState(false);     // AT-28: "check your email"
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [elsewhere, setElsewhere] = useState<string | null>(null);
@@ -77,7 +77,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   }, []);                                 // eslint-disable-line react-hooks/exhaustive-deps
 
   function switchTo(next: "signin" | "register" | "forgot") {
-    setMode(next); setError(""); setElsewhere(null); setPassword(""); setConfirm("");
+    setMode(next); setError(""); setElsewhere(null); setPassword("");
     showSignInAddress(next === "forgot" ? "/auth/forgot-password" : "/login");
   }
 
@@ -123,12 +123,14 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(""); setElsewhere(null);
-    if (registering && password !== confirm) { setError(t("pat.in.mismatch")); return; }
     setBusy(true);
     try {
-      const reply = registering
-        ? await registerAccount(organization, login, password)
-        : await signIn(organization, login, password, remember);
+      if (registering) {           // AT-28: always "check your email"; the link sets the password
+        await registerAccount(organization, login);
+        setSignUpSent(true);
+        return;
+      }
+      const reply = await signIn(organization, login, password, remember);
       if (reply.second_step && reply.ticket) {
         setTicket(reply.ticket);
         setPassword("");
@@ -137,7 +139,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       finish(reply);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("common.somethingWrong"));
-      setPassword(""); setConfirm("");
+      setPassword("");
     } finally { setBusy(false); }
   }
 
@@ -150,6 +152,18 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
           <p className="lead">{t("auth.twoStepLead")}</p>
           <SecondStepForm busy={busy} error={error} onCode={(c: string) => void enterCode(c)}
             onBack={() => { setTicket(""); setError(""); }} />
+        </div>
+      </AuthShell>
+    );
+  }
+
+  if (registering && signUpSent) {
+    return (
+      <AuthShell {...BRAND} tabs={TABS} tab={mode} onTab={(id) => { setSignUpSent(false); switchTo(id as "signin" | "register" | "forgot"); }}>
+        <div className="auth-card">
+          <h2>{t("pat.in.checkEmailTitle")}</h2>
+          <p className="lead">{t("pat.in.checkEmailBody", { email: login })}</p>
+          <button className="btn wide" onClick={() => { setSignUpSent(false); switchTo("signin"); }}>{t("common.backToSignIn")}</button>
         </div>
       </AuthShell>
     );
@@ -185,15 +199,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
           <label htmlFor="login">{t("common.email")}</label>
           <input id="login" className="field" type={registering ? "email" : "text"} value={login}
             onChange={(e) => setLogin(e.target.value)} autoComplete={registering ? "email" : "username"} required />
-          <PasswordField id="password" label={t("common.password")} value={password} onChange={setPassword}
-            autoComplete={registering ? "new-password" : "current-password"} />
+          {!registering && (
+            <PasswordField id="password" label={t("common.password")} value={password} onChange={setPassword}
+              autoComplete="current-password" />
+          )}
           {!registering && <RememberRow onForgot={() => switchTo("forgot")} checked={remember} onChange={setRemember} />}
           {!registering && remember && <p className="fine-print">{t("auth.rememberNote")}</p>}
-          {registering && (
-            <PasswordField id="confirm" label={t("common.confirmPassword")} value={confirm} onChange={setConfirm}
-              autoComplete="new-password" />
-          )}
-          {registering && <p className="fine-print">{t("auth.passwordNote")}</p>}
+          {registering && <p className="fine-print">{t("pat.in.passwordByEmail")}</p>}
           {error && <div className="error" role="alert">{error}</div>}
           {elsewhere && (
             <div className="notice" role="alert">
@@ -202,7 +214,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
             </div>
           )}
           <button className="btn wide" type="submit"
-            disabled={busy || nobodySignsUp || !organization || !login || !password || (registering && !confirm)}>
+            disabled={busy || nobodySignsUp || !organization || !login || (!registering && !password)}>
             {busy ? t("pat.in.wait") : registering ? t("pat.in.create") : t("clin.in.logIn")}
           </button>
         </form>

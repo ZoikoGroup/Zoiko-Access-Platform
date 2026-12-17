@@ -152,21 +152,23 @@ def _email_the_guardians(person_ref: str, kind: str, organization_ref: str = "")
         return 0
     queued = 0
     targets = trust.guardian_email_targets(person_ref) if emails_allowed() else []      # TC01
-    for actor_ref, address in targets:
+    for actor_ref, address, grant_ref in targets:
         if not email_notices_enabled(actor_ref):
             continue                              # the guardian has not asked for emails either
+        # The access it rests on: ending or suspending it withdraws this while it waits (AT-17).
         mail = queue_email(kind="guardian_update", to_address=address,
-                           values={"app_url": str(settings.PATIENT_APP_URL)})
+                           values={"app_url": str(settings.PATIENT_APP_URL)}, grant_ref=grant_ref)
         if kind in _ROUTINE:
             mail.next_attempt_at = next_allowed_send(actor_ref, utc_now(), organization_ref)
             mail.save(update_fields=["next_attempt_at"])
         queued += 1
     # A push to each guardian's own devices (A11), under the same consent and grant rules. No
     # email address is needed: turning push on for a device is the guardian's own choice.
-    for actor_ref in trust.guardian_logins(person_ref) if pushes_allowed() else []:
+    for actor_ref, grant_ref in trust.guardian_logins(person_ref) if pushes_allowed() else []:
         not_before = (next_allowed_send(actor_ref, utc_now(), organization_ref)
                       if kind in _ROUTINE else None)
-        push_to_login(actor_ref, kind="guardian_update", not_before=not_before)
+        push_to_login(actor_ref, kind="guardian_update", not_before=not_before,
+                      grant_ref=grant_ref)
     return queued
 
 

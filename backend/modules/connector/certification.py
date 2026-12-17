@@ -123,6 +123,7 @@ def cert_dict(row: ConnectorCertification) -> dict[str, Any]:
             "live_by": row.live_by_ref, "note": row.note, "created_at": row.created_at.isoformat(),
             "regions": list(row.regions or []), "use_cases": list(row.use_cases or []),
             "contract_ref": row.contract_ref, "scoped": _scoped(row),
+            "max_response_ms": row.max_response_ms, "failures_to_open": row.failures_to_open,
             "auth_scheme": row.auth_scheme, "compatibility": dict(row.compatibility or {}),
             "carried_from_version": row.carried_from_version or None}
 
@@ -151,22 +152,38 @@ def _clean_scope(
     return sorted(set(regions)), sorted(set(use_cases)), contract_ref
 
 
+def _clean_terms(max_response_ms: Any, failures_to_open: Any) -> tuple[int | None, int | None]:
+    """The contract's speed terms (DEV-644): an answer within 100 ms to 2 minutes, and 1 to 20
+    bad calls in a row before the circuit opens. Either may be left out (None)."""
+    def whole(value: Any, low: int, high: int, field: str) -> int | None:
+        if value is None:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[field])
+        return value
+    return (whole(max_response_ms, 100, 120_000, "max_response_ms"),
+            whole(failures_to_open, 1, 20, "failures_to_open"))
+
+
 def set_scope(*, key: str, regions: Any, use_cases: Any, contract_ref: Any,
               actor_public_id: str, decision: policy.Decision,
-              organization_ref: str | None) -> dict[str, Any]:
+              organization_ref: str | None, max_response_ms: Any = None,
+              failures_to_open: Any = None) -> dict[str, Any]:
     """Support says what the certification covers, while it is still in the sandbox (T-44,
     DEV-611): the safety officer then certifies exactly that. After certification it cannot
     change: a wider use needs a new certification (a new profile version, or suspend and enrol)."""
     _check(decision, actor_public_id, "write:platform", organization_ref, frozenset({"R11"}))
     clean = _clean_scope(regions, use_cases, contract_ref)
+    terms = _clean_terms(max_response_ms, failures_to_open)
     with transaction.atomic():
         row = _current(key)
         if row.stage != CertStage.SANDBOX:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         row.regions, row.use_cases, row.contract_ref = clean
+        row.max_response_ms, row.failures_to_open = terms
         row.entity_version += 1
-        row.save(update_fields=["regions", "use_cases", "contract_ref", "entity_version",
-                                "updated_at"])
+        row.save(update_fields=["regions", "use_cases", "contract_ref", "max_response_ms",
+                                "failures_to_open", "entity_version", "updated_at"])
         _audit(actor_public_id, "scoped", row)
         return cert_dict(row)
 
@@ -252,7 +269,31 @@ def go_live(*, key: str, actor_public_id: str, decision: policy.Decision,
         row.stage, row.live_by_ref = CertStage.LIVE, actor_public_id
         row.save(update_fields=["stage", "live_by_ref", "updated_at"])
         _audit(actor_public_id, "live", row)
+        _requalified(row, actor_public_id)
         return cert_dict(row)
+
+
+def _requalified(row: ConnectorCertification, actor_public_id: str) -> None:
+    """AT54 (DEV-619): a partner that was live before under another version or way of
+    authenticating has now been recertified and put live again. That is a requalification, and
+    it starts the post-market follow-up a safety officer must record. A partner's first go-live
+    is not one."""
+    before = (ConnectorCertification.objects.filter(connector_key=row.connector_key, **_scope())
+              .exclude(pk=row.pk).exclude(live_by_ref="").order_by("-created_at").first())
+    if before is None:
+        return
+    from modules.trust import api as trust
+
+    risk = (row.compatibility or {}).get("risk") or "unknown"
+    how = (f"carried over from version {row.carried_from_version}" if row.carried_from_version
+           else "certified again from the sandbox")
+    trust.record_requalification(
+        subject_kind="connector", subject=row.connector_key,
+        subject_version=f"{row.profile_version} {row.auth_scheme}".strip()[:40],
+        outcome="passed", trigger="change", actor_public_id=actor_public_id,
+        note=(f"Version {row.profile_version} ({row.auth_scheme or 'no auth scheme'}) put live "
+              f"after version {before.profile_version} "
+              f"({before.auth_scheme or 'no auth scheme'}); change risk {risk}; {how}."))
 
 
 def carry_over(*, key: str, actor_public_id: str, decision: policy.Decision,
@@ -392,6 +433,28 @@ def changed_since_live(key: str) -> bool:
     if any((p, a) == now and stage == CertStage.LIVE for p, a, stage, _ in rows):
         return False
     return any((p, a) != now and live_by for p, a, _, live_by in rows)
+
+
+def contract_terms(key: str) -> dict[str, int | None]:
+    """The speed terms of the contract for the version this partner speaks today (GHE-18 C-08,
+    DEV-644): {max_response_ms, failures_to_open}, each None when the contract does not say (or
+    for the pretend partner). Read in the platform's space, like is_live; a suspended version's
+    terms do not count."""
+    none: dict[str, int | None] = {"max_response_ms": None, "failures_to_open": None}
+    if adapters.is_simulated(key) or adapters.get(key) is None:
+        return none
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if platform is None:
+        return none
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        row = (ConnectorCertification.objects.filter(**_this(key), **_scope())
+               .exclude(stage=CertStage.SUSPENDED).order_by("-created_at").first())
+    if row is None:
+        return none
+    return {"max_response_ms": row.max_response_ms, "failures_to_open": row.failures_to_open}
 
 
 # ------------------------------------------------------------------ applications (DEV-373)

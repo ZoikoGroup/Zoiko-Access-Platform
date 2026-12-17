@@ -9,6 +9,7 @@ from .flow import (
     market_allows,
     options,
     partner_decides,
+    partner_off_reason,
     stages,
     system_of,
 )
@@ -16,5 +17,6 @@ from .subscribers import register_subscribers
 
 __all__ = [
     "ask_provider", "choose_system", "market_allows", "options", "partner_decides",
+    "partner_off_reason",
     "register_subscribers", "stages", "system_of",
 ]

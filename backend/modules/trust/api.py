@@ -35,7 +35,6 @@ from .email_flows import (
     reset_password,
     send_verification,
     set_email,
-    undo_email_change,
     verified_login_email_of_actor,
     verify_email,
     withdraw_email_verification,
@@ -61,7 +60,9 @@ from .family import (
 from .identities import change as change_identity
 from .identities import mine as my_identities
 from .identity_match import decide as decide_match
+from .identity_match import export_case as export_match_case
 from .identity_match import (
+    held_people,
     linked_people,
     list_cases,
     open_case_people,
@@ -75,6 +76,9 @@ from .identity_proof import record_check as record_identity_check
 from .identity_proof import refresh_expired as refresh_expired_identities
 from .identity_proof import status_of as identity_status_of
 from .identity_proof import withdraw as withdraw_identity_check
+from .identity_rule import set_requirement as set_records_identity_requirement
+from .identity_rule import status as records_identity_status
+from .identity_rule import unverified_own as records_unverified
 from .incidents import (
     add_incident,
     assess_incident,
@@ -93,9 +97,10 @@ from .incidents import (
     record_system_incident,
     resolve_incident,
     serious_incident_summary,
+    set_affected,
     still_owed,
 )
-from .models import ActorType, CareBasis, Status, TenantType
+from .models import ActorType, CareBasis, Nation, Status, TenantType
 from .name_checks import BASES as NAME_CHECK_BASES
 from .name_checks import states as name_check_states
 from .name_checks import verified_providers, verify_name, withdraw_check
@@ -154,6 +159,12 @@ from .qualifications import (
 from .qualifications import list_for as qualifications_for
 from .qualifications import shown_to_patients as patient_qualifications
 from .releases import add_release, list_releases
+from .requalification import (
+    failed_requalifications,
+    list_requalifications,
+    record_requalification,
+    record_requalification_followup,
+)
 from .safety_reporting import (
     acknowledge_notice,
     list_received_notices,
@@ -181,6 +192,7 @@ from .services import (
     get_organization,
     is_clinician_at,
     list_tenants,
+    nation_of,
     organization_names,
     overview,
     patients_by_region,
@@ -193,6 +205,7 @@ from .services import (
     set_booking_system,
     set_business_hours,
     set_clinic_quiet_hours,
+    set_nation,
     set_region,
     set_response_target,
     set_self_registration,
@@ -205,6 +218,9 @@ from .services import (
 from .sso import finish as sso_finish
 from .sso import public_providers as sso_providers
 from .sso import start as sso_start
+from .sso_rule import set_staff_domains as set_staff_sso_domains
+from .sso_rule import set_staff_requirement as set_staff_sso_requirement
+from .sso_rule import status as staff_sso_status
 from .staff_admin import (
     INVITABLE_ROLES,
     ROLES_BY_CUSTOMER_TYPE,
@@ -225,7 +241,13 @@ from .support_access import listing as support_access_list
 from .support_access import request as request_support_access
 from .support_access import requester_label as support_requester_label
 from .support_access import use as use_support_access
-from .suspensions import cancel_change, decide_change, list_changes, request_change
+from .suspensions import (
+    cancel_change,
+    change_target,
+    decide_change,
+    list_changes,
+    request_change,
+)
 from .two_step import RECHECK_AFTER as TWO_STEP_RECHECK_AFTER
 from .two_step import admin_reset as admin_reset_two_step
 from .two_step import finish_set_up as finish_two_step_set_up
@@ -261,11 +283,15 @@ __all__ = [
     "incident_ever_opened", "open_platform_incident",
     "incidents_at_once",                                                     # G-04, DEV-479
     "recent_restorations", "record_followup", "followup_summary",
-    "record_handoff",
+    "record_requalification", "record_requalification_followup", "list_requalifications",
+    "failed_requalifications",                                              # AT54, DEV-619
+    "record_handoff", "set_affected",
     "record_system_incident", "resolve_incident", "serious_incident_summary", "still_owed",
-    "cancel_change", "decide_change", "list_changes", "request_change",
+    "cancel_change", "change_target", "decide_change", "list_changes", "request_change",
     "onboard_customer", "organization_names", "set_customer_country", "set_customer_sign_up",
-    "sso_finish", "sso_providers", "sso_start",
+    "sso_finish", "sso_providers", "sso_start", "set_staff_sso_requirement", "staff_sso_status",
+    "set_records_identity_requirement", "set_staff_sso_domains", "records_identity_status",
+    "records_unverified",
     "change_identity", "my_identities",
     "access_overview", "narrow_access", "proxy_person_of", "end_access", "keep_access",
     "tenant_country", "tenant_public_id",
@@ -278,8 +304,9 @@ __all__ = [
     "booking_system_of", "set_booking_system",
     "canonical_person_ref", "merge_of", "merge_people", "unmerge_people",
     "records_checked", "repairs_of",
-    "decide_match", "identity_history", "identity_status_of", "linked_people", "list_cases",
-    "open_case_people", "rebuild_match_keys", "record_identity_check",
+    "decide_match", "export_match_case", "identity_history", "identity_status_of",
+    "linked_people", "list_cases",
+    "open_case_people", "held_people", "rebuild_match_keys", "record_identity_check",
     "refresh_expired_identities", "withdraw_identity_check",
     "adult_proxy_persons", "adult_reviews_due", "review_adult_grant",
     "approve_family_member", "approved_family_grants", "ask_for_proof", "mark_proof_received",
@@ -301,6 +328,7 @@ __all__ = [
     "withdraw_privilege", "qualifications_for", "patient_qualifications",
     "privilege_allows",
     "privileges_enforced", "set_privileges_enforced", "region_of", "set_region",
+    "nation_of", "set_nation", "Nation",
     "patients_by_region", "confirm_urgent_contact", "urgent_contact_of", "emergency",
     "credentials_allow", "registration_expiring",
     "registration_in_force", "registration_lapsed",
@@ -321,5 +349,4 @@ __all__ = [
     "two_step_status", "switch_off_two_step",
     "role_info", "set_actor_status", "set_care_contested", "set_member_status", "set_password",
     "set_self_registration", "staff_directory", "start_care_relationship", "verify_email",
-    "undo_email_change",
 ]

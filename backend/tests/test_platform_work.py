@@ -88,6 +88,9 @@ def test_a_closed_incident_is_no_longer_counted(platform):
     # A SEV-0 or SEV-1 incident closes only with a restoration notice (DEV-202); check that the
     # close itself worked, so a refusal can never pass for "still open".
     closing = {"resolution": "fixed", "restoration_notice": "Customers told at 10:40."}
+    for ref in (keep, done):                    # and with who it affected (G-10, DEV-646)
+        assert post(platform, f"platform/incidents/{ref}/affected",
+                    {"affected": ["*"]}).status_code == 200
     assert post(platform, f"platform/incidents/{done}/resolve", closing).status_code == 200
     shown = work(platform)
     assert shown["open_incidents"] == 1 and shown["high_incidents"] == 1
