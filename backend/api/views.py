@@ -7398,6 +7398,7 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
         body = json_body(request)
         if staff or org is None or not set(auth.roles) & {"R01", "R02"}:
             raise ZoikoError(ErrorCode.POLICY_DENIED)  # only patients and guardians start threads
+        require_feature("messaging")            # a new thread needs the market on (DEV-688)
         with tenant_transaction():
             person = text(body, "person", required=False)
             if not person:
@@ -8448,6 +8449,7 @@ def clinician_referrals(request: HttpRequest, auth: trust.Authenticated) -> Http
     org = _catalog_org(auth)
     if org is None:
         raise ZoikoError(ErrorCode.POLICY_DENIED)
+    require_feature("referrals")            # a new referral needs the market on (DEV-688)
     decision = _authorize(auth, "write:referral", organization_public_id=org, subject_ref=person)
     _credentials_in_force(auth, org)
     with tenant_transaction():
@@ -8491,6 +8493,9 @@ def referral_decide(
     fallback, who is a doctor (the domain re-checks all of this)."""
     _clinician_only(auth)
     body = json_body(request)
+    if body.get("decision") == "accepted":
+        require_feature("referrals")        # taking on new care needs the market on; asking or
+        #                                     declining never does (DEV-688)
     with tenant_transaction():
         current = referral.get_referral(referral_id)
     decision = _authorize(

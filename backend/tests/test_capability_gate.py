@@ -79,7 +79,8 @@ def test_without_a_country_or_pack_the_gated_features_are_refused(p):
     r = p.get("staff/booking-system", subject="ops")
     assert r.status_code == 403 and code_of(r)["code"] == "JURISDICTION_INACTIVE"
     assert code_of(r)["fields"] == ["booking"]
-    assert code_of(p.get("messages/threads", subject="pat"))["fields"] == ["messaging"]
+    assert code_of(p.post("messages/threads/nothing/reply", {"body": "hi"}, subject="ops"))[
+        "fields"] == ["messaging"]
     assert code_of(p.get("staff/waitlist", subject="ops"))["fields"] == ["waiting_list"]
     assert code_of(p.get("services", subject="pat"))["fields"] == ["provider_directory"]
 
@@ -94,7 +95,7 @@ def test_a_signed_pack_switches_on_exactly_what_it_names(world, p):
     pack(world, "booking", "provider_directory")
     assert p.get("staff/booking-system", subject="ops").status_code == 200
     assert p.get("services", subject="pat").status_code == 200
-    r = p.get("messages/threads", subject="pat")                   # not in the pack
+    r = p.post("messages/threads/nothing/reply", {"body": "hi"}, subject="ops")    # not in the pack
     assert r.status_code == 403 and code_of(r)["fields"] == ["messaging"]
 
 

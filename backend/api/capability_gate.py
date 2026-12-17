@@ -52,22 +52,10 @@ GATED: dict[str, str] = {
     "clinician/schedule": BOOKING,
     "staff/booking-system": BOOKING,
     # messaging: message threads between patients and the clinic
-    "messages/threads": MESSAGING,
-    "messages/threads/<str:thread_id>": MESSAGING,
-    "messages/threads/<str:thread_id>/close": MESSAGING,
     "messages/threads/<str:thread_id>/reply": MESSAGING,
     "messages/threads/<str:thread_id>/draft-reply": MESSAGING,      # DEV-399
     "staff/clinic-notices": MESSAGING,                               # TC16, DEV-433
-    "staff/clinic-notices/<str:batch_id>/recall": MESSAGING,         # TC24, DEV-434
-    "clinician/messages": MESSAGING,
     # referrals
-    "referrals": REFERRALS,
-    "referrals/<str:referral_id>/acknowledge": REFERRALS,
-    "referrals/<str:referral_id>/decide": REFERRALS,
-    "referrals/incoming": REFERRALS,
-    "clinician/referrals": REFERRALS,
-    "clinician/referral-inbox": REFERRALS,
-    "staff/referral-inbox": REFERRALS,
     # waiting list
     "waitlist": WAITING_LIST,
     "waitlist/<str:entry_id>/leave": WAITING_LIST,
@@ -77,9 +65,7 @@ GATED: dict[str, str] = {
     "services": DIRECTORY,
     # from the maruthi branch (merged 30 Nov 2026)
     "directory/doctors": DIRECTORY,
-    "messages/attachments/<str:attachment_id>": MESSAGING,
     "staff/waitlist-rules": WAITING_LIST,
-    "referrals/<str:referral_id>/stages": REFERRALS,
     "bookings/<str:booking_id>/intent": BOOKING,
     "bookings/<str:booking_id>/stages": BOOKING,
     "services/<str:service_id>/listing": DIRECTORY,
@@ -109,6 +95,11 @@ _WIND_DOWN = ("work already in flight when a market is switched off (GHE-04 AT-2
               "DEV-645): "
               "seeing it, cancelling it, recording attendance and adding it to a calendar stay "
               "possible; making, confirming or moving a booking is gated")
+_WIND_DOWN_COMMS = (
+    "messages and referrals already open when a market is switched off (GHE-04 AT-20, AT-29, "
+    "DEV-688): they can still be read, a thread closed, a notice recalled, a referral "
+    "acknowledged, asked about or declined; starting a thread or a referral, replying and "
+    "accepting one are refused")
 _IN_VIEW = ("emergency access: the view checks the `emergency_access` capability itself "
             "(support.require_feature), under the same mode")
 
@@ -120,6 +111,15 @@ UNGATED: dict[str, str] = {
         "bookings",                    # listing is never off; making one is checked in the view
         "bookings/<str:booking_id>/attendance", "bookings/<str:booking_id>/calendar",
         "bookings/<str:booking_id>/cancel", "bookings/<str:booking_id>/history")},
+    **{r: _WIND_DOWN_COMMS for r in (
+        "messages/threads",            # listing is never off; starting one is checked in the view
+        "messages/threads/<str:thread_id>", "messages/threads/<str:thread_id>/close",
+        "messages/attachments/<str:attachment_id>", "clinician/messages",
+        "staff/clinic-notices/<str:batch_id>/recall",
+        "referrals", "clinician/referrals",      # listing is never off; sending is in the view
+        "referrals/incoming", "referrals/<str:referral_id>/stages",
+        "referrals/<str:referral_id>/acknowledge", "referrals/<str:referral_id>/decide",
+        "clinician/referral-inbox", "staff/referral-inbox")},
     **{r: _ACCOUNT for r in (
         "me", "profile", "notifications", "notifications/<str:notification_id>/read", "family",
         "family/<str:grant_id>/withdraw", "auth/change-password", "auth/display-name",
@@ -302,8 +302,13 @@ def capability_for(route: str) -> str | None:
     return GATED.get(route)
 
 
+# Capabilities whose routes are mostly open for work already in flight, with the starting of new
+# work checked in the view (DEV-645, DEV-688): they still count as switchable.
+IN_VIEW_CAPABILITIES = frozenset({BOOKING, MESSAGING, REFERRALS})
+
+
 def all_capabilities() -> frozenset[str]:
-    return frozenset(GATED.values())
+    return frozenset(GATED.values()) | IN_VIEW_CAPABILITIES
 
 
 def switched_off(auth: trust.Authenticated) -> list[str]:
@@ -312,7 +317,7 @@ def switched_off(auth: trust.Authenticated) -> list[str]:
     if mode() != ENFORCE or auth.tenant_type == "platform":
         return []
     on = jurisdiction.customer_capabilities(auth.context.tenant_id)
-    return sorted(set(GATED.values()) - on)
+    return sorted(all_capabilities() - on)
 
 
 def require(capability: str, tenant_id: object) -> None:
