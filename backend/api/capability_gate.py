@@ -113,6 +113,9 @@ _IN_VIEW = ("emergency access: the view checks the `emergency_access` capability
             "(support.require_feature), under the same mode")
 
 UNGATED: dict[str, str] = {
+    "clinician/emergency-access/<str:access_id>/end": (
+        "ending your own emergency access is always allowed, even where the country switches "
+        "emergency access off (GHE-06 AT-35, DEV-646)"),
     **{r: _WIND_DOWN for r in (
         "bookings",                    # listing is never off; making one is checked in the view
         "bookings/<str:booking_id>/attendance", "bookings/<str:booking_id>/calendar",

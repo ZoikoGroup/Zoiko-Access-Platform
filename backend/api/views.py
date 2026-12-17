@@ -5086,6 +5086,7 @@ def clinician_emergency_search(request: HttpRequest, auth: trust.Authenticated) 
     none. Only for a doctor, only where the country pack allows emergency access."""
     _clinician_only(auth)
     require_feature("emergency_access")
+    _credentials_in_force(auth, _clinic_org(auth))
     body = json_body(request)
     with tenant_transaction():
         found = trust.emergency.find(name=body.get("name"), birth_date=body.get("birth_date"))
@@ -5099,6 +5100,7 @@ def clinician_emergency_access(request: HttpRequest, auth: trust.Authenticated) 
     _clinician_only(auth)
     require_feature("emergency_access")
     org = _clinic_org(auth)
+    _credentials_in_force(auth, org)       # GHE-06 AT-34: a lapsed registration cannot break glass
     body = json_body(request)
     with tenant_transaction():
         done = trust.emergency.start(
@@ -5106,6 +5108,18 @@ def clinician_emergency_access(request: HttpRequest, auth: trust.Authenticated) 
             organization_ref=org or "", reason=body.get("reason"), note=body.get("note"),
             password=body.get("password"))
     return JsonResponse({"access": done}, status=201)
+
+
+@endpoint("POST")
+def clinician_emergency_end(
+    request: HttpRequest, auth: trust.Authenticated, access_id: str,
+) -> HttpResponse:
+    """End your own emergency access now. Never switched off by a market: closing access is
+    always allowed."""
+    _clinician_only(auth)
+    with tenant_transaction():
+        done = trust.emergency.end(access_ref=access_id, actor_public_id=auth.actor_public_id)
+    return JsonResponse({"access": done})
 
 
 @endpoint("GET")

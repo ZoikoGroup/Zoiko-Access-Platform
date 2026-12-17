@@ -5743,3 +5743,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Choice made:** the clinic's urgent contact is the "local continuation" person, because it is the one contact the clinic already keeps current. If a separate role is wanted, that is a new setting.
 - **Not covered:** a patient asking to cancel a confirmed booking still waits for the clinic to confirm, as before. Referrals and messages are not given this treatment. No migration.
 - **Checked:** `tests/test_pack_continuity.py`, `tests/test_capability_gate.py`.
+
+### DEV-646: emergency access checks the doctor's registration and can be ended early (GHE-06 AT-34, AT-35)
+
+- **Why:** the matrix said emergency access needed an active registration and could be ended early, but the code did neither: a doctor with a lapsed registration could break glass, and the only way an access ended was the hour running out.
+- **What:** where a clinic checks credentials, finding a patient and opening emergency access both need a registration in force (same rule and wording as reviewing a result). A doctor can end their own access from the Emergency access page ("End access now"), and an administrator who judges a use not appropriate ends it at the same moment. Ending is allowed even where the country has switched emergency access off. The care link ends with it, so the next read is refused.
+- **Choice made:** the registration check follows the clinic's existing "check credentials" setting rather than being always on, so clinics that have not turned it on behave as before.
+- **Not covered:** the administrator cannot end an access without judging it; a doctor cannot end someone else's. No migration.
+- **Checked:** `tests/test_emergency_limits.py`, `tests/test_batch9_batch10.py`, browser robot 71.

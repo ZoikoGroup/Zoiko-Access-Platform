@@ -128,6 +128,7 @@ urlpatterns = [
     path("my/care-handoffs", views.my_care_handoffs),
     path("staff/urgent-failures/<str:failure_id>/resolve", views.staff_urgent_failure_resolve),
     path("clinician/emergency-access", views.clinician_emergency_access),
+    path("clinician/emergency-access/<str:access_id>/end", views.clinician_emergency_end),
     path("staff/emergency-access", views.staff_emergency_access),
     path("staff/emergency-access/<str:access_id>/review", views.staff_emergency_review),
     path("my/emergency-access", views.my_emergency_access),

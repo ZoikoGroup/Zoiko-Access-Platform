@@ -35,6 +35,7 @@
   "POST /care-tasks/{x}/{x}",
   "POST /clinician/emergency-access",
   "POST /clinician/emergency-access/search",
+  "POST /clinician/emergency-access/{x}/end",
   "POST /clinician/handoffs",
   "POST /clinician/handoffs/{x}/{x}",
   "POST /clinician/notes",

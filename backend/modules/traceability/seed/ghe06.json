@@ -260,24 +260,24 @@
   "req_id": "AT-33",
   "group": "Acceptance",
   "title": "Break-glass called in nonactivated country",
-  "status": "partly",
-  "evidence": "Break-glass emergency access (`DEV-415`) requires the `emergency_access` country-pack capability (switched off by default) and is refused without an active pack (`test_batch9_batch10.py`, `test_capability_gate.py`)."
+  "status": "met",
+  "evidence": "Break-glass needs the `emergency_access` country-pack capability, which is switched off by default; where the country has not switched it on, both the search and the opening are refused, and ending an access already open is still allowed (test_batch9_batch10.py, test_emergency_limits.py, test_capability_gate.py, DEV-415, DEV-646)."
  },
  {
   "source": "GHE-06",
   "req_id": "AT-34",
   "group": "Acceptance",
   "title": "Enabled emergency request lacks reason/step-up",
-  "status": "partly",
-  "evidence": "Emergency access refuses requests without a valid clinician role (`R03`), active registration, two-step re-authentication and fixed reason code (`DEV-415`, `test_batch9_batch10.py`)."
+  "status": "met",
+  "evidence": "Emergency access is refused without a reason from the fixed list, a note of 3 to 300 characters and the doctor's own password again; only a doctor can ask; and where the clinic checks credentials a doctor whose registration is not in force cannot search or open it, and is told so on screen (test_emergency_limits.py, test_batch9_batch10.py, DEV-415, DEV-646)."
  },
  {
   "source": "GHE-06",
   "req_id": "AT-35",
   "group": "Acceptance",
   "title": "Emergency session expires before clinical action",
-  "status": "partly",
-  "evidence": "An emergency access session lasts 60 minutes (or ends early) and `EMERGENCY_ACCESS` reads stop once expired or closed (`DEV-415`, `test_batch9_batch10.py`)."
+  "status": "met",
+  "evidence": "An emergency access is a care link that ends at the hour; the doctor can end it earlier from the Emergency access page, only their own, and a use the clinic's administrator judges not appropriate stops at once; after any of these the doctor's reads of that patient are refused on the next request, and the administrator and the patient still see the use (test_emergency_limits.py, DEV-415, DEV-646)."
  },
  {
   "source": "GHE-06",
