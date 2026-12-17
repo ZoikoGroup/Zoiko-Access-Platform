@@ -27,3 +27,10 @@ f5dad9671a9314378adcad71bad29af0a990f656:backend/tests/test_release_check.py:gen
 693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:jwt:87
 693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:private-key:90
 693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:aws-access-token:89
+# Venkatesh's secret-scanner tests (merge 6e01527, on main and venky): sample keys, tokens and a
+# private-key header that the scanners under test must recognise. Checked by hand on 17 Dec 2026:
+# all made up (patterned or placeholder values), none a real secret.
+6e01527d089e37c134bdf22b47ff58221c8bf84a:backend/tests/test_leaked_secrets.py:generic-api-key:13
+6e01527d089e37c134bdf22b47ff58221c8bf84a:backend/tests/test_leaked_secrets.py:generic-api-key:84
+6e01527d089e37c134bdf22b47ff58221c8bf84a:backend/tests/test_no_client_secrets.py:generic-api-key:54
+6e01527d089e37c134bdf22b47ff58221c8bf84a:backend/tests/test_no_client_secrets.py:aws-access-token:51
