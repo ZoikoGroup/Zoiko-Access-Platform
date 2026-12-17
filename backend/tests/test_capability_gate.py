@@ -163,3 +163,20 @@ def test_the_apps_are_told_what_is_switched_off_so_they_can_hide_it(world, p, se
     assert off() == ["provider_directory", "referrals", "waiting_list"]
     settings.ZOIKO_PACK_GATING = "report"
     assert off() == []                                  # nothing is refused, so nothing hidden
+
+
+def test_a_pack_that_has_expired_switches_nothing_on_any_more(world, p, monkeypatch):
+    """GHE-08 AT-04 (DEV-692): the same request that worked is refused once the pack's date has
+    passed, with nobody having to switch anything off."""
+    import datetime as dt
+
+    from modules.jurisdiction import services
+
+    set_country(world, p, "GB")
+    pack(world, "booking")
+    assert p.get("staff/booking-system", subject="ops").status_code == 200
+    real = services.utc_now
+    later = dt.timedelta(days=400)                       # the pack ends a year from today
+    monkeypatch.setattr(services, "utc_now", lambda clock=None: real(clock) + later)
+    r = p.get("staff/booking-system", subject="ops")
+    assert r.status_code == 403 and code_of(r)["code"] == "JURISDICTION_INACTIVE"
