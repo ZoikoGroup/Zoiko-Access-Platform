@@ -830,6 +830,8 @@ export interface RateLimitSummary {
 export interface ErrorBudget {
   window_days: number; budgets: { availability: Budget; latency: Budget };
   burn: { last_hour: { availability: number; latency: number; requests: number }; last_6_hours: { availability: number; latency: number; requests: number } };
+  /** The whole-journey indicator from the synthetic check (E-04); it does not hold a release. */
+  journey?: Budget & { runs: number; failed_by_step: Record<string, number>; last_run: { at: string; ok: boolean; failed_step: string } | null };
   alerts: { alert: string; runbook: string }[]; exhausted: boolean; recording: boolean; runbooks: string[];
   rate_limits?: RateLimitSummary;
 }

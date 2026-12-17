@@ -322,7 +322,9 @@ jobs:
   # release time the person deploying runs the same script with --image and --require-credentials
   # (docs/DEPLOYMENT-AWS.md).
   release-gate:
-    needs: [security, image]
+    # robots includes the accessibility scan (robot 10): a serious WCAG 2.2 AA finding fails it, and so
+    # fails the gate a release needs (GHE-18 H-06, DEV-686).
+    needs: [security, image, robots]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

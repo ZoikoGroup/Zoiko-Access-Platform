@@ -34,6 +34,13 @@ function BudgetCard() {
     <Card title={t("plat.serviceLevels.errorBudgetLastWindow", { window_days: b.window_days })} sub={t("plat.serviceLevels.allWebProcessesKept")}>
       {row(t("plat.serviceLevels.availability"), b.budgets.availability)}
       {row(t("plat.serviceLevels.speed"), b.budgets.latency)}
+      {b.journey && (
+        <div className="appt" data-testid="journey-sli"><div className="info">
+          <b>{t("plat.serviceLevels.journey")} <Pill kind={BUDGET_STATE[b.journey.state].kind}>{b.journey.state === "exhausted" ? t("plat.serviceLevels.journeyUsedUp") : BUDGET_STATE[b.journey.state].text}</Pill></b>
+          <small>{t("plat.serviceLevels.journeyCounts", { failures: b.journey.failures, runs: b.journey.runs, pct: Math.round(b.journey.used * 100), target: (b.journey.target * 100).toFixed(0) })}</small>
+          <small>{b.journey.last_run === null ? t("plat.serviceLevels.journeyNone") : b.journey.last_run.ok ? t("plat.serviceLevels.journeyLastOk", { at: b.journey.last_run.at.slice(11, 16) }) : t("plat.serviceLevels.journeyLastFailed", { at: b.journey.last_run.at.slice(11, 16), step: b.journey.last_run.failed_step })}</small>
+        </div></div>
+      )}
       <p><small>{t("plat.serviceLevels.burn", { e1: b.burn.last_hour.availability, s1: b.burn.last_hour.latency, e6: b.burn.last_6_hours.availability, s6: b.burn.last_6_hours.latency })}</small></p>
       {b.alerts.length === 0 ? <p><Pill kind="ok">{t("plat.serviceLevels.noAlerts")}</Pill></p> : b.alerts.map((a) => (
         <div key={a.alert} className="error" role="alert"><b>{a.alert}</b>{t("plat.serviceLevels.follow")} <code>{a.runbook}</code></div>

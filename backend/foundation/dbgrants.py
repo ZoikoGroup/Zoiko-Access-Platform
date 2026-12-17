@@ -62,6 +62,7 @@ FULL_ACCESS = frozenset({
     "foundation_queuedemail",
     "foundation_ratewindow",          # one-minute counters, deleted when old (DEV-387)
     "foundation_slominute",           # per-minute request counts, deleted after 35 days (DEV-388)
+    "foundation_journeyrun",          # synthetic journey results, deleted after 35 days (DEV-686)
     "probe_probe",
 })
 
