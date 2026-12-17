@@ -35,6 +35,7 @@ from .email_flows import (
     reset_password,
     send_verification,
     set_email,
+    undo_email_change,
     verified_login_email_of_actor,
     verify_email,
     withdraw_email_verification,
@@ -320,4 +321,5 @@ __all__ = [
     "two_step_status", "switch_off_two_step",
     "role_info", "set_actor_status", "set_care_contested", "set_member_status", "set_password",
     "set_self_registration", "staff_directory", "start_care_relationship", "verify_email",
+    "undo_email_change",
 ]

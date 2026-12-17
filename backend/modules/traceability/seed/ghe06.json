@@ -13,7 +13,7 @@
   "group": "Acceptance",
   "title": "Recovery through compromised contact",
   "status": "partly",
-  "evidence": "Account recovery is a single-use, one-hour link to the verified email (test_email.py, test_change_password.py). A compromised contact is not detected."
+  "evidence": "Account recovery is a single-use, one-hour link to the verified email (test_email.py, test_change_password.py). When the login email changes, the old verified address is told and gets a 7-day link to put it back, sign everyone out and lock the password until a new one is chosen from a fresh reset link (test_email_undo.py, DEV-647). A compromised contact is still not detected as such: nothing notices a changed address that its owner did not report."
  },
  {
   "source": "GHE-06",

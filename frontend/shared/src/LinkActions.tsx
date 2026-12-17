@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { AuthShell, PasswordField } from "./AuthShell";
 import { t } from "./i18n";
 
-export interface LinkAction { action: "verify" | "reset" | "invite"; token: string }
+export interface LinkAction { action: "verify" | "reset" | "invite" | "undo"; token: string }
 
 // Where each emailed link is shown (URL path architecture v1.0, section 13; DEV-447).
 const LINK_PATHS: Record<LinkAction["action"], string> = {
-  verify: "/auth/verify", reset: "/auth/reset-password", invite: "/auth/invite",
+  verify: "/auth/verify", reset: "/auth/reset-password", invite: "/auth/invite", undo: "/auth/undo-email",
 };
 const KEPT = "zoiko.link";
 
@@ -18,7 +18,7 @@ export function readLinkAction(): LinkAction | null {
   const q = new URLSearchParams(window.location.search);
   const action = q.get("action");
   const token = q.get("token");
-  if (token && (action === "verify" || action === "reset" || action === "invite")) {
+  if (token && (action === "verify" || action === "reset" || action === "invite" || action === "undo")) {
     try { window.sessionStorage.setItem(KEPT, JSON.stringify({ action, token })); } catch { /* kept in memory only */ }
     window.history.replaceState({}, "", LINK_PATHS[action]);
     return { action, token };
@@ -49,6 +49,7 @@ export function LinkPage({ link, onDone, copy }: { link: LinkAction; onDone: () 
     <AuthShell headline={copy.headline} points={copy.points}>
       <div className="auth-card">
         {link.action === "verify" ? <Verify token={link.token} onDone={onDone} verify={copy.verifyEmail} />
+          : link.action === "undo" ? <Undo token={link.token} onDone={onDone} />
           : <Reset token={link.token} onDone={onDone} reset={copy.resetPassword} invite={link.action === "invite"} />}
       </div>
     </AuthShell>
@@ -74,6 +75,33 @@ function Verify({ token, onDone, verify }: { token: string; onDone: () => void; 
         {state === "working" && t("link.oneMoment")}
       </p>
       {state !== "working" && <button className="btn wide" onClick={onDone}>{t("link.continue")}</button>}
+    </>
+  );
+}
+
+/** "That was not me": the old address's owner undoes an email change from the link sent there. The
+ *  server puts the old address back, signs everyone out and emails a link to choose a new password. */
+function Undo({ token, onDone }: { token: string; onDone: () => void }) {
+  const [state, setState] = useState<"working" | "ok" | "bad">("working");
+  const started = useRef(false);        // a link works once: never call twice (React dev double-run)
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    fetch("/api/v1/auth/email/undo", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }),
+    }).then((res) => setState(res.ok ? "ok" : "bad")).catch(() => setState("bad"));
+  }, [token]);
+
+  return (
+    <>
+      <h2>{state === "ok" ? t("link.undone") : state === "bad" ? t("link.didNotWork") : t("link.undoing")}</h2>
+      <p className="lead">
+        {state === "ok" && t("link.undoneBody")}
+        {state === "bad" && t("link.undoDidNotWork")}
+        {state === "working" && t("link.oneMoment")}
+      </p>
+      {state !== "working" && <button className="btn wide" onClick={onDone}>{t("link.goToSignIn")}</button>}
     </>
   );
 }

@@ -5751,3 +5751,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Choice made:** the registration check follows the clinic's existing "check credentials" setting rather than being always on, so clinics that have not turned it on behave as before.
 - **Not covered:** the administrator cannot end an access without judging it; a doctor cannot end someone else's. No migration.
 - **Checked:** `tests/test_emergency_limits.py`, `tests/test_batch9_batch10.py`, browser robot 71.
+
+### DEV-647: an email change can be undone from the old address (GHE-06 AT-02)
+
+- **Why:** the old address was told when a login email changed, but could do nothing about it. Whoever held a stolen session and password could move the account to an address of their own and reset the password from there.
+- **What:** the notice to the old (verified) address now carries a one-time link, valid 7 days. Opening it puts the old address back as verified, signs everyone out, makes the current password unusable and emails a reset link to the old address, because whoever changed the address knew the password. The page is shown by all five apps. Only the latest change can be undone; a second change cancels the first link; a used, expired or wrong link gets the same plain refusal.
+- **Choice made:** the password is locked on undo, not just the address restored, because an attacker who changed the email had the password.
+- **Not covered:** an old address that was never verified is not told and has no link; nothing detects a changed address on its own. One migration, `trust.0049_credential_previous_email`, adds two columns and one choice to `AuthToken.purpose`.
+- **Checked:** `tests/test_email_undo.py`, browser robot 72.

@@ -6053,6 +6053,15 @@ def auth_verify_email(request: HttpRequest) -> HttpResponse:
 
 @csrf_exempt
 @require_POST
+def auth_undo_email(request: HttpRequest) -> HttpResponse:
+    """The old address's owner undoes an email change from the link we sent there. One generic
+    error for a bad link."""
+    trust.undo_email_change(text(json_body(request), "token"))
+    return _no_store(JsonResponse({"undone": True}))
+
+
+@csrf_exempt
+@require_POST
 def auth_forgot_password(request: HttpRequest) -> HttpResponse:
     """Always the same answer, whether or not an email was sent."""
     body = json_body(request)

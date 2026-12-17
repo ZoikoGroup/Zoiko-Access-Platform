@@ -184,6 +184,7 @@ class ErrorHandlingMiddleware:
 # Requests that try a password, a code or an email address: far fewer per network address.
 _AUTH_PATHS = ("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/forgot-password",
                "/api/v1/auth/reset-password", "/api/v1/auth/verify-email",
+               "/api/v1/auth/email/undo",
                "/api/v1/public/inquiries")                       # DEV-451: the open website form
 
 

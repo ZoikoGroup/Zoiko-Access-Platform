@@ -354,6 +354,10 @@ class Credential(CellScopedModel):
     # Where mail for this person goes. Verified only after they click the link we send to it.
     email = models.CharField(max_length=254, blank=True, default="")
     email_verified_at = models.DateTimeField(null=True, blank=True)
+    # The verified address this one replaced, kept for a week so its owner can undo the change
+    # from the link we send there (GHE-06 AT-02, DEV-647). Cleared once undone or expired.
+    previous_email = models.CharField(max_length=254, blank=True, default="")
+    previous_email_until = models.DateTimeField(null=True, blank=True)
     # Two-step sign-in with an authenticator app (DEV-380). The shared secret is ENCRYPTED, bound
     # to this login; `totp_pending_enc` holds a new one until its first code is entered.
     # `totp_last_step` stops one code being used twice. Recovery codes: keyed hashes only.
@@ -373,6 +377,7 @@ class Credential(CellScopedModel):
 class TokenPurpose(models.TextChoices):
     VERIFY_EMAIL = "verify_email", "Verify email"
     RESET_PASSWORD = "reset_password", "Reset password"
+    UNDO_EMAIL = "undo_email", "Undo an email change"
 
 
 class AuthToken(CellScopedModel):

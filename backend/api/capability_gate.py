@@ -123,7 +123,8 @@ UNGATED: dict[str, str] = {
     **{r: _ACCOUNT for r in (
         "me", "profile", "notifications", "notifications/<str:notification_id>/read", "family",
         "family/<str:grant_id>/withdraw", "auth/change-password", "auth/display-name",
-        "auth/email", "auth/forgot-password", "auth/login", "auth/login/second-step",
+        "auth/email", "auth/email/undo", "auth/forgot-password", "auth/login",
+        "auth/login/second-step",
         "auth/logout", "auth/sessions", "auth/sessions/<str:session_id>/end", "auth/providers",
         "auth/register", "auth/resend-verification",
         "auth/reset-password", "auth/two-step", "auth/two-step/confirm", "auth/two-step/off",

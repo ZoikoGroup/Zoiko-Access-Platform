@@ -45,6 +45,7 @@ urlpatterns = [
     path("platform/inquiries", views.platform_inquiries),                        # DEV-451
     path("platform/inquiries/<str:inquiry_id>/<str:step>", views.platform_inquiry_step),
     path("auth/verify-email", views.auth_verify_email),
+    path("auth/email/undo", views.auth_undo_email),
     path("auth/resend-verification", views.auth_resend_verification),
     path("auth/forgot-password", views.auth_forgot_password),
     path("auth/reset-password", views.auth_reset_password),
