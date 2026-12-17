@@ -24,7 +24,12 @@ def test_the_token_shows_nothing_and_differs_every_time():
     a = crypto.encrypt("Asha Rao", tenant_id=TENANT, context=CTX)
     b = crypto.encrypt("Asha Rao", tenant_id=TENANT, context=CTX)
     assert a != b                                              # a fresh nonce each time
-    assert a.startswith("zf1:t1:") and "Asha" not in a and "Rao" not in a
+    assert a.startswith("zf1:t1:")
+    # The text is random, so a short word can turn up in it by chance (a 3-letter one about once in
+    # a few thousand tokens). What must hold is that the whole value is not there, as written or
+    # once the base64 is undone.
+    raw = base64.urlsafe_b64decode(a.split(":", 2)[2])
+    assert "Asha Rao" not in a and b"Asha Rao" not in raw
 
 
 def test_another_customer_cannot_read_it():
