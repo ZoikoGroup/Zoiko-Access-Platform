@@ -276,8 +276,8 @@
   "req_id": "AT-35",
   "group": "Verification",
   "title": "Local operator access is confined to approved cell, scope, purpose and ticket duration.",
-  "status": "partly",
-  "evidence": "Staff are confined to their own customer by row-level security and to their own organization by the rules (test_policy.py). There is no purpose or ticket duration."
+  "status": "met",
+  "evidence": "Zoiko support has no standing access inside a customer. They must ask for it, naming a ticket reference, a reason of 10 to 300 characters, which of three read-only views they need (setup, activity, deliveries) and a length of 10, 20 or 30 minutes; the customer's own administrator approves and the clock starts only then. The grant lives in that one customer's own tenant and cell, so it cannot be used at another customer; a look outside its views, before approval, or after it ends is refused and recorded, either side can end it early, and every look is in the customer's audit chain and counted. What a look shows is setup and status only, never a patient. Staff of a customer are confined to their own customer by row-level security and to their own organization by the rules (test_support_access.py, test_policy.py, DEV-381). There is one region, so the cell is the customer's own; placing support staff by country is not modelled (GHE-06 AT-29)."
  },
  {
   "source": "GHE-04",

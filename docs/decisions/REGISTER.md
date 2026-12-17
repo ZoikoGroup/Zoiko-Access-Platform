@@ -5759,3 +5759,12 @@ These entries were written on the maruthi branch while main used the same number
 - **Choice made:** the password is locked on undo, not just the address restored, because an attacker who changed the email had the password.
 - **Not covered:** an old address that was never verified is not told and has no link; nothing detects a changed address on its own. One migration, `trust.0049_credential_previous_email`, adds two columns and one choice to `AuthToken.purpose`.
 - **Checked:** `tests/test_email_undo.py`, browser robot 72.
+
+### DEV-648: GHE-04 AT-35 corrected, nothing built
+
+- **Why:** the matrix row said support access has "no purpose or ticket duration", so a build of exactly that was planned.
+- **What was found:** it is already built (DEV-381). A request needs a ticket, a reason, the views wanted and 10, 20 or 30 minutes; the customer's administrator approves; every look is audited; both the platform and the customer's screens show it. `tests/test_support_access.py` has 19 tests on it.
+- **Change:** the row's evidence was out of date, so it is rewritten and the row set to met.
+- **Choice made:** "approved cell" is read as the customer's own tenant and cell, because there is one region (DEV-418) and a grant is stored inside the customer it is for. If a second region is ever added, this row needs the cell named separately.
+- **Not covered:** nothing places Zoiko support staff by country, so GHE-06 AT-29 (overseas support session) stays partly.
+- **Checked:** `tests/test_support_access.py`, `tests/test_matrix_documents.py`.
