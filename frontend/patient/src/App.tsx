@@ -38,13 +38,13 @@ export type PageId =
   | "results" | "dashboard" | "find" | "doctors" | "appointments" | "referrals" | "records" | "careteam" | "family"
   | "bills" | "insurance" | "messages" | "notifications" | "privacy" | "profile" | "help" | "requests" | "notes" | "claims" | "programme";
 
-interface NavItem { id: PageId; label: string; icon: string; waitsFor?: string; capability?: string }
+interface NavItem { id: PageId; label: string; icon: string; waitsFor?: string; capability?: string; windDown?: boolean }
 
 const NAV: NavItem[] = translated<NavItem[]>([  // labels are catalogue keys, read as words
   { id: "dashboard", label: "pat.nav.dashboard", icon: "dashboard" },
   { id: "find", label: "pat.nav.find", icon: "search", capability: "provider_directory" },
   { id: "doctors", label: "pat.nav.doctors", icon: "providers", capability: "provider_directory" },
-  { id: "appointments", label: "pat.nav.appointments", icon: "appointments", capability: "booking" },
+  { id: "appointments", label: "pat.nav.appointments", icon: "appointments", capability: "booking", windDown: true },
   { id: "referrals", label: "pat.nav.referrals", icon: "referrals", capability: "referrals" },
   { id: "results", label: "pat.nav.results", icon: "reports" },
   { id: "requests", label: "pat.nav.requests", icon: "services" },
@@ -174,7 +174,7 @@ export default function App() {
 
   const item = NAV.find((n) => n.id === page) ?? NAV[0];
   const off = me?.switched_off ?? [];
-  const visibleNav = NAV.filter((n) => !n.capability || !off.includes(n.capability));
+  const visibleNav = NAV.filter((n) => !n.capability || !off.includes(n.capability) || n.windDown);
   // The patient's own saved name (My Profile) when there is one; otherwise a name made from the login.
   const ownName = everyone.find((x) => x.own)?.name.trim() ?? profiles.find((x) => x.own)?.name.trim() ?? "";
   const label = (x: ProfileRow) => (x.own ? t("pat.act.me") : x.name.trim() || t("pat.act.unnamed"));
@@ -186,10 +186,10 @@ export default function App() {
   let body;
   if (!me) body = <div className="notice">Loading…</div>;
   else if (!LIVE.includes(page)) body = <Planned title={item.label} waitsFor={item.waitsFor ?? ""} />;
-  else if (item.capability && off.includes(item.capability)) body = <SwitchedOff label={item.label} />;
+  else if (item.capability && off.includes(item.capability) && !item.windDown) body = <SwitchedOff label={item.label} />;
   else if (page === "find") body = <FindCare key={`${findQuery}|${findService}`} initialQuery={findQuery} initialService={findService} me={me} waiting={waiting} profiles={profiles} onBooked={refresh} goTo={setPage} />;
   else if (page === "doctors") body = <Doctors onFind={(q) => { setFindQuery(q); setPage("find"); }} />;
-  else if (page === "appointments") body = <Appointments bookings={bookings} waiting={waiting} onChanged={refresh} onBookAgain={bookAgain} />;
+  else if (page === "appointments") body = <Appointments bookings={bookings} waiting={waiting} onChanged={refresh} onBookAgain={bookAgain} windDown={off.includes("booking")} />;
   else if (page === "messages") body = <Messages onChanged={refresh} />;
   else if (page === "help") body = <Help bookings={bookings} goTo={setPage} />;
   else if (page === "family") body = <Family onChanged={refresh} />;

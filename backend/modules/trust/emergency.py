@@ -12,7 +12,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
-from django.db import transaction
+from django.db import models, transaction
 
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
@@ -24,6 +24,7 @@ from .models import (
     Actor,
     ActorType,
     CareBasis,
+    CareRelationship,
     Credential,
     EmergencyAccess,
     Person,
@@ -109,6 +110,36 @@ def start(*, actor_public_id: str, person_public_id: str, organization_ref: str,
         return access_dict(row, now)
 
 
+def _stop(row: EmergencyAccess, now: dt.datetime) -> None:
+    """End the access now: the row stops being active and the care link it opened ends with it."""
+    if row.expires_at > now:
+        row.expires_at = now
+    CareRelationship.objects.filter(
+        actor__public_id=row.actor_ref, person__public_id=row.person_ref,
+        basis=CareBasis.EMERGENCY, **_scope()).filter(
+        models.Q(valid_until__isnull=True) | models.Q(valid_until__gt=now)).update(valid_until=now)
+
+
+def end(*, access_ref: str, actor_public_id: str, clock: Clock | None = None) -> dict[str, Any]:
+    """The doctor ends their own emergency access before the hour is up (GHE-06 AT-35). Only the
+    doctor who opened it; ending twice is harmless."""
+    now = utc_now(clock)
+    with transaction.atomic():
+        row = EmergencyAccess.objects.select_for_update().filter(
+            public_id=access_ref, **_scope()).first()
+        if row is None or row.actor_ref != actor_public_id:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        was_active = row.expires_at > now
+        _stop(row, now)
+        if was_active:
+            row.entity_version += 1
+            row.save()
+            record(actor_ref=actor_public_id, action="trust.emergency_access_ended",
+                   object_type="emergency_access", object_ref=row.public_id,
+                   outcome=AuditOutcome.ALLOWED)
+        return access_dict(row, now)
+
+
 def access_dict(a: EmergencyAccess, now: dt.datetime | None = None) -> dict[str, Any]:
     now = now or utc_now()
     return {"id": a.public_id, "doctor": a.actor_ref, "person": a.person_ref,
@@ -145,6 +176,8 @@ def review(*, access_ref: str, organization_ref: str, outcome: Any, note: Any,
         if row.reviewed_by_ref:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         row.reviewed_by_ref, row.reviewed_at = actor_public_id, utc_now(clock)
+        if outcome == "not_appropriate":      # a use judged wrong stops now, not at the hour
+            _stop(row, row.reviewed_at)
         row.outcome, row.review_note = outcome, words[:300]
         row.entity_version += 1
         row.save()

@@ -5879,6 +5879,92 @@
     "summary": "{name, birth_date}: the one patient who matches exactly (reference and initials), or     none. Only for a doctor, only where the country pack allows emergency access."
    }
   },
+  "/clinician/emergency-access/{access_id}/end": {
+   "post": {
+    "operationId": "post_clinician_emergency_end",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "access_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "access": {}
+         },
+         "required": [
+          "access"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "End your own emergency access now. Never switched off by a market: closing access is     always allowed."
+   }
+  },
   "/clinician/handoffs": {
    "get": {
     "operationId": "get_clinician_handoffs",
@@ -28709,12 +28795,16 @@
          "properties": {
           "business_hours": {},
           "can_set": {},
+          "country_quiet_hours": {},
+          "quiet_hours": {},
           "zone": {},
           "zone_source": {}
          },
          "required": [
           "business_hours",
           "can_set",
+          "country_quiet_hours",
+          "quiet_hours",
           "zone",
           "zone_source"
          ],
@@ -28778,7 +28868,8 @@
       "application/json": {
        "schema": {
         "properties": {
-         "business_hours": {}
+         "business_hours": {},
+         "quiet_hours": {}
         },
         "type": "object"
        }
@@ -28794,12 +28885,16 @@
          "properties": {
           "business_hours": {},
           "can_set": {},
+          "country_quiet_hours": {},
+          "quiet_hours": {},
           "zone": {},
           "zone_source": {}
          },
          "required": [
           "business_hours",
           "can_set",
+          "country_quiet_hours",
+          "quiet_hours",
           "zone",
           "zone_source"
          ],
@@ -30537,6 +30632,7 @@
           "claims": {},
           "counts": {},
           "late": {},
+          "market_hold": {},
           "patients_by_region": {},
           "tenant": {},
           "today": {},
@@ -34040,6 +34136,243 @@
      }
     ],
     "summary": "staff member status"
+   }
+  },
+  "/staff/on-call": {
+   "get": {
+    "operationId": "get_staff_on_call",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "Only the fields the code names are listed; the answer can carry others.",
+         "properties": {
+          "can_manage": {},
+          "people": {}
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The clinic's on-call rota (TC45). POST {owner, starts_at, ends_at} adds a shift; the     clinic's administrator only."
+   },
+   "post": {
+    "operationId": "post_staff_on_call",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ends_at": {},
+         "owner": {
+          "type": "string"
+         },
+         "starts_at": {}
+        },
+        "required": [
+         "owner"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "shift": {}
+         },
+         "required": [
+          "shift"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Created."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The clinic's on-call rota (TC45). POST {owner, starts_at, ends_at} adds a shift; the     clinic's administrator only."
+   }
+  },
+  "/staff/on-call/{shift_id}/end": {
+   "post": {
+    "operationId": "post_staff_on_call_end",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "shift_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "shift": {}
+         },
+         "required": [
+          "shift"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "End a shift now, or take a coming one off the rota."
    }
   },
   "/staff/patients": {

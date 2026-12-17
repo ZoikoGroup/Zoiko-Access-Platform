@@ -99,6 +99,14 @@ resource "aws_iam_role_policy" "task" {
 locals {
   image = "${aws_ecr_repository.app.repository_url}:${var.image_tag}"
 
+  # The migration task runs the readiness check first and stops there if the register does not
+  # approve this release, this build and this cell (GHE-18 F-05, F-08, H-08, H-10; DEV-634).
+  release_gate = join(" ", compact([
+    "python manage.py release_gate --release '${var.release_ref}' --build \"$ZOIKO_BUILD\"",
+    var.release_country == "" ? "" : "--country ${var.release_country}",
+    var.first_run ? "--first-run" : "",
+  ]))
+
   env_list    = [for k, v in local.plain_env : { name = k, value = v }]
   secret_list = [for k, v in local.secret_env : { name = k, valueFrom = v }]
 
@@ -173,7 +181,7 @@ resource "aws_ecs_task_definition" "migrate" {
     name        = "migrate"
     image       = local.image
     essential   = true
-    command     = ["sh", "-c", "python manage.py migrate --noinput && python manage.py db_grants --apply"]
+    command     = ["sh", "-c", "${local.release_gate} && python manage.py migrate --noinput && python manage.py db_grants --apply"]
     environment = [for k, v in merge(local.plain_env, { POSTGRES_USER = "zoiko_owner" }) : { name = k, value = v }]
     secrets = [for k, v in merge(local.secret_env, {
       POSTGRES_PASSWORD = aws_secretsmanager_secret.s["db-owner-password"].arn

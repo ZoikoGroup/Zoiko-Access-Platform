@@ -3,6 +3,7 @@ domain          = "zoikoaccess.example.co.uk"
 route53_zone_id = "Z0EXAMPLEZONEIDXXXXXX"
 build           = "2026.12.01-abc1234"
 image_tag       = "2026.12.01-abc1234"
+release_ref     = "rel-2026-12-1" # the release the readiness register approved for this build
 alert_email     = "ops-alerts@zoikoaccess.example.co.uk"
 
 # Leave false until a person has filled in the hand-made secrets (see the guide, step 5).

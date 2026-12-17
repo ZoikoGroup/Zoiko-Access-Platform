@@ -87,6 +87,19 @@ function Alternatives({ list, onChange }: { list: { name: string; phone: string 
 
 function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackManifest) => void }) {
   const set = (s: Partial<PackManifest["settings"]>) => onChange({ ...m, settings: { ...m.settings, ...s } });
+  /** Country quiet hours (GHE-16 TC30): both times or none; leaving both empty removes them. */
+  const setQuiet = (part: Partial<{ start: string; end: string }>) => {
+    const next = { start: "", end: "", ...m.settings.quiet_hours, ...part };
+    const { quiet_hours: _gone, ...rest } = m.settings;
+    onChange({ ...m, settings: next.start || next.end ? { ...rest, quiet_hours: next } : rest });
+  };
+  /** The day a kind of evidence stops being good (GHE-04 AT-28); empty removes it. */
+  const setUntil = (kind: string, day: string) => {
+    const { [kind]: _gone, ...others } = m.validity.evidence_until ?? {};
+    const evidence_until = day ? { ...others, [kind]: day } : others;
+    const { evidence_until: _old, ...base } = m.validity;
+    onChange({ ...m, validity: Object.keys(evidence_until).length ? { ...base, evidence_until } : base });
+  };
   return (
     <>
       <label>{t("plat.packs.daysAllowedToAnswer")}<input type="number" min={1} max={365} value={m.settings.data_request_days ?? ""} onChange={(e) => set({ data_request_days: e.target.value ? Number(e.target.value) : null })} />
@@ -98,6 +111,11 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
       <Alternatives list={m.settings.emergency_alternatives ?? []} onChange={(emergency_alternatives) => set({ emergency_alternatives })} />
       <label>{t("plat.packs.defaultLanguage")}<input value={m.settings.default_language} onChange={(e) => set({ default_language: e.target.value })} placeholder={t("plat.packs.enGb")} /></label>
       <label>{t("plat.packs.timeZone")}<input value={m.settings.time_zone} onChange={(e) => set({ time_zone: e.target.value })} placeholder={t("plat.packs.europeLondon")} /></label>
+      <fieldset><legend>{t("plat.packs.quietLegend")}</legend>
+        <label>{t("plat.packs.quietFrom")}<input type="time" value={m.settings.quiet_hours?.start ?? ""} onChange={(e) => setQuiet({ start: e.target.value })} /></label>
+        <label>{t("plat.packs.quietTo")}<input type="time" value={m.settings.quiet_hours?.end ?? ""} onChange={(e) => setQuiet({ end: e.target.value })} /></label>
+        <small>{t("plat.packs.quietHelp")}</small>
+      </fieldset>
       <Wordings texts={m.settings.emergency_text ?? {}} onChange={(emergency_text) => set({ emergency_text })} />
       <fieldset><legend>{t("plat.packs.whatThePackSwitches")}</legend>
         {CAPABILITIES.map(([code, text]) => (
@@ -113,10 +131,11 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
             <select value={m.evidence[code] ?? "PENDING"} onChange={(e) => onChange({ ...m, evidence: { ...m.evidence, [code]: e.target.value } })}>
               {Object.entries(EVIDENCE_WORDS).map(([v, w]) => <option key={v} value={v}>{w}</option>)}
             </select>
+            <input type="date" aria-label={t("plat.packs.goodUntilFor", { kind: text })} value={m.validity.evidence_until?.[code] ?? ""} onChange={(e) => setUntil(code, e.target.value)} />
           </label>
         ))}
       </fieldset>
-      <label>{t("plat.packs.reviewAgainByRequired")}<input type="date" value={m.validity.expires_on ?? ""} onChange={(e) => onChange({ ...m, validity: { expires_on: e.target.value || null } })} />
+      <label>{t("plat.packs.reviewAgainByRequired")}<input type="date" value={m.validity.expires_on ?? ""} onChange={(e) => onChange({ ...m, validity: { ...m.validity, expires_on: e.target.value || null } })} />
       </label>
     </>
   );
@@ -145,7 +164,7 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
       <div className="info">
         <b>{p.country} · {p.pack_ref} (revision {p.revision}) <Pill kind={STATUS[p.status].kind}>{STATUS[p.status].text}</Pill>{p.expired && <> <Pill kind="bad">{t("plat.packs.reviewDatePassed")}</Pill></>}{p.days_left !== null && p.days_left >= 0 && p.days_left <= 30 && <> <Pill kind="warn">{t("plat.packs.reviewDueIn", { days: p.days_left })}</Pill></>}{p.signature && !p.signature.valid && <> <Pill kind="bad">{t("plat.packs.signatureDoesNotMatch")}</Pill></>}</b>
         <small>Written by {p.author}. Fingerprint {p.content_hash.slice(0, 12)}.{p.signature?.valid && t("plat.packs.signedWithKeyKey", { key_id: p.signature.key_id })}</small>
-        <small>Data requests: {p.manifest.settings.data_request_days ? `${p.manifest.settings.data_request_days} days` : t("plat.packs.noDeadlineSet")}. Emergency number: {p.manifest.settings.emergency_number || t("ops.services.noMap")}. Review by {p.manifest.validity.expires_on ?? t("ops.services.noMap")}.</small>
+        <small>Data requests: {p.manifest.settings.data_request_days ? `${p.manifest.settings.data_request_days} days` : t("plat.packs.noDeadlineSet")}. Emergency number: {p.manifest.settings.emergency_number || t("ops.services.noMap")}. Review by {p.manifest.validity.expires_on ?? t("ops.services.noMap")}.{p.manifest.validity.evidence_until && Object.keys(p.manifest.validity.evidence_until).length > 0 && <> {t("plat.packs.evidenceGoodUntil", { list: Object.entries(p.manifest.validity.evidence_until).map(([k, d]) => `${k} ${d}`).join(", ") })}</>}</small>
         <small>{t("plat.packs.wordingLanguages", { list: Object.keys(p.manifest.settings.emergency_text ?? {}).join(", ") || t("plat.packs.englishOnly") })}</small>
         {!!p.manifest.settings.emergency_alternatives?.length && <small style={{ overflowWrap: "anywhere" }}>{t("plat.packs.alternativeList", { list: p.manifest.settings.emergency_alternatives.map((x) => `${x.name} ${x.phone}`).join(", ") })}</small>}
         {p.missing.length > 0 && <small>{t("plat.packs.stillMissing", { list: p.missing.join(", ") })}</small>}

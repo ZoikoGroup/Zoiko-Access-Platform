@@ -645,6 +645,7 @@ def service_slots(request: HttpRequest, auth: trust.Authenticated, service_id: s
 @endpoint("GET", "POST")
 def bookings(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     if request.method == "POST":
+        require_feature("booking")              # a new booking needs the market on (DEV-645)
         return _create_booking(request, auth)
     return _list_bookings(auth)
 
@@ -1299,13 +1300,23 @@ def staff_dashboard(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
 
         attention["care_tasks_overdue"] = careplan.overdue_count(org) if org else 0
         attention["urgent_unreached"] = len(urgent)
+        attention["on_call_gap"] = int(bool(org) and trust.clinic_rota()["stale"])   # TC45
         urgent_contact = trust.urgent_contact_of(org) if org else None
+        # AT-20, AT-29: while the market is off, what is still in this clinic's hands and who to
+        # call to carry it on (the clinic's own urgent contact), counts only.
+        from . import capability_gate  # noqa: PLC0415 - capability_gate imports support
+
+        market_hold = None
+        if org and "booking" in capability_gate.switched_off(auth):
+            market_hold = {"capability": "booking", **scheduling.in_flight_counts(org),
+                           "contact": urgent_contact}
     return JsonResponse(
         {
             "tenant": auth.tenant_name,
             "patients_by_region": regions,
             "urgent": urgent,
             "urgent_contact": urgent_contact,
+            "market_hold": market_hold,
             "counts": numbers,
             "attention": attention,
             "late": late,
@@ -1955,15 +1966,21 @@ def staff_business_hours(request: HttpRequest, auth: trust.Authenticated) -> Htt
             raise ZoikoError(ErrorCode.POLICY_DENIED)
         _authorize(auth, "write:staff", organization_public_id=org)
         body = json_body(request)
-        if "business_hours" not in body:
+        if "business_hours" not in body and "quiet_hours" not in body:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["business_hours"])
         with tenant_transaction():
-            trust.set_business_hours(org, body["business_hours"], by=auth.actor_public_id)
+            if "business_hours" in body:
+                trust.set_business_hours(org, body["business_hours"], by=auth.actor_public_id)
+            if "quiet_hours" in body:           # GHE-16 TC30: the clinic's own quiet hours
+                trust.set_clinic_quiet_hours(org, body["quiet_hours"], by=auth.actor_public_id)
     with tenant_transaction():
         current = trust.business_hours_of(org)
         zone = catalog.organization_zone(org)
+        quiet = trust.clinic_quiet_hours_of(org)
+        country_quiet = jurisdiction.customer_quiet_hours(auth.context.tenant_id)
     return JsonResponse({
         "business_hours": current, "zone": zone["zone"], "zone_source": zone["source"],
+        "quiet_hours": quiet, "country_quiet_hours": country_quiet,
         "can_set": "R13" in auth.roles})
 
 
@@ -2037,6 +2054,38 @@ def staff_audit_event(request: HttpRequest, auth: trust.Authenticated, seq: int)
                         object_type="audit", object_ref=str(seq),
                         outcome=evidence.AuditOutcome.ALLOWED)
     return JsonResponse({"event": event})
+
+
+@endpoint("GET", "POST")
+def staff_on_call(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The clinic's on-call rota (TC45). POST {owner, starts_at, ends_at} adds a shift; the
+    clinic's administrator only."""
+    org = _staff_only(auth)
+    if request.method == "POST":
+        _authorize(auth, "write:staff", organization_public_id=org)
+        body = json_body(request)
+        with tenant_transaction():
+            shift = trust.add_clinic_shift(
+                owner_ref=text(body, "owner"), starts_at=body.get("starts_at"),
+                ends_at=body.get("ends_at"), actor_ref=auth.actor_public_id)
+        return JsonResponse({"shift": shift}, status=201)
+    _authorize(auth, "read:directory", organization_public_id=org)
+    with tenant_transaction():
+        rota = trust.clinic_rota()
+        people = [{"id": k, "name": v} for k, v in trust.clinic_people().items()]
+    return JsonResponse({**rota, "people": people, "can_manage": "R13" in auth.roles})
+
+
+@endpoint("POST")
+def staff_on_call_end(
+    request: HttpRequest, auth: trust.Authenticated, shift_id: str
+) -> HttpResponse:
+    """End a shift now, or take a coming one off the rota."""
+    org = _staff_only(auth)
+    _authorize(auth, "write:staff", organization_public_id=org)
+    with tenant_transaction():
+        shift = trust.end_on_call_shift(shift_ref=shift_id, actor_ref=auth.actor_public_id)
+    return JsonResponse({"shift": shift})
 
 
 @endpoint("GET")
@@ -5299,6 +5348,7 @@ def clinician_emergency_search(request: HttpRequest, auth: trust.Authenticated) 
     none. Only for a doctor, only where the country pack allows emergency access."""
     _clinician_only(auth)
     require_feature("emergency_access")
+    _credentials_in_force(auth, _clinic_org(auth))
     body = json_body(request)
     with tenant_transaction():
         found = trust.emergency.find(name=body.get("name"), birth_date=body.get("birth_date"))
@@ -5312,6 +5362,7 @@ def clinician_emergency_access(request: HttpRequest, auth: trust.Authenticated) 
     _clinician_only(auth)
     require_feature("emergency_access")
     org = _clinic_org(auth)
+    _credentials_in_force(auth, org)       # GHE-06 AT-34: a lapsed registration cannot break glass
     body = json_body(request)
     with tenant_transaction():
         done = trust.emergency.start(
@@ -5319,6 +5370,18 @@ def clinician_emergency_access(request: HttpRequest, auth: trust.Authenticated) 
             organization_ref=org or "", reason=body.get("reason"), note=body.get("note"),
             password=body.get("password"))
     return JsonResponse({"access": done}, status=201)
+
+
+@endpoint("POST")
+def clinician_emergency_end(
+    request: HttpRequest, auth: trust.Authenticated, access_id: str,
+) -> HttpResponse:
+    """End your own emergency access now. Never switched off by a market: closing access is
+    always allowed."""
+    _clinician_only(auth)
+    with tenant_transaction():
+        done = trust.emergency.end(access_ref=access_id, actor_public_id=auth.actor_public_id)
+    return JsonResponse({"access": done})
 
 
 @endpoint("GET")

@@ -9,6 +9,11 @@ worked out NOW is ready for production (G3: every requirement signed, including 
 Clinical safety lead, two key holders, and every system check), or authorised for the country (G4)
 when --country is given. It prints what blocks it, never who signed or anything about anyone.
 
+The release must be for THIS cell (GHE-18 F-08), so an approval for one cell cannot start another.
+`--first-run` is for the very first migration of an empty database, which has no register to read
+yet: it passes only while the readiness tables do not exist, so it cannot be used again (DEV-634).
+The Terraform migration task runs this before `migrate`, and `scripts/check_iac.py` fails the build
+if a migration task does not.
 It also binds the record to where it runs (DEV-633, GHE-18 F-08): the release must be for THIS cell
 (ZOIKO_CELL_ID), its stored digest must still match its own release, build, cell, country and
 capabilities (a record changed after signing is refused), and when the deploy job passes the
@@ -21,6 +26,7 @@ from typing import Any
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.db import connection
 
 from foundation.cell_context import tenant_transaction
 from modules.readiness.models import Release
@@ -37,9 +43,15 @@ class Command(BaseCommand):
         parser.add_argument("--release", required=True)
         parser.add_argument("--build", required=True)
         parser.add_argument("--country", default="")
+        parser.add_argument("--first-run", action="store_true")
         parser.add_argument("--digest", default="")
 
     def handle(self, *args: Any, **options: Any) -> None:
+        if options["first_run"]:
+            if Release._meta.db_table in connection.introspection.table_names():
+                raise CommandError("refused: this is not the first run, the register exists")
+            self.stdout.write("first run: no readiness register yet, nothing to check")
+            return
         platforms = [t for t in trust.list_tenants() if t["type"] == "platform"]
         if len(platforms) != 1:
             raise CommandError("refused: no single Zoiko platform record in this cell")
@@ -49,6 +61,8 @@ class Command(BaseCommand):
                 raise CommandError("refused: no such release in the readiness register")
             if rel.build != options["build"]:
                 raise CommandError("refused: the release was approved for a different build")
+            if rel.cell != settings.ZOIKO_CELL_ID:
+                raise CommandError("refused: the release is for a different cell")
             country = options["country"].upper()
             if country and rel.country != country:
                 raise CommandError("refused: the release is for a different country")

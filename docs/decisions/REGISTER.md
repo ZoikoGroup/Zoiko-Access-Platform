@@ -6246,6 +6246,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** an empty list means no limit, so nothing changes until a safety officer sets one. It follows the country-pack setting: report only logs, enforce refuses.
 - **Not covered:** patient population and clinician specialty. The check made inside a request (lab orders) does not apply it.
 - **Checked:** the new tests, purposes, the gate, robot 63. Migration safety 0006 (adds one column).
+
 ### DEV-622 A retried order is not sent twice
 
 - **Gap:** sending an order to a laboratory, pharmacy or home-care partner had no repeat protection, so pressing send again after a lost connection could create a second order.
@@ -6291,3 +6292,136 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** there is no public status page.
 - **Checked:** test_service_restored.py, API description and contract tests, robot 65, four apps type-checked. No migration.
 
+### DEV-629 A clinic on-call rota that says when it is stale
+
+- **Gap:** a clinic had one urgent contact and no rota, so nothing could say a rota had gone out of date.
+- **Built:** shifts of one person each (up to 31 days, no overlap), on the Team page; the administrator edits them. The dashboard shows "nobody is on call now" once a clinic has a rota that no longer covers this moment, including when its person has left or been switched off.
+- **Choice made:** a clinic that never made a rota is not warned; its urgent contact is its cover. Alerts are not rerouted by the rota.
+- **Checked:** test_clinic_on_call.py, test_attention.py, API description, robot 66. No migration (the existing shift table, kept apart by customer).
+
+### DEV-632: the referral journey starts only for a received referral (GHE-12 WF-T08)
+
+- **Why:** a person could start the referral journey with any reference, so for a patient the clinic has nothing to do with.
+- **What:** starting it by hand needs the reference of a referral this clinic received.
+- **Choices made:** received, not sent, because the journey is the receiving clinic's work. Other journeys still take any reference.
+- **Not covered:** the app has no screen for starting a journey by hand (the form exists in the code but is on no page), so this guards the API.
+- **Checked:** test_journey_start_referral.py and the workflow tests. No migration.
+
+### DEV-633: checks the build and release run before anything reaches a server (GHE-18 A-06, B-01, B-02, B-03, A-07)
+
+- **Why:** CI never built the production image, nothing scanned the Terraform, and nothing stopped a release that lacked a bill of materials, named an image by a movable tag, or used an expired credential. The first scan found two real faults: the app and the scanner could send any protocol anywhere.
+- **What:** `scripts/check_iac.py` (rules in `foundation/pipeline_checks.py`) reads the Terraform in CI and fails on the rules above; the app and the scanner now send HTTPS only, and reach the database and scanner by their groups. New CI jobs build the production image, fail on a critical flaw with a fix, keep the image's bill of materials, and run `scripts/release_gate.py` (a bill of materials for the server, each app and the image; at release also the digest, the registry and the credential register). A weekly `drift.yml` compares the real account with the files. Runbook 10.
+- **Choices made:** an exception is a `# approved:` comment with a reason of 20 letters or more, so it is read in review. The release is named by digest, from our registry only. The credential register starts empty and the release (not CI) requires an entry. The image scan fails only on critical flaws that have a fix, so it cannot be blocked by something nobody can fix.
+- **Not covered:** nothing signs the image; no admission check at the platform; the credential register is kept by hand; the drift workflow has never run (no account yet); a required status check on the repository is a setting, not code. The Terraform has still not been planned or applied, so the narrowed rules are checked by reading, not by a real deployment.
+- **Checked:** `tests/test_pipeline_checks.py` (13 cases, run on the checks directly; to be run by the test runner after the full suite); `python scripts/check_iac.py` on the real files; both workflow files parse. No screen, no migration.
+
+### DEV-634: a deploy's migration runs only when the readiness register approves the release (GHE-18 F-05, H-08, H-10, F-08; GHE-16 TC61; GHE-04 AT-15)
+
+- **Why:** the register said whether a release was ready, and `manage.py release_gate` could check it, but the deploy definitions never ran it: those rows said "records a decision and blocks nothing". A release with a missing signature, or a recovery requirement not signed, could still be deployed.
+- **What:** the AWS migration task and the GCP migration job now run `release_gate` before `migrate`, with `release_ref`, `release_country` and `first_run` as Terraform variables. The gate also refuses a release made for another cell. `scripts/check_iac.py` fails the build if a migration task has no gate before `migrate`. Runbook 10 and the deployment guide say what each refusal means.
+- **Choices made:** the very first migration of an empty database has no register to read, so `first_run = true` passes only while the readiness tables do not exist and is refused after. Terraform needs 1.9 or later (a variable check reads another variable). The release is named in the Terraform variables, not guessed.
+- **Not covered:** a person with deploy rights can still update a running service directly and skip the migration task; closing that needs a cloud permission rule so only the pipeline can update a service. The release names a build label, not the image digest, so the image that runs is not compared with the one approved (F-08 stays partly). Never run against a real account.
+- **Checked:** `tests/test_named_roles.py` (another cell refused, first run), `tests/test_pipeline_checks.py` (a migration task with no gate, or a late gate, fails), the real Terraform passes `check_iac.py`. No screen and no migration.
+
+### DEV-635: a declined handoff's audit entry is tested (GHE-16 TC31)
+
+- **Why:** the decline was already recorded (`handoff.declined`), but no test asserted it, so the row stayed partly.
+- **What:** `tests/test_handoff_decline_audit.py` declines a handoff and reads the audit entry (who, which handoff, outcome) and the kept reason. No product change, no screen, no migration.
+
+### DEV-636: the log scrubber also catches tokens, keys and NHS numbers (GHE-18 E-05)
+
+- **Why:** the scrubber knew only the product's own secret shapes. A signed token, a cloud key, a pasted private key or a patient's NHS number in a log line or exception text would have been kept.
+- **What:** `redact()` now also replaces a signed web token, an AWS access key, a private key block and a ten-digit number that passes the NHS check digit. A ten-digit number that is not an NHS number is left alone.
+- **Not covered:** nothing flags a privacy issue when it catches one; free text with a clinical detail and no known shape is not recognised. No screen, no migration.
+- **Checked:** `tests/test_log_redaction.py`.
+
+### DEV-637: CI fails when a tracked file holds a secret (GHE-18 B-05)
+
+- **Why:** the log scrubber catches a secret that reaches a log, but nothing stopped one reaching the repository, and so every build log.
+- **What:** `scripts/check_secrets.py` (rules in `foundation/secret_scan.py`) reads the tracked files and names the file and line of a cloud key, private key, signed token, partner or webhook secret, or a literal password in a settings or environment file, never the value. A line can be approved with `# not-a-secret: <reason of at least 20 letters>`. New CI step. Code files and the demo seed scripts are not checked for literal passwords, because code names such variables constantly and the seeds set synthetic ones on purpose.
+- **Not covered:** a shape the rules do not know; no security incident is raised; CI output itself is not scrubbed. No screen, no migration.
+- **Checked:** `tests/test_secret_scan.py` (including the whole repository); `python scripts/check_secrets.py` finds 0.
+
+### DEV-638: `migrate` refuses to go backwards by accident (GHE-18 F-06)
+
+- **Why:** migrations only add, so a rollback never needs a step that loses data, but running `migrate <app> <earlier>` by hand could still undo one and drop a column or table with its rows.
+- **What:** `foundation/management/commands/migrate.py` wraps Django's command and refuses any plan that undoes a migration unless `--allow-backwards` is given, then prints what it is undoing. Going forward is unchanged.
+- **Choice made:** the flag is a deliberate, visible act, not a block; there are real cases (a development database) where undoing is wanted.
+- **Not covered:** someone with direct database access can run SQL by hand. No screen, no migration.
+- **Checked:** `tests/test_no_backward_migrate.py`.
+
+### DEV-639: a text already queued is withdrawn when its market is switched off (GHE-16 TC07)
+
+- **Why:** a suspended, expired or unsigned country pack stopped new texts, but a text queued before the change still went out when the worker next ran.
+- **What:** the worker's text job first looks at every customer with a text waiting and cancels those whose country pack no longer switches messaging on (body wiped, number masked, reason `market_off`). A text already handed to the provider cannot be taken back. The stand-in providers send nothing real, so nothing is withdrawn for them.
+- **Not covered:** a text is withdrawn at the next worker run, up to 30 seconds after the change, not at the instant of suspension. No screen, no migration.
+- **Checked:** `tests/test_text_market.py`.
+
+### DEV-640: the second confirmation of a critical identity match is the clinic administrator's (GHE-06 AT-14)
+
+- **Why:** a critical match (twins, a slipped birth date) links two people. It already needed two different people, but any two reviewers qualified, so there was no approving role.
+- **What:** any reviewer may give the first opinion or overrule; the confirmation that links the records must come from the clinic's administrator (R13). The matches page tells another reviewer so and hides the button, and the board says whether you can approve (`can_approve`).
+- **Choice made:** the administrator is the approving role because it is the customer's own highest role. If the specification names another approver, this is one constant to change.
+- **Not covered:** a clinic with a single administrator who also gave the first opinion cannot finish the case; a second person with the role is needed. No migration.
+- **Checked:** `tests/test_identity.py`, `tests/test_identity_merge.py`.
+
+### DEV-641: in-app notices are approved templates too (GHE-16 TC49)
+
+- **Why:** emails and texts had approved wording with named, shape-checked gaps; the notices a patient reads in the app were sentences built in code.
+- **What:** every in-app notice is now a template (`INAPP_TEMPLATES`) with named gaps and a shape for each. A value the template does not name, a missing one, or a wrong shape is refused; names from the data are cleaned before they go in; the templates are on the approval screen's list as `in_app`. No notice is worded anywhere else (a test fails if one is).
+- **Not covered:** in-app templates are listed but not held for sign-off the way emails and texts are, because nothing queues them. Their wording changes only through reviewed code. No migration.
+- **Checked:** `tests/test_inapp_templates.py` and the notice tests.
+
+### DEV-642: quiet hours for a clinic and for a country (GHE-16 TC30)
+
+- **Why:** only a patient could set quiet hours, and only email honoured them.
+- **What:** a reminder waits by the patient's own hours, else the clinic's (set by its administrator on the Settings page, on the clinic's clock), else the hours a signed, current country pack states (new optional pack setting, needs the pack's time zone). Email, text and push all follow it; appointment changes, clinic messages and urgent notices never wait.
+- **Choice made:** the patient's own choice comes first, then the clinic, then the country, so a country rule is a default and not a ban. If a country must forbid night reminders outright, that is a different rule.
+- **Needs a migration:** `trust.0048_organization_quiet_hours`. Packs signed before keep their fingerprint.
+- **Checked:** `tests/test_quiet_hours_levels.py`, `tests/test_email_notices.py`.
+
+### DEV-643: evidence in a country pack has dates (GHE-04 AT-28)
+
+- **Why:** only the pack as a whole had a review date.
+- **What:** a pack may give the day each kind of evidence (legal, DPIA, cyber, clinical) stops being good. The pack stops counting on the earliest of those days and its review date; support gets one incident at 30 days, 7 days and once passed, for each date; evidence already out of date cannot be signed. The packs page has a date field for each kind.
+- **Not covered:** the evidence documents stay in the country's own vault; only the dates are here. No migration.
+- **Checked:** `tests/test_pack_continuity.py`, `tests/test_pack_expiry.py`.
+
+### DEV-644: tests for suspension, rollback and an unreachable backup (GHE-04 AT-19, AT-20, AT-29; GHE-16 TC29)
+
+- **What:** tests that a suspended pack has no way back to signed, that suspending changes no booking already made, that only support or a safety officer can suspend and must say why, and that an escalation whose fallback does not answer stays open and raises one incident. AT-19 and TC29 now count as met.
+- **Found, not fixed:** while a pack is suspended every booking route is switched off, so nobody can cancel or record attendance on work already in flight, and no local continuation person is named. AT-20 and AT-29 stay partly met until that is decided.
+- **Checked:** `tests/test_pack_continuity.py`, `tests/test_backup_contact_unreachable.py`.
+
+### DEV-645: work in flight can be finished while a market is switched off (GHE-04 AT-20, AT-29)
+
+- **Why:** switching booking off refused every booking route, so nobody could cancel a booking already made or record who came, and no one was named to carry the work on.
+- **What:** seeing, cancelling, marking attendance on and adding to a calendar a booking that exists stay possible while booking is off; making, confirming, moving or asking a partner about a booking is still refused (a new booking is checked in the view). The patient's Appointments page and the clinic's stay, with a notice and without the buttons that would start something new. The clinic's dashboard shows how many bookings are asked for and not confirmed and how many are confirmed and to come, with the clinic's urgent contact as the person to carry them on (or says nobody is named).
+- **Choice made:** the clinic's urgent contact is the "local continuation" person, because it is the one contact the clinic already keeps current. If a separate role is wanted, that is a new setting.
+- **Not covered:** a patient asking to cancel a confirmed booking still waits for the clinic to confirm, as before. Referrals and messages are not given this treatment. No migration.
+- **Checked:** `tests/test_pack_continuity.py`, `tests/test_capability_gate.py`.
+
+### DEV-646: emergency access checks the doctor's registration and can be ended early (GHE-06 AT-34, AT-35)
+
+- **Why:** the matrix said emergency access needed an active registration and could be ended early, but the code did neither: a doctor with a lapsed registration could break glass, and the only way an access ended was the hour running out.
+- **What:** where a clinic checks credentials, finding a patient and opening emergency access both need a registration in force (same rule and wording as reviewing a result). A doctor can end their own access from the Emergency access page ("End access now"), and an administrator who judges a use not appropriate ends it at the same moment. Ending is allowed even where the country has switched emergency access off. The care link ends with it, so the next read is refused.
+- **Choice made:** the registration check follows the clinic's existing "check credentials" setting rather than being always on, so clinics that have not turned it on behave as before.
+- **Not covered:** the administrator cannot end an access without judging it; a doctor cannot end someone else's. No migration.
+- **Checked:** `tests/test_emergency_limits.py`, `tests/test_batch9_batch10.py`, browser robot 71.
+
+### DEV-647: an email change can be undone from the old address (GHE-06 AT-02)
+
+- **Why:** the old address was told when a login email changed, but could do nothing about it. Whoever held a stolen session and password could move the account to an address of their own and reset the password from there.
+- **What:** the notice to the old (verified) address now carries a one-time link, valid 7 days. Opening it puts the old address back as verified, signs everyone out, makes the current password unusable and emails a reset link to the old address, because whoever changed the address knew the password. The page is shown by all five apps. Only the latest change can be undone; a second change cancels the first link; a used, expired or wrong link gets the same plain refusal.
+- **Choice made:** the password is locked on undo, not just the address restored, because an attacker who changed the email had the password.
+- **Not covered:** an old address that was never verified is not told and has no link; nothing detects a changed address on its own. One migration, `trust.0049_credential_previous_email`, adds two columns and one choice to `AuthToken.purpose`.
+- **Checked:** `tests/test_email_undo.py`, browser robot 72.
+
+### DEV-648: GHE-04 AT-35 corrected, nothing built
+
+- **Why:** the matrix row said support access has "no purpose or ticket duration", so a build of exactly that was planned.
+- **What was found:** it is already built (DEV-381). A request needs a ticket, a reason, the views wanted and 10, 20 or 30 minutes; the customer's administrator approves; every look is audited; both the platform and the customer's screens show it. `tests/test_support_access.py` has 19 tests on it.
+- **Change:** the row's evidence was out of date, so it is rewritten and the row set to met.
+- **Choice made:** "approved cell" is read as the customer's own tenant and cell, because there is one region (DEV-418) and a grant is stored inside the customer it is for. If a second region is ever added, this row needs the cell named separately.
+- **Not covered:** nothing places Zoiko support staff by country, so GHE-06 AT-29 (overseas support session) stays partly.
+- **Checked:** `tests/test_support_access.py`, `tests/test_matrix_documents.py`.

@@ -1,0 +1,36 @@
+# Does the real infrastructure still match the files? (GHE-18 A-07, B-09; DEV-633)
+# A weekly plan with no changes expected: any change found (a security group edited by hand, a
+# setting changed in the console) fails this run, so a person reconciles it before the next release.
+# It runs only once a role it may assume is set in the repository's variables (AWS_DRIFT_ROLE_ARN,
+# a read-only role) and the state is kept in S3 (the backend block of docs/DEPLOYMENT-AWS.md).
+# NOT YET TRIED: nothing has been applied, so there is nothing to compare with.
+name: drift
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  plan:
+    if: vars.AWS_DRIFT_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DRIFT_ROLE_ARN }}
+          aws-region: eu-west-2
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: Plan, expecting no change
+        working-directory: deploy/aws
+        run: |
+          terraform init -input=false
+          set +e
+          terraform plan -detailed-exitcode -lock=false -input=false
+          code=$?
+          if [ "$code" = "2" ]; then echo "::error::The infrastructure differs from the files. Reconcile it before the next release."; fi
+          exit "$code"

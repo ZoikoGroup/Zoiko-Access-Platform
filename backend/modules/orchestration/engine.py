@@ -380,6 +380,21 @@ def _start_timers(inst: WorkflowInstance, now: dt.datetime) -> None:
 
 
 # ------------------------------------------------------------------ starting
+def _received_referral(subject_ref: str, organization_ref: str) -> None:
+    """GHE-12 WF-T08: a person starts the referral journey (J2) only for a referral this clinic
+    received, so only for a patient the clinic has been asked to see."""
+    from modules.referral import api as referral
+
+    try:
+        found = referral.get_referral(subject_ref)
+    except ZoikoError as exc:
+        if exc.code != ErrorCode.NOT_FOUND:
+            raise
+        raise _bad("subject_ref") from None
+    if found["destination_organization_ref"] != organization_ref:
+        raise _bad("subject_ref")
+
+
 def start(
     *, definition_key: str, subject_ref: str, organization_ref: str, owner_ref: str,
     evidence: Any, purpose: str, actor_public_id: str, decision: policy.Decision,
@@ -414,6 +429,8 @@ def start(
         if definition is None:
             raise ZoikoError(ErrorCode.NOT_FOUND)
         _clinical_must_be_on(definition)
+        if definition.journey == "referral":
+            _received_referral(subject_ref, organization_ref)
         # GHE-12 WF-T01 (DEV-156): a definition that needs country-pack capabilities starts only
         # where a signed, current pack switches every one of them on. No answer means no.
         if set(definition.required_capabilities) - (enabled_capabilities or frozenset()):

@@ -14,6 +14,8 @@ export interface NavItem {
   waitsFor?: string;
   /** The country-pack capability this screen needs (DEV-383); hidden when the market has it off. */
   capability?: string;
+  /** When its capability is off the screen stays, to finish work already in flight (AT-20). */
+  windDown?: boolean;
 }
 
 export const NAV: NavItem[] = [
@@ -24,7 +26,7 @@ export const NAV: NavItem[] = [
   { id: "organizations", label: "Organizations", icon: "organizations", live: true },
   { id: "team", label: "Team", icon: "providers", live: true },
   { id: "services", label: "Services", icon: "services", live: true, capability: "provider_directory" },
-  { id: "appointments", label: "Appointments", icon: "appointments", live: true, capability: "booking" },
+  { id: "appointments", label: "Appointments", icon: "appointments", live: true, capability: "booking", windDown: true },
   { id: "waitlist", label: "Waiting list", icon: "appointments", live: true, capability: "waiting_list" },
   { id: "family", label: "Family requests", icon: "patients", live: true },
   { id: "referrals", label: "Referrals", icon: "referrals", live: true, capability: "referrals" },

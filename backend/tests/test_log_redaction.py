@@ -1,6 +1,7 @@
 """Secrets never reach the logs (GHE-20 B-05, DEV-186)."""
 import io
 import logging
+import sys
 from typing import Any
 
 import pytest
@@ -80,6 +81,35 @@ def test_the_filter_never_drops_a_record_or_breaks_on_odd_input():
     assert "withheld" in odd.msg
     plain = logging.LogRecord("x", logging.INFO, __file__, 1, "all fine", (), None)
     assert flt.filter(plain) is True and plain.getMessage() == "all fine"
+
+
+@pytest.mark.parametrize("line, leaked", [
+    ("signed in with eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_X",
+     "eyJhbGci"),
+    ("deploy used AKIAIOSFODNN7EXAMPLE to push", "AKIAIOSFODNN7"),
+    ("loaded -----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY----- ok",
+     "MIIEowIB"),
+    ("lookup for patient 943 476 5919 failed", "476 5919"),
+    ("lookup for patient 9434765919 failed", "9434765919"),
+])
+def test_tokens_keys_and_a_patients_national_number_never_reach_a_log(line, leaked):
+    """GHE-20 E-05 (DEV-636): the log scrubber also catches a signed token, a cloud key, a private
+    key and an NHS number, shapes the first version did not know."""
+    out = redact(line)
+    assert REDACTED in out and leaked not in out
+
+
+def test_an_ordinary_ten_digit_number_that_is_not_an_nhs_number_is_left_alone():
+    assert redact("order 1234567890 shipped") == "order 1234567890 shipped"
+
+
+def test_the_filter_scrubs_a_clinical_identifier_in_an_exception_too():
+    try:
+        raise ValueError("lookup failed for 943 476 5919")
+    except ValueError:
+        record = logging.LogRecord("t", logging.ERROR, __file__, 1, "failed", (), sys.exc_info())
+    SecretRedactionFilter().filter(record)
+    assert "476 5919" not in (record.exc_text or "")
 
 
 def test_the_console_handler_is_configured_with_the_filter():

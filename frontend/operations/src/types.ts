@@ -55,11 +55,14 @@ export interface Dashboard extends Evidence {
   patients_by_region?: RegionCount[] | null;
   urgent?: { id: string; doctor: string; created_at: string }[];
   urgent_contact?: { contact: string; confirmed_at: string | null; stale: boolean } | null;
+  /** While the market has booking switched off: what is still in this clinic's hands (AT-20). */
+  market_hold?: { capability: string; requested: number; confirmed: number;
+    contact: { contact: string; confirmed_at: string | null; stale: boolean } | null } | null;
   counts: { patients: number; organizations: number; staff: number; roles_in_force: number; care_links: number };
   late: { hours: number; bookings: number; messages: number; data_requests: number };
   today: { confirmed: number; waiting: number; still_to_come: number };
   claims: { waiting: number; approved: number; paid: number; declined: number } | null;  // null: not yours to see
-  attention: { bookings_to_confirm: number; family_requests: number; waiting_list: number; referrals_to_decide: number; messages: number; data_requests: number; workflows_without_owner: number; partner_results: number; partner_on_hold: number; partner_held_mine: number; partner_hold_escalated: number; partner_critical_overdue: number; webhooks_gave_up: number; handoffs_timed_out: number; urgent_unreached: number; care_tasks_overdue: number };
+  attention: { bookings_to_confirm: number; family_requests: number; waiting_list: number; referrals_to_decide: number; messages: number; data_requests: number; workflows_without_owner: number; partner_results: number; partner_on_hold: number; partner_held_mine: number; partner_hold_escalated: number; partner_critical_overdue: number; webhooks_gave_up: number; handoffs_timed_out: number; urgent_unreached: number; care_tasks_overdue: number; on_call_gap: number };
 }
 
 export interface Directory {
@@ -278,8 +281,11 @@ export interface RegionCount { region: string; patients: number; sites: { name: 
 
 /** A clinic's working days and opening times (0 = Monday), or null when it has not set any. */
 export interface BusinessHours { days: number[]; opens: string; closes: string; holidays: string[] }
+/** Quiet hours for routine reminders (GHE-16 TC30): the clinic's own, and the country pack's. */
+export interface QuietHours { start: string; end: string }
 export interface BusinessHoursData {
   business_hours: BusinessHours | null; zone: string; zone_source: string; can_set: boolean;
+  quiet_hours: QuietHours | null; country_quiet_hours: (QuietHours & { zone: string }) | null;
 }
 
 export interface NameCheck {

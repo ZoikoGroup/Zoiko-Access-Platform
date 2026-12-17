@@ -236,8 +236,8 @@
   "req_id": "AT30",
   "group": "Acceptance",
   "title": "Cross-border incident telemetry contains no patient clinical detail.",
-  "status": "partly",
-  "evidence": "Metrics carry route patterns and counts only (test_metrics.py)."
+  "status": "met",
+  "evidence": "Measurements carry route patterns and counts, and after an order and its handling neither they nor the logs hold the patient's name, birth date or what was ordered (test_access_boundaries.py, test_metrics.py, test_log_redaction.py)."
  },
  {
   "source": "GHE-08",

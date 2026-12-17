@@ -10,6 +10,7 @@ from .services import (
     create_pack,
     customer_capabilities,
     customer_min_group,
+    customer_quiet_hours,
     data_request_days,
     edit_pack,
     emergency_alternatives,
@@ -20,6 +21,7 @@ from .services import (
     list_packs,
     pack_covers,
     preflight,
+    quiet_hours,
     reject,
     retire,
     revalidate,
@@ -30,8 +32,9 @@ from .services import (
 )
 
 __all__ = ["CAPABILITIES", "drift", "expiry",
-           "approve", "approved_markets", "create_pack", "customer_capabilities", "users_allowed",
-           "customer_min_group", "data_request_days",
+           "approve", "approved_markets", "create_pack", "customer_capabilities",
+           "customer_quiet_hours", "customer_min_group", "quiet_hours", "users_allowed",
+           "data_request_days",
            "edit_pack",
            "emergency_alternatives", "emergency_number", "emergency_text",
            "enabled_capabilities", "get_pack", "list_packs", "pack_covers",

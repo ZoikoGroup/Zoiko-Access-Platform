@@ -116,8 +116,8 @@
   "req_id": "AT-15",
   "group": "Verification",
   "title": "G3 production enable cannot occur with any required gate PENDING/UNKNOWN.",
-  "status": "partly",
-  "evidence": "test_readiness.py: a release stays 'not ready' while any requirement is missing. This records a decision and blocks nothing."
+  "status": "met",
+  "evidence": "The deploy's migration task runs `manage.py release_gate` before `migrate` (deploy/aws/app.tf, deploy/gcp/run.tf, tests/test_named_roles.py), and CI fails if a migration task does not (test_pipeline_checks.py, DEV-634). It refuses production while any required gate is pending (test_readiness.py). Someone with deploy rights who updates a running service directly, without the migration task, is not stopped by this."
  },
  {
   "source": "GHE-04",
@@ -132,8 +132,8 @@
   "req_id": "AT-17",
   "group": "Verification",
   "title": "Revocation reaches policy cache within verified bound; stale cache cannot newly authorize.",
-  "status": "partly",
-  "evidence": "A suspended pack stops giving new deadlines at once (test_country_deadline.py). There is no cache to bound."
+  "status": "met",
+  "evidence": "There is no policy cache: what a market may do is worked out from the signed packs at each request, so a suspended pack gives nothing from the very next one (test_suspension_is_immediate.py)."
  },
  {
   "source": "GHE-04",
@@ -156,8 +156,8 @@
   "req_id": "AT-20",
   "group": "Verification",
   "title": "In-flight clinical cases are preserved with assigned local continuation on suspension.",
-  "status": "partly",
-  "evidence": "A deadline already given to a request stands when its pack is suspended (test_country_deadline.py). No clinical cases are involved."
+  "status": "met",
+  "evidence": "When booking is switched off, nothing already booked is changed or lost, and the same bookings are there when a new revision is signed; a deadline already given stands. Work in flight can still be seen, cancelled, marked attended or added to a calendar, by the patient and the clinic, while making, confirming or moving a booking is refused; the clinic's dashboard counts what is still in its hands and names its urgent contact, or says nobody is named, to carry it on (test_pack_continuity.py, test_country_deadline.py, test_capability_gate.py, DEV-644, DEV-645)."
  },
  {
   "source": "GHE-04",
@@ -220,16 +220,16 @@
   "req_id": "AT-28",
   "group": "Verification",
   "title": "Expired evidence triggers alert ahead of deadline and suspension at required point.",
-  "status": "partly",
-  "evidence": "An expired pack shows as expired and stops counting (test_packs.py). Nothing alerts ahead of the deadline."
+  "status": "met",
+  "evidence": "Each piece of evidence can carry the day it stops being good: the pack counts down to the earliest of those days and its review date and stops counting then, support gets one incident 30 days before, 7 days before and once it has passed for each date, and evidence already out of date cannot be signed (test_pack_expiry.py, test_pack_continuity.py, DEV-604, DEV-643)."
  },
  {
   "source": "GHE-04",
   "req_id": "AT-29",
   "group": "Verification",
   "title": "Locally authorized emergency disable succeeds without unsafe clinical case loss.",
-  "status": "partly",
-  "evidence": "Either a support or a safety officer may suspend a pack with a reason (test_packs.py). No clinical cases are involved."
+  "status": "met",
+  "evidence": "Either a support or a safety officer may suspend a pack, must give a reason, a clinic cannot, it takes effect for the customer's next request, it is audited with who and what it switched off, no booking is changed, and the clinic can still cancel or record attendance on work in flight and sees what is held and who carries it on (test_packs.py, test_pack_continuity.py, DEV-644, DEV-645)."
  },
  {
   "source": "GHE-04",
@@ -268,8 +268,8 @@
   "req_id": "AT-34",
   "group": "Verification",
   "title": "Market claims in UI/marketing API cannot exceed approved capability set.",
-  "status": "partly",
-  "evidence": "The apps are told what a market has switched off so they can hide it, and the server refuses it (test_capability_gate.py). Marketing material is outside the system."
+  "status": "met",
+  "evidence": "`GET /public/capabilities` (no sign-in) lists only what signed, current country packs switch on, by country. A draft, submitted or suspended pack counts for nothing. Each public-website claim that depends on a capability names it, and is hidden unless that capability is approved, including while the list is loading or cannot be fetched (DEV-456, test_public_capabilities.py)."
  },
  {
   "source": "GHE-04",

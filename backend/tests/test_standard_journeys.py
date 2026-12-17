@@ -20,10 +20,13 @@ ONE_HOUR_A_DAY = {"days": [0, 1, 2, 3, 4, 5, 6], "opens": "09:00", "closes": "10
 
 
 @pytest.fixture(autouse=True)
-def dev_login(settings):
+def dev_login(settings, monkeypatch):
     settings.DEBUG = True
     settings.DEV_AUTH_STUB = True
     settings.WORKFLOW_CLINICAL_ENABLED = False
+    # these tests are about deadlines; which referral may start a journey (WF-T08) is
+    # test_journey_start_referral.py
+    monkeypatch.setattr("modules.orchestration.engine._received_referral", lambda *_: None)
 
 
 def listing(p, who="boss"):

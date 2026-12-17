@@ -136,10 +136,31 @@ resource "aws_vpc_security_group_ingress_rule" "app_from_alb" {
   to_port                      = 8000
 }
 
+# The containers send out over HTTPS only (AWS, email, partner webhooks to approved addresses), and
+# reach the database and the scanner by name of their groups, never by address (DEV-633, GHE-18 A-06).
 resource "aws_vpc_security_group_egress_rule" "app_out" {
   security_group_id = aws_security_group.app.id
-  cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "-1"
+  # approved: HTTPS to AWS services, SES and the partner addresses the egress list allows
+  cidr_ipv4   = "0.0.0.0/0"
+  ip_protocol = "tcp"
+  from_port   = 443
+  to_port     = 443
+}
+
+resource "aws_vpc_security_group_egress_rule" "app_to_db" {
+  security_group_id            = aws_security_group.app.id
+  referenced_security_group_id = aws_security_group.db.id
+  ip_protocol                  = "tcp"
+  from_port                    = 5432
+  to_port                      = 5432
+}
+
+resource "aws_vpc_security_group_egress_rule" "app_to_scanner" {
+  security_group_id            = aws_security_group.app.id
+  referenced_security_group_id = aws_security_group.scanner.id
+  ip_protocol                  = "tcp"
+  from_port                    = 3310
+  to_port                      = 3310
 }
 
 resource "aws_security_group" "db" {
@@ -172,6 +193,9 @@ resource "aws_vpc_security_group_ingress_rule" "scanner_from_app" {
 
 resource "aws_vpc_security_group_egress_rule" "scanner_out" {
   security_group_id = aws_security_group.scanner.id
-  cidr_ipv4         = "0.0.0.0/0" # it downloads virus definitions
-  ip_protocol       = "-1"
+  # approved: it downloads virus definitions over HTTPS, and nothing else leaves it
+  cidr_ipv4   = "0.0.0.0/0"
+  ip_protocol = "tcp"
+  from_port   = 443
+  to_port     = 443
 }

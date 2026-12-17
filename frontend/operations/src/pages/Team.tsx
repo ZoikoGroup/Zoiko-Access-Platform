@@ -4,6 +4,7 @@ import { getDirectory } from "../api";
 import type { Directory } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, Table } from "../ui";
+import { OnCall } from "./OnCall";
 import { formatWhen, t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 
@@ -29,7 +30,12 @@ const TYPE_LABEL: Record<string, MessageKey> = {
 export function Team() {
   const [version, setVersion] = useState(0);        // bump to reload after a change
   const result = useLoad(() => getDirectory(), 10_000, version);
-  return <Gate result={result}>{(dir) => <View dir={dir} onChanged={() => setVersion((v) => v + 1)} />}</Gate>;
+  return (
+    <>
+      <Gate result={result}>{(dir) => <View dir={dir} onChanged={() => setVersion((v) => v + 1)} />}</Gate>
+      <OnCall />
+    </>
+  );
 }
 
 const LEFT_KINDS: { key: keyof DepartedWork; what: MessageKey; next: MessageKey }[] = [

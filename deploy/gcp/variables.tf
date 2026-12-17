@@ -20,6 +20,32 @@ variable "build" {
   type        = string
 }
 
+variable "release_ref" {
+  description = "The release in the readiness register this deploy is for. The migration task refuses to run unless the register approves it for this build and cell (DEV-634)."
+  type        = string
+  default     = ""
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{2,62}$", var.release_ref)) || var.first_run
+    error_message = "release_ref must name a release in the readiness register (lower case letters, digits and hyphens), unless this is the first run."
+  }
+}
+
+variable "release_country" {
+  description = "A two-letter country code, to require the country's authorisation (G4) too. Empty for the production release alone (G3)."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.release_country == "" || can(regex("^[A-Z]{2}$", var.release_country))
+    error_message = "release_country is empty or two capital letters."
+  }
+}
+
+variable "first_run" {
+  description = "True only for the very first migration of an empty database, which has no register to read. The gate itself refuses it once the register exists."
+  type        = bool
+  default     = false
+}
+
 variable "image" {
   description = "The production image, built from backend/Dockerfile.production and pushed to the registry."
   type        = string

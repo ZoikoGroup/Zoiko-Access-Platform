@@ -277,7 +277,7 @@ def test_after_an_unmerge_the_link_can_be_confirmed_and_merged_again(reg):
     theirs = note(reg, "pat2")
     merge(reg, case)
     unmerge(reg, case)
-    reg.decide("confirm_same", subject="desk2", case=case)
+    reg.decide("confirm_same", subject="boss", case=case)
     assert reg.case()["state"] == "linked"
     assert merge(reg, case).status_code == 200
     assert owner_of(reg, theirs) == reg.person("pat1")

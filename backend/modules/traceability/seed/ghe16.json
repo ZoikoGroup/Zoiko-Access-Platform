@@ -76,8 +76,8 @@
   "req_id": "TC10",
   "group": "Acceptance",
   "title": "Revoke proxy after notification dispatch before open",
-  "status": "partly",
-  "evidence": "A guardian's access is checked live on every request, so a revoked guardian is refused at once (test_guardian_scope.py, test_grant_states.py). Notification-open is not modelled."
+  "status": "met",
+  "evidence": "A guardian removed after a notice about the child was sent no longer sees it and cannot open it (test_access_boundaries.py, test_guardian_scope.py)."
  },
  {
   "source": "GHE-16",
@@ -236,8 +236,8 @@
   "req_id": "TC30",
   "group": "Acceptance",
   "title": "Quiet hours suppress routine reminder",
-  "status": "partly",
-  "evidence": "A patient can set quiet hours (a start, an end and their time zone) on the Notifications page. A routine reminder email then waits until the window ends, even across a clock change; changes to an appointment, clinic messages and in-app notices are never held (DEV-181, test_email_notices.py). Only email exists, and the window follows the patient's own zone, not a country or clinic rule."
+  "status": "met",
+  "evidence": "Routine reminders (email, text and push) wait out quiet hours: the patient's own come first, then the clinic's own on its clock, then the hours a signed, current country pack states; changes to an appointment, clinic messages and urgent notices are never held, and the clock change is handled (test_email_notices.py, test_quiet_hours_levels.py, DEV-181, DEV-642)."
  },
  {
   "source": "GHE-16",
@@ -245,7 +245,7 @@
   "group": "Acceptance",
   "title": "Clinician declines handoff",
   "status": "met",
-  "evidence": "A declined handoff goes to the fallback, who accepts; the sender sees who holds it (test_batch9_batch10.py, DEV-566)."
+  "evidence": "A decline needs a reason and goes to the named fallback once, then back to the sender, who always sees who holds the patient now; nobody holds it silently (test_batch9_batch10.py: test_a_declined_handoff_goes_to_the_fallback_who_accepts; DEV-380, DEV-383). The decline is recorded as a `handoff.declined` audit entry naming who said no and which handoff, and the reason stays on the handoff (test_handoff_decline_audit.py, DEV-635)."
  },
  {
   "source": "GHE-16",
@@ -356,8 +356,8 @@
   "req_id": "TC45",
   "group": "Acceptance",
   "title": "On-call roster becomes stale",
-  "status": "partly",
-  "evidence": "The staff Dashboard flags the clinic's urgent contact as unset or not confirmed for 30 days (test_safety_gaps.py, DEV-567). There is no on-call roster, only that one contact."
+  "status": "met",
+  "evidence": "A clinic keeps an on-call rota; when it runs out, or the person on it can no longer act, the staff dashboard and the Team page say nobody is on call. The clinic's urgent contact is also flagged when not confirmed for 30 days (test_clinic_on_call.py, test_safety_gaps.py, robot 66, DEV-567, DEV-629)."
  },
  {
   "source": "GHE-16",
@@ -484,8 +484,8 @@
   "req_id": "TC61",
   "group": "Acceptance",
   "title": "Deploy service with no approved safety evidence",
-  "status": "partly",
-  "evidence": "test_readiness.py: a release is not ready without its signed requirements. It records a decision and blocks nothing."
+  "status": "met",
+  "evidence": "The deploy's migration task runs `manage.py release_gate` before `migrate` (deploy/aws/app.tf, deploy/gcp/run.tf, tests/test_named_roles.py), and CI fails if a migration task does not (test_pipeline_checks.py, DEV-634). It refuses a release without its signed safety requirements (test_readiness.py). Someone with deploy rights who updates a running service directly, without the migration task, is not stopped by this."
  },
  {
   "source": "GHE-16",

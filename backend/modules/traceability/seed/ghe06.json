@@ -76,8 +76,8 @@
   "req_id": "AT-10",
   "group": "Acceptance",
   "title": "High probabilistic score but source rejects assignment",
-  "status": "met",
-  "evidence": "A strong match (birth date, surname and phone) is closed for good when either side says it is not the same person, and is not raised again; nothing links on a score alone (test_incoming_checks.py, test_cross_matching.py)."
+  "status": "partly",
+  "evidence": "One \"not the same person\" answer closes a match case (DEV-549, test_cross_matching.py); there is no probabilistic score. (updated 2026-12-08)"
  },
  {
   "source": "GHE-06",
@@ -261,7 +261,7 @@
   "group": "Acceptance",
   "title": "Break-glass called in nonactivated country",
   "status": "met",
-  "evidence": "Break-glass (DEV-415) needs the emergency_access country-pack capability and is refused with JURISDICTION_INACTIVE where no signed, current pack switches it on (test_batch9_batch10.py, test_capability_gate.py)."
+  "evidence": "Break-glass needs the `emergency_access` country-pack capability, which is switched off by default; where the country has not switched it on, both the search and the opening are refused, and ending an access already open is still allowed (test_batch9_batch10.py, test_emergency_limits.py, test_capability_gate.py, DEV-415, DEV-646)."
  },
  {
   "source": "GHE-06",
@@ -269,7 +269,7 @@
   "group": "Acceptance",
   "title": "Enabled emergency request lacks reason/step-up",
   "status": "met",
-  "evidence": "Emergency access needs a doctor (R03) with a registration in force, a reason from the fixed list with a note, and the password again; anything missing is refused and nothing is opened (DEV-415, test_batch9_batch10.py, test_safety_gaps.py)."
+  "evidence": "Emergency access is refused without a reason from the fixed list, a note of 3 to 300 characters and the doctor's own password again; only a doctor can ask; and where the clinic checks credentials a doctor whose registration is not in force cannot search or open it, and is told so on screen (test_emergency_limits.py, test_batch9_batch10.py, DEV-415, DEV-646)."
  },
  {
   "source": "GHE-06",
@@ -277,7 +277,7 @@
   "group": "Acceptance",
   "title": "Emergency session expires before clinical action",
   "status": "met",
-  "evidence": "DEV-678: after the hour every read and write is refused and nothing carries over; the doctor opens a fresh access with a reason and password, reviewed as a second use (test_safety_gaps.py)."
+  "evidence": "An emergency access is a care link that ends at the hour; the doctor can end it earlier from the Emergency access page, only their own, and a use the clinic's administrator judges not appropriate stops at once; after any of these the doctor's reads of that patient are refused on the next request, and the administrator and the patient still see the use (test_emergency_limits.py, DEV-415, DEV-646)."
  },
  {
   "source": "GHE-06",

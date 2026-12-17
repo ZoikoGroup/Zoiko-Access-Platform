@@ -44,16 +44,16 @@
   "req_id": "A-06",
   "group": "Isolation, jurisdiction and IaC",
   "title": "Cloud IaC plan adds wide public egress -> Policy-as-code blocks merge/apply.",
-  "status": "not_built",
-  "evidence": "There are no regional cells, cloud accounts or infrastructure-as-code in this project yet."
+  "status": "met",
+  "evidence": "CI reads every Terraform file (`scripts/check_iac.py`, `foundation/pipeline_checks.py`) and fails on a rule open to the whole internet, anything sent to it on a port but HTTPS, an unencrypted or public database, a bucket without a public access block, a movable release tag or an allow-everything policy; an exception needs a written `# approved:` reason beside it. The first run found and fixed two rules that sent every protocol anywhere (DEV-633, test_pipeline_checks.py). Whether a red check stops a merge is a repository setting (a required status check), not code."
  },
  {
   "source": "GHE-18",
   "req_id": "A-07",
   "group": "Isolation, jurisdiction and IaC",
   "title": "Manual prod security group drift -> Drift detection alerts and generates remediation ticket.",
-  "status": "not_built",
-  "evidence": "There are no regional cells, cloud accounts or infrastructure-as-code in this project yet."
+  "status": "partly",
+  "evidence": "A weekly workflow (`.github/workflows/drift.yml`) plans against the real account and fails when it differs from the files, with a runbook step to reconcile (DEV-633, docs/runbooks/10-release-gate-failed.md). It has never run, because nothing has been applied, and it does not generate the fix."
  },
  {
   "source": "GHE-18",
@@ -84,16 +84,16 @@
   "req_id": "B-01",
   "group": "Keys, access and release supply chain",
   "title": "Expired regional deploy credential -> Build/deploy rejected with diagnostic.",
-  "status": "not_built",
-  "evidence": "There is no build pipeline, artefact signing or key service in this project yet."
+  "status": "partly",
+  "evidence": "Every credential the pipeline deploys with is recorded with an owner and a last day (`deploy/deploy_credentials.json`); the release gate fails on one past its day, warns 14 days before and, at release, fails if none is recorded (DEV-633, test_pipeline_checks.py). The register is kept by hand: nothing reads the real expiry from the cloud account, and none is recorded yet."
  },
  {
   "source": "GHE-18",
   "req_id": "B-02",
   "group": "Keys, access and release supply chain",
   "title": "Untrusted container digest -> Admission gate denies deployment.",
-  "status": "not_built",
-  "evidence": "There is no build pipeline, artefact signing or key service in this project yet."
+  "status": "partly",
+  "evidence": "The release gate refuses an image named by a tag, or from a registry that is not ours, and CI fails on a critical flaw that has a fix; release tags in the registry cannot move (DEV-633, test_pipeline_checks.py, deploy/aws/app.tf). There is no admission controller at the platform that checks a digest when a task starts, and nothing proves the digest was built by this pipeline."
  },
  {
   "source": "GHE-18",
@@ -101,15 +101,15 @@
   "group": "Keys, access and release supply chain",
   "title": "Signed binary but absent SBOM -> Mandatory artifact attestation gate blocks promotion.",
   "status": "partly",
-  "evidence": "The build produces a software bill of materials for every run (CI). Nothing blocks a deployment that lacks one."
+  "evidence": "The build produces a bill of materials for the server, each app and the production image (CI), and a gate fails the release when one is missing, unreadable or lists no parts (`scripts/release_gate.py`, DEV-633, test_pipeline_checks.py). Nothing signs the image or checks a signature, so a signed binary with no attestation is not detected."
  },
  {
   "source": "GHE-18",
   "req_id": "B-04",
   "group": "Keys, access and release supply chain",
   "title": "Unresolved critical launch vulnerability -> Release veto, exception signoff not silently assumed.",
-  "status": "partly",
-  "evidence": "CI fails on a dependency with a known flaw (DEV-371). No release veto or recorded exception sign-off is tested."
+  "status": "met",
+  "evidence": "The CI security job reads `backend/security/vulnerability_exceptions.json` through `python -m foundation.vuln_exceptions --check`. Each exception needs an id and package, a reason of at least 20 characters, sign-off by two different people, and a decision date with an expiry no more than 90 days later; an incomplete or expired entry fails the release. Only complete, in-date exceptions are passed to pip-audit as ignores, so an unresolved finding blocks the release unless two named people have signed it off (test_vuln_exceptions.py, DEV-472)."
  },
  {
   "source": "GHE-18",
@@ -196,8 +196,8 @@
   "req_id": "C-05",
   "group": "Durable operations and clinical integrity",
   "title": "Patient wrong-recipient event observed -> Containment and CSO escalation; do not deliver/release.",
-  "status": "partly",
-  "evidence": "A reported wrong recipient cancels what is waiting, withdraws the address and opens a safety incident (test_contact_problems.py), which goes to whoever is on call. It is not sent to a named clinical safety officer."
+  "status": "met",
+  "evidence": "A wrong-recipient report withdraws the address at once, cancels every queued or held message to it (body wiped, address masked), resends nothing, keeps append-only evidence, and opens an unassessed safety incident that only a safety officer can assess and that cannot close without a hand-off (DEV-428, DEV-176, DEV-191; test_contact_problems.py)."
  },
  {
   "source": "GHE-18",
@@ -252,8 +252,8 @@
   "req_id": "D-02",
   "group": "Backups, DR and lawful failover",
   "title": "Restore copy lacks decryption key -> Exercise fails rather than claiming recoverability.",
-  "status": "partly",
-  "evidence": "The recovery drill script fails if encrypted names do not decrypt after a restore (scripts/recovery_drill.py). It is run by hand on one machine."
+  "status": "met",
+  "evidence": "The recovery drill (`scripts/recovery_drill.py`) reads which key ids the restored data needs, from every text column of every customer table whatever it is called (`readiness/restore_check.key_ids_in_use`), and fails if this environment does not hold one of them, naming the missing id; it never decrypts or prints a value. First run: 112,736 encrypted values on 1 key, all held (`docs/evidence/recovery-drill-2026-12-09.md`). Development scale; a production restore needs the hosting decisions (test_restore_check.py, DEV-478)."
  },
  {
   "source": "GHE-18",
@@ -357,7 +357,7 @@
   "group": "E",
   "title": "Regional logs contain token or clinical payload -> Scrubber rejects and flags privacy issue.",
   "status": "partly",
-  "evidence": "Logs record an error's type and place, never its message, and metric labels hold no references (test_metrics.py). There is no scrubber to test."
+  "evidence": "Logs record an error's type and place, never its message, and metric labels hold no references (test_metrics.py). Every log line and exception text also passes a scrubber that replaces signed tokens, cloud keys, private keys and a patient's NHS number, as well as the product's own secret shapes (test_log_redaction.py, DEV-636). It does not flag a privacy issue when it catches one, and a clinical payload in free text with no known shape would pass."
  },
  {
   "source": "GHE-18",
@@ -412,8 +412,8 @@
   "req_id": "F-02",
   "group": "F",
   "title": "Country pack version drift between gateways -> Feature denial; synchronize/rollback to approved version.",
-  "status": "not_built",
-  "evidence": "There is no release pipeline, canary or rollout control in this project yet."
+  "status": "partly",
+  "evidence": "Every server reads the packs from the one shared database, and a signed pack counts only while its signature checks out against the exact stored row (DEV-210), so a pack changed after signing, or a server holding a different signing key, already has its features denied. New: every 15 minutes the worker names each signed pack that no longer matches its signature and why (\"changed after signing\" or \"signed with another key\") and opens one platform incident. Missing: an automatic rollback to the approved version. The database keeps no copy of each signed version, so today the way back is to put the approved content back or have the pack signed again by two people (DEV-481)."
  },
  {
   "source": "GHE-18",
@@ -436,24 +436,24 @@
   "req_id": "F-05",
   "group": "F",
   "title": "Release action lacks 2-person authorization -> Gate fails.",
-  "status": "partly",
-  "evidence": "test_readiness.py: no one signs their own release, and no one signs two requirements. Nothing gates a real release."
+  "status": "met",
+  "evidence": "The deploy's migration task runs `manage.py release_gate` before `migrate` (deploy/aws/app.tf, deploy/gcp/run.tf, tests/test_named_roles.py), and CI fails if a migration task does not (test_pipeline_checks.py, DEV-634). It passes only when the register shows the release signed by two different people, no one signing their own or two requirements (test_readiness.py). Someone with deploy rights who updates a running service directly, without the migration task, is not stopped by this."
  },
  {
   "source": "GHE-18",
   "req_id": "F-06",
   "group": "F",
   "title": "Code rollback would delete required data -> Destructive rollback prohibited; restore compatibility instead.",
-  "status": "partly",
-  "evidence": "Migrations may only add (test above), so rolling the code back never needs a data-losing step, and every data step can be stepped back over (test_contracts.py, DEV-212). Nothing stops a person running a destructive `migrate` backwards by hand."
+  "status": "met",
+  "evidence": "Migrations may only add (test_contracts.py), so rolling the code back never needs a data-losing step, and `migrate` now refuses to undo any migration unless `--allow-backwards` is given on purpose, then names what it undoes (test_no_backward_migrate.py, DEV-638). Someone with direct database access can still run SQL by hand."
  },
  {
   "source": "GHE-18",
   "req_id": "F-07",
   "group": "F",
   "title": "Feature flag enabled in unlicensed market -> Regional policy overrides flag and blocks feature.",
-  "status": "partly",
-  "evidence": "What a customer's market has not switched on is refused whatever the app asks, and a real server must enforce it (test_capability_gate.py). There are no separate feature flags."
+  "status": "met",
+  "evidence": "A customer's own switches never outrank its market's pack. Every customer route needs a capability that a signed, current pack for the customer's country switches on (`api/capability_gate.py`, DEV-383). Production must enforce this, and the release check refuses to start otherwise. A clinic administrator cannot switch on partner booking without a pack that allows it, and a suspended pack switches it off again (`tests/test_capability_gate.py`, `tests/test_partner_pack_gate.py`)."
  },
  {
   "source": "GHE-18",
@@ -492,8 +492,8 @@
   "req_id": "G-02",
   "group": "G",
   "title": "Critical communication channel unavailable -> Approved out-of-band pathway activated; no false clinician signoff.",
-  "status": "partly",
-  "evidence": "An urgent alert that reaches nobody is shown with the clinic's urgent contact and never as delivered (test_batch9_batch10.py, DEV-567). The other route is a person ringing; nothing switches over by itself."
+  "status": "met",
+  "evidence": "A critical-result alert that no channel reaches, including an email that fails or bounces, is never shown as delivered: it goes on the staff Dashboard with the clinic's approved urgent contact (phone or pager, confirmed within 30 days), until a person records who reached the doctor and how (DEV-567, DEV-458; test_batch9_batch10.py, test_urgent_routes_down.py)."
  },
  {
   "source": "GHE-18",
@@ -508,8 +508,8 @@
   "req_id": "G-04",
   "group": "G",
   "title": "Multiple simultaneous outages hit same cell -> Incident commander prioritizes safety/data isolation.",
-  "status": "not_built",
-  "evidence": "There is no on-call, incident-response tooling or status communication in this project yet."
+  "status": "met",
+  "evidence": "When several incidents are open at once, the platform incident list puts them in the order to work them: patient-safety impact first, then security incidents (keeping customers' data apart), then the rest by severity, with an unassessed one just after SEV-0; within each, the one waiting longest first. Each open incident carries its priority and reason, and the list says how many are open together and which to work first (\"Work X first (patient safety)\"). The order is advice to the incident commander, not automation: nothing is paused or closed by it (test_incident_priority.py, DEV-479)."
  },
  {
   "source": "GHE-18",
@@ -572,8 +572,8 @@
   "req_id": "H-02",
   "group": "H",
   "title": "Budget cap hits during urgent workload -> Safety-critical processing not hard-stopped by cost automation.",
-  "status": "not_built",
-  "evidence": "There are no capacity, cost or go-live controls in this project yet."
+  "status": "met",
+  "evidence": "The only cost automation so far is the monthly text budget per customer (`ZOIKO_TEXT_MONTHLY_CAP`, off by default), and it was built with the exemption: the budget is counted down text by text, and once it is used up only routine texts (reminders, clinic news) are held back (cancelled, marked over_budget, taken out of the queue so they never stand in front of others). Urgent results, sign-in codes and every other text are still sent over the budget. Support gets one platform incident with counts only. Any later cost control (cloud spend caps) needs the same rule; there is no cloud budget automation yet (test_text_budget.py, DEV-480)."
  },
  {
   "source": "GHE-18",
@@ -620,8 +620,8 @@
   "req_id": "H-08",
   "group": "H",
   "title": "SLO scheduled signoff missing country operator -> Market go-live held.",
-  "status": "partly",
-  "evidence": "test_readiness.py: a release is not authorised for a country until the operating entity requirement is signed. Nothing holds a go-live."
+  "status": "met",
+  "evidence": "The deploy's migration task runs `manage.py release_gate` before `migrate` (deploy/aws/app.tf, deploy/gcp/run.tf, tests/test_named_roles.py), and CI fails if a migration task does not (test_pipeline_checks.py, DEV-634). With a country given it refuses the release until the operating entity requirement is signed (test_named_roles.py). Someone with deploy rights who updates a running service directly, without the migration task, is not stopped by this."
  },
  {
   "source": "GHE-18",
@@ -636,7 +636,7 @@
   "req_id": "H-10",
   "group": "H",
   "title": "Production go-live without successful restore drill -> GHE-20 launch blocked.",
-  "status": "partly",
-  "evidence": "test_readiness.py: a release is not ready until the recovery requirement is signed. It records a decision and blocks nothing."
+  "status": "met",
+  "evidence": "The deploy's migration task runs `manage.py release_gate` before `migrate` (deploy/aws/app.tf, deploy/gcp/run.tf, tests/test_named_roles.py), and CI fails if a migration task does not (test_pipeline_checks.py, DEV-634). It refuses the release until the recovery requirement is signed (test_readiness.py). Someone with deploy rights who updates a running service directly, without the migration task, is not stopped by this."
  }
 ]
