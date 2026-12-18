@@ -628,6 +628,10 @@
   "GET /platform/incidents/on-call-staff": [
    "staff"
   ],
+  "GET /platform/manufacturers": [
+   "can_decide",
+   "manufacturers"
+  ],
   "GET /platform/named-roles": [
    "can_name",
    "key_holders_confirmed",
