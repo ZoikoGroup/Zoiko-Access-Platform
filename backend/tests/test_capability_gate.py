@@ -180,3 +180,19 @@ def test_a_pack_that_has_expired_switches_nothing_on_any_more(world, p, monkeypa
     monkeypatch.setattr(services, "utc_now", lambda clock=None: real(clock) + later)
     r = p.get("staff/booking-system", subject="ops")
     assert r.status_code == 403 and code_of(r)["code"] == "JURISDICTION_INACTIVE"
+
+
+def test_a_pack_without_its_legal_evidence_never_opens_a_service_whatever_is_paid(world, p):
+    """GHE-04 AT-04: the legal evidence (licence, legal entity) is held in the market's own
+    vault and
+    the pack only says PROVIDED or not; without it the pack cannot be checked, so nothing opens."""
+    from tests.test_packs import make, status_of, step
+    set_country(world, p, "GB")
+    manifest = full(evidence={"legal": "PENDING", "dpia": "PROVIDED", "cyber": "PROVIDED",
+                              "clinical": "PROVIDED"})
+    manifest["capabilities"] = {"booking": True}
+    draft = make(world, manifest=manifest)
+    refused = step(world, draft, "validate")
+    assert refused.status_code == 422 and status_of(world, draft) == "draft"
+    r = p.get("staff/booking-system", subject="ops")
+    assert r.status_code == 403 and code_of(r)["code"] == "JURISDICTION_INACTIVE"
