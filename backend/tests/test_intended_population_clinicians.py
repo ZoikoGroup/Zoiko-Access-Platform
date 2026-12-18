@@ -78,3 +78,13 @@ def test_with_gating_off_nothing_is_checked(world, c, settings):
     limit(world, "referrals", 40, None)
     settings.ZOIKO_PACK_GATING = "off"
     assert c.refer().status_code == 201
+
+
+def test_in_report_mode_a_patient_outside_the_range_is_logged_but_let_through(
+        world, c, settings, caplog):
+    open_market(world, c, settings)
+    limit(world, "referrals", 40, None)
+    settings.ZOIKO_PACK_GATING = "report"
+    with caplog.at_level("WARNING", logger="zoiko.pack_gating"):
+        assert c.refer().status_code == 201
+    assert "would_refuse patient age capability=referrals" in caplog.text
