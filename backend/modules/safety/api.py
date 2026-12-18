@@ -23,6 +23,7 @@ from .purposes import (
     missing_recovery_for,
     propose,
     retired_for,
+    specialties_of,
     users_of,
 )
 from .purposes import (
@@ -46,7 +47,7 @@ __all__ = [
     "verified_test_refs",
     "approve_purpose",
     "list_purposes",
-    "missing_for", "users_of",
+    "missing_for", "specialties_of", "users_of",
     "retired_for",
     "missing_recovery_for",
     "propose",

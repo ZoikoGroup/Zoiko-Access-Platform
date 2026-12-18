@@ -25,6 +25,7 @@ from .services import (
     reject,
     retire,
     revalidate,
+    specialties_required,
     submit,
     suspend,
     users_allowed,
@@ -33,7 +34,8 @@ from .services import (
 
 __all__ = ["CAPABILITIES", "drift", "expiry",
            "approve", "approved_markets", "create_pack", "customer_capabilities",
-           "customer_quiet_hours", "customer_min_group", "quiet_hours", "users_allowed",
+           "customer_quiet_hours", "customer_min_group", "quiet_hours", "specialties_required",
+           "users_allowed",
            "data_request_days",
            "edit_pack",
            "emergency_alternatives", "emergency_number", "emergency_text",

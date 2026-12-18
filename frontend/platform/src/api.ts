@@ -622,7 +622,7 @@ export const recordPartnerCheck = (customer: string, client: string, check: Part
 export interface PurposeRow {
   public_id: string; capability: string; version: number; statement: string;
   classification: "administrative" | "clinical_support" | "regulated";
-  intended_users: string; legal_manufacturer: string; allowed_roles?: string[];
+  intended_users: string; legal_manufacturer: string; allowed_roles?: string[]; allowed_specialties?: string[];
   status: "draft" | "approved" | "superseded" | "retired"; note: string; created_at: string;
   reclassifies: boolean; reviews: number; reviews_needed: number;
   rto_minutes: number | null;          // H-09 (DEV-471): recovery-time objective
@@ -630,7 +630,7 @@ export interface PurposeRow {
 export const getPurposes = async () => v1<{ purposes: PurposeRow[]; capabilities: string[] }>("platform/purposes");
 export const proposePurpose = (body: {
   capability: string; statement: string; classification: string; intended_users: string; legal_manufacturer: string;
-  rto_minutes?: number | null; allowed_roles?: string[];
+  rto_minutes?: number | null; allowed_roles?: string[]; allowed_specialties?: string[];
 }) => v1<{ purpose: PurposeRow }>("platform/purposes", { method: "POST", body: JSON.stringify(body) });
 export const purposeStep = (id: string, step: "approve" | "retire", reason = "") =>
   v1<{ purpose: PurposeRow }>(`platform/purposes/${encodeURIComponent(id)}/${step}`, {

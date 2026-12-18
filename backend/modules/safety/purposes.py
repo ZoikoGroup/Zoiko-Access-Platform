@@ -35,6 +35,7 @@ def _text(value: object, field: str, low: int, high: int) -> str:
 
 
 # the roles that can be named as a capability's users (patients, carers, clinic and partner staff)
+MAX_SPECIALTIES = 10
 USER_ROLES = ("R01", "R02", "R03", "R04", "R05", "R06", "R09", "R13")
 
 
@@ -46,12 +47,32 @@ def users_of(capability: str) -> frozenset[str]:
     return frozenset(row.allowed_roles) if row else frozenset()
 
 
+def specialties_of(capability: str) -> frozenset[str]:
+    """The specialties the APPROVED statement requires of a doctor using this capability (GHE-08
+    AT07, DEV-701), lower-cased. Empty: no limit. Needs a bound tenant."""
+    row = IntendedPurpose.objects.filter(
+        capability=capability, status=PurposeStatus.APPROVED, **_scope()).first()
+    return frozenset(s.casefold() for s in row.allowed_specialties) if row else frozenset()
+
+
+def _specialties(value: object) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > MAX_SPECIALTIES:
+        raise _bad("allowed_specialties")
+    clean: dict[str, str] = {}
+    for v in value:
+        name = _text(v, "allowed_specialties", 2, 60)
+        clean.setdefault(name.casefold(), name)          # "Cardiology" and "cardiology" are one
+    return sorted(clean.values(), key=str.casefold)
+
+
 def purpose_dict(p: IntendedPurpose) -> dict[str, Any]:
     return {
         "public_id": p.public_id, "capability": p.capability, "version": p.version,
         "statement": p.statement, "classification": p.classification,
         "intended_users": p.intended_users, "legal_manufacturer": p.legal_manufacturer,
-        "allowed_roles": p.allowed_roles,
+        "allowed_roles": p.allowed_roles, "allowed_specialties": p.allowed_specialties,
         "status": p.status, "author_ref": p.author_ref, "approved_by_ref": p.approved_by_ref,
         "reclassifies": p.reclassifies, "reviews": 1 if p.first_reviewer_ref else 0,
         "reviews_needed": 2 if p.reclassifies else 1,
@@ -67,7 +88,7 @@ def list_purposes() -> list[dict[str, Any]]:
 def propose(
     *, capability: str, statement: object, classification: object, intended_users: object,
     legal_manufacturer: object, actor_ref: str, rto_minutes: object = None,
-    allowed_roles: object = None,
+    allowed_roles: object = None, allowed_specialties: object = None,
 ) -> dict[str, Any]:
     """A new version of the statement for one capability, as a proposal. The caller has checked
     that `capability` is a real one."""
@@ -78,6 +99,7 @@ def propose(
     roles = [] if allowed_roles is None else allowed_roles
     if not isinstance(roles, list) or not all(r in USER_ROLES for r in roles):
         raise _bad("allowed_roles")
+    specialties = _specialties(allowed_specialties)
     maker = " ".join(legal_manufacturer.split()) if isinstance(legal_manufacturer, str) else ""
     if len(maker) > 120 or any(ord(ch) < 32 for ch in maker):
         raise _bad("legal_manufacturer")
@@ -93,7 +115,7 @@ def propose(
             capability=capability, version=(newest.version + 1) if newest else 1,
             statement=clean, classification=classification, intended_users=users,
             legal_manufacturer=maker, author_ref=actor_ref, rto_minutes=rto_minutes,
-            allowed_roles=sorted(set(roles)),
+            allowed_roles=sorted(set(roles)), allowed_specialties=specialties,
             reclassifies=approved is not None and approved.classification != classification,
             **_scope())
         record(actor_ref=actor_ref, action="safety.purpose_proposed", object_type="purpose",

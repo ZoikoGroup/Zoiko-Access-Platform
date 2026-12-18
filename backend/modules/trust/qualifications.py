@@ -98,6 +98,19 @@ def list_for(actor_ref: str, clock: Clock | None = None) -> list[dict[str, Any]]
     return [qualification_dict(q, today) for q in rows]
 
 
+def holds_specialty(
+    actor_ref: str, specialties: frozenset[str], clock: Clock | None = None,
+) -> bool:
+    """Whether the doctor holds a CHECKED, unexpired specialty whose title is one of `specialties`
+    (lower-cased), at this clinic. A recorded but unchecked one counts for nothing (GHE-08 AT07)."""
+    today = utc_now(clock).date()
+    rows = Qualification.objects.filter(
+        actor__public_id=actor_ref, kind="specialty", status=QualificationStatus.VERIFIED,
+        **_scope())
+    return any(q.title.casefold() in specialties and not (q.expires_on and q.expires_on < today)
+               for q in rows)
+
+
 def add_qualification(
     actor_ref: str, *, kind: Any, title: Any, issuer: Any, reference: Any = "",
     obtained_on: Any = None, expires_on: Any = None, by_ref: str,

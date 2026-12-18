@@ -19876,6 +19876,7 @@
        "schema": {
         "properties": {
          "allowed_roles": {},
+         "allowed_specialties": {},
          "capability": {
           "type": "string"
          },

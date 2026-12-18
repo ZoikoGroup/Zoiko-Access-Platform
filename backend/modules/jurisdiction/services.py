@@ -663,6 +663,20 @@ def users_allowed(capability: str) -> frozenset[str]:
         return safety.users_of(capability)
 
 
+def specialties_required(capability: str) -> frozenset[str]:
+    """The specialties a doctor must hold to use a capability, by its approved statement (GHE-08
+    AT07, DEV-701). Empty: no limit. Read in the platform's space, like `users_allowed`."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if platform is None:
+        return frozenset()
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return safety.specialties_of(capability)
+
+
 def customer_capabilities(tenant_id: Any, clock: Clock | None = None) -> frozenset[str]:
     """What the signed, current country packs switch on for this customer's market (DEV-228):
     its recorded country, read in the platform's space where the packs live. Nothing when the

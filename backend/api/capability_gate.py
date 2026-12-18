@@ -26,6 +26,7 @@ import logging
 from django.conf import settings
 from django.http import HttpRequest
 
+from foundation.cell_context import tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from modules.jurisdiction import api as jurisdiction
 from modules.trust import api as trust
@@ -332,6 +333,17 @@ def require(capability: str, tenant_id: object) -> None:
     raise ZoikoError(ErrorCode.JURISDICTION_INACTIVE, fields=[capability])
 
 
+def _has_specialty(capability: str, auth: trust.Authenticated) -> bool:
+    """GHE-08 AT07 (DEV-701): when the approved statement names the specialties a doctor must
+    hold, a doctor without a checked, in-date one for it may not use the capability. Anyone who is
+    not a doctor is limited by the roles list alone."""
+    needed = jurisdiction.specialties_required(capability)
+    if not needed or auth.actor_type != trust.ActorType.CLINICIAN:
+        return True
+    with tenant_transaction(auth.context):          # the gate runs before the customer is bound
+        return trust.holds_specialty(auth.actor_public_id, needed)
+
+
 def check(request: HttpRequest, auth: trust.Authenticated) -> None:
     """Refuse (or report) a request whose capability the customer's market has not switched on."""
     current = mode()
@@ -344,7 +356,7 @@ def check(request: HttpRequest, auth: trust.Authenticated) -> None:
         return
     if needed in jurisdiction.customer_capabilities(auth.context.tenant_id):
         users = jurisdiction.users_allowed(needed)      # GHE-08 AT07: who it was approved for
-        if not users or users & set(auth.roles):
+        if (not users or users & set(auth.roles)) and _has_specialty(needed, auth):
             return
         if current == REPORT:
             log.warning("pack_gating would_refuse user capability=%s route=%s", needed, route)
