@@ -347,9 +347,11 @@ def _has_specialty(capability: str, auth: trust.Authenticated) -> bool:
 def _within_population(capability: str, auth: trust.Authenticated) -> bool:
     """GHE-08 AT07 (DEV-702): when the approved statement limits the patients' age, a patient
     outside it, or whose age is not on record, may not use the capability for themselves. Clinic
-    staff and doctors are limited by the roles and specialties above, not by this."""
+    staff and doctors are limited by the roles and specialties above, not by this. A guardian
+    (R02) is not judged by their own age here: they act for a dependant, and what they start for
+    one is checked against that person's age in the view (`require_patient_age`, DEV-704/705)."""
     low, high = jurisdiction.age_limits(capability)
-    if (low is None and high is None) or "R01" not in auth.roles:
+    if (low is None and high is None) or "R01" not in auth.roles or "R02" in auth.roles:
         return True
     with tenant_transaction(auth.context):
         person = trust.own_person_of(auth.actor_public_id)

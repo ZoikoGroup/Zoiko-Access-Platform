@@ -8306,6 +8306,7 @@ def waitlist_entries(request: HttpRequest, auth: trust.Authenticated) -> HttpRes
             organization_public_id=service["organization_ref"],
             subject_ref=person,
         )
+        require_patient_age("waiting_list", person)      # AT07, AT08: the patient's age (DEV-705)
         with tenant_transaction():
             made = waitlist.join(
                 person_ref=person,
