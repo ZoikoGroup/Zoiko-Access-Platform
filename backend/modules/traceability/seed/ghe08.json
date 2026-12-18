@@ -20,16 +20,16 @@
   "req_id": "AT03",
   "group": "Acceptance",
   "title": "A feature approved in market A cannot run in market B.",
-  "status": "partly",
-  "evidence": "Every go-live approval is bound to one exact build, cell, country and set of capabilities: evidence given for a different fingerprint, a signed pack for another country, and another release's signatures all count for nothing (test_readiness.py). A workflow that needs a capability also refuses to start where no signed, current pack for that country switches it on (test_workflow_packs.py). Nothing else at run time checks the market, and a release decision deploys nothing."
+  "status": "met",
+  "evidence": "A market's approval and its pack are bound to that market: every go-live approval is bound to one exact build, cell, country and set of capabilities, and evidence for another fingerprint, a signed pack for another country or another release's signatures count for nothing (test_readiness.py). At run time the capability gate refuses a feature the customer's own country's pack has not switched on, and a pack signed for another country counts for nothing (test_capability_gate.py::test_a_pack_for_another_country_counts_for_nothing, test_without_a_country_or_pack_the_gated_features_are_refused); a workflow also refuses to start without it (test_workflow_packs.py)."
  },
  {
   "source": "GHE-08",
   "req_id": "AT04",
   "group": "Acceptance",
   "title": "Expired market pack blocks clinically consequential use.",
-  "status": "partly",
-  "evidence": "An expired pack gives nothing (test_packs.py) and a release is not authorised without a signed pack (test_readiness.py). No clinical use is gated."
+  "status": "met",
+  "evidence": "An expired pack gives nothing (test_packs.py), a release is not authorised without a signed pack (test_readiness.py), and at run time the same request that worked is refused once the pack's date passes (test_capability_gate.py::test_a_pack_that_has_expired_switches_nothing_on_any_more, DEV-692)."
  },
  {
   "source": "GHE-08",
@@ -37,7 +37,7 @@
   "group": "Acceptance",
   "title": "Missing required legal manufacturer record (device) prevents enable.",
   "status": "partly",
-  "evidence": "A statement classed as regulated cannot be approved without a named legal manufacturer, so the release gate keeps that capability off (DEV-184, test_purposes.py). The name is free text: it is not checked against any register of manufacturers."
+  "evidence": "A statement classed as regulated cannot be approved unless the legal manufacturer it names is on the safety officers' register of checked names and is still active, so the release gate keeps that capability off (DEV-184, DEV-703, test_purposes.py, test_manufacturers.py). Only a safety officer adds or retires a name; retiring one stops new approvals and leaves approved statements as they are. The register is names a person has checked against the manufacturer's own record outside the product, not a connection to any national register."
  },
  {
   "source": "GHE-08",
@@ -53,7 +53,7 @@
   "group": "Acceptance",
   "title": "Unapproved use population, clinician specialty or intended user blocked.",
   "status": "partly",
-  "evidence": "An approved statement can name the roles that may use a capability, and a real server refuses everyone else (test_intended_users.py, DEV-620). Patient population and clinician specialty are not modelled."
+  "evidence": "An approved statement can name the roles that may use a capability, and a real server refuses everyone else (test_intended_users.py, DEV-620). It can also name the specialties a doctor must hold (a doctor without a checked, in-date one is refused; test_intended_specialties.py, DEV-701) and the age range of the patients it is approved for (a patient outside it, or with no birth date on record, is refused; test_intended_population.py, DEV-702). The safety officer's form has all three (browser robot 76). The age limit applies to a patient using it for themselves; a clinician acting on a patient is not checked against that patient's age, and no other population trait (a condition, say) is modelled."
  },
  {
   "source": "GHE-08",
@@ -228,8 +228,8 @@
   "req_id": "AT29",
   "group": "Acceptance",
   "title": "Employer tenant cannot see personally identifiable clinical incident.",
-  "status": "partly",
-  "evidence": "The employer role is barred from patient data (test_prohibitions.py). There are no clinical incidents to see."
+  "status": "met",
+  "evidence": "The employer role is barred from patient data (test_prohibitions.py). Incidents are kept on Zoiko's own record: a customer's staff cannot read or write them, even with a support role (test_incidents.py::test_a_customers_staff_cannot_use_it_even_with_a_support_role)."
  },
  {
   "source": "GHE-08",
@@ -284,8 +284,8 @@
   "req_id": "AT36",
   "group": "Acceptance",
   "title": "Unsigned/modified manifest rejected on regional startup.",
-  "status": "partly",
-  "evidence": "A pack marked signed or edited by hand switches nothing on (test_pack_signing.py). Packs are checked when read, not at a regional start-up."
+  "status": "met",
+  "evidence": "A pack marked signed, edited by hand, copied from another pack or signed with another key switches nothing on (test_pack_signing.py), and every region's deploy task runs `manage.py pack_check` after migrating, which refuses to continue while any signed pack has drifted, naming it; the build fails if a deploy task lacks the step (test_pack_drift.py, test_pipeline_checks.py, DEV-489, DEV-689)."
  },
  {
   "source": "GHE-08",
@@ -308,8 +308,8 @@
   "req_id": "AT39",
   "group": "Acceptance",
   "title": "Incident preserved after feature suspension or decommission.",
-  "status": "partly",
-  "evidence": "test_incidents.py: an incident is never deleted. Decommissioning is not modelled."
+  "status": "met",
+  "evidence": "An incident is never deleted: the app's database role holds no DELETE on it (test_db_grants.py) and its history is append-only. The decommission check holds a cell while an incident is open, its regulator report is due or its post-market follow-up is still to be recorded, and keeps every check as evidence (test_decommission_check.py, test_incidents.py, DEV-485)."
  },
  {
   "source": "GHE-08",
@@ -332,8 +332,8 @@
   "req_id": "AT42",
   "group": "Acceptance",
   "title": "Unaccepted residual risk vetoes live release.",
-  "status": "partly",
-  "evidence": "test_readiness.py: a release is held at 'not ready' while any hazard is open, verified but not accepted, or rejected (or the register is empty), and any veto blocks it. It records a decision and stops no real release."
+  "status": "met",
+  "evidence": "A release is held at 'not ready' while any hazard is open, verified but not accepted, or rejected (or the register is empty), and any veto blocks it (test_readiness.py). It also stops a real release: both deploy tasks (AWS and GCP) run `manage.py release_gate` before migrating and a non-zero exit stops the deploy, and the infrastructure check fails the build if that step is missing (test_named_roles.py, test_pipeline_checks.py, DEV-634)."
  },
  {
   "source": "GHE-08",
@@ -420,8 +420,8 @@
   "req_id": "AT53",
   "group": "Acceptance",
   "title": "Feature activation request and approval recorded in cell-local audit.",
-  "status": "partly",
-  "evidence": "Every change is in the audit trail (test_audit.py). There is no feature activation to record."
+  "status": "met",
+  "evidence": "Every step of a feature's approval and activation is audited without free text: pack approvals, signing and the activation rehearsal (test_packs.py::test_every_step_is_audited, test_the_preflight_rehearses_the_activation_and_undoes_it) and each go-live authorisation step (test_readiness.py::test_every_step_is_audited_without_free_text)."
  },
  {
   "source": "GHE-08",

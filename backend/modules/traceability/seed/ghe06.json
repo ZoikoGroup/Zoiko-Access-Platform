@@ -292,8 +292,8 @@
   "req_id": "AT-37",
   "group": "Acceptance",
   "title": "License revocation occurs during message delivery",
-  "status": "partly",
-  "evidence": "A registration withdrawn or expired after a result arrived blocks its review (test_safety_gaps.py, DEV-564). Withdrawal while a message is being delivered is not covered."
+  "status": "met",
+  "evidence": "A registration withdrawn or expired after a result arrived blocks its review (test_safety_gaps.py, DEV-564), and the alert for a critical result no longer goes to such a doctor: nothing is emailed, texted or pushed to them, and the clinic's staff are told to reach someone else, as for a doctor who has left. Where the clinic does not check registrations, and for anyone who is not a doctor, nothing changes (test_critical_lapsed_registration.py, DEV-690)."
  },
  {
   "source": "GHE-06",

@@ -4,8 +4,8 @@
   "req_id": "A-01",
   "group": "Isolation, jurisdiction and IaC",
   "title": "Unsigned country pack in cell manifest -> Provision is refused and leaves no active secrets.",
-  "status": "not_built",
-  "evidence": "There are no regional cells, cloud accounts or infrastructure-as-code in this project yet."
+  "status": "partly",
+  "evidence": "The region refuses to start while any signed country pack was changed after signing or signed with another key, naming each one (`manage.py pack_check`, DEV-489, test_pack_drift.py), and both deploy tasks (AWS and GCP) now run it after migrating; the infrastructure check fails the build if one does not (test_pipeline_checks.py, DEV-689). An unsigned pack never counts as in force. There are no separate regional cells to provision, so \"leaves no active secrets\" has nothing to apply to."
  },
  {
   "source": "GHE-18",
@@ -13,7 +13,7 @@
   "group": "Isolation, jurisdiction and IaC",
   "title": "Cell requested in unapproved geographic location -> Fail closed; policy reason and approval missing are explicit.",
   "status": "not_built",
-  "evidence": "There are no regional cells, cloud accounts or infrastructure-as-code in this project yet."
+  "evidence": "A release is refused for any cell other than the one it was signed for, and a development or test cell id is refused in production (test_named_roles.py, test_release_check.py). There is no list of approved places for a cell, so a cell asked for in an unapproved location is not refused for that reason."
  },
  {
   "source": "GHE-18",
@@ -37,7 +37,7 @@
   "group": "Isolation, jurisdiction and IaC",
   "title": "Regional account project state opened by global deployer -> Access denied unless delegated, time-bound regional grant.",
   "status": "not_built",
-  "evidence": "There are no regional cells, cloud accounts or infrastructure-as-code in this project yet."
+  "evidence": "The deploy credentials register names who may deploy and when each credential runs out (test_pipeline_checks.py). There are no regional cloud accounts or delegated, time-limited access between a global and a regional deployer."
  },
  {
   "source": "GHE-18",
@@ -61,7 +61,7 @@
   "group": "Isolation, jurisdiction and IaC",
   "title": "Region failover points to another country with no clearance -> Failover prevented; continuity channel engaged.",
   "status": "not_built",
-  "evidence": "There are no regional cells, cloud accounts or infrastructure-as-code in this project yet."
+  "evidence": "There is no failover to another region, so there is nothing to veto. The restore rehearsal runs on one machine (scripts/recovery_drill.py)."
  },
  {
   "source": "GHE-18",
@@ -69,7 +69,7 @@
   "group": "Isolation, jurisdiction and IaC",
   "title": "Production data copied to synthetic staging -> Data scanner rejects and quarantines.",
   "status": "partly",
-  "evidence": "A scanner flags real-looking email addresses, NHS numbers and phone numbers in seed files (test_synthetic_data.py, DEV-473). It is not yet a CI step, and it does not scan copied data."
+  "evidence": "A scanner flags real-looking email addresses, NHS numbers and phone numbers in seed, demo and robot data (test_synthetic_data.py, DEV-473), and it runs on every build as a CI step (\"Demo and robot data names no real person\", DEV-627). It scans files in the repository only: it does not scan data copied into a staging database, and nothing quarantines such a copy."
  },
  {
   "source": "GHE-18",
@@ -149,15 +149,15 @@
   "group": "Keys, access and release supply chain",
   "title": "Unapproved infrastructure drift during release -> Release held pending reconciliation.",
   "status": "not_built",
-  "evidence": "There is no build pipeline, artefact signing or key service in this project yet."
+  "evidence": "The build validates the Terraform and refuses risky settings in it (scripts/check_iac.py, test_pipeline_checks.py), and a signed country pack that drifted is announced and refuses a start (test_pack_drift.py). Nothing compares the deployed infrastructure with the code, so a change made by hand does not hold a release."
  },
  {
   "source": "GHE-18",
   "req_id": "B-10",
   "group": "Keys, access and release supply chain",
   "title": "Cloud vendor outage affects KMS -> Safe fail-closed with visible protected queue backlog.",
-  "status": "not_built",
-  "evidence": "There is no build pipeline, artefact signing or key service in this project yet."
+  "status": "partly",
+  "evidence": "When the key service cannot be reached, the cell reports itself unavailable and does not fall back to a weaker key (/readyz answers 503 with no detail, and recovers when the service does: test_health_db.py). Work that could not be sent waits in the outbox and the mail queue, whose counts the platform's status page shows (test_platform.py). There is no alert specific to a key-service outage."
  },
  {
   "source": "GHE-18",
@@ -261,7 +261,7 @@
   "group": "Backups, DR and lawful failover",
   "title": "PITR restores to time beyond actual log coverage -> Measured RPO gap reported; objective fails if out of bounds.",
   "status": "not_built",
-  "evidence": "There are no backups, restores or disaster-recovery targets in this project yet."
+  "evidence": "The database keeps 30 days of backups on AWS and point-in-time recovery on GCP (deploy/aws/database.tf, deploy/gcp/main.tf), and a restored copy is checked for what it must still hold (test_restore_check.py, scripts/recovery_drill.py). Nothing measures how far a restore fell short of the time asked for, so no recovery-point gap is reported."
  },
  {
   "source": "GHE-18",
@@ -269,7 +269,7 @@
   "group": "Backups, DR and lawful failover",
   "title": "DR target has weaker patient data residency policy -> Failover veto.",
   "status": "not_built",
-  "evidence": "There are no backups, restores or disaster-recovery targets in this project yet."
+  "evidence": "There is no disaster-recovery target in another place, so there is no failover whose data rules could be compared. The restore rehearsal runs on one machine (scripts/recovery_drill.py)."
  },
  {
   "source": "GHE-18",
@@ -277,7 +277,7 @@
   "group": "Backups, DR and lawful failover",
   "title": "Split brain DB promotion attempted -> Quorum/durable fence prevents divergent writers.",
   "status": "not_built",
-  "evidence": "There are no backups, restores or disaster-recovery targets in this project yet."
+  "evidence": "There is one primary database and no promotion step, so there is no second writer to fence off. Failover is not built."
  },
  {
   "source": "GHE-18",
@@ -348,8 +348,8 @@
   "req_id": "E-04",
   "group": "E",
   "title": "SLO set only for pod uptime -> Rejected; journey-level SLI required.",
-  "status": "partly",
-  "evidence": "The indicators measure requests answered, not whether a pod is up (test_metrics.py), but not whole user journeys."
+  "status": "met",
+  "evidence": "Beside the request-based availability and speed budgets, the Service levels page shows a whole-journey indicator: every run of the pretend user (readiness, the public lists, sign-in, token check, every five minutes over the real address) is counted, and 30 days of runs are measured against a proposed 99% target, with the failed steps and the last run shown. It is counted whether or not a request reached the server, so a pod that is up while sign-in is broken shows as a failure. It does not hold a release by itself (test_journey_indicator.py, test_synthetic_journey.py, DEV-686, browser robot 74)."
  },
  {
   "source": "GHE-18",
@@ -405,7 +405,7 @@
   "group": "F",
   "title": "Canary reports safety sentinel violation -> Deployment halts even if CPU and latency healthy.",
   "status": "not_built",
-  "evidence": "There is no release pipeline, canary or rollout control in this project yet."
+  "evidence": "A release needs the safety gate, named roles and a passing build before it reaches a server (scripts/release_gate.py, test_readiness.py, test_named_roles.py). There is no canary or staged rollout, so no live safety indicator halts a deployment."
  },
  {
   "source": "GHE-18",
@@ -469,7 +469,7 @@
   "group": "F",
   "title": "Canary exceeds capacity envelope -> Auto pause and capacity investigation.",
   "status": "not_built",
-  "evidence": "There is no release pipeline, canary or rollout control in this project yet."
+  "evidence": "Requests are rate limited per partner and per address, and a 30-day error budget holds risky releases (test_error_budget.py). There is no canary and no capacity envelope to pause one against."
  },
  {
   "source": "GHE-18",
@@ -517,7 +517,7 @@
   "group": "G",
   "title": "Cloud console outage prevents admin access -> Offline local runbook and contacts accessible.",
   "status": "partly",
-  "evidence": "Runbooks are files in the repository (docs/runbooks). There is no offline copy of contacts."
+  "evidence": "Runbooks are files in the repository (docs/runbooks), and `scripts/export_runbooks.py` writes every one of them, with the team's own on-call contacts file when given, into one plain-text offline copy that names the date and commit; runbook 11 says how to keep it on each on-call laptop and printed, and what to do while the console is down (test_offline_runbooks.py, DEV-700). The contacts file itself is the team's to write and keep outside the repository, and nothing checks that a current copy is held."
  },
  {
   "source": "GHE-18",
@@ -565,7 +565,7 @@
   "group": "H",
   "title": "Approved launch estimate multiplied by stress burst -> Cell maintains tested essential safety functions or controlled degradation.",
   "status": "not_built",
-  "evidence": "There are no capacity, cost or go-live controls in this project yet."
+  "evidence": "Rate limits and the error budget protect the service under load (test_error_budget.py). There is no launch estimate, no stress test and no statement of which safety functions must survive a burst."
  },
  {
   "source": "GHE-18",
@@ -588,8 +588,8 @@
   "req_id": "H-04",
   "group": "H",
   "title": "Regional metering records wrong currency -> FinOps aggregation quarantines inconsistent units.",
-  "status": "not_built",
-  "evidence": "There are no capacity, cost or go-live controls in this project yet."
+  "status": "partly",
+  "evidence": "Every ledger amount carries its currency and the ledger is totalled per currency, never across them (test_ledger.py, test_claim_ledger.py). There is no regional metering, and a record with the wrong currency is not quarantined by a separate check."
  },
  {
   "source": "GHE-18",
@@ -604,8 +604,8 @@
   "req_id": "H-06",
   "group": "H",
   "title": "Monitoring dashboard inaccessible to keyboard-only operator -> WCAG 2.2 AA accessibility test fails release.",
-  "status": "met",
-  "evidence": "Browser robot 10 scans every page of every app against the WCAG 2.2 AA rules and fails on any serious or critical finding. In CI the robots keep a JUnit report; the deploy step records its scans for the release's build (`manage.py record_accessibility`), and system requirement `accessibility` (G3) holds the release until every scan in a run for that exact build passed: no run, a failed or skipped scan, or a report with no scan is a no-go (DEV-626, test_accessibility_gate.py). An automated scan finds only part of the problems; a keyboard and screen-reader check by a person stays part of the G3 sign-off."
+  "status": "partly",
+  "evidence": "The accessibility scan (WCAG 2.2 AA, robot 10) passes on the Service levels page and every other page. A serious or critical finding fails the robots job, and the release gate job in the build now needs that job, so it fails too (test_journey_indicator.py, DEV-686). A person deploying by hand runs the release gate script, which does not itself rerun the scan, and a person with a screen reader and keyboard still has to test."
  },
  {
   "source": "GHE-18",

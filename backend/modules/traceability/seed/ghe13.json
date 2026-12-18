@@ -204,8 +204,8 @@
   "req_id": "T-26",
   "group": "Healthcare interoperability",
   "title": "HL7 v2 ACK updates transport receipt only, not clinical acceptance.",
-  "status": "partly",
-  "evidence": "HL7 v2 ORU results are converted to a valid FHIR bundle and an unreadable message is refused clearly (tests/test_hl7.py). Acknowledgement handling, so that an ACK updates only transport receipt, is not built."
+  "status": "met",
+  "evidence": "A lab's HL7 v2 acknowledgement says only \"received and stored, not reviewed by a clinician\"; it never changes an order, a result or a review, an unreadable or held message still gets a clean acknowledgement, a forged one gets none, and an acknowledgement coming back is never taken as a result or acceptance (test_hl7_ack.py, test_hl7.py::test_an_acknowledgement_is_never_taken_as_a_result_or_acceptance)."
  },
  {
   "source": "GHE-13",
@@ -276,16 +276,16 @@
   "req_id": "T-35",
   "group": "Idempotency and consistency",
   "title": "Network failure after outbound POST cannot automatically repeat a non-idempotent clinical order.",
-  "status": "partly",
-  "evidence": "A partner operation whose call may have arrived (timeout, lost answer, dead worker) becomes \"unknown\" and is never simply sent again: the partner is asked, and a partner that cannot promise idempotence is never resent blindly, by the worker or by a person (test_connector.py, DEV-217, DEV-223). Lab and pharmacy orders (exchange) do not go through a connector yet."
+  "status": "met",
+  "evidence": "A partner operation whose call may have arrived becomes \"unknown\" and is never simply sent again: the partner is asked, and one that cannot promise idempotence is never resent blindly (test_connector.py, DEV-217, DEV-223). A lab order sent to the lab's own system is likewise asked about when the answer is lost, goes again only with the same key, and one that may have arrived is never taken back (test_order_reconciliation.py, DEV-609)."
  },
  {
   "source": "GHE-13",
   "req_id": "T-36",
   "group": "Idempotency and consistency",
   "title": "Source query finds previously accepted order, reconciles status without duplicate order.",
-  "status": "partly",
-  "evidence": "Reconciliation asks the partner about an unknown operation and takes its answer (done, refused, or no record, which is resent only to a partner that honours our key) without a second order (test_connector.py, DEV-217). Lab and pharmacy orders (exchange) do not go through a connector yet."
+  "status": "met",
+  "evidence": "Reconciliation asks the partner about an unknown operation and takes its answer (done, refused, or no record, resent only to a partner that honours our key) without a second order, for connector operations (test_connector.py, DEV-217) and for lab orders (test_order_reconciliation.py::test_a_lost_answer_is_asked_about_never_sent_again, test_an_order_that_never_arrived_goes_again_only_with_the_same_key)."
  },
  {
   "source": "GHE-13",
@@ -324,8 +324,8 @@
   "req_id": "T-41",
   "group": "Sandbox and certification",
   "title": "Sandbox exercises synthetic patients only and cannot reach production sources or tokens.",
-  "status": "partly",
-  "evidence": "The only sandbox is the pretend partner, used in development and tests with synthetic data; it cannot be registered unless those settings allow it, and production refuses to start with it on (DEV-217, DEV-227). There is no partner-facing sandbox environment."
+  "status": "met",
+  "evidence": "The sandbox a partner developer gets holds only synthetic patients, plainly marked, and a message checker; only the developer role may open it (test_sandbox.py). The pretend partner cannot be registered unless settings allow it, and production refuses to start with it on (DEV-217, DEV-227), so neither reaches production sources or tokens."
  },
  {
   "source": "GHE-13",
@@ -333,7 +333,7 @@
   "group": "Sandbox and certification",
   "title": "Mock server produces reproducible signature/timeout/duplicate/mismatch cases.",
   "status": "met",
-  "evidence": "A partner mock server ships: `backend/tools/partner_mock.py`, standard library only (DEV-627). `serve` stands in for `POST /api/v1/partner-events` and answers exactly as Zoiko does (413, one 401 for every identity failure including a v2 audience for another region and a 5-minute clock limit, 202, 202 duplicate, 409 mismatch, 422 held); a header forces a timeout, a 503 or a 429. `send` posts signed webhooks to the partner's receiver: valid, duplicate, mismatch, bad signature, stale and unknown key, with fixed time and seed so every run is the same. Its signing is checked against Zoiko's own code (test_partner_mock.py, 20 tests)."
+  "evidence": "scripts/mock_partner.py is a mock partner that needs nothing installed. `send` plays the partner's side of the signed call and produces repeatable signature (bad and stale), duplicate, mismatch, malformed and oversized cases from a seed; `serve` plays the partner's address for Zoiko's webhooks and answers ok, error, slow (a timeout) or refusing, calls a repeated delivery a duplicate, refuses a reused id with changed content, and echoes the address check. It signs exactly as Zoiko does and every case gets the answer Zoiko really gives (test_mock_partner.py, DEV-687). It is a command-line tool, not a hosted sandbox."
  },
  {
   "source": "GHE-13",
@@ -388,8 +388,8 @@
   "req_id": "T-49",
   "group": "Observability, incident and offboarding",
   "title": "Masked audit includes actor, scope, origin, policy version, source evidence and decision outcome.",
-  "status": "partly",
-  "evidence": "Audit rows record who, what, the outcome and the access decision (which carries the rules in force). They do not record origin or source evidence."
+  "status": "met",
+  "evidence": "The audit row records who and what, the outcome and the access decision, plus the actor kind, purpose, session fingerprint, source service, build and the digest of the rules in force, and (DEV-506) the origin, the API door and a masked network fingerprint, with a reference to the evidence the decision rested on, all sealed in the hash chain, so a changed origin breaks it (test_audit_origin.py, test_audit_completeness.py, test_audit_integrity_block.py)."
  },
  {
   "source": "GHE-13",
@@ -404,8 +404,8 @@
   "req_id": "T-51",
   "group": "Observability, incident and offboarding",
   "title": "Rate limits protect regional services and preserve separately governed safety workflows.",
-  "status": "partly",
-  "evidence": "test_partner_events.py: each partner has a per-minute budget. There are no regional limits and no separate treatment for safety workflows."
+  "status": "met",
+  "evidence": "Each partner has a per-minute budget (test_partner_events.py). Every caller has address, login, customer and region caps, and safety work (moving a pathway, handling an incident) has its own budget that other traffic never uses up and customer and region caps never block (test_rate_limits.py)."
  },
  {
   "source": "GHE-13",
@@ -444,8 +444,8 @@
   "req_id": "T-56",
   "group": "Observability, incident and offboarding",
   "title": "Offboarding revokes all new transport credentials and retains mandatory evidence.",
-  "status": "partly",
-  "evidence": "test_webhooks.py, test_partner_events.py: revoking is final and keeps the history. There is no offboarding workflow."
+  "status": "met",
+  "evidence": "Offboarding ends every outside connection in one step: every partner key and webhook is revoked and its secrets destroyed, the history and evidence are kept and counted, a second run finds nothing more, and it needs a reason, the exact confirmation and a customer administrator (test_offboarding.py, DEV-594; revoking is final: test_webhooks.py, test_partner_events.py)."
  },
  {
   "source": "GHE-13",
@@ -460,8 +460,8 @@
   "req_id": "T-58",
   "group": "Clinical safety and user-facing claims",
   "title": "Clinically consequential event with missing human acknowledgment cannot close pathway.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: a workflow cannot close with an escalation still waiting for a person. 'Human acknowledgment' of a partner event is not modelled."
+  "status": "met",
+  "evidence": "A workflow cannot close with an escalation still waiting for a person (test_orchestration.py), and a result a partner delivers cannot close the pathway until a person's review naming that very result, then the hand-off, are recorded; the partner can never close it (test_partner_workflow.py::test_a_result_a_partner_delivers_cannot_close_the_pathway_without_a_person)."
  },
  {
   "source": "GHE-13",
@@ -476,8 +476,8 @@
   "req_id": "T-60",
   "group": "Clinical safety and user-facing claims",
   "title": "Mismatched or unverified patient/clinical source payload cannot enter the workflow state engine.",
-  "status": "partly",
-  "evidence": "test_partner_events.py: a mismatched or malformed message is held. Nothing connects partner messages to the workflow engine at all, so none can enter it."
+  "status": "met",
+  "evidence": "A partner message moves a workflow only from an approved partner key allowed workflow messages; a mismatched, malformed, unknown-workflow or engine-refused message is held with its reason and never enters the state engine (test_partner_workflow.py, test_partner_events.py)."
  },
  {
   "source": "GHE-13",
@@ -500,8 +500,8 @@
   "req_id": "T-63",
   "group": "Clinical safety and user-facing claims",
   "title": "Manual reconciliation UI cannot fabricate clinical attestation or erase source ambiguity.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: an administrator cannot enter a review or handoff for the owner. There is no manual reconciliation screen."
+  "status": "met",
+  "evidence": "Settling a partner operation by hand needs a note of how it was checked, refuses a patient identifier in it, keeps the earlier doubt (unknown, gave up, held), shows it as a person's word and never as the partner's, and cannot be done twice; an administrator also cannot enter a review or hand-off for the owner (test_manual_reconciliation.py, DEV-608, test_orchestration.py)."
  },
  {
   "source": "GHE-13",

@@ -60,8 +60,8 @@
   "req_id": "AT-08",
   "group": "Verification",
   "title": "Unsigned/tampered manifest rejected by cell.",
-  "status": "partly",
-  "evidence": "A pack's content has a fingerprint and approvals bind it (test_packs.py). There are no cells and no signatures, so nothing is rejected by a cell."
+  "status": "met",
+  "evidence": "A pack's content has a fingerprint and a signature from the platform's key; one marked signed by hand, changed after signing, copied from another pack or signed with another key switches nothing on (test_pack_signing.py). Every server also refuses to start while one is in that state, naming it (`manage.py pack_check`, run by both deploy tasks), and the worker announces one found later (test_pack_drift.py, DEV-489, DEV-689)."
  },
  {
   "source": "GHE-04",
@@ -157,7 +157,7 @@
   "group": "Verification",
   "title": "In-flight clinical cases are preserved with assigned local continuation on suspension.",
   "status": "met",
-  "evidence": "When booking is switched off, nothing already booked is changed or lost, and the same bookings are there when a new revision is signed; a deadline already given stands. Work in flight can still be seen, cancelled, marked attended or added to a calendar, by the patient and the clinic, while making, confirming or moving a booking is refused; the clinic's dashboard counts what is still in its hands and names its urgent contact, or says nobody is named, to carry it on (test_pack_continuity.py, test_country_deadline.py, test_capability_gate.py, DEV-644, DEV-645)."
+  "evidence": "When booking is switched off, nothing already booked is changed or lost, and the same bookings are there when a new revision is signed; a deadline already given stands. Work in flight can still be seen, cancelled, marked attended or added to a calendar, by the patient and the clinic, while making, confirming or moving a booking is refused; the clinic's dashboard counts what is still in its hands and names its urgent contact, or says nobody is named, to carry it on (test_pack_continuity.py, test_country_deadline.py, test_capability_gate.py, DEV-644, DEV-645). The same holds for messages and referrals: ones already open can still be read, a thread closed, a referral received, asked about or declined; starting a thread or a referral, replying and accepting one are refused (test_market_off_messages_referrals.py, DEV-688)."
  },
  {
   "source": "GHE-04",
@@ -204,8 +204,8 @@
   "req_id": "AT-26",
   "group": "Verification",
   "title": "Restricted country pack cannot access connector in another market.",
-  "status": "partly",
-  "evidence": "A pack for another country counts for nothing, and a real partner system needs a signed pack for the customer's country (test_capability_gate.py, test_partner_pack_gate.py)."
+  "status": "met",
+  "evidence": "A pack for another country counts for nothing (test_capability_gate.py::test_a_pack_for_another_country_counts_for_nothing), and a real partner system can be switched on for a clinic only with a signed, current pack for that clinic's own country that allows partner bookings; when the pack lapses the partner is no longer asked and staff confirm by hand (test_partner_pack_gate.py)."
  },
  {
   "source": "GHE-04",
@@ -261,7 +261,7 @@
   "group": "Verification",
   "title": "Country support and accessibility/language obligations verified for approved journey.",
   "status": "partly",
-  "evidence": "The accessibility scan passes on every page of the four apps (browser robot 10). Emails and texts can be sent in a language the patient chooses once its wording is approved (tests/test_message_locales.py); the apps themselves are English only."
+  "evidence": "The accessibility scan passes on every page of the four apps (browser robot 10). Emails and texts can be sent in a language the patient chooses once its wording is approved (tests/test_message_locales.py, test_rtl_messages.py), and the apps have a language picker and per-language screens in the patient's own script and direction, but only English is approved so far, so the picker lists one language and says so (DEV-402, DEV-628)."
  },
  {
   "source": "GHE-04",
