@@ -2851,6 +2851,7 @@ _PACK_STEPS = (
     "suspend",
     "retire",
     "revalidate",
+    "restore",
 )
 
 
@@ -2874,7 +2875,7 @@ def platform_pack_step(
         raise ZoikoError(ErrorCode.NOT_FOUND)
     body = json_body(request)
     safety = "R12" in auth.roles and "R11" not in auth.roles
-    attesting = step.startswith("approve-") or (step in ("reject", "suspend") and safety)
+    attesting = step.startswith("approve-") or (step in ("reject", "suspend", "restore") and safety)
     decision = _authorize(
         auth, "attest:platform" if attesting else "write:platform", organization_public_id=org
     )
@@ -2919,6 +2920,7 @@ def platform_pack_step(
                 "submit": jurisdiction.submit,
                 "retire": jurisdiction.retire,
                 "revalidate": jurisdiction.revalidate,
+                "restore": jurisdiction.restore_approved,
             }[step]
             done = action(
                 pack_ref=pack_id, actor_public_id=me, decision=decision, organization_ref=org
@@ -3064,6 +3066,7 @@ def platform_purposes(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                 max_age=body.get("max_age"),
                 care_operator_required=body.get("care_operator_required", False),
                 care_operator=body.get("care_operator", ""),
+                marketing_claim=body.get("marketing_claim", ""),
             )
         return JsonResponse({"purpose": made}, status=201)
     _authorize(auth, "read:platform", organization_public_id=org)

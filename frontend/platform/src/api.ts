@@ -623,7 +623,7 @@ export interface PurposeRow {
   public_id: string; capability: string; version: number; statement: string;
   classification: "administrative" | "clinical_support" | "regulated";
   intended_users: string; legal_manufacturer: string; allowed_roles?: string[]; allowed_specialties?: string[];
-  min_age?: number | null; max_age?: number | null;
+  min_age?: number | null; max_age?: number | null; marketing_claim?: string;
   care_operator_required?: boolean; care_operator?: string;
   status: "draft" | "approved" | "superseded" | "retired"; note: string; created_at: string;
   reclassifies: boolean; reviews: number; reviews_needed: number;
@@ -633,7 +633,7 @@ export const getPurposes = async () => v1<{ purposes: PurposeRow[]; capabilities
 export const proposePurpose = (body: {
   capability: string; statement: string; classification: string; intended_users: string; legal_manufacturer: string;
   rto_minutes?: number | null; allowed_roles?: string[]; allowed_specialties?: string[];
-  min_age?: number | null; max_age?: number | null;
+  min_age?: number | null; max_age?: number | null; marketing_claim?: string;
   care_operator_required?: boolean; care_operator?: string;
 }) => v1<{ purpose: PurposeRow }>("platform/purposes", { method: "POST", body: JSON.stringify(body) });
 /** The legal manufacturers a safety officer has checked; a regulated statement may name only these (GHE-08 AT05, DEV-703). */

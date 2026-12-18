@@ -91,7 +91,7 @@ def purpose_dict(p: IntendedPurpose) -> dict[str, Any]:
         "statement": p.statement, "classification": p.classification,
         "intended_users": p.intended_users, "legal_manufacturer": p.legal_manufacturer,
         "allowed_roles": p.allowed_roles, "allowed_specialties": p.allowed_specialties,
-        "min_age": p.min_age, "max_age": p.max_age,
+        "min_age": p.min_age, "max_age": p.max_age, "marketing_claim": p.marketing_claim,
         "care_operator_required": p.care_operator_required, "care_operator": p.care_operator,
         "status": p.status, "author_ref": p.author_ref, "approved_by_ref": p.approved_by_ref,
         "reclassifies": p.reclassifies, "reviews": 1 if p.first_reviewer_ref else 0,
@@ -111,6 +111,7 @@ def propose(
     allowed_roles: object = None, allowed_specialties: object = None,
     min_age: object = None, max_age: object = None,
     care_operator_required: object = False, care_operator: object = "",
+    marketing_claim: object = "",
 ) -> dict[str, Any]:
     """A new version of the statement for one capability, as a proposal. The caller has checked
     that `capability` is a real one."""
@@ -136,6 +137,9 @@ def propose(
         raise _bad("care_operator")              # AT06: a statement that needs one must name it
     if not care_operator_required:
         operator = ""                            # a name left over after unticking is dropped
+    claim = ""
+    if marketing_claim not in (None, ""):
+        claim = _text(marketing_claim, "marketing_claim", 5, 300)
     if rto_minutes is not None and (isinstance(rto_minutes, bool) or not isinstance(
             rto_minutes, int) or not 1 <= rto_minutes <= MAX_RTO_MINUTES):
         raise _bad("rto_minutes")
@@ -151,7 +155,9 @@ def propose(
             allowed_roles=sorted(set(roles)), allowed_specialties=specialties,
             min_age=lowest, max_age=highest,
             care_operator_required=care_operator_required, care_operator=operator,
-            reclassifies=approved is not None and approved.classification != classification,
+            marketing_claim=claim,
+            reclassifies=approved is not None and (
+                approved.classification != classification or approved.marketing_claim != claim),
             **_scope())
         record(actor_ref=actor_ref, action="safety.purpose_proposed", object_type="purpose",
                object_ref=row.public_id, outcome=AuditOutcome.ALLOWED,

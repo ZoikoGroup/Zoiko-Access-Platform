@@ -161,6 +161,9 @@ class IntendedPurpose(CellScopedModel):
     care_operator_required = models.BooleanField(default=False)
     care_operator = models.CharField(max_length=120, blank=True, default="")
     legal_manufacturer = models.CharField(max_length=120, blank=True, default="")
+    # GHE-08 AT02 (DEV-723): what the product is said to do in marketing. A version whose claim
+    # differs from the approved one needs the same two-reviewer review as a change of class.
+    marketing_claim = models.CharField(max_length=300, blank=True, default="")
     status = models.CharField(
         max_length=12, choices=PurposeStatus.choices, default=PurposeStatus.DRAFT)
     author_ref = models.CharField(max_length=22)

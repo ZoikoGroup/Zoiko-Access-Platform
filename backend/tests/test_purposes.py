@@ -178,3 +178,28 @@ def test_the_first_review_is_audited(world):
     with tenant_transaction(world.ctx):
         assert "safety.purpose_first_review" in set(
             AuditEvent.objects.values_list("action", flat=True))
+
+
+# ------------------------------------------------------------------ marketing claim (AT02, DEV-723)
+CLAIM = "Helps patients find the right clinic faster"
+
+
+def test_a_changed_marketing_claim_needs_two_different_safety_officers(world):
+    first = made(world, marketing_claim=CLAIM)
+    assert first["marketing_claim"] == CLAIM and first["reclassifies"] is False
+    step(world, first, "approve")
+    changed = made(world, marketing_claim="Diagnoses skin conditions from a photo")   # same class
+    assert changed["reclassifies"] is True and changed["reviews_needed"] == 2
+    one = json.loads(step(world, changed, "approve", "noor").content)["purpose"]
+    assert one["status"] == "draft"
+    assert step(world, changed, "approve", "noor").status_code == 403
+    done = json.loads(step(world, changed, "approve", "iyer").content)["purpose"]
+    assert done["status"] == "approved"
+
+
+def test_the_same_claim_again_needs_one_reviewer_and_a_claim_must_be_plain_text(world):
+    first = made(world, marketing_claim=CLAIM)
+    step(world, first, "approve")
+    assert made(world, marketing_claim=CLAIM)["reclassifies"] is False
+    for bad in ("abc", "x" * 301, "bad\x07claim", 5):
+        assert propose(world, marketing_claim=bad).status_code == 422, bad
