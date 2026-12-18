@@ -14,6 +14,9 @@ from .controls import (
 from .controls import propose as propose_control
 from .controls import verify as verify_control
 from .controls import withdraw as withdraw_control
+from .manufacturers import add as add_manufacturer
+from .manufacturers import list_all as list_manufacturers
+from .manufacturers import retire as retire_manufacturer
 from .purposes import (
     age_limits_of,
     list_purposes,
@@ -46,7 +49,7 @@ __all__ = [
     "control_in_force", "verified_controls",
     "controls_of", "propose_control", "test_status", "trace", "verify_control", "withdraw_control",
     "verified_test_refs",
-    "approve_purpose",
+    "approve_purpose", "add_manufacturer", "list_manufacturers", "retire_manufacturer",
     "list_purposes",
     "missing_for", "age_limits_of", "specialties_of", "users_of",
     "retired_for",

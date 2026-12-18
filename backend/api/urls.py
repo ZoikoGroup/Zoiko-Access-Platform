@@ -281,6 +281,8 @@ urlpatterns = [
     path("platform/customers/<str:customer_id>/sign-up", views.platform_customer_sign_up),
     path("platform/customers/<str:customer_id>/country", views.platform_customer_country),
     path("platform/purposes", views.platform_purposes),
+    path("platform/manufacturers", views.platform_manufacturers),
+    path("platform/manufacturers/<str:manufacturer_id>/retire", views.platform_manufacturer_retire),
     path("platform/purposes/<str:purpose_id>/<str:step>", views.platform_purpose_step),
     path("platform/partner-checks", views.platform_partner_checks),
     path(

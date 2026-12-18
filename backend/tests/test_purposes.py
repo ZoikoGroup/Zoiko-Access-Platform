@@ -45,6 +45,13 @@ def step(w, purpose, name, who="iyer", **body):
     return call(w, "POST", f"platform/purposes/{purpose['public_id']}/{name}", body, who)
 
 
+def register(w, name="Example Devices Ltd", who="iyer"):
+    """A safety officer puts a checked legal manufacturer on the register (GHE-08 AT05)."""
+    r = call(w, "POST", "platform/manufacturers", {"name": name}, who)
+    assert r.status_code == 201, r.content
+    return json.loads(r.content)["manufacturer"]
+
+
 def listing(w, who="sam"):
     r = call(w, "GET", "platform/purposes", who=who)
     assert r.status_code == 200, r.content
@@ -87,6 +94,8 @@ def test_a_regulated_capability_needs_a_named_legal_manufacturer_to_be_approved(
     assert step(world, bare, "approve").status_code == 422                  # AT05
     named = made(world, capability="booking", classification="regulated",
                  legal_manufacturer="Example Devices Ltd")
+    assert step(world, named, "approve").status_code == 422                 # not on the register
+    register(world)
     assert step(world, named, "approve").status_code == 200
 
 
@@ -129,6 +138,7 @@ def approved_first(w, capability="booking"):
 
 def test_a_change_of_class_needs_two_different_safety_officers(world):
     approved_first(world)                                             # administrative
+    register(world)
     changed = made(world, classification="regulated", legal_manufacturer="Example Devices Ltd")
     assert changed["reclassifies"] is True and changed["reviews_needed"] == 2
     first = json.loads(step(world, changed, "approve", "noor").content)["purpose"]

@@ -86,6 +86,30 @@ class PurposeStatus(models.TextChoices):
     RETIRED = "retired", "Withdrawn"
 
 
+class ManufacturerStatus(models.TextChoices):
+    ACTIVE = "active", "On the register"
+    RETIRED = "retired", "Taken off the register"
+
+
+class LegalManufacturer(CellScopedModel):
+    """A legal manufacturer a safety officer has checked (GHE-08 AT05, DEV-703). A regulated
+    capability may be approved only with a name on this register. Never deleted."""
+
+    name = models.CharField(max_length=120)
+    key = models.CharField(max_length=120)           # the name lower-cased: one entry per name
+    status = models.CharField(
+        max_length=8, choices=ManufacturerStatus.choices, default=ManufacturerStatus.ACTIVE)
+    added_by_ref = models.CharField(max_length=22)
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["tenant_id", "key"],
+                                    condition=models.Q(status="active"),
+                                    name="manufacturer_one_active"),
+        ]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="manufacturer_scope_idx")]
+
+
 class IntendedPurpose(CellScopedModel):
     """A written statement of what one capability is for (GHE-08 AT01, AT05, AT07; DEV-184).
 

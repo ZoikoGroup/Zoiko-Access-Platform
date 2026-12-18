@@ -634,6 +634,13 @@ export const proposePurpose = (body: {
   rto_minutes?: number | null; allowed_roles?: string[]; allowed_specialties?: string[];
   min_age?: number | null; max_age?: number | null;
 }) => v1<{ purpose: PurposeRow }>("platform/purposes", { method: "POST", body: JSON.stringify(body) });
+/** The legal manufacturers a safety officer has checked; a regulated statement may name only these (GHE-08 AT05, DEV-703). */
+export interface ManufacturerRow { public_id: string; name: string; status: "active" | "retired"; created_at: string }
+export const getManufacturers = () => v1<{ manufacturers: ManufacturerRow[]; can_decide: boolean }>("platform/manufacturers");
+export const addManufacturer = (name: string) =>
+  v1<{ manufacturer: ManufacturerRow }>("platform/manufacturers", { method: "POST", body: JSON.stringify({ name }) });
+export const retireManufacturer = (id: string) =>
+  v1<{ manufacturer: ManufacturerRow }>(`platform/manufacturers/${encodeURIComponent(id)}/retire`, { method: "POST", body: "{}" });
 export const purposeStep = (id: string, step: "approve" | "retire", reason = "") =>
   v1<{ purpose: PurposeRow }>(`platform/purposes/${encodeURIComponent(id)}/${step}`, {
     method: "POST", body: JSON.stringify({ reason }),

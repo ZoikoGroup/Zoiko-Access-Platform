@@ -3087,6 +3087,34 @@ def platform_purpose_step(
     return JsonResponse({"purpose": made})
 
 
+@endpoint("GET", "POST")
+def platform_manufacturers(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: the register of legal manufacturers (support and safety staff read it). POST {name}: a
+    safety officer adds one they have checked (GHE-08 AT05, DEV-703)."""
+    if request.method == "POST":
+        _safety_officer(auth)
+        body = json_body(request)
+        with tenant_transaction():
+            made = safety.add_manufacturer(body.get("name"), actor_ref=auth.actor_public_id)
+        return JsonResponse({"manufacturer": made}, status=201)
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    with tenant_transaction():
+        rows = safety.list_manufacturers()
+    return JsonResponse({"manufacturers": rows, "can_decide": "R12" in auth.roles})
+
+
+@endpoint("POST")
+def platform_manufacturer_retire(
+    request: HttpRequest, auth: trust.Authenticated, manufacturer_id: str
+) -> HttpResponse:
+    """A safety officer takes a name off the register. Statements already approved stay."""
+    _safety_officer(auth)
+    with tenant_transaction():
+        made = safety.retire_manufacturer(manufacturer_id, actor_ref=auth.actor_public_id)
+    return JsonResponse({"manufacturer": made})
+
+
 @endpoint("GET")
 def platform_hazards(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """The hazard register (support and safety staff read it). Seeded hazards appear on use."""

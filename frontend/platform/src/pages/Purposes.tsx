@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, getPurposes, proposePurpose, purposeStep, type PurposeRow } from "../api";
+import { addManufacturer, ApiError, getManufacturers, getPurposes, proposePurpose, purposeStep, retireManufacturer, type ManufacturerRow, type PurposeRow } from "../api";
 import { Card, Pill } from "../ui";
 
 import { t, translated } from "@shared/i18n";
@@ -28,6 +28,8 @@ function friendly(e: unknown): string {
 export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDecide: boolean }) {
   const [rows, setRows] = useState<PurposeRow[] | null>(null);
   const [caps, setCaps] = useState<string[]>([]);
+  const [makers, setMakers] = useState<ManufacturerRow[]>([]);
+  const [maker, setMaker] = useState("");
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,7 +37,7 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
   const [reason, setReason] = useState<{ id: string; value: string } | null>(null);
 
   const load = useCallback(async () => {
-    try { const r = await getPurposes(); setRows(r.purposes); setCaps(r.capabilities); setError(""); }
+    try { const r = await getPurposes(); setRows(r.purposes); setCaps(r.capabilities); setMakers((await getManufacturers()).manufacturers); setError(""); }
     catch (e) { setError(friendly(e)); setRows([]); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -75,12 +77,28 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
               <label>{t("plat.purposes.specialties")}<input maxLength={400} value={form.specialties} aria-describedby="spec-hint" onChange={(e) => setForm({ ...form, specialties: e.target.value })} /><small id="spec-hint">{t("plat.purposes.specialtiesHint")}</small></label>
               <label>{t("plat.purposes.minAge")}<input type="number" min={0} max={120} value={form.min_age} aria-describedby="age-hint" onChange={(e) => setForm({ ...form, min_age: e.target.value })} /></label>
               <label>{t("plat.purposes.maxAge")}<input type="number" min={0} max={120} value={form.max_age} aria-describedby="age-hint" onChange={(e) => setForm({ ...form, max_age: e.target.value })} /><small id="age-hint">{t("plat.purposes.ageHint")}</small></label>
-              <label>{t("plat.purposes.legalManufacturerNeededTo")}<input maxLength={120} value={form.legal_manufacturer} onChange={(e) => setForm({ ...form, legal_manufacturer: e.target.value })} /></label>
+              <label>{t("plat.purposes.legalManufacturerNeededTo")}<input list="makers" maxLength={120} value={form.legal_manufacturer} onChange={(e) => setForm({ ...form, legal_manufacturer: e.target.value })} /></label>
               <label>{t("plat.purposes.rto")}<input type="number" min={1} max={10080} value={form.rto} required={form.classification === "clinical_support" || form.classification === "regulated"} onChange={(e) => setForm({ ...form, rto: e.target.value })} /></label>
               <div><button className="btn" type="submit" disabled={busy}>{t("plat.egress.propose")}</button></div>
             </form>
           </Card>
         )}
+        <Card title={t("plat.purposes.manufacturers")}>
+          <p className="sub">{t("plat.purposes.manufacturersIntro")}</p>
+          <datalist id="makers">{makers.filter((m) => m.status === "active").map((m) => <option key={m.public_id} value={m.name} />)}</datalist>
+          {makers.length === 0 ? <div className="empty">{t("plat.purposes.noManufacturers")}</div> : makers.map((m) => (
+            <div key={m.public_id} className="appt"><div className="info">
+              <b>{m.name} {m.status === "retired" && <Pill kind="bad">{t("plat.purposes.takenOff")}</Pill>}</b>
+              {canDecide && m.status === "active" && <span className="form-row"><button className="btn ghost" disabled={busy} aria-label={t("plat.purposes.retireManufacturer", { name: m.name })} onClick={() => void run(() => retireManufacturer(m.public_id), t("plat.purposes.manufacturerRetired"))}>{t("plat.purposes.takeOff")}</button></span>}
+            </div></div>
+          ))}
+          {canDecide && (
+            <form className="profile-form" onSubmit={(e) => { e.preventDefault(); void run(() => addManufacturer(maker), t("plat.purposes.manufacturerAdded"), () => setMaker("")); }}>
+              <label>{t("plat.purposes.manufacturerName")}<input maxLength={120} value={maker} onChange={(e) => setMaker(e.target.value)} required /></label>
+              <div><button className="btn" type="submit" disabled={busy || maker.trim().length < 2}>{t("plat.purposes.addManufacturer")}</button></div>
+            </form>
+          )}
+        </Card>
         <Card title={t("plat.purposes.statements")}>
           {error && <div className="error" role="alert">{error}</div>}
           {done && <div className="success" role="status">{done}</div>}

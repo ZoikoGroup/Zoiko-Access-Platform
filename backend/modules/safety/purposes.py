@@ -15,6 +15,7 @@ from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from modules.evidence.api import AuditOutcome, record
 
+from . import manufacturers
 from .models import Classification, IntendedPurpose, PurposeStatus
 
 
@@ -163,8 +164,9 @@ def approve(ref: str, *, actor_ref: str) -> dict[str, Any]:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         if actor_ref == row.author_ref:
             raise ZoikoError(ErrorCode.POLICY_DENIED)            # nobody approves their own text
-        if row.classification == Classification.REGULATED and not row.legal_manufacturer:
-            raise _bad("legal_manufacturer")                      # AT05
+        if row.classification == Classification.REGULATED and not manufacturers.is_registered(
+                row.legal_manufacturer):
+            raise _bad("legal_manufacturer")                      # AT05: a checked name
         if row.reclassifies:                                      # AT02: two different reviewers
             if not row.first_reviewer_ref:
                 row.first_reviewer_ref = actor_ref
