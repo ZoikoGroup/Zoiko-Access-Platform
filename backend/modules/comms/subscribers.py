@@ -18,6 +18,7 @@ from foundation.outbox import PublishedEvent
 from foundation.texts import queue_text
 from foundation.timeutil import utc_now
 from modules.catalog import api as catalog
+from modules.clinicalnote import api as clinicalnote
 from modules.consent import api as consent
 from modules.messaging import api as messaging
 from modules.referral import api as referral
@@ -72,12 +73,13 @@ _EMAIL_HEADLINE = {
     "claim_consent": "A claim is waiting for your agreement.",
     "clinic_notice": "Your clinic has posted a notice for you.",       # TC16, DEV-433
     "partner_notice": "A service handling one of your requests has a message for you.",  # TC57
+    "follow_up_reminder": "Your doctor asked you to book a visit.",                      # DEV-695
 }
 
 
 # Only these wait for the end of the patient's quiet hours (DEV-181). A cancelled, moved or
 # confirmed appointment, a message from the clinic and a reviewed result go out at once.
-_ROUTINE = frozenset({"booking_reminder", "clinic_notice"})
+_ROUTINE = frozenset({"booking_reminder", "clinic_notice", "follow_up_reminder"})
 
 
 def _deceased(person_ref: str) -> bool:
@@ -381,6 +383,38 @@ def on_partner_notice(event: PublishedEvent) -> None:
         _email_the_patient(person, "partner_notice")
 
 
+FOLLOW_UP_CONSUMER = "comms.follow_up_notifier"
+
+
+def on_note_event(event: PublishedEvent) -> None:
+    """DEV-695: remind the patient to book the follow-up their doctor asked for. It says the date,
+    the service and the clinic, never the doctor's reason. Like an appointment reminder it needs
+    the patient's yes to reminders and waits out their quiet hours."""
+    if event.event_type != "note.follow_up_due.v1":
+        return
+    found = clinicalnote.latest_reminded_follow_up(
+        str(event.payload.get("person_ref", "")), str(event.payload.get("organization_ref", "")))
+    if found is None:
+        return                                   # closed or replaced since: nothing to say
+    person = found["person"]
+    if not consent.is_granted(person, REMINDER_PURPOSE):
+        return
+    org = (trust.get_organization(found["organization"]) or {}).get("name", "your clinic")
+    service = ""
+    if found["service"]:
+        try:
+            service = catalog.get_service(found["service"])["name"]
+        except ZoikoError:
+            service = ""
+    day = dt.date.fromisoformat(found["due_date"]).strftime("%a %d %b %Y")
+    what = service or "a visit"                 # "for Orthopaedics" or "for a visit"
+    if _notify(person_ref=person, kind="follow_up_reminder", title="Book your follow-up visit",
+               body=(f"Your doctor at {org} asked you to come back around {day} for {what}. "
+                     "Open My Notes to book it, or contact the clinic.")[:300],
+               source_event_id=event.event_id) is not None:
+        _email_the_patient(person, "follow_up_reminder")
+
+
 WAITLIST_CONSUMER = "comms.waitlist_notifier"
 
 
@@ -494,6 +528,8 @@ def register_subscribers() -> None:
         subscribe(PARTNER_NOTICE_CONSUMER, "integration.partner_notice", on_partner_notice)
     if not any(s.consumer == CLAIM_CONSUMER for s in subscriptions()):
         subscribe(CLAIM_CONSUMER, "claim.", on_claim_event)
+    if not any(s.consumer == FOLLOW_UP_CONSUMER for s in subscriptions()):
+        subscribe(FOLLOW_UP_CONSUMER, "note.", on_note_event)                 # DEV-695
     if not any(s.consumer == ERASE_CONSUMER for s in subscriptions()):
         subscribe(ERASE_CONSUMER, "reference.", on_reference_event)
 

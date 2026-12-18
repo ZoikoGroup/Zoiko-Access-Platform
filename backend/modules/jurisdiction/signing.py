@@ -77,6 +77,22 @@ def sign(pack: CountryPack) -> None:
     pack.signature = base64.b64encode(_private_key().sign(_body(pack, kid))).decode()
 
 
+SIGNED_FIELDS = ("pack_ref", "country", "service", "revision", "manifest")
+
+
+def copy_of(pack: CountryPack) -> dict[str, Any]:
+    """The fields a signature covers, as they are now (F-02, DEV-687)."""
+    return {name: getattr(pack, name) for name in SIGNED_FIELDS}
+
+
+def restore(pack: CountryPack, copy: dict[str, Any]) -> None:
+    """Put the signed fields back from a copy (the caller saves it)."""
+    for name in SIGNED_FIELDS:
+        setattr(pack, name, copy[name])
+    pack.content_hash = fingerprint(pack.pack_ref, pack.country, pack.service, pack.revision,
+                                    pack.manifest)
+
+
 def is_valid(pack: CountryPack) -> bool:
     """True only when this exact row carries a good signature from the key in use."""
     if not pack.signature or pack.signing_key_id != key_id():

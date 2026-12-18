@@ -31,10 +31,18 @@ APPS = {
 
 # (app, label, organization, login, password)
 ACCOUNTS = [
-    ("staff", "Clinic administrator", "Demo Clinic", "clinicadmin@example.org", "demo@123"),
-    ("staff", "Receptionist", "Demo Clinic", "reception@example.org", "demo@123"),
-    ("patient", "Patient", "Demo Clinic", "patient@example.org", "demo@123"),
-    ("doctor", "Doctor", "Demo Clinic", "venkydoctor@example.org", "demo@123"),
+    # the demo people (scripts/seed_venky_demo.py)
+    ("staff", "Receptionist Ashraf", "Demo Clinic", "ashraf@example.org", "demo@123"),
+    ("staff", "Clinic administrator", "Demo Clinic", "admin@example.org", "demo@123"),
+    ("patient", "Patient Venky", "Demo Clinic", "venky@example.org", "demo@123"),
+    ("doctor", "Dr Kavya", "Demo Clinic", "kavya@example.org", "demo@123"),
+    ("partners", "Lab technician Bhanu", "Demo Lab", "bhanu@example.org", "demo@123"),
+    ("partners", "Lab technician Spandana", "Demo Lab", "spandana@example.org", "demo@123"),
+    ("partners", "Lab technician Kumar", "Demo Lab", "kumar@example.org", "demo@123"),
+    ("partners", "Lab technician Akhila", "Demo Lab", "akhila@example.org", "demo@123"),
+    ("partners", "Lab technician Amith", "Demo Lab", "amith@example.org", "demo@123"),
+    ("partners", "Lab technician Ankitha", "Demo Lab", "ankitha@example.org", "demo@123"),
+    ("partners", "Pharmacist", "Demo Pharmacy", "pharmacist@example.org", "demo@123"),
     ("platform", "Support (asks)", "Zoiko Platform", "vikram@zoiko.example", "Demo-Pass-2026!"),
     ("platform", "Support (approves)", "Zoiko Platform", "priya@zoiko.example", "Demo-Pass-2026!"),
     ("platform", "Safety officer (assesses hazards)", "Zoiko Platform", "iyer@zoiko.example", "Demo-Pass-2026!"),

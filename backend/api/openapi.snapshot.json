@@ -2822,6 +2822,9 @@
       "application/json": {
        "schema": {
         "properties": {
+         "follow_up_note": {
+          "type": "string"
+         },
          "person": {
           "type": "string"
          },
@@ -3326,6 +3329,100 @@
      }
     ],
     "summary": "booking confirm"
+   }
+  },
+  "/bookings/{booking_id}/doctor": {
+   "post": {
+    "operationId": "post_booking_doctor",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "booking_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "doctor": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "doctor"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "booking": {}
+         },
+         "required": [
+          "booking"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Reception chooses or changes the doctor of a booking that has not started (DEV-688): body     {\"doctor\": <a doctor's public id>}. The booking moves to that doctor's schedule."
    }
   },
   "/bookings/{booking_id}/history": {
@@ -6262,11 +6359,14 @@
         "properties": {
          "body": {},
          "diagnoses": {},
+         "follow_up": {},
+         "follows_up": {},
          "medications": {},
          "note_date": {},
          "patient": {
           "type": "string"
-         }
+         },
+         "vitals": {}
         },
         "required": [
          "patient"
@@ -6678,9 +6778,11 @@
         "properties": {
          "body": {},
          "diagnoses": {},
+         "follow_up": {},
          "hidden": {},
          "medications": {},
-         "reason": {}
+         "reason": {},
+         "vitals": {}
         },
         "type": "object"
        }
@@ -10349,6 +10451,7 @@
       "application/json": {
        "schema": {
         "properties": {
+         "message": {},
          "version": {}
         },
         "type": "object"
@@ -28546,6 +28649,64 @@
     "summary": "Attempts to pay this clinic's invoices through a provider (?invoice= for one invoice)."
    }
   },
+  "/staff/billing/payments-to-reconcile": {
+   "get": {
+    "operationId": "get_staff_billing_payments_to_reconcile",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "after_hours": {},
+          "payments": {}
+         },
+         "required": [
+          "after_hours",
+          "payments"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "For finance: online payments still pending or unknown a day after they started, to settle     with the provider by hand (G-03, DEV-685). The bill stays open meanwhile."
+   }
+  },
   "/staff/booking-system": {
    "get": {
     "operationId": "get_staff_booking_system",
@@ -31868,6 +32029,155 @@
      }
     ],
     "summary": "Clinic staff discards, requests a resend for, or retries (DEV-338) a held FHIR message."
+   }
+  },
+  "/staff/follow-ups": {
+   "get": {
+    "operationId": "get_staff_follow_ups",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "follow_ups": {},
+          "reasons": {},
+          "today": {}
+         },
+         "required": [
+          "follow_ups",
+          "reasons",
+          "today"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "DEV-694: follow-ups the clinic's doctors asked for that are due within a week or overdue,     and not yet booked at this clinic (for the service named, else any) after the visit, nor closed     by the"
+   }
+  },
+  "/staff/follow-ups/{note_id}/close": {
+   "post": {
+    "operationId": "post_staff_follow_up_close",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "note_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "reason": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "closed": {}
+         },
+         "required": [
+          "closed"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "DEV-694: {reason}: the desk closes a follow-up that will not be booked here. Staff only."
    }
   },
   "/staff/forecast": {

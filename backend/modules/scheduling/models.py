@@ -77,6 +77,9 @@ class Booking(CellScopedModel):
     pending_change = models.CharField(max_length=10, blank=True, default="")
     # The booking this one replaced, when the patient or the clinic moved an appointment.
     rescheduled_from_ref = models.CharField(max_length=22, blank=True, default="")
+    # The visit note whose follow-up this booking is (DEV-697): checked when booked, kept when
+    # the booking moves. Empty for an ordinary booking.
+    follow_up_note_ref = models.CharField(max_length=64, blank=True, default="")
     reminder_sent_at = models.DateTimeField(null=True, blank=True)   # the patient was reminded
     # When the clinic confirmed a REQUESTED booking (empty for older bookings and for a move
     # that staff made already confirmed): used for response-time reports.

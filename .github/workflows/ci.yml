@@ -88,6 +88,9 @@ jobs:
       - name: Cost tags carry no patient data (DEV-462)
         working-directory: .
         run: python scripts/check_cost_tags.py
+      - name: Outbound internet rules are approved in writing (DEV-686)
+        working-directory: .
+        run: python scripts/check_egress.py
       - name: Demo and robot data names no real person (DEV-627)
         working-directory: .
         run: python scripts/check_synthetic_data.py

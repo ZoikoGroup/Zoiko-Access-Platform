@@ -1,3 +1,5 @@
+import type { Vitals } from "@shared/Vitals";
+import type { FollowUp } from "@shared/FollowUp";
 import type { HandoffSummary } from "@shared/ResultHandoff";
 import type { AttachmentRef } from "@shared/Attachments";
 // Shapes returned by the backend's /api/v1/clinician endpoints.
@@ -17,6 +19,7 @@ export interface Appointment {
   local_zone: string;
   attendance: "attended" | "no_show" | null;   // set by the clinic after the visit time
   patient_name?: string | null;
+  follow_up_note?: string | null; follow_up_of?: string | null;   // DEV-697: follow-up of that visit
 }
 
 export interface Note {
@@ -27,6 +30,11 @@ export interface Note {
   identity_check_open?: boolean;
   diagnoses?: Diagnosis[]; has_diagnoses?: boolean;
   medications?: Medication[]; has_medications?: boolean;
+  vitals?: Vitals; has_vitals?: boolean;
+  follow_up?: FollowUp; has_follow_up?: boolean;
+  follows_up?: string | null; follows_up_date?: string | null;     // DEV-698
+  followed_up_by?: { id: string; note_date: string }[];
+  organization?: string;
   attachments?: NoteAttachment[]; has_attachments?: boolean;
   signed_at: string | null; created_at: string; body?: string;
   addenda?: { id: string; author: string; added_at: string; body: string }[];
@@ -111,6 +119,7 @@ export interface ResultSummary {
   id: string; flag: string; summary: string; result_ref: string; delivered_at: string | null;
   version?: number; correction?: string | null; earlier?: ResultVersion[]; values?: ResultValue[];
   preliminary?: boolean;
+  patient_message?: string | null; patient_message_version?: number | null;   // DEV-696
 }
 
 /** A coded diagnosis on a visit note (DEV-344): a SNOMED CT concept, its words and a status. */

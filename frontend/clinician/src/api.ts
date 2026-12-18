@@ -1,5 +1,7 @@
 import { noteReadOnly, readOnlyMessage } from "@shared/readOnly";
 import type { ResultHandoffData } from "@shared/ResultHandoff";
+import type { Vitals } from "@shared/Vitals";
+import type { FollowUp } from "@shared/FollowUp";
 import { ssoRequiredMessage } from "@shared/ssoRequired";
 import type { NewQualification, Privilege, Qualification } from "@shared/Qualifications";
 import type { PushApi, PushState } from "@shared/PushCard";
@@ -190,11 +192,14 @@ export const getMyCredentials = () =>
 export const addQualification = (q: NewQualification) =>
   v1<unknown>("clinician/qualifications", { method: "POST", body: JSON.stringify(q) });
 export const getPartnerRequests = async () => (await v1<{ requests: PartnerRequest[] }>("exchange/requests")).requests;
+/** One patient's requests, for the episode view (DEV-699). */
+export const getPatientRequests = async (person: string) =>
+  (await v1<{ requests: PartnerRequest[] }>(`exchange/requests?patient=${encodeURIComponent(person)}`)).requests;
 export const getPartnerRequestsPage = (cursor?: string | null) =>
   v1<{ requests: PartnerRequest[]; next_cursor?: string | null }>(pagePath("exchange/requests", cursor));
 /** Mark a result reviewed, naming the version the doctor read: any other version is refused (DEV-373). */
-export const reviewPartnerResult = (id: string, version: number) =>
-  v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ version }) });
+export const reviewPartnerResult = (id: string, version: number, message = "") =>
+  v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ version, ...(message.trim() ? { message: message.trim() } : {}) }) });
 /** The follow-up of a reviewed result, handed on to a colleague who accepts it (DEV-615). */
 export const getResultHandoffs = (id: string) => v1<ResultHandoffData>(`exchange/requests/${encodeURIComponent(id)}/handoff`);
 export const handOnResult = (id: string, body: { to: string; fallback: string; note: string }) =>
@@ -356,7 +361,7 @@ export async function clearDisplayName(): Promise<void> {
 export const getNotes = async (patient: string) =>
   (await v1<{ notes: Note[] }>(`clinician/notes?patient=${encodeURIComponent(patient)}`)).notes;
 export const getNote = async (id: string) => (await v1<{ note: Note }>(`clinician/notes/${encodeURIComponent(id)}`)).note;
-export const createNote = async (patient: string, note_date: string, body: string, diagnoses?: Diagnosis[], medications?: Medication[]) =>
+export const createNote = async (patient: string, note_date: string, body: string, diagnoses?: Diagnosis[], medications?: Medication[], follows_up?: string) =>
   (await v1<{ note: Note }>("clinician/notes", {
     method: "POST",
     body: JSON.stringify({
@@ -365,15 +370,18 @@ export const createNote = async (patient: string, note_date: string, body: strin
       body,
       ...(diagnoses ? { diagnoses } : {}),
       ...(medications ? { medications } : {}),
+      ...(follows_up ? { follows_up } : {}),
     }),
   })).note;
-export const editNote = async (id: string, body: string, diagnoses?: Diagnosis[], medications?: Medication[]) =>
+export const editNote = async (id: string, body: string, diagnoses?: Diagnosis[], medications?: Medication[], vitals?: Vitals, follow_up?: FollowUp) =>
   (await v1<{ note: Note }>(`clinician/notes/${encodeURIComponent(id)}/edit`, {
     method: "POST",
     body: JSON.stringify({
       body,
       ...(diagnoses ? { diagnoses } : {}),
       ...(medications ? { medications } : {}),
+      ...(vitals ? { vitals } : {}),
+      ...(follow_up ? { follow_up } : {}),
     }),
   })).note;
 export const signNote = async (id: string) =>

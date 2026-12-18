@@ -333,6 +333,7 @@ def booking_dict(booking: Booking) -> dict[str, Any]:
         "person_ref": booking.person_ref, "booked_by_ref": booking.booked_by_ref,
         "created_at": booking.created_at.isoformat(), "slot": slot_dict(booking.slot),
         "rescheduled_from_ref": booking.rescheduled_from_ref,
+        "follow_up_note_ref": booking.follow_up_note_ref,
         "attendance": booking.attendance,
         "cancel_reason": booking.cancel_reason,
         "pending_change": booking.pending_change,
@@ -355,8 +356,10 @@ def book(
     actor_public_id: str,
     decision: policy.Decision,
     clock: Clock | None = None,
+    follow_up_note_ref: str = "",
 ) -> dict[str, Any]:
-    """Request a booking on an open slot for a patient. Needs a policy receipt."""
+    """Request a booking on an open slot for a patient. Needs a policy receipt.
+    `follow_up_note_ref`: the note whose follow-up this is, already checked by the caller."""
     with transaction.atomic():
         # Lock the slot row so two people booking it at once are taken one after the other.
         slot = Slot.objects.select_for_update().filter(public_id=slot_ref, **_scope()).first()
@@ -373,7 +376,8 @@ def book(
         try:
             with transaction.atomic():
                 booking = Booking.objects.create(
-                    slot=slot, person_ref=person_ref, booked_by_ref=actor_public_id)
+                    slot=slot, person_ref=person_ref, booked_by_ref=actor_public_id,
+                    follow_up_note_ref=follow_up_note_ref)
         except IntegrityError:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION) from None  # someone else got it
         trust.link_person_to_site(person_ref, slot.organization_ref, "booking")
@@ -424,6 +428,48 @@ def confirm(
                   state_to=booking.status, source=side_of(decision.role_code),
                   actor_ref=actor_public_id)
         _finish_move(booking, actor_public_id, side_of(decision.role_code))
+        return booking_dict(booking)
+
+
+def assign_doctor(
+    *, booking_ref: str, provider_ref: str, actor_public_id: str, decision: policy.Decision,
+    clock: Clock | None = None,
+) -> dict[str, Any]:
+    """Reception chooses or changes the doctor of a booking that has not started (DEV-688). The
+    doctor must hold a care role at the clinic, and may not already be booked at that time (the
+    database refuses it: 409). A confirmed booking gives the new doctor the care link a confirmed
+    appointment gives; the earlier doctor's link runs out as it would have."""
+    with transaction.atomic():
+        booking = _own_booking(booking_ref)
+        slot = Slot.objects.select_for_update().get(pk=booking.slot_id)
+        policy.check_receipt(
+            decision, actor_public_id=actor_public_id, operation=WRITE_BOOKING,
+            organization_public_id=slot.organization_ref, subject_ref=booking.person_ref,
+        )
+        if decision.role_code not in CONFIRMING_ROLES:
+            raise ZoikoError(ErrorCode.POLICY_DENIED)
+        if booking.status not in (BookingStatus.REQUESTED, BookingStatus.CONFIRMED) \
+                or slot.starts_at <= utc_now(clock):
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)       # cancelled, or already started
+        if not provider_ref or not trust.is_clinician_at(provider_ref, slot.organization_ref):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["doctor"])
+        if slot.provider_ref == provider_ref:
+            return booking_dict(booking)                        # repeating is harmless
+        slot.provider_ref = provider_ref
+        try:
+            with transaction.atomic():
+                slot.save(update_fields=["provider_ref"])
+        except IntegrityError:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION) from None   # busy at that time
+        booking.slot = slot
+        booking.entity_version += 1
+        booking.save(update_fields=["entity_version", "updated_at"])
+        _audit(actor_public_id, "booking.doctor_assigned", "booking", booking.public_id)
+        if booking.status == BookingStatus.CONFIRMED:
+            _link_doctor(booking, actor_public_id)
+        log_event(booking, "doctor_assigned", state_from=booking.status,
+                  state_to=booking.status, source=side_of(decision.role_code),
+                  actor_ref=actor_public_id, related_ref=provider_ref)
         return booking_dict(booking)
 
 
@@ -653,7 +699,8 @@ def _ask_to_move(
         with transaction.atomic():
             new = Booking.objects.create(
                 slot=slot, person_ref=old.person_ref, booked_by_ref=actor_ref,
-                rescheduled_from_ref=old.public_id, status=BookingStatus.REQUESTED)
+                rescheduled_from_ref=old.public_id, status=BookingStatus.REQUESTED,
+                follow_up_note_ref=old.follow_up_note_ref)
     except IntegrityError:
         raise ZoikoError(ErrorCode.CONFLICT_VERSION) from None      # someone took that time
     old.pending_change = "rebook"
@@ -721,7 +768,8 @@ def reschedule(
                 new = Booking.objects.create(
                     slot=slot, person_ref=old.person_ref, booked_by_ref=actor_public_id,
                     rescheduled_from_ref=origin.public_id if origin else old.public_id,
-                    status=BookingStatus.CONFIRMED if keep_confirmed else BookingStatus.REQUESTED)
+                    status=BookingStatus.CONFIRMED if keep_confirmed else BookingStatus.REQUESTED,
+                    follow_up_note_ref=old.follow_up_note_ref)
         except IntegrityError:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION) from None  # someone took it: undo all
         _audit(actor_public_id, "booking.reschedule", "booking", new.public_id)
@@ -827,10 +875,17 @@ def get_booking(booking_ref: str) -> dict[str, Any]:
     return booking_dict(_own_booking(booking_ref))
 
 
+RECENT_PAST = dt.timedelta(days=1)   # yesterday's still counts as current: attendance is marked
+
+
 def list_bookings(
-    *, person_refs: list[str] | None = None, organization_ref: str = "", limit: int = 100
+    *, person_refs: list[str] | None = None, organization_ref: str = "", limit: int = 100,
+    clock: Clock | None = None,
 ) -> list[dict[str, Any]]:
-    """Bookings for these patients and/or this organization. The caller has authorized each."""
+    """Bookings for these patients and/or this organization, oldest first. The caller has
+    authorized each. Current and upcoming ones come first, so a clinic or patient with many old
+    bookings still sees today's and the next ones (DEV-689); any room left is filled with the most
+    recent past ones."""
     rows = Booking.objects.select_related("slot").filter(**_scope())
     if person_refs is not None and organization_ref:
         rows = rows.filter(
@@ -841,7 +896,45 @@ def list_bookings(
         rows = rows.filter(slot__organization_ref=organization_ref)
     else:
         return []
-    return [booking_dict(b) for b in rows.order_by("slot__starts_at")[: max(1, min(limit, 200))]]
+    cap = max(1, min(limit, 200))
+    since = utc_now(clock) - RECENT_PAST
+    current = list(rows.filter(slot__starts_at__gte=since).order_by("slot__starts_at")[:cap])
+    room = cap - len(current)
+    past = list(rows.filter(slot__starts_at__lt=since).order_by("-slot__starts_at")[:room]) \
+        if room > 0 else []
+    return [booking_dict(b) for b in [*reversed(past), *current]]
+
+
+def visits_since(
+    organization_ref: str, person_refs: list[str], since: dt.date
+) -> list[dict[str, str]]:
+    """Wanted bookings (requested or confirmed) at this clinic for these patients on or after a
+    day (UTC): person, service, start, and "missed" ("1" when the clinic recorded that the patient
+    did not come, else ""). Shows whether a follow-up was booked (DEV-694), and whether that
+    booked visit was then missed, so it counts as not booked (DEV-702)."""
+    if not person_refs:
+        return []
+    start = dt.datetime.combine(since, dt.time(0, 0), tzinfo=dt.timezone.utc)
+    rows = Booking.objects.select_related("slot").filter(
+        person_ref__in=person_refs, status__in=ACTIVE_BOOKING,
+        slot__organization_ref=organization_ref, slot__starts_at__gte=start, **_scope())
+    return [{"person": b.person_ref, "service": b.slot.service_ref,
+             "starts_at": b.slot.starts_at.isoformat(),
+             "missed": "1" if b.attendance == Attendance.NO_SHOW else ""} for b in rows]
+
+
+def follow_up_booking(note_ref: str) -> dict[str, str] | None:
+    """DEV-703: the wanted booking (requested or confirmed, not missed) made for a note's
+    follow-up (DEV-697), or None: its id, status and local start. One follow-up, one booking."""
+    if not note_ref:
+        return None
+    row = Booking.objects.select_related("slot").filter(
+        follow_up_note_ref=note_ref, status__in=ACTIVE_BOOKING, **_scope(),
+    ).exclude(attendance=Attendance.NO_SHOW).order_by("-created_at").first()
+    if row is None:
+        return None
+    slot = slot_dict(row.slot)
+    return {"id": row.public_id, "status": row.status, "local_start": slot["local_start"]}
 
 
 def patients_with_upcoming_visits(

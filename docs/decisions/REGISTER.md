@@ -5251,6 +5251,161 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **No code change.**
 - **Checked:** `tests/test_self_registration_match.py` (5 tests), `test_result_holds.py`, `test_identity.py`, `test_identity_merge.py`, `test_auth.py`, FHIR tests.
 
+### DEV-685: an unclear online payment is asked again, never charged twice, and goes to finance (GHE-18 G-03, 17 December 2026)
+
+- **What:** the worker asks the payment provider again, every 5 minutes, about any online payment left pending or unknown for 15 minutes (`billing.recheck_payments`, `recheck_open_payments`). It asks with the same provider reference, or with the same idempotency key when the first answer never came, so a second charge cannot happen.
+- **Finance:** a payment still unclear 24 hours after it started is listed for finance on the Billing page, at `GET /api/v1/staff/billing/payments-to-reconcile`, to settle with the provider by hand. The bill stays open meanwhile.
+- **Paid another way:** money that arrives for a bill paid by hand meanwhile is held in the ledger for the clinic to refund (DEV-572), never applied twice.
+- **Checked:** `tests/test_payment_reconciliation.py` (4 tests), `test_payments.py`, `test_provider_webhooks.py`, the contract tests.
+
+### DEV-686: outbound internet rules need a written approval (GHE-18 A-06, 17 December 2026)
+
+- **What:** a CI step (`scripts/check_egress.py`, rule in `foundation/egress_policy.py`) fails when a Terraform rule lets something send to the whole internet (0.0.0.0/0, ::/0, or Cloud Run's ALL_TRAFFIC) without `# egress-approved: <reason>` on the same line. The reason must be at least 10 characters.
+- **Checked:** AWS egress rules, `aws_security_group_rule` of type egress, egress blocks inside a security group, Google egress firewalls and Cloud Run egress. Routes and inbound rules are not checked.
+- **Today's rules:** the three existing ones are approved with their reasons: the app containers (Stripe, PagerDuty, partner webhooks), ClamAV (virus definitions) and the Google Cloud job (mail, Twilio, webhooks).
+- **Not done:** the check reads the Terraform source, not a `terraform plan`, because CI does not plan.
+- **Checked:** `tests/test_egress_policy.py` (5 tests, including the deployment as written).
+
+### DEV-687: a country pack changed after signing is rolled back to what was signed (GHE-20 F-02, 17 December 2026)
+
+- **What:** signing a pack now keeps a copy of exactly the fields the signature covers (`CountryPack.signed_copy`, migration `jurisdiction 0005_pack_signed_copy`).
+- **Rollback:** the 15-minute drift check (DEV-481) first puts that copy back for any signed pack whose content was changed after signing. It does this only when the restored row checks out against the signature, so nothing unsigned is ever restored, and nothing is re-signed. It is audited as `jurisdiction.rolled_back` by "system", naming the changed fields, and needs no incident.
+- **Still for a person:** a pack signed with another key, or one whose copy does not match, still opens the platform incident. A pack signed before this change gets its copy at the next check while it is still valid.
+- **Checked:** `tests/test_pack_drift.py` (10 tests, 4 new), `test_packs.py`, `test_country_deadline.py`, `test_migrate_guard.py`, `test_contracts.py`, `test_db_grants.py`.
+
+### DEV-688: reception chooses or changes a booking's doctor (17 December 2026)
+
+- **Why:** the doctor was fixed when the clinic made the free times. A time made without a doctor led to a booking that reached no doctor's schedule, and reception could not change it.
+- **What:** `POST /api/v1/bookings/<id>/doctor` with `{"doctor": <id>}`, for reception (R04) and the clinic administrator (R13), on a requested or confirmed booking that has not started. The doctor must hold a care role at the clinic. A doctor already booked at that time is refused (409, by the database's no-double-booking rule).
+- **Effects:** a confirmed booking gives the new doctor the usual care link. The step is in the booking's History as "Doctor chosen by the clinic" and in the audit.
+- **Screen:** the staff Appointments page shows "With <doctor>" or "No doctor yet" under the service, and a doctor list on each upcoming booking.
+- **Checked:** `tests/test_assign_doctor.py` (6 tests), `test_clinician.py`, `test_booking_history.py`, browser robot 02 and a browser check of the list.
+
+### DEV-689: booking lists show current bookings first (17 December 2026)
+
+- **Bug:** the staff and patient booking lists returned the oldest 100 bookings. After 100 old ones, a clinic could no longer see today's or new requests to confirm them (found when robot 02 failed on a long-used development database).
+- **Fix:** `scheduling.list_bookings` takes bookings from yesterday onwards first, then fills any room with the most recent past ones. Still shown oldest first, and the answer's shape is unchanged.
+- **Checked:** `test_assign_doctor.py::test_a_long_list_shows_current_bookings_before_old_ones`, `test_api.py`, browser robot 02.
+
+### DEV-690: the visit's check-in on the doctor's note (17 December 2026)
+
+- **Gap:** a visit had no structured readings. Temperature, blood pressure and the reason for coming could only be typed into the free text, so nobody could read them at a glance.
+- **Built:** a draft note now carries a check-in: the main complaint (up to 300 characters), temperature, blood pressure (both numbers), pulse, breathing rate, oxygen (SpO2) and weight, each optional. Like diagnoses and medications (DEV-344, DEV-375) it is encrypted JSON (`ClinicalNote.vitals_enc`), changed only while a draft, signed with the note, kept in a correction, erased with the note under the retention rules, and shown to the patient with the note a day after signing. The doctor app has a check-in box on the draft and a table on the signed note; the patient's My Notes shows the same table (`shared/src/Vitals.tsx`).
+- **Choice made:** a reading outside what a living person can have (for example 370 for 37.0 °C) is refused, not stored, so a typing slip never reaches the record. Ranges: temperature 30–45 °C, top blood pressure 50–260, bottom 20–160 (top higher), pulse 20–250, breathing 4–60, oxygen 50–100 %, weight 0.3–400 kg.
+- **Not covered:** a nurse or receptionist entering readings before the doctor (only the note's author writes them), and warnings for abnormal readings.
+- **Also:** the doctor's open note now reloads after signing or correcting it; before, the card kept showing the draft editor.
+- **Checked:** `test_note_vitals.py` and `test_clinical_notes.py` (59 passed), `test_openapi.py` (snapshot refreshed), consumer contract, clinician and patient type checks, and in the browser: Dr Kavya fills and signs a check-in for Venky, then Venky reads it in My Notes. Migration clinicalnote 0007.
+
+### DEV-691: a report without values is not shown as waiting for values (17 December 2026)
+
+- **Bug:** an X-ray or scan report has no measured values, only the lab's written summary. After the doctor's review the patient's result page still said "The values will appear here a day after the review", which never happens (found while adding an X-ray to the demo story).
+- **Fix:** the patient's result carries `has_values` (whether measured values exist, never the values). The Results page and My Health Records now say a report without measured values is one the doctor will talk through.
+- **Kept:** the lab's summary stays for clinicians only (DEV-332, lead decision); the patient still never sees it.
+- **Open question for the lead:** should a doctor be able to add a short plain-words message for the patient when reviewing a report-only result? Built on 18 December as DEV-696, awaiting the lead's confirmation.
+- **Also:** the demo story (`scripts/seed_venky_story.py`, development only) adds an X-ray of the left leg, reported by Spandana at Demo Lab, next to the blood count.
+- **Checked:** `test_result_detail.py` (new test) and `test_health_record.py`, 12 passed; `test_openapi.py`; consumer contract; patient type check; in the browser as Venky.
+
+### DEV-703: one follow-up, one booking (18 December 2026)
+
+**Decision.** Once a booking has been made for a note's follow-up (DEV-697), the note shows it, for the patient and the doctor: "Booked for {date} at {time}", or "Asked for ... waiting for the clinic to confirm", and the patient's "Book this visit" button is gone. A second booking claiming the same follow-up is refused (422, field `follow_up_note`). To change the time the patient moves the booked visit; moving it keeps the link.
+
+**Rules.** Only a wanted booking counts (requested or confirmed). A cancelled one does not, and neither does one marked as missed (DEV-702), so the patient can book again. A booking made without the follow-up link is not affected.
+
+**Test.** `test_a_follow_up_is_booked_once_and_the_note_says_when`.
+
+### DEV-702: a missed follow-up visit is not a booked one (18 December 2026)
+
+**Decision.** When the clinic records that a patient did not come to a booked visit (attendance "no show"), that booking no longer counts as the doctor's follow-up being booked. Reception's follow-up list (DEV-694) shows the patient again, marked "Missed the booked visit", and the reminder job (DEV-695) sends the reminder if it has not been sent before.
+
+**Why.** Before, a confirmed booking counted as booked even after a no-show, so a patient who missed their follow-up dropped off every list. For a fracture check that is a safety gap.
+
+**Rules.** Only a recorded no-show counts as missed; a visit not yet marked stays booked. A reminder is still sent at most once per follow-up. `scheduling.visits_since` now also returns `missed`.
+
+**Test.** `test_a_missed_follow_up_visit_puts_the_patient_back_on_the_desk_list_and_reminds`.
+
+### DEV-701: a visit note started from the schedule (18 December 2026)
+
+**Decision.** Each booking on the doctor's schedule that is today or earlier, and not marked as missed, has "Write the visit note". It opens Notes with the patient chosen, the visit date filled in and the note form open. When the booking was made from a follow-up request (DEV-697), "This visit follows up" is set to that earlier visit, so the episode links (DEV-698 to DEV-700) are made without the doctor looking it up.
+
+**Rules.** The preset is a suggestion: the doctor can change or clear it, and it is dropped when the earlier visit is not a signed note the doctor can pick. The server checks the link as before (DEV-698). No backend change.
+
+**Test.** Checked in the browser as Kavya, with a normal booking and with a follow-up booking.
+
+### DEV-700: the patient's view of a whole episode (18 December 2026)
+
+**Decision.** A patient opening one of their own notes can press "See the whole story". It lists, oldest first, the visits linked by "this visit follows up" (DEV-698), plus their tests and medicines from the first visit date until the last visit, or until today when the last visit still asks for a follow-up. Tests show plain words only ("checked by your doctor", "result ready, waiting for your doctor"); values stay on the Results page. Home-care referrals are left out.
+
+**Why.** The patient should see the same story the doctor sees (DEV-699), in their own words, without piecing it together from three pages.
+
+**Rules.** The patient's note list now carries `follows_up` (the earlier visit's id) and `has_follow_up`. For a guardian, the link is dropped when the earlier note is kept from guardians (DEV-324), so the guardian never learns that such a visit exists. The chain is built in the app from data the patient can already see; nothing new leaves the server. The doctor's and the patient's views share one chain helper (`frontend/shared/src/episode.ts`).
+
+**Test.** `test_the_patient_list_carries_the_link_but_a_guardian_never_learns_of_a_kept_note`; checked in the browser as Venky.
+
+### DEV-699: the doctor's view of a whole episode (18 December 2026)
+
+- **What:** "Show the whole episode" on an open note, in the doctor app. It lists, by date, the visits linked by "This visit follows up" (DEV-698, from the first visit to the last, a correction counted once), and this patient's tests and medicines from the first visit until the last one, or until today while a follow-up is still to come. Each row shows where it stands (a test's rating and state, a medicine's pharmacy and whether it was dispensed); another visit opens with one click.
+- **Honest about the link:** tests and medicines are not tied to a visit in the data, so they are included by date, and the panel says so in one line.
+- **Nothing new opened:** it is built in the app from lists the doctor may already read (the patient's notes, their prescriptions, and the clinic's requests). One server change: `GET exchange/requests?patient=` narrows the list to one patient, still under the same checks (a doctor only for their own patients; staff need `read:referral` for that patient).
+- **Checked:** `test_result_detail.py` (1 new test: narrowed for a doctor and for staff, empty for someone not their patient); OpenAPI snapshot refreshed; consumer contract check passed; clinician type check; in the browser as Dr Kavya on Venky's note (the visit, the blood test and X-ray, both abnormal and reviewed, and the paracetamol dispensed).
+
+### DEV-698: the follow-up visit's note points back to the first visit (18 December 2026)
+
+- **Gap:** at the follow-up visit the doctor wrote a new note with nothing tying it to the visit that asked for it, so an episode (fever, then the fracture check) read as unrelated visits.
+- **What:** a new note may name the earlier visit it follows up (`follows_up` on create). Accepted only for a signed note of the same patient at the same clinic, dated on or before the new one; otherwise `VALIDATION_FAILED`, field `follows_up`. Stored as `follows_up_ref` (migration `clinicalnote 0011`, catalogued as a note reference) and kept in a correction.
+- **Both ways:** the new note shows "Follow-up of the visit on <date>"; the earlier note lists the signed visits that followed it up (`followed_up_by`). The patient sees the same, only for notes they may already see.
+- **Done means done:** once a signed note follows up a visit, that visit's follow-up leaves the desk's list and is not reminded; the patient's "Book this visit" button is replaced by "Your follow-up visit took place".
+- **Doctor's screen:** "This visit follows up" when starting a note: nothing (a new problem) or one of the patient's signed visits, marked when it asked for a follow-up; links open the other note.
+- **Checked:** `test_note_follow_up.py` (2 new tests) with `test_clinical_notes.py` and the identifier tests, 103 passed; OpenAPI snapshot refreshed; consumer contract check passed; in the browser as Dr Kavya (choice offered, link on the draft, the first note lists the follow-up once signed).
+
+### DEV-697: a follow-up booking is linked to the note that asked for it (18 December 2026)
+
+- **Gap:** a booking made from "Book this visit" was an ordinary booking: the doctor's schedule could not tell it was the follow-up of an earlier visit.
+- **What:** `POST bookings` takes an optional `follow_up_note`. It is accepted only for a signed note of this patient at this clinic whose follow-up is still open (not closed by the desk) and names this service or none; otherwise `VALIDATION_FAILED`, field `follow_up_note`. Stored on the booking (`follow_up_note_ref`, migration `scheduling 0011`, catalogued as a note reference) and kept when the booking is moved.
+- **Screens:** the patient's "Book this visit" sends it; the patient's and reception's appointment lists show a "Follow-up" tag; the doctor's schedule says "Follow-up of the visit on <date>" (the note's date only, never its text).
+- **Checked:** `test_note_follow_up.py` (2 new tests: linked, off the desk's list, the doctor sees the visit day; closed, missing or follow-up-less notes refused), with identifier, event catalogue and OpenAPI tests, 81 passed; snapshots refreshed; consumer contract check passed; in the browser: Venky booked from his note, Ashraf confirmed, Dr Kavya's schedule showed it.
+
+### DEV-696: the doctor's plain-words message to the patient on a result (18 December 2026)
+
+- **Gap:** for a report without values (an X-ray) the patient saw only "ask your doctor": the lab's report is for clinicians only (DEV-332), so nothing told them what it meant.
+- **What:** when reviewing a result, the doctor may write an optional message for the patient (plain text, up to 500 characters, line breaks allowed). It is stored encrypted with the result version it is about (`patient_message_enc`, `patient_message_version`, migration `exchange 0024`). Each review sets it; one without a message leaves none.
+- **Patient:** "From your doctor" on the result page, under the same rules as values (a day after the review, not while disputed, preliminary or withdrawn), and also for a result with no values. A correction hides it until the doctor reviews the new version. Each read is audited (`exchange.message_read_by_patient`). The lab's summary stays clinicians' only.
+- **Doctor:** a "Message for the patient" box above "I have reviewed this result", and their message shown with the result afterwards.
+- **Lead decision:** DEV-691 asked the lead whether to allow this; it was built on the user's go-ahead, with the conservative rules above. The lead should confirm, or it can be switched off by not offering the box.
+- **Demo:** Dr Kavya's reviews carry a message for Venky on the blood test and the X-ray.
+- **Checked:** `test_result_detail.py` (4 new tests, 7 cases: shown a day after review even without values, the doctor sees it, none when not written, hidden after a correction, bad messages refused with nothing reviewed, stored as ciphertext), 14 passed; OpenAPI snapshot refreshed; consumer contract check passed; in the browser as Venky.
+
+### DEV-695: the patient is reminded to book a follow-up (18 December 2026)
+
+- **What:** a worker job (`clinicalnote.follow_up_reminders`, hourly) finds signed notes whose follow-up is due within 3 days or passed up to a week ago, not booked at the clinic after the visit (for the service named, else any), not closed by the desk, not reminded yet, and already visible to the patient (after the 24-hour delay). It marks the note (`follow_up_reminded_at`, migration `clinicalnote 0010`) and publishes `note.follow_up_due.v1` together, once. The event carries only the patient and the clinic (corrected the same day: a note's id must never leave the cell, so the first version, which carried it, failed the identifier rule); comms reads the patient's latest reminded follow-up at that clinic.
+- **Patient:** comms turns the event into a notification ("Book your follow-up visit": the clinic, the date and the service, never the doctor's reason), and the usual short email, push and text. Like an appointment reminder it needs the patient's yes to reminders (`appointment_reminders`) and waits out their quiet hours. Nothing goes to guardians.
+- **Demo:** `seed_venky_story.py --follow-up-soon` now makes the follow-up 3 days, so Venky is reminded and Ashraf lists it.
+- **Checked:** `test_note_follow_up.py` (2 new tests: reminded once, only after the patient can see the note, never the reason, the event carries references only; not reminded when booked, closed or far off), 21 passed with the event catalogue tests; AsyncAPI and OpenAPI snapshots refreshed; consumer contract check passed; in the browser as Venky.
+
+### DEV-694: reception sees follow-ups nobody has booked (17 December 2026)
+
+- **Gap:** after DEV-693 a patient who never booked the follow-up was not noticed by anyone.
+- **What:** `GET staff/follow-ups` (staff console accounts only) lists the clinic's signed notes whose follow-up is due within 7 days or overdue (up to 90 days), with no wanted booking at this clinic after the visit day (for the service named, else any service), and not closed by the desk. Each row: patient, due date, visit date, service, the doctor who asked, overdue or due soon. Never the doctor's reason, which is clinical.
+- **Close:** `POST staff/follow-ups/<note>/close {reason}` with booked_elsewhere, not_needed, patient_declined or could_not_reach. Recorded on the note (`follow_up_closed_at`, `follow_up_closed_by_ref`, `follow_up_close_reason`, migration `clinicalnote 0009`) and in the note's audit trail; closing twice is refused.
+- **Screen:** a "Follow-ups to book" card at the top of the staff console's Appointments page, shown only when there is one.
+- **Demo:** `seed_venky_story.py --follow-up-soon` makes the follow-up 5 days, so Ashraf sees it today.
+- **Checked:** `test_note_follow_up.py` (3 new tests, including that a patient and a doctor cannot use the list or close), capability gate and identifier tests; OpenAPI snapshot refreshed; consumer contract check passed; in the browser as Ashraf.
+
+### DEV-693: the doctor's follow-up visit on a note (17 December 2026)
+
+- **Gap:** a doctor could not ask the patient to come back. The visit plan said "review", but nothing gave the patient a date or a way to book it.
+- **What:** a draft note can carry a follow-up: come back in N days (1 to 365), optionally for one of the clinic's own bookable services, with a short reason (up to 200 characters). It is stored encrypted (`follow_up_enc`, migration `clinicalnote 0008`), signed with the note, carried into a correction, and wiped by the retention erase like the rest of the note.
+- **Patient:** with the note (after the usual 24 hours), "Come back around <visit date + N days>", the service, the reason and a "Book this visit" button. Booking opens on that service, listing times from that day, with earlier times one click away.
+- **Rules:** the service must belong to the note's clinic and be switched on and published (else `VALIDATION_FAILED`, field `follow_up`). A service taken off later is left out of the answer, so the patient is never offered a button that cannot work; the date and reason stay.
+- **Demo:** Dr Kavya's note asks Venky to come back in 14 days for Orthopaedics; the story adds Orthopaedics times with her on that day.
+- **Checked:** `test_note_follow_up.py` (new, 16 cases) with `test_note_vitals.py`, 30 passed; OpenAPI snapshot refreshed (13 passed); consumer contract check passed; in the browser as Dr Kavya (draft editor, signed note) and Venky (note, booking).
+
+### DEV-692: a dispensed prescription is not a result waiting for a doctor (17 December 2026)
+
+- **Bug:** in the patient's My Health Records, a prescription the pharmacy had answered was also listed under Results as "Waiting for your doctor". A pharmacy's answer is never reviewed by a doctor, so it waited forever. It already shows under "My medicines", and the Results page already listed tests only.
+- **Fix:** `my/health` leaves pharmacy requests out of its results and their count.
+- **Also:** the demo seed adds Demo Pharmacy (pharmacist@example.org, R06), and the demo story records a paracetamol prescription that Dr Kavya sends there and the pharmacist dispenses.
+- **Checked:** `test_health_record.py` (new test), 6 passed; in the browser as Venky.
+
 ### CI fix: grant_ref is a stored identifier (16 December 2026)
 
 - `foundation/identifiers.py`: `grant_ref` is now stored (on the mail and push queues, DEV-666), so it is no longer marked as carried in events only. `test_identifiers.py`, `test_db_grants.py`: 64 passed.

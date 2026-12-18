@@ -138,7 +138,7 @@ resource "aws_vpc_security_group_ingress_rule" "app_from_alb" {
 
 resource "aws_vpc_security_group_egress_rule" "app_out" {
   security_group_id = aws_security_group.app.id
-  cidr_ipv4         = "0.0.0.0/0"
+  cidr_ipv4         = "0.0.0.0/0" # egress-approved: the containers call Stripe, PagerDuty and partner webhooks through the NAT
   ip_protocol       = "-1"
 }
 
@@ -172,6 +172,6 @@ resource "aws_vpc_security_group_ingress_rule" "scanner_from_app" {
 
 resource "aws_vpc_security_group_egress_rule" "scanner_out" {
   security_group_id = aws_security_group.scanner.id
-  cidr_ipv4         = "0.0.0.0/0" # it downloads virus definitions
+  cidr_ipv4         = "0.0.0.0/0" # egress-approved: ClamAV downloads its virus definitions
   ip_protocol       = "-1"
 }

@@ -122,6 +122,7 @@ export interface BookingRow {
   local_start: string;
   local_zone: string;
   rescheduled_from: string | null;
+  follow_up_note?: string | null;           // DEV-697: booked as a doctor's follow-up
   attendance: "attended" | "no_show" | null;
   cancel_reason?: string | null;
   pending_change?: "cancel" | "rebook" | null;   // a change the patient asked for, not yet answered
@@ -129,6 +130,8 @@ export interface BookingRow {
   patient_name?: string | null;
   /** Where the booking stands with the clinic's booking system (null: the clinic confirms by hand). */
   provider_stage?: { stage: string; operation: string } | null;
+  /** The doctor the time belongs to, if any; reception can choose or change it (DEV-688). */
+  provider?: { id: string; name: string; verified: boolean } | null;
   /** The patient needs an interpreter (spoken or sign language) to be arranged (TC39, DEV-620). */
   interpreter?: { needs: string[]; language: string };
 }

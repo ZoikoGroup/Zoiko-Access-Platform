@@ -55,6 +55,23 @@ class ClinicalNote(CellScopedModel):
     # The visit's structured medications (DEV-375): SNOMED CT / dm+d concept, name, dose and status,
     # as JSON, ENCRYPTED like the text. Changed only while a draft; signed with the note.
     medications_enc = models.TextField(blank=True, default="")
+    # The visit's check-in (DEV-690): temperature, blood pressure, pulse, breathing rate, oxygen,
+    # weight and the main complaint in the patient's words, as JSON, ENCRYPTED like the text.
+    # Changed only while a draft; signed with the note.
+    vitals_enc = models.TextField(blank=True, default="")
+    # The doctor's follow-up (DEV-693): come back in N days, optionally for one of the clinic's
+    # services, with a short reason, as JSON, ENCRYPTED like the text. Changed only while a draft.
+    follow_up_enc = models.TextField(blank=True, default="")
+    # The clinic's desk closed the follow-up without a booking here (DEV-694): when, who and why
+    # (booked_elsewhere, not_needed, patient_declined, could_not_reach). Not clinical text.
+    follow_up_closed_at = models.DateTimeField(null=True, blank=True)
+    follow_up_closed_by_ref = models.CharField(max_length=64, blank=True, default="")
+    follow_up_close_reason = models.CharField(max_length=32, blank=True, default="")
+    # When the patient was reminded to book it (DEV-695): once per note, never again.
+    follow_up_reminded_at = models.DateTimeField(null=True, blank=True)
+    # The earlier visit this one follows up (DEV-698): a signed note of the same patient at the
+    # same clinic, set when the draft is started and kept in a correction. Empty for a first visit.
+    follows_up_ref = models.CharField(max_length=64, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [

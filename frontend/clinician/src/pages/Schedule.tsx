@@ -16,7 +16,10 @@ const dayLabel = (local: string) =>
 const timeLabel = (local: string) =>
   parts(local).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
-export function Schedule() {
+/** DEV-701: what the doctor needs to start the visit's note from the schedule. */
+export interface NoteStart { person: string; day: string; followsUp?: string }
+
+export function Schedule({ onWriteNote }: { onWriteNote?: (s: NoteStart) => void }) {
   const result = useLoad(getSchedule);
   return (
     <Gate result={result}>
@@ -38,12 +41,12 @@ export function Schedule() {
                 {upcoming.length === 0 ? <div className="empty">{t("clin.nothingBooked")}</div> : [...byDay.entries()].map(([day, list]) => (
                   <div key={day}>
                     <div className="slot-day">{dayLabel(list[0].local_start)}</div>
-                    {list.map((a) => <Row key={a.id} a={a} />)}
+                    {list.map((a) => <Row key={a.id} a={a} onWriteNote={onWriteNote} />)}
                   </div>
                 ))}
               </Card>
               <Card title={t("clin.earlier", { n: past.length })}>
-                {past.length === 0 ? <div className="empty">{t("dashboard.nothingYet")}</div> : past.map((a) => <Row key={a.id} a={a} />)}
+                {past.length === 0 ? <div className="empty">{t("dashboard.nothingYet")}</div> : past.map((a) => <Row key={a.id} a={a} onWriteNote={onWriteNote} />)}
               </Card>
             </div>
           </>
@@ -53,18 +56,27 @@ export function Schedule() {
   );
 }
 
-function Row({ a }: { a: Appointment }) {
+function Row({ a, onWriteNote }: { a: Appointment; onWriteNote?: (s: NoteStart) => void }) {
+  const day = a.local_start.slice(0, 10);
+  // A note is written on or after the visit day, never for a visit the patient missed.
+  const canWrite = !!onWriteNote && a.attendance !== "no_show" && day <= new Date().toISOString().slice(0, 10);
   return (
     <div className="appt">
       <div className="date"><b style={{ fontSize: 16 }}>{timeLabel(a.local_start)}</b><small>{a.local_zone.split("/").pop()}</small></div>
       <div className="info">
         <b>{a.service.name}</b>
+        {a.follow_up_note && <small>{a.follow_up_of ? t("clin.sched.followUpOf", { date: a.follow_up_of }) : t("appts.followUp")}</small>}
         <small>{a.organization.name}, {a.location.name} - {a.service.mode === "video" ? t("appts.video") : t("appts.inPerson")}</small>
         <small>{t("clin.colPatient")} <Patient name={a.patient_name} id={a.person} /></small>
       </div>
       {a.attendance === "attended" ? <Pill kind="ok">{t("appts.attended")}</Pill>
         : a.attendance === "no_show" ? <Pill kind="bad">{t("clin.didNotAttend")}</Pill>
         : <Pill kind="info">{t("appts.statusConfirmed")}</Pill>}
+      {canWrite && (
+        <button className="btn ghost" onClick={() => onWriteNote?.({ person: a.person, day, followsUp: a.follow_up_note ?? undefined })}>
+          {t("clin.sched.writeNote")}
+        </button>
+      )}
     </div>
   );
 }

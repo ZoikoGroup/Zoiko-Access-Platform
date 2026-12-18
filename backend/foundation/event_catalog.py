@@ -83,6 +83,9 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "claim.consent_needed.v1": ("claim", ("claim_ref", "person_ref"), ()),
     "exchange.consent_needed.v1": ("exchange_request", ("request_ref", "person_ref", "kind"), ()),
     "exchange.reviewed.v1": ("exchange_request", ("request_ref", "person_ref", "kind"), ()),
+    # DEV-695: a follow-up the doctor asked for is near and not booked: remind the patient.
+    # Only the patient and the clinic: a note's id never leaves the cell.
+    "note.follow_up_due.v1": ("person", ("person_ref", "organization_ref"), ()),
     # GHE-16 TC39 (DEV-449): a patient must be contacted another way, and someone did.
     "comms.contact_needed.v1": ("contact_fallback", ("fallback_ref", "organization_ref"), ()),
     "comms.contact_done.v1": ("contact_fallback", ("fallback_ref", "actor_ref"), ()),

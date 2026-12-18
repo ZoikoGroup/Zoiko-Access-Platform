@@ -217,6 +217,14 @@
     }
    }
   },
+  "note_follow_up_due_v1": {
+   "address": "note.follow_up_due.v1",
+   "messages": {
+    "note_follow_up_due_v1": {
+     "$ref": "#/components/messages/note_follow_up_due_v1"
+    }
+   }
+  },
   "patient_link_corrected_v1": {
    "address": "patient.link.corrected.v1",
    "messages": {
@@ -1343,6 +1351,30 @@
     },
     "x-schema-hash": "7db0d64e50f43e4b"
    },
+   "note_follow_up_due_v1": {
+    "contentType": "application/json",
+    "name": "note.follow_up_due.v1",
+    "payload": {
+     "additionalProperties": false,
+     "properties": {
+      "organization_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "type": "string"
+      },
+      "person_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "person_ref",
+      "organization_ref"
+     ],
+     "type": "object",
+     "x-aggregate": "person"
+    },
+    "x-schema-hash": "1df6e1ee0d8737cb"
+   },
    "patient_link_corrected_v1": {
     "contentType": "application/json",
     "name": "patient.link.corrected.v1",
@@ -2208,6 +2240,13 @@
     "$ref": "#/channels/message_sent_v1"
    },
    "summary": "Zoiko publishes message.sent.v1"
+  },
+  "publish_note_follow_up_due_v1": {
+   "action": "send",
+   "channel": {
+    "$ref": "#/channels/note_follow_up_due_v1"
+   },
+   "summary": "Zoiko publishes note.follow_up_due.v1"
   },
   "publish_patient_link_corrected_v1": {
    "action": "send",

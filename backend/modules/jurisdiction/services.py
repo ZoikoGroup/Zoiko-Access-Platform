@@ -179,11 +179,13 @@ def _move(row: CountryPack, status: str, actor: str, action: str, note: str = ""
         row.note = note
     if status == PackStatus.SIGNED:
         signing.sign(row)
+        row.signed_copy = signing.copy_of(row)    # what was signed, for a rollback (DEV-687)
     else:          # a pack that is no longer signed carries no signature to be flipped back to
         row.signature = row.signing_key_id = ""
+        row.signed_copy = None
     row.entity_version += 1
-    row.save(update_fields=["status", "note", "signature", "signing_key_id", "entity_version",
-                            "updated_at"])
+    row.save(update_fields=["status", "note", "signature", "signing_key_id", "signed_copy",
+                            "entity_version", "updated_at"])
     after = enabled_capabilities(row.country)
     # AT53: what this step actually switched on or off for the country's customers.
     _audit(actor, action, row, extra={

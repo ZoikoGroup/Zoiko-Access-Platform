@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, addNoteAddendum, amendNote, createNote, deleteNoteAttachment, downloadNoteAttachment, editNote, getNote, getNotes, getPatients, setNoteGuardianHidden, signNote, uploadNoteAttachment } from "../api";
-import type { Diagnosis, Medication, Note, NoteAttachment, PatientRow } from "../types";
+import type { NoteStart } from "./Schedule";
+import { ApiError, addNoteAddendum, amendNote, createNote, deleteNoteAttachment, downloadNoteAttachment, editNote, getNote, getNotes, getPatients, getServices, setNoteGuardianHidden, signNote, uploadNoteAttachment } from "../api";
+import type { Diagnosis, Medication, Note, NoteAttachment, PatientRow, ServiceOption } from "../types";
 import { Card, Pill } from "../ui";
 import { t } from "@shared/i18n";
+import { VITAL_FIELDS, VitalsList, type Vitals } from "@shared/Vitals";
+import { FollowUpBox, type FollowUp } from "@shared/FollowUp";
+import { Episode } from "./Episode";
 import type { MessageKey } from "@shared/locales/en";
 
 const STATE: Record<Note["state"], { text: MessageKey; kind: "ok" | "warn" | "info" }> = {
@@ -20,6 +24,9 @@ function Open({ id, onDone }: { id: string; onDone: (openId?: string) => void })
   const [text, setText] = useState("");
   const [dx, setDx] = useState<Diagnosis[]>([]);
   const [meds, setMeds] = useState<Medication[]>([]);
+  const [vitals, setVitals] = useState<VitalsForm>({});
+  const [followUp, setFollowUp] = useState<FollowUp>({});
+  const [episode, setEpisode] = useState(false);       // DEV-699: the whole story of this problem
   const [attachments, setAttachments] = useState<NoteAttachment[]>([]);
   const [reason, setReason] = useState("clarification");
   const [addendum, setAddendum] = useState("");
@@ -31,6 +38,8 @@ function Open({ id, onDone }: { id: string; onDone: (openId?: string) => void })
       setText(n.body ?? "");
       setDx(n.diagnoses ?? []);
       setMeds(n.medications ?? []);
+      setVitals(toForm(n.vitals));
+      setFollowUp(n.follow_up ?? {});
       setAttachments(n.attachments ?? []);
     }).catch((e: unknown) => setError(e instanceof Error ? e.message : t("clin.note.couldNotOpen")));
   }, [id]);
@@ -39,6 +48,17 @@ function Open({ id, onDone }: { id: string; onDone: (openId?: string) => void })
     try { const n = await action(); then ? then(n) : onDone(id); }
     catch (e) { setError(e instanceof ApiError && e.code === "CONFLICT_VERSION" ? t("clin.note.cannotNow") : e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(false); }
+  }
+  /** Save, saying plainly when the check-in readings were refused (the server answers VALIDATION_FAILED, field "vitals"). */
+  function save(action: () => Promise<Note>) {
+    return run(async () => {
+      try { return await action(); }
+      catch (e) {
+        if (e instanceof ApiError && e.code === "VALIDATION_FAILED" && e.fields.includes("vitals")) throw new Error(t("vitals.bad"));
+        if (e instanceof ApiError && e.code === "VALIDATION_FAILED" && e.fields.includes("follow_up")) throw new Error(t("followUp.bad"));
+        throw e;
+      }
+    });
   }
   if (error && !note) return <div className="error" role="alert">{error}</div>;
   if (!note) return <div className="empty">{t("clin.note.opening")}</div>;
@@ -51,7 +71,18 @@ function Open({ id, onDone }: { id: string; onDone: (openId?: string) => void })
         {note.amend_reason && <small>{t("clin.note.correctionOf", { why: note.amend_reason.replace(/_/g, " ") })}</small>}
         {note.state === "superseded" && <small>{t("clin.note.replaced")}</small>}
         {note.erased && <small>{t("clin.note.erased")}</small>}
+        {note.follows_up && (
+          <small>{t("clin.note.followsUpOf", { date: note.follows_up_date ?? "" })}{" "}
+            <button className="btn ghost" onClick={() => onDone(note.follows_up ?? undefined)}>{t("clin.note.openEarlier")}</button></small>
+        )}
+        {(note.followed_up_by ?? []).map((x) => (
+          <small key={x.id}>{t("clin.note.followedUpOn", { date: x.note_date })}{" "}
+            <button className="btn ghost" onClick={() => onDone(x.id)}>{t("clin.msg.open")}</button></small>
+        ))}
+        <small><button className="btn ghost" aria-expanded={episode} onClick={() => setEpisode(!episode)}>
+          {episode ? t("clin.ep.hide") : t("clin.ep.show")}</button></small>
       </div>
+      {episode && <Episode noteId={note.id} person={note.person} onOpen={(nid) => onDone(nid)} />}
       {note.identity_check_open && (
         <div className="notice" role="status">
           <b>{t("clin.res.holdDuplicate")}</b> {t("clin.note.holdText")}
@@ -62,18 +93,22 @@ function Open({ id, onDone }: { id: string; onDone: (openId?: string) => void })
           <label>{t("clin.note.note")}
             <textarea className="field" rows={8} value={text} onChange={(e) => setText(e.target.value)} style={{ width: "100%" }} />
           </label>
+          <VitalsEditor form={vitals} onChange={setVitals} />
+          <FollowUpEditor value={followUp} organization={note.organization} onChange={setFollowUp} />
           <DiagnosesEditor rows={dx} onChange={setDx} />
           <MedicationsEditor rows={meds} onChange={setMeds} />
           <AttachmentsEditor noteId={id} items={attachments} onChange={setAttachments} disabled={busy} />
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button className="btn ghost" disabled={busy || !text.trim()} onClick={() => void run(() => editNote(id, text, dx, meds))}>{t("clin.note.saveDraft")}</button>
-            <button className="btn" disabled={busy || !text.trim()} onClick={() => void run(async () => { await editNote(id, text, dx, meds); return signNote(id); })}>{t("clin.note.sign")}</button>
+            <button className="btn ghost" disabled={busy || !text.trim()} onClick={() => void save(() => editNote(id, text, dx, meds, fromForm(vitals), followUpOut(followUp)))}>{t("clin.note.saveDraft")}</button>
+            <button className="btn" disabled={busy || !text.trim()} onClick={() => void save(async () => { await editNote(id, text, dx, meds, fromForm(vitals), followUpOut(followUp)); return signNote(id); })}>{t("clin.note.sign")}</button>
           </div>
           <small>{t("clin.note.onceSigned")}</small>
         </>
       ) : (
         <>
           <pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }} aria-label={t("clin.note.text")}>{note.body}</pre>
+          <VitalsList vitals={note.vitals} />
+          <FollowUpBox followUp={note.follow_up} />
           <DiagnosesList items={note.diagnoses} />
           <MedicationsList items={note.medications} />
           <AttachmentsList noteId={id} items={note.attachments} />
@@ -121,14 +156,16 @@ function Open({ id, onDone }: { id: string; onDone: (openId?: string) => void })
   );
 }
 
-export function Notes() {
+export function Notes({ start: begin }: { start?: NoteStart } = {}) {
   const [patients, setPatients] = useState<PatientRow[] | null>(null);
-  const [person, setPerson] = useState("");
+  const [person, setPerson] = useState(begin?.person ?? "");
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [openId, setOpenId] = useState("");
-  const [writing, setWriting] = useState(false);
-  const [day, setDay] = useState(today());
+  const [rev, setRev] = useState(0);   // reopens the same note fresh after a step on it
+  const [writing, setWriting] = useState(!!begin);   // DEV-701: opened from a schedule booking
+  const [day, setDay] = useState(begin?.day ?? today());
   const [text, setText] = useState("");
+  const [followsUp, setFollowsUp] = useState(begin?.followsUp ?? "");  // DEV-698: the earlier visit
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [off, setOff] = useState(false);
@@ -144,10 +181,14 @@ export function Notes() {
     }
   }, []);
   useEffect(() => { void load(person); }, [person, load]);
+  // A follow-up booking names the earlier visit; keep it only while it is one the doctor can pick.
+  useEffect(() => {
+    if (notes && followsUp && !notes.some((n) => n.id === followsUp && n.state === "signed" && n.note_date <= day)) setFollowsUp("");
+  }, [notes, followsUp, day]);
 
   async function start() {
     setBusy(true); setError("");
-    try { const n = await createNote(person, day, text); setWriting(false); setText(""); await load(person); setOpenId(n.id); }
+    try { const n = await createNote(person, day, text, undefined, undefined, followsUp || undefined); setWriting(false); setText(""); setFollowsUp(""); await load(person); setOpenId(n.id); }
     catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(false); }
   }
@@ -172,6 +213,16 @@ export function Notes() {
           {writing && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
               <label>{t("clin.note.date")} <input className="field" type="date" value={day} max={today()} onChange={(e) => setDay(e.target.value)} /></label>
+              {(notes ?? []).some((n) => n.state === "signed" && n.note_date <= day) && (
+                <label>{t("clin.note.followsUp")}{" "}
+                  <select value={followsUp} onChange={(e) => setFollowsUp(e.target.value)}>
+                    <option value="">{t("clin.note.firstVisit")}</option>
+                    {(notes ?? []).filter((n) => n.state === "signed" && n.note_date <= day).map((n) => (
+                      <option key={n.id} value={n.id}>{t(n.has_follow_up ? "clin.note.visitAsked" : "clin.note.visitOn", { date: n.note_date })}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>{t("clin.note.note")}
                 <textarea className="field" rows={8} value={text} onChange={(e) => setText(e.target.value)} style={{ width: "100%" }} />
               </label>
@@ -192,12 +243,12 @@ export function Notes() {
                     <b>{t("clin.note.dateVersion", { date: n.note_date, n: n.version })} <Pill kind={STATE[n.state].kind}>{t(STATE[n.state].text)}</Pill></b>
                     <small>{n.mine ? t("clin.note.byYou") : t("clin.note.writtenBy", { name: n.author_name || t("clin.note.colleague") })}</small>
                   </div>
-                  <button className="btn ghost" onClick={() => setOpenId(n.id)}>{t("clin.msg.open")}</button>
+                  <button className="btn ghost" onClick={() => { setOpenId(n.id); setRev((r) => r + 1); }}>{t("clin.msg.open")}</button>
                 </div>
               ))}
           </Card>
         )}
-        {openId && <Card title={t("clin.note.note")}><Open key={openId} id={openId} onDone={(next) => { setOpenId(next ?? ""); void load(person); }} /></Card>}
+        {openId && <Card title={t("clin.note.note")}><Open key={`${openId}:${rev}`} id={openId} onDone={(next) => { setOpenId(next ?? ""); setRev((r) => r + 1); void load(person); }} /></Card>}
       </div>
     </>
   );
@@ -236,6 +287,86 @@ function DiagnosesEditor({ rows, onChange }: { rows: Diagnosis[]; onChange: (row
         </div>
       ))}
       {rows.length < 10 && <div><button className="btn ghost" onClick={() => onChange([...rows, { code: "", text: "", status: "confirmed" }])}>{t("clin.note.dxAdd")}</button></div>}
+    </div>
+  );
+}
+
+/** What is sent: only the parts the server keeps ({} takes the follow-up off). */
+const followUpOut = (f: FollowUp): FollowUp =>
+  f.in_days ? { in_days: f.in_days, ...(f.service ? { service: f.service } : {}), ...(f.reason?.trim() ? { reason: f.reason.trim() } : {}) } : {};
+
+const FOLLOW_UP_DAYS = [3, 7, 14, 28, 42, 90];
+
+/** The doctor's follow-up (DEV-693): come back in N days, for one of this clinic's services, why. */
+function FollowUpEditor({ value, organization, onChange }: { value: FollowUp; organization?: string; onChange: (f: FollowUp) => void }) {
+  const [services, setServices] = useState<ServiceOption[]>([]);
+  useEffect(() => {
+    getServices().then((all) => setServices(all.filter((s) => !organization || s.organization.id === organization))).catch(() => setServices([]));
+  }, [organization]);
+  const days = value.in_days ? [...new Set([...FOLLOW_UP_DAYS, value.in_days])].sort((a, b) => a - b) : FOLLOW_UP_DAYS;
+  return (
+    <div role="group" aria-label={t("followUp.title")} style={{ marginTop: 8 }}>
+      <b>{t("followUp.titleOptional")}</b>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 4 }}>
+        <label>{t("followUp.days")}{" "}
+          <select value={value.in_days ?? ""} onChange={(e) => onChange({ ...value, in_days: e.target.value ? Number(e.target.value) : undefined })}>
+            <option value="">{t("followUp.none")}</option>
+            {days.map((n) => <option key={n} value={n}>{t("followUp.nDays", { n })}</option>)}
+          </select>
+        </label>
+        {!!value.in_days && (
+          <label>{t("followUp.service")}{" "}
+            <select value={value.service ?? ""} onChange={(e) => onChange({ ...value, service: e.target.value || undefined })}>
+              <option value="">{t("followUp.anyService")}</option>
+              {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+        )}
+      </div>
+      {!!value.in_days && (
+        <label style={{ display: "block", marginTop: 4 }}>{t("followUp.reason")}
+          <input className="field" maxLength={200} placeholder={t("followUp.reasonPh")} value={value.reason ?? ""} onChange={(e) => onChange({ ...value, reason: e.target.value })} style={{ width: "100%" }} />
+        </label>
+      )}
+    </div>
+  );
+}
+
+type VitalsForm = Partial<Record<keyof Vitals, string>>;
+const toForm = (v?: Vitals): VitalsForm =>
+  Object.fromEntries(Object.entries(v ?? {}).map(([k, x]) => [k, String(x)])) as VitalsForm;
+/** The form as the API wants it: numbers, and empty boxes left out. A box that is not a number is
+ *  sent as-is so the server refuses it instead of it being dropped silently. */
+function fromForm(f: VitalsForm): Vitals {
+  const out: Record<string, string | number> = {};
+  for (const [k, raw] of Object.entries(f)) {
+    const x = (raw ?? "").trim();
+    if (!x) continue;
+    out[k] = k === "complaint" ? x : Number.isFinite(Number(x)) ? Number(x) : x;
+  }
+  return out as Vitals;
+}
+
+/** The visit's check-in (DEV-690): the main complaint and the readings taken at the start. */
+function VitalsEditor({ form, onChange }: { form: VitalsForm; onChange: (f: VitalsForm) => void }) {
+  const set = (k: keyof Vitals, v: string) => onChange({ ...form, [k]: v });
+  const num = (k: keyof Vitals, label: string, unit: string, width = 90) => (
+    <label key={k} style={{ display: "flex", flexDirection: "column", fontSize: 13 }}>{label} ({unit})
+      <input className="field" inputMode="decimal" value={form[k] ?? ""} onChange={(e) => set(k, e.target.value)} style={{ width }} />
+    </label>
+  );
+  return (
+    <div role="group" aria-label={t("vitals.title")} style={{ marginTop: 8 }}>
+      <b>{t("vitals.titleOptional")}</b>
+      <label style={{ display: "block", marginTop: 4 }}>{t("vitals.complaint")}
+        <textarea className="field" rows={2} maxLength={300} placeholder={t("vitals.complaintPh")} value={form.complaint ?? ""} onChange={(e) => set("complaint", e.target.value)} style={{ width: "100%" }} />
+      </label>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 4, alignItems: "flex-end" }}>
+        {num("temperature_c", t("vitals.temperature"), "°C")}
+        {num("systolic", t("vitals.systolic"), "mmHg", 120)}
+        {num("diastolic", t("vitals.diastolic"), "mmHg", 120)}
+        {VITAL_FIELDS.slice(1).map(([k, label, unit]) => num(k, t(label), unit))}
+      </div>
     </div>
   );
 }

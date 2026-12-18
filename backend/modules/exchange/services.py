@@ -187,6 +187,30 @@ def _seal_values(row: ExchangeRequest, values: list[dict[str, Any]]) -> str:
                    context=f"exchange:{row.public_id}:values")
 
 
+MAX_PATIENT_MESSAGE = 500
+
+
+def clean_patient_message(value: Any) -> str:
+    """The doctor's message for the patient: optional plain text, up to 500 characters, line
+    breaks allowed, no other control characters (DEV-696)."""
+    if value in (None, ""):
+        return ""
+    if not isinstance(value, str) or len(value.strip()) > MAX_PATIENT_MESSAGE or any(
+            ord(ch) < 32 and ch != "\n" for ch in value):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["message"])
+    return value.strip()
+
+
+def _open_patient_message(row: ExchangeRequest) -> str:
+    if not row.patient_message_enc:
+        return ""
+    try:
+        return decrypt(row.patient_message_enc, tenant_id=row.tenant_id,
+                       context=f"exchange:{row.public_id}:patient_message")
+    except CryptoError:
+        return ""
+
+
 def _open_values(row: ExchangeRequest, sealed: str) -> list[dict[str, Any]]:
     if not sealed:
         return []
@@ -329,6 +353,9 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
         "result_at": r.result_at.isoformat() if r.result_at else None,
         "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
         "values_ready": _patient_may_see_values(r, utc_now()),
+        # Whether the result has measured values at all (DEV-691): a scan or X-ray report has none,
+        # so the patient is not told to wait for values that will never come. Never the values.
+        "has_values": bool(r.result_values_enc),
         # Held from the patient (DEV-385): "dispute" while their dispute is open, "not_theirs"
         # once the clinic agreed it is not theirs. (The API adds "identity_check" too.)
         "held": {"open": "dispute", "not_theirs": "not_theirs"}.get(r.dispute_state),
@@ -353,6 +380,22 @@ def reviewed_final(r: ExchangeRequest) -> bool:
         and not bool(getattr(r, "needs_rereview", False))
         and r.reviewed_version is not None
         and r.reviewed_version == r.result_version
+    )
+
+
+def _patient_may_see_message(r: ExchangeRequest, now: dt.datetime) -> bool:
+    """The doctor's message (DEV-696): under the same rules as values, but also for a report with
+    no values (an X-ray), and only while it is about the version on file."""
+    return (
+        bool(r.patient_message_enc)
+        and r.patient_message_version is not None
+        and r.patient_message_version == r.result_version
+        and r.state == State.REVIEWED
+        and r.dispute_state not in ("open", "not_theirs")
+        and not getattr(r, "result_preliminary", False)
+        and not isinstance(r.withdrawn_at, dt.datetime)
+        and r.reviewed_at is not None
+        and r.reviewed_at + dt.timedelta(hours=PATIENT_VALUES_DELAY_HOURS) <= now
     )
 
 
@@ -409,6 +452,7 @@ def patient_result_detail(
     if row is None:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     shown = _patient_may_see_values(row, utc_now(clock))
+    told = _patient_may_see_message(row, utc_now(clock))
     earlier = ExchangeResultVersion.objects.filter(request=row, **_scope()).order_by("version")
     versions = [{"version": v.version, "received_at": v.delivered_at.isoformat()
                  if v.delivered_at else None, "correction": v.correction or None,
@@ -420,6 +464,8 @@ def patient_result_detail(
                          "preliminary": bool(row.result_preliminary), "current": True})
     if shown:
         _audit(actor_ref, "exchange.values_read_by_patient", row)
+    if told:
+        _audit(actor_ref, "exchange.message_read_by_patient", row)
     return {
         **patient_dict(row),
         "ordered_by": row.from_name,
@@ -431,6 +477,7 @@ def patient_result_detail(
         "reviewed_by_ref": row.reviewed_by_ref,
         "versions": versions,
         "values": _open_values(row, row.result_values_enc) if shown else None,
+        "doctor_message": _open_patient_message(row) if told else None,       # DEV-696
     }
 
 
@@ -634,9 +681,12 @@ def clinic_step(
     actor_ref: str,
     clock: Clock | None = None,
     version: int | None = None,
+    message: str = "",
 ) -> dict[str, Any]:
     """`version`, for a review: the version of the result the doctor read (DEV-373). A review of
-    any other version is refused, so nobody can review a correction they have not seen."""
+    any other version is refused, so nobody can review a correction they have not seen.
+    `message`, for a review: the doctor's plain words for the patient (DEV-696), already cleaned
+    by `clean_patient_message`; an empty one leaves none."""
     if step not in CLINIC_STEPS:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     allowed_from, target = CLINIC_STEPS[step]
@@ -670,6 +720,10 @@ def clinic_step(
             row.reviewed_by_ref, row.reviewed_at = actor_ref, utc_now(clock)
             row.reviewed_version = row.result_version
             row.needs_rereview = False
+            row.patient_message_enc = encrypt(
+                message, tenant_id=require_context().tenant_id,
+                context=f"exchange:{row.public_id}:patient_message") if message else ""
+            row.patient_message_version = row.result_version if message else None
         row.entity_version += 1
         row.save()
         if target == State.CANCELLED:
@@ -1451,6 +1505,9 @@ def read_result(*, request_ref: str, tenant_ref: str, actor_ref: str) -> dict[st
         "result_ref": row.result_ref,
         "delivered_at": row.result_at.isoformat() if row.result_at else None,
         "values": _open_values(row, row.result_values_enc),
+        # The reviewing doctor's message for the patient, and the version it is about (DEV-696).
+        "patient_message": _open_patient_message(row) or None,
+        "patient_message_version": row.patient_message_version,
         "version": row.result_version,
         "correction": row.result_correction or None,
         "preliminary": row.result_preliminary,         # not final: cannot be reviewed (DEV-370)

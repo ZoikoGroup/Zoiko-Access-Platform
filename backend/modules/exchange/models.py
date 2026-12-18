@@ -136,6 +136,11 @@ class ExchangeRequest(CellScopedModel):
     # The measured values of the result (DEV-330, LEAD DECISION): name, code, value, unit, normal
     # range and flag, as JSON, ENCRYPTED; only the ordering clinic's treating doctors open them.
     result_values_enc = models.TextField(blank=True, default="")
+    # The reviewing doctor's plain-words message for the patient (DEV-696), ENCRYPTED, and the
+    # result version it was written about: shown to the patient only for that version, with the
+    # same delay as values. A new review replaces it (an empty one clears it).
+    patient_message_enc = models.TextField(blank=True, default="")
+    patient_message_version = models.PositiveSmallIntegerField(null=True, blank=True)
     result_correction = models.CharField(max_length=10, blank=True, default="")
     # The lab says this version is not final yet (FHIR preliminary/registered/partial, HL7 P/R/I;
     # DEV-370). It is shown, labelled, and its critical alert still goes out, but it can never be

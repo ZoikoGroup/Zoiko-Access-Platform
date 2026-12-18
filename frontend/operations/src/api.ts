@@ -168,6 +168,8 @@ const post = <T,>(path: string, body: unknown = {}) =>
 
 export const listBookings = async () => (await v1<{ bookings: BookingRow[] }>("bookings")).bookings;
 export const confirmBooking = (id: string) => post(`bookings/${encodeURIComponent(id)}/confirm`);
+/** Reception chooses or changes the doctor of a booking that has not started (DEV-688). */
+export const assignDoctor = (id: string, doctor: string) => post(`bookings/${encodeURIComponent(id)}/doctor`, { doctor });
 export const cancelBooking = (id: string, reason = "") =>
   post(`bookings/${encodeURIComponent(id)}/cancel`, reason ? { reason } : {});
 export const markAttendance = (id: string, outcome: "attended" | "no_show") =>
@@ -431,6 +433,9 @@ export interface PaymentAttempt {
 }
 export const getPaymentAttempts = async () =>
   (await v1<{ payments: PaymentAttempt[] }>("staff/billing/payments")).payments;
+/** Online payments still unclear a day after they started, for finance to settle by hand (G-03, DEV-685). */
+export const getPaymentsToReconcile = () =>
+  v1<{ payments: PaymentAttempt[]; after_hours: number }>("staff/billing/payments-to-reconcile");
 
 // ---- the ledger behind the bills (DEV-572) ---------------------------------------------------
 export interface LedgerLine { account: string; name: string; person_ref: string; debit_minor: number; credit_minor: number }
@@ -935,6 +940,15 @@ export interface PartnerOperations {
   can_act: boolean; attention: PartnerOperation[]; waiting: PartnerOperation[]; recent: PartnerOperation[];
 }
 export const getBookingSystem = () => v1<BookingSystem>("staff/booking-system");
+/** DEV-694: follow-ups due or overdue and not booked yet; the desk may close one with a reason. */
+export interface FollowUpRow {
+  note: string; person: string; patient_name?: string | null; due_date: string; note_date: string;
+  in_days: number; service: string | null; service_name: string | null; doctor_name: string; overdue: boolean;
+  missed_visit?: boolean;   // DEV-702: the follow-up was booked, then the patient did not come
+}
+export const getFollowUps = () => v1<{ follow_ups: FollowUpRow[]; today: string; reasons: string[] }>("staff/follow-ups");
+export const closeFollowUp = (note: string, reason: string) =>
+  post(`staff/follow-ups/${encodeURIComponent(note)}/close`, { reason });
 export const setBookingSystem = (system: string) => post<BookingSystem>("staff/booking-system", { system });
 export const getPartnerOperations = () => v1<PartnerOperations>("staff/connector");
 export const redriveOperation = (id: string) =>

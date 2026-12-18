@@ -24,6 +24,13 @@ class BillingConfig(AppConfig):
 
             payments.register(stripe_provider)
 
+        # G-03 (DEV-685): a payment left pending or unknown is asked about again every 5 minutes.
+        from foundation import periodic
+
+        from .jobs import recheck_payments_all
+
+        periodic.register("billing.recheck_payments", 300.0, recheck_payments_all)
+
         # A patient-record merge (DEV-365): these rows never move, they are only counted.
         from foundation import person_refs
 

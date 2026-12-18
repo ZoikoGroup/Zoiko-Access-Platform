@@ -228,6 +228,8 @@ FIELDS: dict[str, str] = {
     "subscription_ref": "subscription_ref",                         # A11 push notifications
     "organization_ref": "organization_ref", "from_organization_ref": "organization_ref",
     "destination_organization_ref": "organization_ref",
+    "follow_up_note_ref": "note_ref",                                # DEV-697
+    "follows_up_ref": "note_ref",                                    # DEV-698
     "supersedes_ref": "note_ref", "superseded_by_ref": "note_ref", "claim_ref": "claim_ref",
     "service_ref": "service_ref", "location_ref": "location_ref",
     "booking_ref": "booking_ref", "related_ref": "booking_ref",
@@ -293,6 +295,7 @@ FIELDS.update(dict.fromkeys((
     "merged_by_ref", "unmerged_by_ref", "added_checked_by_ref",   # identity merge (DEV-626)
     "prioritized_by_ref",                                          # waiting-list priority
     "uploaded_by_ref",                                             # message attachments
+    "follow_up_closed_by_ref",                                     # DEV-694
     "granted_by_ref",                                              # DEV-357
     "safety_hold_by_ref", "safety_cleared_by_ref",                 # DEV-643
     "safety_plan_by_ref", "safety_plan_approved_by_ref",           # DEV-438

@@ -5,6 +5,7 @@ Everything else (models, services, domain rules) is private. Enforced by import-
 """
 from .history import booking_history
 from .services import (
+    assign_doctor,
     book,
     booking_counts,
     cancel,
@@ -12,6 +13,7 @@ from .services import (
     confirm_from_provider,
     create_slots,
     decline_from_provider,
+    follow_up_booking,
     forecast_week,
     future_bookings_of,
     get_booking,
@@ -32,6 +34,7 @@ from .services import (
     today_counts,
     upcoming_with_doctor,
     usual_confirmation_hours,
+    visits_since,
     waiting_requests,
     weekly_activity,
     withdraw_slot,
@@ -39,10 +42,12 @@ from .services import (
 )
 
 __all__ = [
+    "assign_doctor",
     "weekly_activity",
     "future_bookings_of",
     "keep",                                       # DEV-390
     "book", "booking_counts", "booking_history", "cancel", "confirm", "confirm_from_provider",
+    "follow_up_booking",                          # DEV-703
     "create_slots", "decline_from_provider",
     "forecast_week", "get_booking", "get_slot",
     "list_bookings", "list_bookings_for_provider", "list_open_slots",
@@ -50,5 +55,6 @@ __all__ = [
     "open_slots_with_doctor", "upcoming_with_doctor",
     "monthly_activity",
     "overdue_requests", "provider_load", "report", "reschedule", "today_counts",
-    "usual_confirmation_hours", "waiting_requests", "withdraw_slot", "withdraw_slots",
+    "usual_confirmation_hours", "visits_since", "waiting_requests", "withdraw_slot",
+    "withdraw_slots",
 ]

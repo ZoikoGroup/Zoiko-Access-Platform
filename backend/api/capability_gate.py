@@ -48,6 +48,7 @@ GATED: dict[str, str] = {
     "bookings/<str:booking_id>/cancel": BOOKING,
     "bookings/<str:booking_id>/keep": BOOKING,
     "bookings/<str:booking_id>/confirm": BOOKING,
+    "bookings/<str:booking_id>/doctor": BOOKING,
     "bookings/<str:booking_id>/history": BOOKING,
     "bookings/<str:booking_id>/provider-stage": BOOKING,
     "bookings/<str:booking_id>/reschedule": BOOKING,
@@ -56,6 +57,8 @@ GATED: dict[str, str] = {
     "slots/<str:slot_id>/withdraw": BOOKING,
     "clinician/schedule": BOOKING,
     "staff/booking-system": BOOKING,
+    "staff/follow-ups": BOOKING,                                     # DEV-694
+    "staff/follow-ups/<str:note_id>/close": BOOKING,
     # messaging: message threads between patients and the clinic
     "messages/threads": MESSAGING,
     "messages/threads/<str:thread_id>": MESSAGING,
@@ -221,6 +224,7 @@ UNGATED: dict[str, str] = {
         "coverage/sharing", "staff/billing/fees", "staff/billing/invoices",
         "staff/billing/invoices/<str:invoice_id>",
         "staff/billing/invoices/<str:invoice_id>/<str:action>", "staff/billing/payments",
+        "staff/billing/payments-to-reconcile",
         "programme/activity", "programme/benefits", "programme/codes",
         "programme/handoffs", "programme/handoffs/<str:handoff_id>/<str:step>",
         "programme/mine/<str:link_id>/occupational-health/<str:step>",
