@@ -134,6 +134,8 @@ def propose(
     if len(operator) > 120 or any(ord(ch) < 32 for ch in operator) or (
             care_operator_required and not operator):
         raise _bad("care_operator")              # AT06: a statement that needs one must name it
+    if not care_operator_required:
+        operator = ""                            # a name left over after unticking is dropped
     if rto_minutes is not None and (isinstance(rto_minutes, bool) or not isinstance(
             rto_minutes, int) or not 1 <= rto_minutes <= MAX_RTO_MINUTES):
         raise _bad("rto_minutes")

@@ -54,6 +54,11 @@ def test_a_statement_that_needs_an_operator_must_name_one(world):
     assert propose(world, care_operator_required=False).status_code == 201      # not needed: fine
 
 
+def test_a_name_sent_without_the_tick_is_not_kept(world):
+    row = made(world, care_operator_required=False, care_operator="North Clinic Group")
+    assert row["care_operator_required"] is False and row["care_operator"] == ""
+
+
 def test_a_statement_that_needs_an_operator_is_approved_only_once_it_is_registered(world):
     row = needing(world)
     assert row["care_operator_required"] is True and row["care_operator"] == "North Clinic Group"
