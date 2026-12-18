@@ -497,7 +497,7 @@ export interface PartnerClient {
   rate_per_minute: number;
   patient_id_authority: string;
   created_at: string;
-  checks: { identity: boolean; legal: boolean; security: boolean; sandbox_test?: boolean };    // what Zoiko has recorded so far
+  checks: { identity: boolean; legal: boolean; security: boolean; sandbox_test?: boolean; licence?: boolean };    // what Zoiko has recorded so far
   last_used_at: string | null;
   secret_expires_at?: string | null;
   /** After a rotation with an approved overlap, the old secret works until then (T-14). */

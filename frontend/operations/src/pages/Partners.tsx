@@ -40,10 +40,10 @@ function Authority({ c, onDone }: { c: PartnerClient; onDone: () => Promise<void
   );
 }
 
-const CHECKS = ["identity", "legal", "security", "sandbox_test"] as const;
+const CHECKS = ["identity", "legal", "security", "sandbox_test", "licence"] as const;
 /** What Zoiko has not recorded yet, so a partner that cannot connect says why (GHE-04 AT-27). */
 const missingChecks = (c: PartnerClient): MessageKey[] =>
-  CHECKS.filter((name) => !c.checks[name]).map((name): MessageKey => `ops.partners.check.${name}`);
+  CHECKS.filter((name) => (name !== "licence" || "licence" in c.checks) && !c.checks[name]).map((name): MessageKey => `ops.partners.check.${name}`);
 
 function PartnerRow({ c, onDone, names }: { c: PartnerClient; onDone: () => Promise<void>; names: Record<string, string> }) {
   const [busy, setBusy] = useState(false);
@@ -89,7 +89,7 @@ function PartnerRow({ c, onDone, names }: { c: PartnerClient; onDone: () => Prom
       </div>
       {c.state === "pending" && (
         <div className="form-row">
-          <button className="btn" disabled={busy || !c.checks.identity || !c.checks.legal || !c.checks.security || !c.checks.sandbox_test} onClick={() => void run("issue-secret")}>{t("ops.partners.getSecret")}</button>
+          <button className="btn" disabled={busy || missingChecks(c).length > 0} onClick={() => void run("issue-secret")}>{t("ops.partners.getSecret")}</button>
           <button className="btn ghost" disabled={busy} onClick={() => void run("revoke")}>{t("ops.integ.revoke")}</button>
         </div>
       )}

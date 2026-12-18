@@ -56,8 +56,21 @@ WRITE_PLATFORM = "write:platform"
 # T-43: what Zoiko records before a secret exists. Decided 27 Nov 2026 (DEV-401): identity, a
 # signed contract ("legal"), the security questionnaire, and a passed sandbox test run.
 CHECKS = ("identity", "legal", "security", "sandbox_test")
+# GHE-13 T-31 (DEV-719): a pharmacy that handles medicines also needs its local licence to be
+# recorded as seen before it can go live. Sandbox keys, which see only synthetic data, do not.
+LICENCE = "licence"
+LICENCE_KINDS = ("partner.pharmacy.",)
 CHECK_WORDS = {"identity": "Identity checked", "legal": "Signed contract",
-               "security": "Security questionnaire", "sandbox_test": "Passed sandbox test run"}
+               "security": "Security questionnaire", "sandbox_test": "Passed sandbox test run",
+               LICENCE: "Local licence seen"}
+
+
+def checks_needed(c: PartnerClient) -> tuple[str, ...]:
+    """The checks this partner needs before it has a secret: the four every partner needs, and
+    for a live pharmacy its local licence as well."""
+    needs_licence = c.environment == "live" and any(
+        str(t).startswith(LICENCE_KINDS) for t in (c.allowed_types or []))
+    return CHECKS + (LICENCE,) if needs_licence else CHECKS
 # R10: a partner developer manages its own keys and webhooks (DEV-161)
 MANAGING_ROLES = frozenset({"R13", "R10"})
 MAX_BODY = 4096
@@ -138,7 +151,7 @@ def client_dict(c: PartnerClient) -> dict[str, Any]:
         "scopes": scopes_of(c), "environment": c.environment,
         "speaks_for": c.speaks_for,
         "patient_id_authority": c.patient_id_authority,
-        "checks": {name: name in (c.validation or {}) for name in CHECKS},
+        "checks": {name: name in (c.validation or {}) for name in checks_needed(c)},
         "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None,
         "secret_expires_at": c.secret_expires_at.isoformat() if c.secret_expires_at else None,
         "previous_secret_until": (c.previous_secret_until.isoformat()
@@ -344,7 +357,7 @@ def record_check(
     no secret yet. Nothing is checked automatically: this is a person's statement."""
     policy.check_receipt(decision, actor_public_id=actor_public_id, operation=WRITE_PLATFORM,
                          organization_public_id=platform_organization_ref)
-    if check not in CHECKS:
+    if check not in CHECKS + (LICENCE,):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     clean = " ".join(str(note or "").split())
     if not 3 <= len(clean) <= 300 or any(ord(ch) < 32 for ch in clean):
@@ -356,6 +369,8 @@ def record_check(
         row = _own(client_ref)
         if row.state != ClientState.PENDING:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if check not in checks_needed(row):
+            raise ZoikoError(ErrorCode.NOT_FOUND)           # this partner has no such check
         row.validation = {**(row.validation or {}), check: {
             "by": actor_public_id, "note": clean, "at": utc_now(clock).isoformat()}}
         row.entity_version += 1
@@ -390,7 +405,7 @@ def issue_client_secret(
         row = _own(client_ref)
         if row.state != ClientState.PENDING:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
-        if any(name not in (row.validation or {}) for name in CHECKS):
+        if any(name not in (row.validation or {}) for name in checks_needed(row)):
             raise ZoikoError(ErrorCode.POLICY_DENIED)
         # DEV-401: the first partners are a laboratory and a pharmacy; other kinds wait.
         # Sandbox keys (DEV-404) are isolated from live clinic queues, so any kind may test.
