@@ -104,6 +104,10 @@ class IntendedPurpose(CellScopedModel):
     # GHE-08 AT07 (DEV-701): the specialties a DOCTOR must hold (checked, in date) to use the
     # capability. Empty: no limit. Other roles are limited by `allowed_roles` alone.
     allowed_specialties = models.JSONField(default=list, blank=True)
+    # GHE-08 AT07 (DEV-702): the ages, in whole years, of the patients it is approved for. Empty:
+    # no limit on that side. Applies to a patient using it for themselves.
+    min_age = models.PositiveSmallIntegerField(null=True, blank=True)
+    max_age = models.PositiveSmallIntegerField(null=True, blank=True)
     legal_manufacturer = models.CharField(max_length=120, blank=True, default="")
     status = models.CharField(
         max_length=12, choices=PurposeStatus.choices, default=PurposeStatus.DRAFT)

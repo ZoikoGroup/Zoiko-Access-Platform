@@ -36,6 +36,7 @@ def _text(value: object, field: str, low: int, high: int) -> str:
 
 # the roles that can be named as a capability's users (patients, carers, clinic and partner staff)
 MAX_SPECIALTIES = 10
+MAX_AGE = 120
 USER_ROLES = ("R01", "R02", "R03", "R04", "R05", "R06", "R09", "R13")
 
 
@@ -53,6 +54,22 @@ def specialties_of(capability: str) -> frozenset[str]:
     row = IntendedPurpose.objects.filter(
         capability=capability, status=PurposeStatus.APPROVED, **_scope()).first()
     return frozenset(s.casefold() for s in row.allowed_specialties) if row else frozenset()
+
+
+def age_limits_of(capability: str) -> tuple[int | None, int | None]:
+    """The approved statement's lowest and highest patient age (GHE-08 AT07, DEV-702); (None,
+    None) when it states no age limit. Needs a bound tenant."""
+    row = IntendedPurpose.objects.filter(
+        capability=capability, status=PurposeStatus.APPROVED, **_scope()).first()
+    return (row.min_age, row.max_age) if row else (None, None)
+
+
+def _age(value: object, field: str) -> int | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_AGE:
+        raise _bad(field)
+    return value
 
 
 def _specialties(value: object) -> list[str]:
@@ -73,6 +90,7 @@ def purpose_dict(p: IntendedPurpose) -> dict[str, Any]:
         "statement": p.statement, "classification": p.classification,
         "intended_users": p.intended_users, "legal_manufacturer": p.legal_manufacturer,
         "allowed_roles": p.allowed_roles, "allowed_specialties": p.allowed_specialties,
+        "min_age": p.min_age, "max_age": p.max_age,
         "status": p.status, "author_ref": p.author_ref, "approved_by_ref": p.approved_by_ref,
         "reclassifies": p.reclassifies, "reviews": 1 if p.first_reviewer_ref else 0,
         "reviews_needed": 2 if p.reclassifies else 1,
@@ -89,6 +107,7 @@ def propose(
     *, capability: str, statement: object, classification: object, intended_users: object,
     legal_manufacturer: object, actor_ref: str, rto_minutes: object = None,
     allowed_roles: object = None, allowed_specialties: object = None,
+    min_age: object = None, max_age: object = None,
 ) -> dict[str, Any]:
     """A new version of the statement for one capability, as a proposal. The caller has checked
     that `capability` is a real one."""
@@ -100,6 +119,9 @@ def propose(
     if not isinstance(roles, list) or not all(r in USER_ROLES for r in roles):
         raise _bad("allowed_roles")
     specialties = _specialties(allowed_specialties)
+    lowest, highest = _age(min_age, "min_age"), _age(max_age, "max_age")
+    if lowest is not None and highest is not None and lowest > highest:
+        raise _bad("max_age")
     maker = " ".join(legal_manufacturer.split()) if isinstance(legal_manufacturer, str) else ""
     if len(maker) > 120 or any(ord(ch) < 32 for ch in maker):
         raise _bad("legal_manufacturer")
@@ -116,6 +138,7 @@ def propose(
             statement=clean, classification=classification, intended_users=users,
             legal_manufacturer=maker, author_ref=actor_ref, rto_minutes=rto_minutes,
             allowed_roles=sorted(set(roles)), allowed_specialties=specialties,
+            min_age=lowest, max_age=highest,
             reclassifies=approved is not None and approved.classification != classification,
             **_scope())
         record(actor_ref=actor_ref, action="safety.purpose_proposed", object_type="purpose",

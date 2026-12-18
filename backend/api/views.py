@@ -3058,6 +3058,8 @@ def platform_purposes(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                 rto_minutes=body.get("rto_minutes"),
                 allowed_roles=body.get("allowed_roles"),
                 allowed_specialties=body.get("allowed_specialties"),
+                min_age=body.get("min_age"),
+                max_age=body.get("max_age"),
             )
         return JsonResponse({"purpose": made}, status=201)
     _authorize(auth, "read:platform", organization_public_id=org)

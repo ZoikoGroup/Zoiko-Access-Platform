@@ -15,9 +15,7 @@ from .controls import propose as propose_control
 from .controls import verify as verify_control
 from .controls import withdraw as withdraw_control
 from .purposes import (
-    approve as approve_purpose,
-)
-from .purposes import (
+    age_limits_of,
     list_purposes,
     missing_for,
     missing_recovery_for,
@@ -25,6 +23,9 @@ from .purposes import (
     retired_for,
     specialties_of,
     users_of,
+)
+from .purposes import (
+    approve as approve_purpose,
 )
 from .purposes import (
     retire as retire_purpose,
@@ -47,7 +48,7 @@ __all__ = [
     "verified_test_refs",
     "approve_purpose",
     "list_purposes",
-    "missing_for", "specialties_of", "users_of",
+    "missing_for", "age_limits_of", "specialties_of", "users_of",
     "retired_for",
     "missing_recovery_for",
     "propose",

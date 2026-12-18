@@ -677,6 +677,20 @@ def specialties_required(capability: str) -> frozenset[str]:
         return safety.specialties_of(capability)
 
 
+def age_limits(capability: str) -> tuple[int | None, int | None]:
+    """The lowest and highest patient age a capability's approved statement allows (GHE-08 AT07,
+    DEV-702); (None, None) for no limit. Read in the platform's space, like `users_allowed`."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if platform is None:
+        return (None, None)
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return safety.age_limits_of(capability)
+
+
 def customer_capabilities(tenant_id: Any, clock: Clock | None = None) -> frozenset[str]:
     """What the signed, current country packs switch on for this customer's market (DEV-228):
     its recorded country, read in the platform's space where the packs live. Nothing when the

@@ -344,6 +344,19 @@ def _has_specialty(capability: str, auth: trust.Authenticated) -> bool:
         return trust.holds_specialty(auth.actor_public_id, needed)
 
 
+def _within_population(capability: str, auth: trust.Authenticated) -> bool:
+    """GHE-08 AT07 (DEV-702): when the approved statement limits the patients' age, a patient
+    outside it, or whose age is not on record, may not use the capability for themselves. Clinic
+    staff and doctors are limited by the roles and specialties above, not by this."""
+    low, high = jurisdiction.age_limits(capability)
+    if (low is None and high is None) or "R01" not in auth.roles:
+        return True
+    with tenant_transaction(auth.context):
+        person = trust.own_person_of(auth.actor_public_id)
+        age = trust.patient_age(person) if person else None
+    return age is not None and (low is None or age >= low) and (high is None or age <= high)
+
+
 def check(request: HttpRequest, auth: trust.Authenticated) -> None:
     """Refuse (or report) a request whose capability the customer's market has not switched on."""
     current = mode()
@@ -356,7 +369,8 @@ def check(request: HttpRequest, auth: trust.Authenticated) -> None:
         return
     if needed in jurisdiction.customer_capabilities(auth.context.tenant_id):
         users = jurisdiction.users_allowed(needed)      # GHE-08 AT07: who it was approved for
-        if (not users or users & set(auth.roles)) and _has_specialty(needed, auth):
+        if ((not users or users & set(auth.roles)) and _has_specialty(needed, auth)
+                and _within_population(needed, auth)):
             return
         if current == REPORT:
             log.warning("pack_gating would_refuse user capability=%s route=%s", needed, route)

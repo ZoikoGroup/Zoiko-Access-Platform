@@ -19883,6 +19883,8 @@
          "classification": {},
          "intended_users": {},
          "legal_manufacturer": {},
+         "max_age": {},
+         "min_age": {},
          "rto_minutes": {},
          "statement": {}
         },
