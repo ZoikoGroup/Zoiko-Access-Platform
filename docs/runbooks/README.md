@@ -18,6 +18,7 @@ and run commands on the server, but may not know this code.
 | 08 | [Error budget used up](08-error-budget-exhausted.md) | `availability_exhausted`, `latency_exhausted`; releases held |
 | 09 | [Synthetic journey failing](09-synthetic-journey-failing.md) | `synthetic-journey`: the scheduled pretend user cannot get through (DEV-469) |
 | 10 | [Release gate failed](10-release-gate-failed.md) | CI `infrastructure`, `image` or `release-gate` is red, or the migration task refuses a release (DEV-633, DEV-634) |
+| 11 | [Cloud console down](11-cloud-console-down.md) | the cloud provider's console will not load or sign you in; keep an offline copy (DEV-700) |
 
 ## Rules for every runbook
 
