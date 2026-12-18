@@ -283,6 +283,8 @@ urlpatterns = [
     path("platform/purposes", views.platform_purposes),
     path("platform/manufacturers", views.platform_manufacturers),
     path("platform/manufacturers/<str:manufacturer_id>/retire", views.platform_manufacturer_retire),
+    path("platform/care-operators", views.platform_care_operators),
+    path("platform/care-operators/<str:operator_id>/retire", views.platform_care_operator_retire),
     path("platform/purposes/<str:purpose_id>/<str:step>", views.platform_purpose_step),
     path("platform/partner-checks", views.platform_partner_checks),
     path(

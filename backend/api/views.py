@@ -3062,6 +3062,8 @@ def platform_purposes(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                 allowed_specialties=body.get("allowed_specialties"),
                 min_age=body.get("min_age"),
                 max_age=body.get("max_age"),
+                care_operator_required=body.get("care_operator_required", False),
+                care_operator=body.get("care_operator", ""),
             )
         return JsonResponse({"purpose": made}, status=201)
     _authorize(auth, "read:platform", organization_public_id=org)
@@ -3115,6 +3117,34 @@ def platform_manufacturer_retire(
     with tenant_transaction():
         made = safety.retire_manufacturer(manufacturer_id, actor_ref=auth.actor_public_id)
     return JsonResponse({"manufacturer": made})
+
+
+@endpoint("GET", "POST")
+def platform_care_operators(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: the register of care operators (support and safety staff read it). POST {name}: a
+    safety officer adds one they have checked (GHE-08 AT06, DEV-707)."""
+    if request.method == "POST":
+        _safety_officer(auth)
+        body = json_body(request)
+        with tenant_transaction():
+            made = safety.add_care_operator(body.get("name"), actor_ref=auth.actor_public_id)
+        return JsonResponse({"care_operator": made}, status=201)
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    with tenant_transaction():
+        rows = safety.list_care_operators()
+    return JsonResponse({"care_operators": rows, "can_decide": "R12" in auth.roles})
+
+
+@endpoint("POST")
+def platform_care_operator_retire(
+    request: HttpRequest, auth: trust.Authenticated, operator_id: str
+) -> HttpResponse:
+    """A safety officer takes a name off the register. Statements already approved stay."""
+    _safety_officer(auth)
+    with tenant_transaction():
+        made = safety.retire_care_operator(operator_id, actor_ref=auth.actor_public_id)
+    return JsonResponse({"care_operator": made})
 
 
 @endpoint("GET")

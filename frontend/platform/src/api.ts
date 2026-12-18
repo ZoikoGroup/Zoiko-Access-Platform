@@ -624,6 +624,7 @@ export interface PurposeRow {
   classification: "administrative" | "clinical_support" | "regulated";
   intended_users: string; legal_manufacturer: string; allowed_roles?: string[]; allowed_specialties?: string[];
   min_age?: number | null; max_age?: number | null;
+  care_operator_required?: boolean; care_operator?: string;
   status: "draft" | "approved" | "superseded" | "retired"; note: string; created_at: string;
   reclassifies: boolean; reviews: number; reviews_needed: number;
   rto_minutes: number | null;          // H-09 (DEV-471): recovery-time objective
@@ -633,6 +634,7 @@ export const proposePurpose = (body: {
   capability: string; statement: string; classification: string; intended_users: string; legal_manufacturer: string;
   rto_minutes?: number | null; allowed_roles?: string[]; allowed_specialties?: string[];
   min_age?: number | null; max_age?: number | null;
+  care_operator_required?: boolean; care_operator?: string;
 }) => v1<{ purpose: PurposeRow }>("platform/purposes", { method: "POST", body: JSON.stringify(body) });
 /** The legal manufacturers a safety officer has checked; a regulated statement may name only these (GHE-08 AT05, DEV-703). */
 export interface ManufacturerRow { public_id: string; name: string; status: "active" | "retired"; created_at: string }
@@ -641,6 +643,14 @@ export const addManufacturer = (name: string) =>
   v1<{ manufacturer: ManufacturerRow }>("platform/manufacturers", { method: "POST", body: JSON.stringify({ name }) });
 export const retireManufacturer = (id: string) =>
   v1<{ manufacturer: ManufacturerRow }>(`platform/manufacturers/${encodeURIComponent(id)}/retire`, { method: "POST", body: "{}" });
+
+/** The care operators a safety officer has checked; a statement that needs one may name only these (GHE-08 AT06, DEV-707). */
+export interface CareOperatorRow { public_id: string; name: string; status: "active" | "retired"; created_at: string }
+export const getCareOperators = () => v1<{ care_operators: CareOperatorRow[]; can_decide: boolean }>("platform/care-operators");
+export const addCareOperator = (name: string) =>
+  v1<{ care_operator: CareOperatorRow }>("platform/care-operators", { method: "POST", body: JSON.stringify({ name }) });
+export const retireCareOperator = (id: string) =>
+  v1<{ care_operator: CareOperatorRow }>(`platform/care-operators/${encodeURIComponent(id)}/retire`, { method: "POST", body: "{}" });
 export const purposeStep = (id: string, step: "approve" | "retire", reason = "") =>
   v1<{ purpose: PurposeRow }>(`platform/purposes/${encodeURIComponent(id)}/${step}`, {
     method: "POST", body: JSON.stringify({ reason }),

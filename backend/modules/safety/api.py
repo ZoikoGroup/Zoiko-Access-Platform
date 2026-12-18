@@ -3,6 +3,9 @@
 This is the ONLY module other domain modules may import from `modules.safety`.
 """
 
+from .care_operators import add as add_care_operator
+from .care_operators import list_all as list_care_operators
+from .care_operators import retire as retire_care_operator
 from .controls import (
     control_in_force,
     controls_of,
@@ -50,6 +53,7 @@ __all__ = [
     "controls_of", "propose_control", "test_status", "trace", "verify_control", "withdraw_control",
     "verified_test_refs",
     "approve_purpose", "add_manufacturer", "list_manufacturers", "retire_manufacturer",
+    "add_care_operator", "list_care_operators", "retire_care_operator",
     "list_purposes",
     "missing_for", "age_limits_of", "specialties_of", "users_of",
     "retired_for",

@@ -15,7 +15,7 @@ from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from modules.evidence.api import AuditOutcome, record
 
-from . import manufacturers
+from . import care_operators, manufacturers
 from .models import Classification, IntendedPurpose, PurposeStatus
 
 
@@ -92,6 +92,7 @@ def purpose_dict(p: IntendedPurpose) -> dict[str, Any]:
         "intended_users": p.intended_users, "legal_manufacturer": p.legal_manufacturer,
         "allowed_roles": p.allowed_roles, "allowed_specialties": p.allowed_specialties,
         "min_age": p.min_age, "max_age": p.max_age,
+        "care_operator_required": p.care_operator_required, "care_operator": p.care_operator,
         "status": p.status, "author_ref": p.author_ref, "approved_by_ref": p.approved_by_ref,
         "reclassifies": p.reclassifies, "reviews": 1 if p.first_reviewer_ref else 0,
         "reviews_needed": 2 if p.reclassifies else 1,
@@ -109,6 +110,7 @@ def propose(
     legal_manufacturer: object, actor_ref: str, rto_minutes: object = None,
     allowed_roles: object = None, allowed_specialties: object = None,
     min_age: object = None, max_age: object = None,
+    care_operator_required: object = False, care_operator: object = "",
 ) -> dict[str, Any]:
     """A new version of the statement for one capability, as a proposal. The caller has checked
     that `capability` is a real one."""
@@ -126,6 +128,12 @@ def propose(
     maker = " ".join(legal_manufacturer.split()) if isinstance(legal_manufacturer, str) else ""
     if len(maker) > 120 or any(ord(ch) < 32 for ch in maker):
         raise _bad("legal_manufacturer")
+    if not isinstance(care_operator_required, bool):
+        raise _bad("care_operator_required")
+    operator = " ".join(care_operator.split()) if isinstance(care_operator, str) else ""
+    if len(operator) > 120 or any(ord(ch) < 32 for ch in operator) or (
+            care_operator_required and not operator):
+        raise _bad("care_operator")              # AT06: a statement that needs one must name it
     if rto_minutes is not None and (isinstance(rto_minutes, bool) or not isinstance(
             rto_minutes, int) or not 1 <= rto_minutes <= MAX_RTO_MINUTES):
         raise _bad("rto_minutes")
@@ -140,6 +148,7 @@ def propose(
             legal_manufacturer=maker, author_ref=actor_ref, rto_minutes=rto_minutes,
             allowed_roles=sorted(set(roles)), allowed_specialties=specialties,
             min_age=lowest, max_age=highest,
+            care_operator_required=care_operator_required, care_operator=operator,
             reclassifies=approved is not None and approved.classification != classification,
             **_scope())
         record(actor_ref=actor_ref, action="safety.purpose_proposed", object_type="purpose",
@@ -167,6 +176,8 @@ def approve(ref: str, *, actor_ref: str) -> dict[str, Any]:
         if row.classification == Classification.REGULATED and not manufacturers.is_registered(
                 row.legal_manufacturer):
             raise _bad("legal_manufacturer")                      # AT05: a checked name
+        if row.care_operator_required and not care_operators.is_registered(row.care_operator):
+            raise _bad("care_operator")                           # AT06: a checked name
         if row.reclassifies:                                      # AT02: two different reviewers
             if not row.first_reviewer_ref:
                 row.first_reviewer_ref = actor_ref

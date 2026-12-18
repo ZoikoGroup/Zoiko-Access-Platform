@@ -572,6 +572,10 @@
   "GET /platform/ai-permits": [
    "permits"
   ],
+  "GET /platform/care-operators": [
+   "can_decide",
+   "care_operators"
+  ],
   "GET /platform/codemaps": [
    "can_decide",
    "can_propose",

@@ -110,6 +110,30 @@ class LegalManufacturer(CellScopedModel):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="manufacturer_scope_idx")]
 
 
+class OperatorStatus(models.TextChoices):
+    ACTIVE = "active", "On the register"
+    RETIRED = "retired", "Taken off the register"
+
+
+class CareOperator(CellScopedModel):
+    """A care operator a safety officer has checked (GHE-08 AT06, DEV-707). A capability whose
+    statement needs one may be approved only with a name on this register. Never deleted."""
+
+    name = models.CharField(max_length=120)
+    key = models.CharField(max_length=120)           # the name lower-cased: one entry per name
+    status = models.CharField(
+        max_length=8, choices=OperatorStatus.choices, default=OperatorStatus.ACTIVE)
+    added_by_ref = models.CharField(max_length=22)
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["tenant_id", "key"],
+                                    condition=models.Q(status="active"),
+                                    name="care_operator_one_active"),
+        ]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="care_operator_scope_idx")]
+
+
 class IntendedPurpose(CellScopedModel):
     """A written statement of what one capability is for (GHE-08 AT01, AT05, AT07; DEV-184).
 
@@ -132,6 +156,10 @@ class IntendedPurpose(CellScopedModel):
     # no limit on that side. Applies to a patient using it for themselves.
     min_age = models.PositiveSmallIntegerField(null=True, blank=True)
     max_age = models.PositiveSmallIntegerField(null=True, blank=True)
+    # GHE-08 AT06 (DEV-707): the capability is used only with a care operator, who must be on the
+    # register of care operators before the statement can be approved.
+    care_operator_required = models.BooleanField(default=False)
+    care_operator = models.CharField(max_length=120, blank=True, default="")
     legal_manufacturer = models.CharField(max_length=120, blank=True, default="")
     status = models.CharField(
         max_length=12, choices=PurposeStatus.choices, default=PurposeStatus.DRAFT)
