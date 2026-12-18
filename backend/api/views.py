@@ -75,6 +75,7 @@ from .support import (
     json_body,
     purpose_for,
     require_feature,
+    require_patient_age,
     require_recent_second_step,
     text,
 )
@@ -721,6 +722,7 @@ def _create_booking(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     decision = _authorize(
         auth, "write:booking", organization_public_id=slot["organization_ref"], subject_ref=person
     )
+    require_patient_age("booking", person)          # AT07: the patient's age (DEV-704)
     with tenant_transaction():
         outcome = run_once(
             scope=f"actor:{auth.actor_public_id} POST /bookings",
@@ -4320,9 +4322,12 @@ def exchange_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
         body = json_body(request)
         # DEV-365: a lab order is diagnostics; a pharmacy or home-care request sends a patient's
         # details to a partner, which is record exchange.
-        require_feature("diagnostics" if body.get("kind") == "lab_order" else "record_exchange")
+        kind = body.get("kind")
+        exchange_capability = "diagnostics" if kind == "lab_order" else "record_exchange"
+        require_feature(exchange_capability)
         person = text(body, "patient")
         _authorize(auth, "write:referral", organization_public_id=org, subject_ref=person)
+        require_patient_age(exchange_capability, person)    # AT07: the patient's age (DEV-704)
         if "R03" in auth.roles:
             _credentials_in_force(auth, org)
         target = next(
@@ -7442,6 +7447,7 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
                 else:
                     person = mine[0]
         decision = _authorize(auth, "write:comms", organization_public_id=org, subject_ref=person)
+        require_patient_age("messaging", person)        # AT07: the patient's age (DEV-704)
         with tenant_transaction():
             outcome = _once(
                 request,
@@ -8482,6 +8488,7 @@ def clinician_referrals(request: HttpRequest, auth: trust.Authenticated) -> Http
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     require_feature("referrals")            # a new referral needs the market on (DEV-688)
     decision = _authorize(auth, "write:referral", organization_public_id=org, subject_ref=person)
+    require_patient_age("referrals", person)        # AT07: the patient's age (DEV-704)
     _credentials_in_force(auth, org)
     with tenant_transaction():
         made = referral.issue(
@@ -8535,6 +8542,8 @@ def referral_decide(
         organization_public_id=current["destination_organization_ref"],
         subject_ref=current["person_ref"],
     )
+    if body.get("decision") == "accepted":
+        require_patient_age("referrals", current["person_ref"])     # AT07 (DEV-704)
     _credentials_in_force(auth, current["destination_organization_ref"])
     with tenant_transaction():
         done = referral.decide(

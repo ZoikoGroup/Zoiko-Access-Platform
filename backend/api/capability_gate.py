@@ -354,7 +354,34 @@ def _within_population(capability: str, auth: trust.Authenticated) -> bool:
     with tenant_transaction(auth.context):
         person = trust.own_person_of(auth.actor_public_id)
         age = trust.patient_age(person) if person else None
+    return _age_in_range(age, low, high)
+
+
+def _age_in_range(age: int | None, low: int | None, high: int | None) -> bool:
+    """An age that is not on record is outside any limit (it cannot be shown to be inside)."""
     return age is not None and (low is None or age >= low) and (high is None or age <= high)
+
+
+def require_patient_age(capability: str, person_ref: str) -> None:
+    """GHE-08 AT07 (DEV-704): the age limit of a capability's approved statement, checked for the
+    patient a request is about, where that is not the person asking: a doctor, a guardian or the
+    clinic starting something for a patient. Called inside the view, once the caller is known to
+    be allowed to act for that patient, and only where something new is started. Follows the same
+    ZOIKO_PACK_GATING mode as the route table."""
+    current = mode()
+    if current == OFF:
+        return
+    low, high = jurisdiction.age_limits(capability)
+    if low is None and high is None:
+        return
+    with tenant_transaction():
+        age = trust.patient_age(person_ref)
+    if _age_in_range(age, low, high):
+        return
+    if current == REPORT:
+        log.warning("pack_gating would_refuse patient age capability=%s", capability)
+        return
+    raise ZoikoError(ErrorCode.POLICY_DENIED, fields=[capability])
 
 
 def check(request: HttpRequest, auth: trust.Authenticated) -> None:
