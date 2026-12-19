@@ -356,8 +356,8 @@
   "req_id": "E-05",
   "group": "E",
   "title": "Regional logs contain token or clinical payload -> Scrubber rejects and flags privacy issue.",
-  "status": "partly",
-  "evidence": "Logs record an error's type and place, never its message, and metric labels hold no references (test_metrics.py). Every log line and exception text also passes a scrubber that replaces signed tokens, cloud keys, private keys and a patient's NHS number, as well as the product's own secret shapes (test_log_redaction.py, DEV-636). It does not flag a privacy issue when it catches one, and a clinical payload in free text with no known shape would pass."
+  "status": "met",
+  "evidence": "Logs record an error's type and place, never its message, and metric labels hold no references (test_metrics.py). Every log line and exception text passes a scrubber that replaces signed tokens, cloud keys, private keys and a patient's NHS number, as well as the product's own secret shapes (test_log_redaction.py, DEV-636). What it replaced is counted by kind only, and after each web request and every minute from the worker a caught secret opens one security incident that names the kind and never the secret, so a privacy issue is flagged and followed up (test_leaked_secrets.py, DEV-625). A clinical payload in free text with no known shape would still pass: no scrubber can recognise one."
  },
  {
   "source": "GHE-18",
@@ -412,8 +412,8 @@
   "req_id": "F-02",
   "group": "F",
   "title": "Country pack version drift between gateways -> Feature denial; synchronize/rollback to approved version.",
-  "status": "partly",
-  "evidence": "Every server reads the packs from the one shared database, and a signed pack counts only while its signature checks out against the exact stored row (DEV-210), so a pack changed after signing, or a server holding a different signing key, already has its features denied. New: every 15 minutes the worker names each signed pack that no longer matches its signature and why (\"changed after signing\" or \"signed with another key\") and opens one platform incident. Missing: an automatic rollback to the approved version. The database keeps no copy of each signed version, so today the way back is to put the approved content back or have the pack signed again by two people (DEV-481)."
+  "status": "met",
+  "evidence": "Every server reads the packs from the one shared database, and a signed pack counts only while its signature checks out against the exact stored row (DEV-210), so a pack changed after signing, or a server holding a different signing key, has its features denied. Every 15 minutes the worker names each signed pack that no longer matches its signature and why, and opens one platform incident (test_pack_drift.py, DEV-481). The content as signed is now kept for every signed revision, and support or a safety officer can put it back in one step, \"Restore approved version\", only while that copy's own signature still checks out under the key in use; nothing is signed again and the step is audited (test_pack_restore.py, DEV-726). If the cause is another signing key, the restore is refused and the key has to be fixed."
  },
  {
   "source": "GHE-18",

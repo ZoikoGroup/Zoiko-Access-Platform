@@ -36,8 +36,8 @@
   "req_id": "TC05",
   "group": "Acceptance",
   "title": "Try to send C2 body through public SMS channel",
-  "status": "partly",
-  "evidence": "A text can only be built from one of two approved templates (\"there is an update, sign in to see it\" and a numeric code) with only their named values, each checked against a strict pattern, so a care detail cannot be put into a text at all; anything else is refused (DEV-194, test_texts.py). Templates are a reviewed code list, not a classification of content into C1/C2."
+  "status": "met",
+  "evidence": "A text can only be built from one of two approved templates (\"there is an update, sign in to see it\" and a numeric code) with only their named values, each checked against a strict pattern, so a care detail cannot be put into a text at all: any other body, template or value is refused, and the worker sends the text and then wipes it (DEV-194, test_texts.py). The rule is built into what can be sent, so it holds without sorting content into classes."
  },
  {
   "source": "GHE-16",

@@ -12,8 +12,8 @@
   "req_id": "AT02",
   "group": "Acceptance",
   "title": "Changed marketing clinical claim triggers reclassification review.",
-  "status": "partly",
-  "evidence": "A new intended-purpose statement that changes a capability's class (for example administrative to regulated) is flagged and needs two different safety officers, neither of them its author, before it replaces the approved one; the old one stays in force until then (DEV-187, test_purposes.py). Marketing claims themselves are not recorded, so a changed claim cannot trigger anything unless someone also proposes a new statement."
+  "status": "met",
+  "evidence": "A statement can record the marketing claim for its capability. A version whose claim differs from the approved one, like one that changes the class, is flagged and needs two different safety officers, neither of them its author, before it replaces the approved one; the old one stays in force until then (test_purposes.py, DEV-187, DEV-723). The claim is a line of text a safety officer types: nothing reads marketing material by itself."
  },
  {
   "source": "GHE-08",
@@ -45,7 +45,7 @@
   "group": "Acceptance",
   "title": "Missing registered care operator (when required) prevents activation.",
   "status": "partly",
-  "evidence": "test_readiness.py: a country release needs a clinical partner requirement signed by a safety officer. There is no care-operator register."
+  "evidence": "A statement can be marked as used only with a care operator and must then name one; it cannot be approved unless that name is on the safety officers' register of care operators and is still active, so the release gate keeps the capability off until then (test_care_operators.py, DEV-707). Only a safety officer adds or retires a name; retiring one stops new approvals and leaves approved statements as they are. A country release also needs a clinical partner requirement signed by a safety officer (test_readiness.py). The register is names a person checked against the operator's own record outside the product, not a connection to any national register, and whether an operator is required is the safety officer's choice per statement, not worked out from a country's rules."
  },
  {
   "source": "GHE-08",
@@ -53,15 +53,15 @@
   "group": "Acceptance",
   "title": "Unapproved use population, clinician specialty or intended user blocked.",
   "status": "partly",
-  "evidence": "An approved statement can name the roles that may use a capability, and a real server refuses everyone else (test_intended_users.py, DEV-620). It can also name the specialties a doctor must hold (a doctor without a checked, in-date one is refused; test_intended_specialties.py, DEV-701) and the age range of the patients it is approved for (a patient outside it, or with no birth date on record, is refused; test_intended_population.py, DEV-702). The safety officer's form has all three (browser robot 76). The age limit applies to a patient using it for themselves; a clinician acting on a patient is not checked against that patient's age, and no other population trait (a condition, say) is modelled."
+  "evidence": "An approved statement can name the roles that may use a capability, and a real server refuses everyone else (test_intended_users.py, DEV-620). It can also name the specialties a doctor must hold (a doctor without a checked, in-date one is refused; test_intended_specialties.py, DEV-701) and the age range of the patients it is approved for. A patient outside the range, or with no birth date on record, is refused whether they act for themselves (test_intended_population.py, DEV-702) or a doctor, a guardian or the clinic starts a booking, message thread, referral, accepts a referral or sends a lab order or record request for them (test_intended_population_clinicians.py, DEV-704). The safety officer's form has all three (browser robot 76). What is already open is never stopped by this, and no other population trait (a condition, say) is modelled."
  },
  {
   "source": "GHE-08",
   "req_id": "AT08",
   "group": "Acceptance",
   "title": "Feature prohibited for minors cannot run through guardian delegation.",
-  "status": "partly",
-  "evidence": "A guardian is never granted medical records (test_guardian_scope.py). There are no minor-specific clinical features."
+  "status": "met",
+  "evidence": "A guardian is never granted medical records (test_guardian_scope.py). A statement approved for adults only (a lowest age) stops a guardian starting a booking, a message thread or a waiting-list place for a child, while one that covers children lets them through; the age checked is the child's, not the guardian's (test_minors_through_a_guardian.py, DEV-704, DEV-705). What a child already has open is not stopped."
  },
  {
   "source": "GHE-08",
@@ -164,8 +164,8 @@
   "req_id": "AT21",
   "group": "Acceptance",
   "title": "Unavailable primary provider route raises unresolved escalation incident.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: an overdue step opens an escalation for a named owner; the incident register (test_incidents.py) is separate."
+  "status": "met",
+  "evidence": "When a step of a clinic's journey runs out of time, an escalation goes to a named person and then a fallback; if nobody can be reached it simply waits, and once any escalation has waited an hour the worker opens one platform incident marked as touching patient safety, with counts only and no patient or clinic named. It stays open until a safety officer assesses it, and a failed attempt to reach someone keeps the escalation waiting (test_unresolved_escalations.py, DEV-486; test_backup_contact_unreachable.py; test_orchestration.py). Nothing closes an escalation by itself: a person records who was reached."
  },
  {
   "source": "GHE-08",
@@ -276,8 +276,8 @@
   "req_id": "AT35",
   "group": "Acceptance",
   "title": "Rollback cannot silently reinstate a retired unsafe feature.",
-  "status": "partly",
-  "evidence": "test_packs.py: a suspended pack returns only as a new draft revision, never by rolling back."
+  "status": "met",
+  "evidence": "When a safety officer withdraws an approved statement, a release carrying that capability is vetoed, old or new, production or country, so rolling back to an earlier release cannot bring it back, and the capability is switched off in the market too, until a newer statement is approved by a different safety officer (test_retired_feature.py, DEV-491; test_packs.py, DEV-612). A withdrawn statement cannot itself be approved again, and a suspended pack returns only as a new draft revision (test_purposes.py, test_packs.py)."
  },
  {
   "source": "GHE-08",
@@ -428,7 +428,7 @@
   "req_id": "AT54",
   "group": "Acceptance",
   "title": "Incident/requalification triggers required postmarket follow-up.",
-  "status": "partly",
-  "evidence": "Closing an incident that touched patient safety starts a post-market follow-up due in 30 days; only a safety officer records it, once; a late one holds every release (test_incident_followup.py, DEV-484). No requalification event exists to start one."
+  "status": "met",
+  "evidence": "Closing an incident that touched patient safety starts a post-market follow-up due in 30 days (test_incident_followup.py, DEV-484). So does a requalification: a partner put live again after a new version or a new way of signing in, or a country pack requalified, is recorded with its outcome and starts the same follow-up; only a safety officer records it, once; a late one, or a failed requalification, holds every release (test_requalification.py, DEV-619). Not built: requalifying an AI permit, and recording a pack revalidation automatically when a revision is signed."
  }
 ]

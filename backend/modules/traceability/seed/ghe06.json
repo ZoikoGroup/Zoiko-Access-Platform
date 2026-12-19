@@ -236,8 +236,8 @@
   "req_id": "AT-30",
   "group": "Acceptance",
   "title": "Cross-cell referral missing source consent/authority where relevant",
-  "status": "not_built",
-  "evidence": "No test found for this case. (Patient matching, emergency access and single sign-on have since been built.)"
+  "status": "partly",
+  "evidence": "Only a doctor with a care relationship to the patient can write a referral, a receptionist, a patient or a doctor who never saw the patient is refused and nothing is sent, and another customer cannot see or decide it (test_referral.py). Referrals stay inside one customer, so there is no referral across customers and no consent to check at the source (DEV-684)."
  },
  {
   "source": "GHE-06",

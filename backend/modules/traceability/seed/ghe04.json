@@ -29,7 +29,7 @@
   "group": "Verification",
   "title": "Missing licensing/legal entity blocks regulated service regardless of approved billing.",
   "status": "partly",
-  "evidence": "A service is refused unless a signed country pack with its legal evidence switches it on (test_capability_gate.py). No licence or legal entity is recorded as such."
+  "evidence": "A service is refused unless a signed country pack with its legal evidence switches it on; a pack whose legal evidence is not marked provided cannot be checked, so nothing opens however the customer's billing stands (test_capability_gate.py, test_packs.py, DEV-721). The licence or legal entity itself stays in the market's own vault; the pack records only that it was provided, not who holds it."
  },
  {
   "source": "GHE-04",
