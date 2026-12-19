@@ -286,6 +286,7 @@ export interface QuietHours { start: string; end: string }
 export interface BusinessHoursData {
   business_hours: BusinessHours | null; zone: string; zone_source: string; can_set: boolean;
   quiet_hours: QuietHours | null; country_quiet_hours: (QuietHours & { zone: string }) | null;
+  urgent_channels: string[];                 // GHE-13 T-59 (DEV-730): email, text, push
 }
 
 export interface NameCheck {

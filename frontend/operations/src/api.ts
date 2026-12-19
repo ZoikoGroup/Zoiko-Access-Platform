@@ -307,6 +307,9 @@ export const setBusinessHours = (business_hours: BusinessHours | null) =>
 /** The clinic's quiet hours for routine reminders (DEV-642): null clears them. */
 export const setClinicQuietHours = (quiet_hours: { start: string; end: string } | null) =>
   post("staff/business-hours", { quiet_hours });
+/** The channels the clinic approves for an urgent alert to its doctors (DEV-730). */
+export const setUrgentChannels = (urgent_channels: string[]) =>
+  post("staff/business-hours", { urgent_channels });
 export const getProviders = async () =>
   (await v1<{ days: number; can_manage: boolean; bases: Record<string, string>; providers: ProviderRow[] }>("staff/providers"));
 export interface ProviderCredentialsData {

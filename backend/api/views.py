@@ -1970,21 +1970,25 @@ def staff_business_hours(request: HttpRequest, auth: trust.Authenticated) -> Htt
             raise ZoikoError(ErrorCode.POLICY_DENIED)
         _authorize(auth, "write:staff", organization_public_id=org)
         body = json_body(request)
-        if "business_hours" not in body and "quiet_hours" not in body:
+        if "business_hours" not in body and "quiet_hours" not in body and (
+                "urgent_channels" not in body):
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["business_hours"])
         with tenant_transaction():
             if "business_hours" in body:
                 trust.set_business_hours(org, body["business_hours"], by=auth.actor_public_id)
             if "quiet_hours" in body:           # GHE-16 TC30: the clinic's own quiet hours
                 trust.set_clinic_quiet_hours(org, body["quiet_hours"], by=auth.actor_public_id)
+            if "urgent_channels" in body:       # GHE-13 T-59: what counts for an urgent alert
+                trust.set_urgent_channels(org, body["urgent_channels"], by=auth.actor_public_id)
     with tenant_transaction():
         current = trust.business_hours_of(org)
         zone = catalog.organization_zone(org)
         quiet = trust.clinic_quiet_hours_of(org)
+        urgent = trust.urgent_channels_of(org)
         country_quiet = jurisdiction.customer_quiet_hours(auth.context.tenant_id)
     return JsonResponse({
         "business_hours": current, "zone": zone["zone"], "zone_source": zone["source"],
-        "quiet_hours": quiet, "country_quiet_hours": country_quiet,
+        "quiet_hours": quiet, "country_quiet_hours": country_quiet, "urgent_channels": urgent,
         "can_set": "R13" in auth.roles})
 
 

@@ -178,6 +178,7 @@ from .safety_reporting import (
 )
 from .services import (
     MAX_RESPONSE_TARGET_HOURS,
+    URGENT_CHANNELS,
     active_roles,
     actors_with_role,
     assign_role,
@@ -210,9 +211,12 @@ from .services import (
     set_region,
     set_response_target,
     set_self_registration,
+    set_urgent_channels,
     site_setup,
     tenant_country,
     tenant_public_id,
+    urgent_channels_for_actor,
+    urgent_channels_of,
     urgent_contact_of,
     verified_emails_for_role,
 )
@@ -302,6 +306,7 @@ __all__ = [
     "MAX_RESPONSE_TARGET_HOURS", "response_target_hours", "set_response_target",
     "business_hours_of", "set_business_hours", "clinic_quiet_hours_of",
     "set_clinic_quiet_hours", "guardian_email_targets",
+    "URGENT_CHANNELS", "urgent_channels_of", "set_urgent_channels", "urgent_channels_for_actor",
     "booking_system_of", "set_booking_system",
     "canonical_person_ref", "merge_of", "merge_people", "unmerge_people",
     "records_checked", "repairs_of",

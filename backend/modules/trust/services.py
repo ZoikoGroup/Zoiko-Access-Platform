@@ -452,6 +452,56 @@ def set_clinic_quiet_hours(
     return clinic_quiet_hours_of(organization_public_id)
 
 
+URGENT_CHANNELS = ("email", "text", "push")
+
+
+def urgent_channels_of(organization_public_id: str) -> list[str]:
+    """The channels this clinic approves for an urgent alert to its doctors, in a fixed order. All
+    of them until the clinic chooses (GHE-13 T-59, DEV-730)."""
+    ctx = require_context()
+    own = Organization.objects.filter(
+        public_id=organization_public_id, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id
+    ).values_list("urgent_channels", flat=True).first()
+    chosen = set(own) if own else set(URGENT_CHANNELS)
+    return [c for c in URGENT_CHANNELS if c in chosen]
+
+
+def set_urgent_channels(organization_public_id: str, channels: Any, *, by: str) -> list[str]:
+    """Choose the channels an urgent alert may use for this clinic's doctors (the clinic
+    administrator). Each must be one of email, text or push, and email or text must stay on, since a
+    push is never confirmed as seen. Audited. Returns what is now in force."""
+    if (not isinstance(channels, list) or not channels
+            or not all(isinstance(c, str) and c in URGENT_CHANNELS for c in channels)):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["channels"])
+    chosen = set(channels)
+    if not chosen & {"email", "text"}:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["channels"])
+    clean = [c for c in URGENT_CHANNELS if c in chosen]
+    with transaction.atomic():
+        org = _own(Organization, organization_public_id)
+        org.urgent_channels = None if len(clean) == len(URGENT_CHANNELS) else clean
+        org.entity_version += 1
+        org.save(update_fields=["urgent_channels", "entity_version", "updated_at"])
+        _audit(by, "organization.set_urgent_channels", "organization", org.public_id,
+               channels=",".join(clean))
+    return urgent_channels_of(organization_public_id)
+
+
+def urgent_channels_for_actor(actor_public_id: str) -> frozenset[str]:
+    """The urgent channels allowed for a doctor: what any clinic they hold a role at approves (a
+    channel one of their clinics approves is used), or all of them when they hold none here."""
+    try:
+        orgs = {org for _role, org in active_roles(actor_public_id)}
+    except ZoikoError:
+        orgs = set()
+    if not orgs:
+        return frozenset(URGENT_CHANNELS)
+    allowed: set[str] = set()
+    for org in sorted(orgs):
+        allowed |= set(urgent_channels_of(org))
+    return frozenset(allowed)
+
+
 def response_target_hours(organization_public_id: str) -> int:
     """How many hours this clinic aims to answer within: its own choice, or the service default."""
     ctx = require_context()
