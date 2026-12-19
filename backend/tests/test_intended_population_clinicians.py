@@ -88,3 +88,35 @@ def test_in_report_mode_a_patient_outside_the_range_is_logged_but_let_through(
     with caplog.at_level("WARNING", logger="zoiko.pack_gating"):
         assert c.refer().status_code == 201
     assert "would_refuse patient age capability=referrals" in caplog.text
+
+
+# ------------------------------------------- roles and specialties on the in-view starters
+def limit_users(world, capability, roles=(), specialties=()):
+    with tenant_transaction(world.ctx):
+        assert IntendedPurpose.objects.filter(capability=capability).update(
+            allowed_roles=list(roles), allowed_specialties=list(specialties)) > 0
+
+
+def test_a_statement_limited_to_other_roles_stops_a_new_referral_thread_and_booking(
+        world, c, settings):
+    """GHE-08 AT07: the starters are checked in the view, outside the route table, so the roles
+    an approved statement names must be applied there too (review finding, DEV-728)."""
+    open_market(world, c, settings)
+    limit_users(world, "referrals", roles=("R05",))
+    limit_users(world, "messaging", roles=("R03",))
+    limit_users(world, "booking", roles=("R03",))
+    assert refused(c.refer())
+    assert refused(c.post("messages/threads", {"subject": "A question", "body": "Hello"},
+                          subject="pat"))
+    assert refused(c.post("bookings", {}, subject="pat"))
+    limit_users(world, "referrals", roles=("R03",))
+    limit_users(world, "messaging", roles=("R01",))
+    assert c.refer().status_code == 201
+    assert c.post("messages/threads", {"subject": "A question", "body": "Hello"},
+                  subject="pat").status_code == 201
+
+
+def test_a_doctor_without_the_named_specialty_cannot_start_a_referral(world, c, settings):
+    open_market(world, c, settings)
+    limit_users(world, "referrals", specialties=("Cardiology",))
+    assert refused(c.refer())

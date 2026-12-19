@@ -386,6 +386,25 @@ def require_patient_age(capability: str, person_ref: str) -> None:
     raise ZoikoError(ErrorCode.POLICY_DENIED, fields=[capability])
 
 
+def require_user_fit(capability: str, auth: trust.Authenticated) -> None:
+    """GHE-08 AT07: the roles, doctor specialties and patient age an approved statement limits a
+    capability to, for a request whose capability is checked inside the view (a new booking, thread,
+    referral or exchange). The route table does this for the routes it holds (`check`); these
+    starters sit outside it, so without this call the limits would not apply to them. Follows the
+    same ZOIKO_PACK_GATING mode."""
+    current = mode()
+    if current == OFF or auth.tenant_type == "platform":
+        return
+    users = jurisdiction.users_allowed(capability)
+    if ((not users or users & set(auth.roles)) and _has_specialty(capability, auth)
+            and _within_population(capability, auth)):
+        return
+    if current == REPORT:
+        log.warning("pack_gating would_refuse user capability=%s", capability)
+        return
+    raise ZoikoError(ErrorCode.POLICY_DENIED, fields=[capability])
+
+
 def check(request: HttpRequest, auth: trust.Authenticated) -> None:
     """Refuse (or report) a request whose capability the customer's market has not switched on."""
     current = mode()

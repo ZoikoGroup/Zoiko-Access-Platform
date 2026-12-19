@@ -77,6 +77,7 @@ from .support import (
     require_feature,
     require_patient_age,
     require_recent_second_step,
+    require_user_fit,
     text,
 )
 
@@ -647,6 +648,7 @@ def service_slots(request: HttpRequest, auth: trust.Authenticated, service_id: s
 def bookings(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     if request.method == "POST":
         require_feature("booking")              # a new booking needs the market on (DEV-645)
+        require_user_fit("booking", auth)       # and the statement's roles, specialties and ages
         return _create_booking(request, auth)
     return _list_bookings(auth)
 
@@ -4389,6 +4391,7 @@ def exchange_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                     order_code=order_code,
                 )
             with tenant_transaction():
+        require_user_fit(exchange_capability, auth)
                 evidence.record(
                     actor_ref=auth.actor_public_id,
                     action="exchange.send",
@@ -7499,6 +7502,7 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
                     )["public_id"]
                 },
             )
+        require_user_fit("messaging", auth)
             made = messaging.get_thread(str(outcome.result["thread"]))
         return JsonResponse(
             {"thread": _thread_json(made, False)}, status=200 if outcome.replayed else 201
@@ -8552,6 +8556,7 @@ def referrals_incoming(request: HttpRequest, auth: trust.Authenticated) -> HttpR
         if is_allowed(auth, "read:referral", organization_public_id=org):
             with tenant_transaction():
                 for r in referral.list_referrals(destination_organization_ref=org):
+    require_user_fit("referrals", auth)
                     seen[r["public_id"]] = r
     rows = _referrals_out(list(seen.values()), auth)
     return JsonResponse({"referrals": rows})
@@ -8599,6 +8604,7 @@ def referral_stages(
     from modules.stages import api as stages
 
     with tenant_transaction():
+        require_user_fit("referrals", auth)
         current = referral.get_referral(referral_id)
     person = current["person_ref"]
     orgs = [current["destination_organization_ref"], current["from_organization_ref"]]
