@@ -23,7 +23,8 @@ SHAPES: dict[str, re.Pattern[str]] = {
     "a partner or webhook secret": re.compile(r"\b(?:pcsec_|whsec_)[A-Za-z0-9_\-]{16,}"),
     "a password set to a literal value": re.compile(
         r"(?i)^\s*(?:export\s+)?[A-Z0-9_]*(?:PASSWORD|SECRET|API_KEY)[A-Z0-9_]*\s*=\s*"
-        r"(?![\"']?(?:\$|<|\{|changeme|example|test|dev|x+|\*+|your|\s*$))[\"']?[^\s\"'#]{12,}"),
+        r"(?![\"']?(?:\$|<|\{|(?:changeme|example|test|dev|x+|your)(?![A-Za-z0-9])|\*+|\s*$))"
+        r"[\"']?[^\s\"'#]{12,}"),
 }
 # The literal-password rule is for settings and environment files. Code names such variables all
 # the time (a lookup, a model field), and the demo seed scripts set synthetic passwords on purpose.

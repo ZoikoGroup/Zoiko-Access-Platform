@@ -215,16 +215,17 @@ def normalize(raw: Any) -> dict[str, Any]:
     }
 
 
-def ready_to_sign(manifest: dict[str, Any]) -> list[str]:
-    """What is still missing before a pack may be signed (empty = nothing missing)."""
+def ready_to_sign(manifest: dict[str, Any], today: dt.date | None = None) -> list[str]:
+    """What is still missing before a pack may be signed (empty = nothing missing). `today` is the
+    UTC date, as `_expired` and `days_left` use; by default the current UTC date."""
     missing = [f"evidence.{k}" for k in REQUIRED_TO_SIGN if manifest["evidence"][k] != "PROVIDED"]
     if manifest["evidence"]["clinical"] == "PENDING":
         missing.append("evidence.clinical")
     if not manifest["validity"]["expires_on"]:
         missing.append("validity.expires_on")       # expiry must be machine-enforced
-    today = dt.date.today().isoformat()
+    day_now = (today or dt.datetime.now(dt.timezone.utc).date()).isoformat()
     for kind, day in sorted((manifest["validity"].get("evidence_until") or {}).items()):
-        if day < today:                              # AT-28: evidence already out of date
+        if day < day_now:                            # AT-28: evidence already out of date
             missing.append(f"validity.evidence_until.{kind}")
     settings = manifest["settings"]
     wordings = settings.get("emergency_text") or {}

@@ -96,7 +96,7 @@ def pack_dict(pack: CountryPack, clock: Clock | None = None) -> dict[str, Any]:
                       for r, a in approvals.items()},
         # Capabilities it asks for whose purpose has no approved statement (DEV-612).
         "no_purpose": safety.missing_for(_asked(pack)),
-        "missing": ready_to_sign(pack.manifest) if pack.status in (
+        "missing": ready_to_sign(pack.manifest, today) if pack.status in (
             PackStatus.DRAFT, PackStatus.VALIDATED) else [],
         "expired": pack.status == PackStatus.SIGNED and _expired(pack, today),
         "days_left": days_left(pack, today),                 # AT-28 (DEV-604)

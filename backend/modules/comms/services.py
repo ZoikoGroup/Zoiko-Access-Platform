@@ -154,8 +154,8 @@ def effective_quiet_hours(
         return {**own, "source": "own"}
     if organization_ref:
         clinic = trust.clinic_quiet_hours_of(organization_ref)
-        if clinic is not None:
-            zone = catalog.organization_zone(organization_ref)["zone"]
+        zone = catalog.organization_zone(organization_ref)["zone"] if clinic is not None else ""
+        if clinic is not None and zone:          # no known zone: the country's window applies
             return {**clinic, "zone": zone, "source": "clinic"}
     ctx = require_context()
     country = jurisdiction.customer_quiet_hours(ctx.tenant_id)
@@ -219,7 +219,7 @@ def set_texts(actor_ref: str, enabled: bool) -> bool:
             person = trust.own_person_of(actor_ref)
             phone = (trust.get_person_profiles([person]).get(person) or {}).get("phone", "") \
                 if person else ""
-            if phone and cancel_texts_to(phone, kind="patient_update"):
+            if phone and cancel_texts_to(phone, kind="patient_update", tenant_id=ctx.tenant_id):
                 record(actor_ref=actor_ref, action="comms.queued_texts_cancelled",
                        object_type="actor", object_ref=actor_ref, outcome=AuditOutcome.ALLOWED)
     return enabled
