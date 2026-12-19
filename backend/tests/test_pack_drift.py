@@ -84,6 +84,10 @@ def pack_check():
     return out.getvalue()
 
 
+def test_the_start_up_check_passes_a_first_deploy_with_no_platform_record_yet():
+    assert "packs ok" in pack_check()
+
+
 def test_the_start_up_check_passes_untouched_packs(world):
     signed(world)
     assert "packs ok" in pack_check()
