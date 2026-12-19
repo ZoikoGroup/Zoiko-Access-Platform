@@ -24,6 +24,7 @@ from .services import (
     preflight,
     quiet_hours,
     reject,
+    restore_approved,
     retire,
     revalidate,
     specialties_required,
@@ -42,4 +43,5 @@ __all__ = ["CAPABILITIES", "drift", "expiry",
            "edit_pack",
            "emergency_alternatives", "emergency_number", "emergency_text",
            "enabled_capabilities", "get_pack", "list_packs", "pack_covers",
-           "preflight", "reject", "retire", "revalidate", "submit", "suspend", "validate"]
+           "preflight", "reject", "restore_approved", "retire", "revalidate", "submit", "suspend",
+           "validate"]
