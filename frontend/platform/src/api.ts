@@ -607,10 +607,10 @@ export const acceptHazard = (id: string, note: string) => hazardPost(id, "accept
 export const retireHazard = (id: string, reason: string) => hazardPost(id, "retire", { reason });
 
 /** A customer's partner waits for three checks by Zoiko support before it can have a secret. */
-export type PartnerCheckName = "identity" | "legal" | "security" | "sandbox_test";   // DEV-401
+export type PartnerCheckName = "identity" | "legal" | "security" | "sandbox_test" | "licence";   // DEV-401
 export interface PartnerCheckRow {
   public_id: string; customer_ref: string; customer_name: string; label: string; key_id: string;
-  allowed_types: string[]; checks: Record<PartnerCheckName, boolean>; created_at: string;
+  allowed_types: string[]; checks: Partial<Record<PartnerCheckName, boolean>>; created_at: string;
 }
 export const getPartnerChecks = async () => (await v1<{ partners: PartnerCheckRow[] }>("platform/partner-checks")).partners;
 export const recordPartnerCheck = (customer: string, client: string, check: PartnerCheckName, note: string) =>
@@ -622,7 +622,9 @@ export const recordPartnerCheck = (customer: string, client: string, check: Part
 export interface PurposeRow {
   public_id: string; capability: string; version: number; statement: string;
   classification: "administrative" | "clinical_support" | "regulated";
-  intended_users: string; legal_manufacturer: string; allowed_roles?: string[];
+  intended_users: string; legal_manufacturer: string; allowed_roles?: string[]; allowed_specialties?: string[];
+  min_age?: number | null; max_age?: number | null; marketing_claim?: string;
+  care_operator_required?: boolean; care_operator?: string;
   status: "draft" | "approved" | "superseded" | "retired"; note: string; created_at: string;
   reclassifies: boolean; reviews: number; reviews_needed: number;
   rto_minutes: number | null;          // H-09 (DEV-471): recovery-time objective
@@ -630,8 +632,25 @@ export interface PurposeRow {
 export const getPurposes = async () => v1<{ purposes: PurposeRow[]; capabilities: string[] }>("platform/purposes");
 export const proposePurpose = (body: {
   capability: string; statement: string; classification: string; intended_users: string; legal_manufacturer: string;
-  rto_minutes?: number | null; allowed_roles?: string[];
+  rto_minutes?: number | null; allowed_roles?: string[]; allowed_specialties?: string[];
+  min_age?: number | null; max_age?: number | null; marketing_claim?: string;
+  care_operator_required?: boolean; care_operator?: string;
 }) => v1<{ purpose: PurposeRow }>("platform/purposes", { method: "POST", body: JSON.stringify(body) });
+/** The legal manufacturers a safety officer has checked; a regulated statement may name only these (GHE-08 AT05, DEV-703). */
+export interface ManufacturerRow { public_id: string; name: string; status: "active" | "retired"; created_at: string }
+export const getManufacturers = () => v1<{ manufacturers: ManufacturerRow[]; can_decide: boolean }>("platform/manufacturers");
+export const addManufacturer = (name: string) =>
+  v1<{ manufacturer: ManufacturerRow }>("platform/manufacturers", { method: "POST", body: JSON.stringify({ name }) });
+export const retireManufacturer = (id: string) =>
+  v1<{ manufacturer: ManufacturerRow }>(`platform/manufacturers/${encodeURIComponent(id)}/retire`, { method: "POST", body: "{}" });
+
+/** The care operators a safety officer has checked; a statement that needs one may name only these (GHE-08 AT06, DEV-707). */
+export interface CareOperatorRow { public_id: string; name: string; status: "active" | "retired"; created_at: string }
+export const getCareOperators = () => v1<{ care_operators: CareOperatorRow[]; can_decide: boolean }>("platform/care-operators");
+export const addCareOperator = (name: string) =>
+  v1<{ care_operator: CareOperatorRow }>("platform/care-operators", { method: "POST", body: JSON.stringify({ name }) });
+export const retireCareOperator = (id: string) =>
+  v1<{ care_operator: CareOperatorRow }>(`platform/care-operators/${encodeURIComponent(id)}/retire`, { method: "POST", body: "{}" });
 export const purposeStep = (id: string, step: "approve" | "retire", reason = "") =>
   v1<{ purpose: PurposeRow }>(`platform/purposes/${encodeURIComponent(id)}/${step}`, {
     method: "POST", body: JSON.stringify({ reason }),
@@ -830,6 +849,8 @@ export interface RateLimitSummary {
 export interface ErrorBudget {
   window_days: number; budgets: { availability: Budget; latency: Budget };
   burn: { last_hour: { availability: number; latency: number; requests: number }; last_6_hours: { availability: number; latency: number; requests: number } };
+  /** The whole-journey indicator from the synthetic check (E-04); it does not hold a release. */
+  journey?: Budget & { runs: number; failed_by_step: Record<string, number>; last_run: { at: string; ok: boolean; failed_step: string } | null };
   alerts: { alert: string; runbook: string }[]; exhausted: boolean; recording: boolean; runbooks: string[];
   rate_limits?: RateLimitSummary;
 }

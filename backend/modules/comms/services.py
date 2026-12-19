@@ -16,6 +16,7 @@ from django.db import transaction
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.mail import cancel_queued
+from foundation.texts import cancel_texts_to
 from foundation.timeutil import Clock, utc_now
 from modules.catalog import api as catalog
 from modules.evidence.api import AuditOutcome, record
@@ -214,6 +215,13 @@ def set_texts(actor_ref: str, enabled: bool) -> bool:
             defaults={"texts_enabled": enabled})
         record(actor_ref=actor_ref, action="comms.texts_on" if enabled else "comms.texts_off",
                object_type="actor", object_ref=actor_ref, outcome=AuditOutcome.ALLOWED)
+        if not enabled:                      # TC37: an update text already waiting does not go out
+            person = trust.own_person_of(actor_ref)
+            phone = (trust.get_person_profiles([person]).get(person) or {}).get("phone", "") \
+                if person else ""
+            if phone and cancel_texts_to(phone, kind="patient_update"):
+                record(actor_ref=actor_ref, action="comms.queued_texts_cancelled",
+                       object_type="actor", object_ref=actor_ref, outcome=AuditOutcome.ALLOWED)
     return enabled
 
 

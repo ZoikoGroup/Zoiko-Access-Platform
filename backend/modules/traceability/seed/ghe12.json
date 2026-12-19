@@ -12,8 +12,8 @@
   "req_id": "WF-T02",
   "group": "Activation",
   "title": "A workflow template cannot activate without designated clinical fallbacks for a safety-relevant step.",
-  "status": "partly",
-  "evidence": "Clinical paths cannot be published at all while the clinical switch is off; there is no check for named clinical fallbacks."
+  "status": "met",
+  "evidence": "A clinical template cannot be published unless an overdue timer chases each clinical step on its path (clinical review and hand-off) and an approved safety plan is written; an ordinary template needs neither, and clinical paths stay unpublishable while the clinical switch is off (test_workflow_integrity.py::test_a_clinical_template_without_its_fallbacks_is_not_published, test_with_its_fallbacks_the_clinical_template_publishes_and_chases_the_review, test_an_ordinary_template_needs_no_clinical_fallback, test_safety_plan.py, DEV-498)."
  },
  {
   "source": "GHE-12",
@@ -204,8 +204,8 @@
   "req_id": "WF-T26",
   "group": "Lifecycle",
   "title": "A required safety obligation remains unowned.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: an open exception or an escalation waiting for a person blocks closing. A general 'unowned safety obligation' is not modelled."
+  "status": "met",
+  "evidence": "An open exception or an escalation waiting for a person blocks closing (test_orchestration.py), and a safety obligation is never left with nobody: when its owner has left it goes to the clinic's administrator, and one whose owner is still here stays with them (test_workflow_integrity.py::test_an_obligation_whose_owner_has_left_goes_to_the_administrator, test_an_obligation_whose_owner_is_here_stays_with_them, DEV-500)."
  },
  {
   "source": "GHE-12",
@@ -228,8 +228,8 @@
   "req_id": "WF-T29",
   "group": "Evidence",
   "title": "Partner callback originates from unapproved endpoint/key.",
-  "status": "partly",
-  "evidence": "Partner messages with a bad signature are refused (DEV-131) and a valid one from a disallowed kind is held; they never advance a workflow, because nothing connects them yet."
+  "status": "met",
+  "evidence": "A partner message with a bad signature is refused (DEV-131), a suspended key is refused at the door, and a valid message from a key not allowed workflow messages is held with its reason and never moves a workflow (test_partner_workflow.py::test_a_key_not_allowed_workflow_messages_cannot_move_one, test_a_suspended_key_is_refused_at_the_door, test_partner_events.py)."
  },
  {
   "source": "GHE-12",
@@ -260,8 +260,8 @@
   "req_id": "WF-T33",
   "group": "Evidence",
   "title": "Evidence proof is tampered after storage.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: tampering with the stored workflow is found and frozen, and the database refuses editing a step. No incident is raised automatically."
+  "status": "met",
+  "evidence": "Tampering with a stored workflow is found and the workflow frozen, the database refuses editing a step (test_orchestration.py), and a tampered live workflow raises one safety incident (test_workflow_integrity.py::test_a_tampered_live_workflow_raises_one_safety_incident, DEV-497)."
  },
  {
   "source": "GHE-12",
@@ -348,16 +348,16 @@
   "req_id": "WF-T44",
   "group": "Retries",
   "title": "Bus redelivers same callback multiple times.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: a repeated idempotency key makes one transition, and a repeated partner delivery id is stored once (DEV-131). The two are not connected."
+  "status": "met",
+  "evidence": "A repeated idempotency key makes one transition (test_orchestration.py), a repeated partner delivery id is stored once (DEV-131), and the same partner message delivered again, or resent under a new delivery id, moves the workflow once (test_partner_workflow.py::test_the_same_message_delivered_again_moves_nothing_twice)."
  },
  {
   "source": "GHE-12",
   "req_id": "WF-T45",
   "group": "Retries",
   "title": "Remote provider side-effect outcome unknown.",
-  "status": "partly",
-  "evidence": "A 'reconciling' health state exists and blocks closing, but nothing sets it from an external call."
+  "status": "met",
+  "evidence": "A partner that cannot say what happened (a timeout or lost reply) sends an outcome-unknown message; the journey's health becomes reconciling, which blocks closing until a person clears it with evidence (test_partner_workflow.py). A booking-system call whose answer is lost is never sent again blindly: it is asked about first (test_connector.py)."
  },
  {
   "source": "GHE-12",
@@ -372,8 +372,8 @@
   "req_id": "WF-T47",
   "group": "Retries",
   "title": "Poison event fails parsing repeatedly.",
-  "status": "partly",
-  "evidence": "A partner message that cannot be parsed is held and shown to staff (DEV-131); nothing feeds it into the engine."
+  "status": "met",
+  "evidence": "A partner message that cannot be read or that the engine refuses is held for a person with its reason, never retried for ever (test_partner_workflow.py, test_partner_events.py), and an internal event that keeps failing is quarantined after 10 tries and keeps holding back later ones for the same journey (test_outbox.py)."
  },
  {
   "source": "GHE-12",

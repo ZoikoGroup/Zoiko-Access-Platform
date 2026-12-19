@@ -5,6 +5,7 @@ This is the ONLY module other domain modules may import from `modules.jurisdicti
 from . import drift, expiry
 from .manifest import CAPABILITIES
 from .services import (
+    age_limits,
     approve,
     approved_markets,
     create_pack,
@@ -23,8 +24,10 @@ from .services import (
     preflight,
     quiet_hours,
     reject,
+    restore_approved,
     retire,
     revalidate,
+    specialties_required,
     submit,
     suspend,
     users_allowed,
@@ -33,9 +36,12 @@ from .services import (
 
 __all__ = ["CAPABILITIES", "drift", "expiry",
            "approve", "approved_markets", "create_pack", "customer_capabilities",
-           "customer_quiet_hours", "customer_min_group", "quiet_hours", "users_allowed",
+           "customer_quiet_hours", "customer_min_group", "quiet_hours", "specialties_required",
+           "age_limits",
+           "users_allowed",
            "data_request_days",
            "edit_pack",
            "emergency_alternatives", "emergency_number", "emergency_text",
            "enabled_capabilities", "get_pack", "list_packs", "pack_covers",
-           "preflight", "reject", "retire", "revalidate", "submit", "suspend", "validate"]
+           "preflight", "reject", "restore_approved", "retire", "revalidate", "submit", "suspend",
+           "validate"]

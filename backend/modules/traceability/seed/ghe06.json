@@ -236,8 +236,8 @@
   "req_id": "AT-30",
   "group": "Acceptance",
   "title": "Cross-cell referral missing source consent/authority where relevant",
-  "status": "not_built",
-  "evidence": "No test found for this case. (Patient matching, emergency access and single sign-on have since been built.)"
+  "status": "partly",
+  "evidence": "Only a doctor with a care relationship to the patient can write a referral, a receptionist, a patient or a doctor who never saw the patient is refused and nothing is sent, and another customer cannot see or decide it (test_referral.py). Referrals stay inside one customer, so there is no referral across customers and no consent to check at the source (DEV-684)."
  },
  {
   "source": "GHE-06",
@@ -292,8 +292,8 @@
   "req_id": "AT-37",
   "group": "Acceptance",
   "title": "License revocation occurs during message delivery",
-  "status": "partly",
-  "evidence": "A registration withdrawn or expired after a result arrived blocks its review (test_safety_gaps.py, DEV-564). Withdrawal while a message is being delivered is not covered."
+  "status": "met",
+  "evidence": "A registration withdrawn or expired after a result arrived blocks its review (test_safety_gaps.py, DEV-564), and the alert for a critical result no longer goes to such a doctor: nothing is emailed, texted or pushed to them, and the clinic's staff are told to reach someone else, as for a doctor who has left. Where the clinic does not check registrations, and for anyone who is not a doctor, nothing changes (test_critical_lapsed_registration.py, DEV-690)."
  },
  {
   "source": "GHE-06",

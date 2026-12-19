@@ -181,7 +181,7 @@ resource "aws_ecs_task_definition" "migrate" {
     name        = "migrate"
     image       = local.image
     essential   = true
-    command     = ["sh", "-c", "${local.release_gate} && python manage.py migrate --noinput && python manage.py db_grants --apply"]
+    command     = ["sh", "-c", "${local.release_gate} && python manage.py migrate --noinput && python manage.py db_grants --apply && python manage.py pack_check"]
     environment = [for k, v in merge(local.plain_env, { POSTGRES_USER = "zoiko_owner" }) : { name = k, value = v }]
     secrets = [for k, v in merge(local.secret_env, {
       POSTGRES_PASSWORD = aws_secretsmanager_secret.s["db-owner-password"].arn

@@ -114,6 +114,18 @@ def set_person_profile(
             by=actor_public_id, today=today)
 
 
+def patient_age(person_public_id: str, clock: Clock | None = None) -> int | None:
+    """The patient's age in whole years today from the birth date on their profile, or None when
+    there is no profile, no birth date or one that cannot be read (GHE-08 AT07, DEV-702)."""
+    raw = get_person_profiles([person_public_id]).get(person_public_id, {}).get("birth_date", "")
+    try:
+        born = dt.date.fromisoformat(raw)
+    except ValueError:
+        return None
+    today = utc_now(clock).date()
+    return today.year - born.year - ((today.month, today.day) < (born.month, born.day))
+
+
 def get_person_profiles(person_public_ids: list[str]) -> dict[str, dict[str, str]]:
     """Plain details for these patients that HAVE a profile: {person id: {name, birth_date,
     phone}}. The caller has already been allowed to read each of them."""

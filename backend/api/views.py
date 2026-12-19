@@ -75,6 +75,7 @@ from .support import (
     json_body,
     purpose_for,
     require_feature,
+    require_patient_age,
     require_recent_second_step,
     text,
 )
@@ -721,6 +722,7 @@ def _create_booking(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     decision = _authorize(
         auth, "write:booking", organization_public_id=slot["organization_ref"], subject_ref=person
     )
+    require_patient_age("booking", person)          # AT07: the patient's age (DEV-704)
     with tenant_transaction():
         outcome = run_once(
             scope=f"actor:{auth.actor_public_id} POST /bookings",
@@ -2849,6 +2851,7 @@ _PACK_STEPS = (
     "suspend",
     "retire",
     "revalidate",
+    "restore",
 )
 
 
@@ -2872,7 +2875,7 @@ def platform_pack_step(
         raise ZoikoError(ErrorCode.NOT_FOUND)
     body = json_body(request)
     safety = "R12" in auth.roles and "R11" not in auth.roles
-    attesting = step.startswith("approve-") or (step in ("reject", "suspend") and safety)
+    attesting = step.startswith("approve-") or (step in ("reject", "suspend", "restore") and safety)
     decision = _authorize(
         auth, "attest:platform" if attesting else "write:platform", organization_public_id=org
     )
@@ -2917,6 +2920,7 @@ def platform_pack_step(
                 "submit": jurisdiction.submit,
                 "retire": jurisdiction.retire,
                 "revalidate": jurisdiction.revalidate,
+                "restore": jurisdiction.restore_approved,
             }[step]
             done = action(
                 pack_ref=pack_id, actor_public_id=me, decision=decision, organization_ref=org
@@ -3057,6 +3061,12 @@ def platform_purposes(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                 actor_ref=auth.actor_public_id,
                 rto_minutes=body.get("rto_minutes"),
                 allowed_roles=body.get("allowed_roles"),
+                allowed_specialties=body.get("allowed_specialties"),
+                min_age=body.get("min_age"),
+                max_age=body.get("max_age"),
+                care_operator_required=body.get("care_operator_required", False),
+                care_operator=body.get("care_operator", ""),
+                marketing_claim=body.get("marketing_claim", ""),
             )
         return JsonResponse({"purpose": made}, status=201)
     _authorize(auth, "read:platform", organization_public_id=org)
@@ -3082,6 +3092,62 @@ def platform_purpose_step(
                 purpose_id, actor_ref=auth.actor_public_id, reason=body.get("reason")
             )
     return JsonResponse({"purpose": made})
+
+
+@endpoint("GET", "POST")
+def platform_manufacturers(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: the register of legal manufacturers (support and safety staff read it). POST {name}: a
+    safety officer adds one they have checked (GHE-08 AT05, DEV-703)."""
+    if request.method == "POST":
+        _safety_officer(auth)
+        body = json_body(request)
+        with tenant_transaction():
+            made = safety.add_manufacturer(body.get("name"), actor_ref=auth.actor_public_id)
+        return JsonResponse({"manufacturer": made}, status=201)
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    with tenant_transaction():
+        rows = safety.list_manufacturers()
+    return JsonResponse({"manufacturers": rows, "can_decide": "R12" in auth.roles})
+
+
+@endpoint("POST")
+def platform_manufacturer_retire(
+    request: HttpRequest, auth: trust.Authenticated, manufacturer_id: str
+) -> HttpResponse:
+    """A safety officer takes a name off the register. Statements already approved stay."""
+    _safety_officer(auth)
+    with tenant_transaction():
+        made = safety.retire_manufacturer(manufacturer_id, actor_ref=auth.actor_public_id)
+    return JsonResponse({"manufacturer": made})
+
+
+@endpoint("GET", "POST")
+def platform_care_operators(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: the register of care operators (support and safety staff read it). POST {name}: a
+    safety officer adds one they have checked (GHE-08 AT06, DEV-707)."""
+    if request.method == "POST":
+        _safety_officer(auth)
+        body = json_body(request)
+        with tenant_transaction():
+            made = safety.add_care_operator(body.get("name"), actor_ref=auth.actor_public_id)
+        return JsonResponse({"care_operator": made}, status=201)
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    with tenant_transaction():
+        rows = safety.list_care_operators()
+    return JsonResponse({"care_operators": rows, "can_decide": "R12" in auth.roles})
+
+
+@endpoint("POST")
+def platform_care_operator_retire(
+    request: HttpRequest, auth: trust.Authenticated, operator_id: str
+) -> HttpResponse:
+    """A safety officer takes a name off the register. Statements already approved stay."""
+    _safety_officer(auth)
+    with tenant_transaction():
+        made = safety.retire_care_operator(operator_id, actor_ref=auth.actor_public_id)
+    return JsonResponse({"care_operator": made})
 
 
 @endpoint("GET")
@@ -4289,9 +4355,12 @@ def exchange_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
         body = json_body(request)
         # DEV-365: a lab order is diagnostics; a pharmacy or home-care request sends a patient's
         # details to a partner, which is record exchange.
-        require_feature("diagnostics" if body.get("kind") == "lab_order" else "record_exchange")
+        kind = body.get("kind")
+        exchange_capability = "diagnostics" if kind == "lab_order" else "record_exchange"
+        require_feature(exchange_capability)
         person = text(body, "patient")
         _authorize(auth, "write:referral", organization_public_id=org, subject_ref=person)
+        require_patient_age(exchange_capability, person)    # AT07: the patient's age (DEV-704)
         if "R03" in auth.roles:
             _credentials_in_force(auth, org)
         target = next(
@@ -7398,6 +7467,7 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
         body = json_body(request)
         if staff or org is None or not set(auth.roles) & {"R01", "R02"}:
             raise ZoikoError(ErrorCode.POLICY_DENIED)  # only patients and guardians start threads
+        require_feature("messaging")            # a new thread needs the market on (DEV-688)
         with tenant_transaction():
             person = text(body, "person", required=False)
             if not person:
@@ -7410,6 +7480,7 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
                 else:
                     person = mine[0]
         decision = _authorize(auth, "write:comms", organization_public_id=org, subject_ref=person)
+        require_patient_age("messaging", person)        # AT07: the patient's age (DEV-704)
         with tenant_transaction():
             outcome = _once(
                 request,
@@ -8268,6 +8339,7 @@ def waitlist_entries(request: HttpRequest, auth: trust.Authenticated) -> HttpRes
             organization_public_id=service["organization_ref"],
             subject_ref=person,
         )
+        require_patient_age("waiting_list", person)      # AT07, AT08: the patient's age (DEV-705)
         with tenant_transaction():
             made = waitlist.join(
                 person_ref=person,
@@ -8448,7 +8520,9 @@ def clinician_referrals(request: HttpRequest, auth: trust.Authenticated) -> Http
     org = _catalog_org(auth)
     if org is None:
         raise ZoikoError(ErrorCode.POLICY_DENIED)
+    require_feature("referrals")            # a new referral needs the market on (DEV-688)
     decision = _authorize(auth, "write:referral", organization_public_id=org, subject_ref=person)
+    require_patient_age("referrals", person)        # AT07: the patient's age (DEV-704)
     _credentials_in_force(auth, org)
     with tenant_transaction():
         made = referral.issue(
@@ -8491,6 +8565,9 @@ def referral_decide(
     fallback, who is a doctor (the domain re-checks all of this)."""
     _clinician_only(auth)
     body = json_body(request)
+    if body.get("decision") == "accepted":
+        require_feature("referrals")        # taking on new care needs the market on; asking or
+        #                                     declining never does (DEV-688)
     with tenant_transaction():
         current = referral.get_referral(referral_id)
     decision = _authorize(
@@ -8499,6 +8576,8 @@ def referral_decide(
         organization_public_id=current["destination_organization_ref"],
         subject_ref=current["person_ref"],
     )
+    if body.get("decision") == "accepted":
+        require_patient_age("referrals", current["person_ref"])     # AT07 (DEV-704)
     _credentials_in_force(auth, current["destination_organization_ref"])
     with tenant_transaction():
         done = referral.decide(

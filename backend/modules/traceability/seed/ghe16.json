@@ -36,8 +36,8 @@
   "req_id": "TC05",
   "group": "Acceptance",
   "title": "Try to send C2 body through public SMS channel",
-  "status": "partly",
-  "evidence": "A text can only be built from one of two approved templates (\"there is an update, sign in to see it\" and a numeric code) with only their named values, each checked against a strict pattern, so a care detail cannot be put into a text at all; anything else is refused (DEV-194, test_texts.py). Templates are a reviewed code list, not a classification of content into C1/C2."
+  "status": "met",
+  "evidence": "A text can only be built from one of two approved templates (\"there is an update, sign in to see it\" and a numeric code) with only their named values, each checked against a strict pattern, so a care detail cannot be put into a text at all: any other body, template or value is refused, and the worker sends the text and then wipes it (DEV-194, test_texts.py). The rule is built into what can be sent, so it holds without sorting content into classes."
  },
  {
   "source": "GHE-16",
@@ -68,8 +68,8 @@
   "req_id": "TC09",
   "group": "Acceptance",
   "title": "Deliver to a phone not verified for intended patient",
-  "status": "partly",
-  "evidence": "Staff digest emails go only to verified addresses (test_digest.py). There is no phone channel."
+  "status": "met",
+  "evidence": "Texts go only to a number the patient has proved by typing back a code, only when they asked for texts, and only while the country's pack switches messaging on; an unproved number gets nothing (test_texts.py::test_no_text_to_a_number_the_patient_has_not_proved, test_alert_phone.py::test_no_text_without_a_proved_number_or_without_asking, test_phone_check.py). Staff digest emails go only to verified addresses (test_digest.py)."
  },
  {
   "source": "GHE-16",
@@ -196,16 +196,16 @@
   "req_id": "TC25",
   "group": "Acceptance",
   "title": "Provider adapter reports HTTP 200 for a critical task",
-  "status": "partly",
-  "evidence": "test_orchestration.py: a transport acknowledgement is refused as evidence of a clinical step. No provider adapter exists."
+  "status": "met",
+  "evidence": "A transport acknowledgement is refused as evidence of a clinical step (test_orchestration.py::test_a_receipt_or_a_silence_is_never_evidence), and a partner's receipt is not a confirmation until the partner itself says so (test_connector.py::test_a_receipt_is_not_a_confirmation_until_the_partner_says_so)."
  },
  {
   "source": "GHE-16",
   "req_id": "TC26",
   "group": "Acceptance",
   "title": "Clinician opens result without explicit sign-off",
-  "status": "partly",
-  "evidence": "test_orchestration.py: a viewed or read receipt is refused as evidence of review. There are no clinical results."
+  "status": "met",
+  "evidence": "A viewed or read receipt is refused as evidence of review (test_orchestration.py), and a result opened any number of times stays unreviewed until a treating doctor uses the review step; nobody else can mark it (test_exchange.py::test_a_delivered_message_a_critical_rating_and_an_opened_summary_never_count_as_review, test_delivery_is_never_review)."
  },
  {
   "source": "GHE-16",
@@ -292,8 +292,8 @@
   "req_id": "TC37",
   "group": "Acceptance",
   "title": "User updates preferred channel during pending send",
-  "status": "partly",
-  "evidence": "Turning email updates off cancels any update email still waiting to be sent to that login; one already being sent cannot be taken back, and other kinds of mail and other people's mail are untouched (DEV-182, test_email_notices.py). Email is the only channel, so there is no channel choice to switch between."
+  "status": "met",
+  "evidence": "Turning email updates off cancels any update email still waiting; turning texts off now does the same for an update text still waiting to the patient's own number (body wiped, number masked, audited). One already being sent cannot be taken back; other kinds of message, other numbers and other people's messages are untouched (DEV-182, DEV-691, test_email_notices.py, test_text_preference_change.py)."
  },
  {
   "source": "GHE-16",
@@ -308,8 +308,8 @@
   "req_id": "TC39",
   "group": "Acceptance",
   "title": "No usable digital channel / disability access needs",
-  "status": "partly",
-  "evidence": "A clinic can contact a patient another way when no digital channel works, and the patient's access needs are recorded (test_contact_fallback.py, DEV-449). Printed letters, large-print, easy-read or braille output, interpreter booking and a real phone channel are not built."
+  "status": "met",
+  "evidence": "A clinic can contact a patient another way when no digital channel works, and the patient's access needs are recorded (test_contact_fallback.py, DEV-449). The clinic prints a letter for that task in Zoiko's fixed wording, in large print or easy read when the patient needs it; braille and an interpreter are flagged on the task and on the clinic's appointment list for a person to arrange, and the app never pretends to make braille. Making a letter is audited and only clinic staff can (test_contact_letters.py, DEV-620). Texts to a proved number are a phone channel (test_texts.py)."
  },
  {
   "source": "GHE-16",
@@ -500,8 +500,8 @@
   "req_id": "TC63",
   "group": "Acceptance",
   "title": "Test downgrade of approved country/channel policy",
-  "status": "partly",
-  "evidence": "test_country_deadline.py, test_readiness.py: suspending a pack removes what it gave and the release's authorisation."
+  "status": "met",
+  "evidence": "Suspending a pack removes what it gave and the release's authorisation (test_country_deadline.py, test_readiness.py). A suspended pack stops texts again, and one already queued before it was suspended is withdrawn, not sent (test_text_market.py::test_a_suspended_pack_stops_texts_again, test_a_text_queued_before_the_pack_was_suspended_is_withdrawn_not_sent); emails are queued only while the market is on (test_email_market.py)."
  },
  {
   "source": "GHE-16",

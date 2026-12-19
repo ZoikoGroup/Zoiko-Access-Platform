@@ -26,6 +26,7 @@ import logging
 from django.conf import settings
 from django.http import HttpRequest
 
+from foundation.cell_context import tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from modules.jurisdiction import api as jurisdiction
 from modules.trust import api as trust
@@ -52,22 +53,10 @@ GATED: dict[str, str] = {
     "clinician/schedule": BOOKING,
     "staff/booking-system": BOOKING,
     # messaging: message threads between patients and the clinic
-    "messages/threads": MESSAGING,
-    "messages/threads/<str:thread_id>": MESSAGING,
-    "messages/threads/<str:thread_id>/close": MESSAGING,
     "messages/threads/<str:thread_id>/reply": MESSAGING,
     "messages/threads/<str:thread_id>/draft-reply": MESSAGING,      # DEV-399
     "staff/clinic-notices": MESSAGING,                               # TC16, DEV-433
-    "staff/clinic-notices/<str:batch_id>/recall": MESSAGING,         # TC24, DEV-434
-    "clinician/messages": MESSAGING,
     # referrals
-    "referrals": REFERRALS,
-    "referrals/<str:referral_id>/acknowledge": REFERRALS,
-    "referrals/<str:referral_id>/decide": REFERRALS,
-    "referrals/incoming": REFERRALS,
-    "clinician/referrals": REFERRALS,
-    "clinician/referral-inbox": REFERRALS,
-    "staff/referral-inbox": REFERRALS,
     # waiting list
     "waitlist": WAITING_LIST,
     "waitlist/<str:entry_id>/leave": WAITING_LIST,
@@ -77,9 +66,7 @@ GATED: dict[str, str] = {
     "services": DIRECTORY,
     # from the maruthi branch (merged 30 Nov 2026)
     "directory/doctors": DIRECTORY,
-    "messages/attachments/<str:attachment_id>": MESSAGING,
     "staff/waitlist-rules": WAITING_LIST,
-    "referrals/<str:referral_id>/stages": REFERRALS,
     "bookings/<str:booking_id>/intent": BOOKING,
     "bookings/<str:booking_id>/stages": BOOKING,
     "services/<str:service_id>/listing": DIRECTORY,
@@ -109,6 +96,11 @@ _WIND_DOWN = ("work already in flight when a market is switched off (GHE-04 AT-2
               "DEV-645): "
               "seeing it, cancelling it, recording attendance and adding it to a calendar stay "
               "possible; making, confirming or moving a booking is gated")
+_WIND_DOWN_COMMS = (
+    "messages and referrals already open when a market is switched off (GHE-04 AT-20, AT-29, "
+    "DEV-688): they can still be read, a thread closed, a notice recalled, a referral "
+    "acknowledged, asked about or declined; starting a thread or a referral, replying and "
+    "accepting one are refused")
 _IN_VIEW = ("emergency access: the view checks the `emergency_access` capability itself "
             "(support.require_feature), under the same mode")
 
@@ -120,6 +112,15 @@ UNGATED: dict[str, str] = {
         "bookings",                    # listing is never off; making one is checked in the view
         "bookings/<str:booking_id>/attendance", "bookings/<str:booking_id>/calendar",
         "bookings/<str:booking_id>/cancel", "bookings/<str:booking_id>/history")},
+    **{r: _WIND_DOWN_COMMS for r in (
+        "messages/threads",            # listing is never off; starting one is checked in the view
+        "messages/threads/<str:thread_id>", "messages/threads/<str:thread_id>/close",
+        "messages/attachments/<str:attachment_id>", "clinician/messages",
+        "staff/clinic-notices/<str:batch_id>/recall",
+        "referrals", "clinician/referrals",      # listing is never off; sending is in the view
+        "referrals/incoming", "referrals/<str:referral_id>/stages",
+        "referrals/<str:referral_id>/acknowledge", "referrals/<str:referral_id>/decide",
+        "clinician/referral-inbox", "staff/referral-inbox")},
     **{r: _ACCOUNT for r in (
         "me", "profile", "notifications", "notifications/<str:notification_id>/read", "family",
         "family/<str:grant_id>/withdraw", "auth/change-password", "auth/display-name",
@@ -302,8 +303,13 @@ def capability_for(route: str) -> str | None:
     return GATED.get(route)
 
 
+# Capabilities whose routes are mostly open for work already in flight, with the starting of new
+# work checked in the view (DEV-645, DEV-688): they still count as switchable.
+IN_VIEW_CAPABILITIES = frozenset({BOOKING, MESSAGING, REFERRALS})
+
+
 def all_capabilities() -> frozenset[str]:
-    return frozenset(GATED.values())
+    return frozenset(GATED.values()) | IN_VIEW_CAPABILITIES
 
 
 def switched_off(auth: trust.Authenticated) -> list[str]:
@@ -312,7 +318,7 @@ def switched_off(auth: trust.Authenticated) -> list[str]:
     if mode() != ENFORCE or auth.tenant_type == "platform":
         return []
     on = jurisdiction.customer_capabilities(auth.context.tenant_id)
-    return sorted(set(GATED.values()) - on)
+    return sorted(all_capabilities() - on)
 
 
 def require(capability: str, tenant_id: object) -> None:
@@ -327,6 +333,59 @@ def require(capability: str, tenant_id: object) -> None:
     raise ZoikoError(ErrorCode.JURISDICTION_INACTIVE, fields=[capability])
 
 
+def _has_specialty(capability: str, auth: trust.Authenticated) -> bool:
+    """GHE-08 AT07 (DEV-701): when the approved statement names the specialties a doctor must
+    hold, a doctor without a checked, in-date one for it may not use the capability. Anyone who is
+    not a doctor is limited by the roles list alone."""
+    needed = jurisdiction.specialties_required(capability)
+    if not needed or auth.actor_type != trust.ActorType.CLINICIAN:
+        return True
+    with tenant_transaction(auth.context):          # the gate runs before the customer is bound
+        return trust.holds_specialty(auth.actor_public_id, needed)
+
+
+def _within_population(capability: str, auth: trust.Authenticated) -> bool:
+    """GHE-08 AT07 (DEV-702): when the approved statement limits the patients' age, a patient
+    outside it, or whose age is not on record, may not use the capability for themselves. Clinic
+    staff and doctors are limited by the roles and specialties above, not by this. A guardian
+    (R02) is not judged by their own age here: they act for a dependant, and what they start for
+    one is checked against that person's age in the view (`require_patient_age`, DEV-704/705)."""
+    low, high = jurisdiction.age_limits(capability)
+    if (low is None and high is None) or "R01" not in auth.roles or "R02" in auth.roles:
+        return True
+    with tenant_transaction(auth.context):
+        person = trust.own_person_of(auth.actor_public_id)
+        age = trust.patient_age(person) if person else None
+    return _age_in_range(age, low, high)
+
+
+def _age_in_range(age: int | None, low: int | None, high: int | None) -> bool:
+    """An age that is not on record is outside any limit (it cannot be shown to be inside)."""
+    return age is not None and (low is None or age >= low) and (high is None or age <= high)
+
+
+def require_patient_age(capability: str, person_ref: str) -> None:
+    """GHE-08 AT07 (DEV-704): the age limit of a capability's approved statement, checked for the
+    patient a request is about, where that is not the person asking: a doctor, a guardian or the
+    clinic starting something for a patient. Called inside the view, once the caller is known to
+    be allowed to act for that patient, and only where something new is started. Follows the same
+    ZOIKO_PACK_GATING mode as the route table."""
+    current = mode()
+    if current == OFF:
+        return
+    low, high = jurisdiction.age_limits(capability)
+    if low is None and high is None:
+        return
+    with tenant_transaction():
+        age = trust.patient_age(person_ref)
+    if _age_in_range(age, low, high):
+        return
+    if current == REPORT:
+        log.warning("pack_gating would_refuse patient age capability=%s", capability)
+        return
+    raise ZoikoError(ErrorCode.POLICY_DENIED, fields=[capability])
+
+
 def check(request: HttpRequest, auth: trust.Authenticated) -> None:
     """Refuse (or report) a request whose capability the customer's market has not switched on."""
     current = mode()
@@ -339,7 +398,8 @@ def check(request: HttpRequest, auth: trust.Authenticated) -> None:
         return
     if needed in jurisdiction.customer_capabilities(auth.context.tenant_id):
         users = jurisdiction.users_allowed(needed)      # GHE-08 AT07: who it was approved for
-        if not users or users & set(auth.roles):
+        if ((not users or users & set(auth.roles)) and _has_specialty(needed, auth)
+                and _within_population(needed, auth)):
             return
         if current == REPORT:
             log.warning("pack_gating would_refuse user capability=%s route=%s", needed, route)

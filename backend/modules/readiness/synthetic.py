@@ -28,7 +28,7 @@ from typing import Any
 
 from django.conf import settings
 
-from foundation import paging
+from foundation import error_budget, paging
 from modules.trust import api as trust
 
 log = logging.getLogger("zoiko.synthetic")
@@ -117,6 +117,7 @@ def check(fetch: Fetch | None = None) -> int:
     if not base_url():
         return 0                                    # not configured (development)
     result = run(fetch)
+    error_budget.record_journey(result["ok"], result["failed_step"])   # E-04: the journey indicator
     if result["ok"]:
         if _state["failed_runs"] >= FAIL_RUNS:
             paging.resolve(PAGE_KEY)

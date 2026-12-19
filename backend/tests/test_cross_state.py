@@ -89,6 +89,7 @@ PACK_TRY: dict[str, tuple[str, dict[str, Any]]] = {
     "reject": ("iyer", {"note": NOTE}), "approve-legal": ("tess", {}),
     "approve-clinical": ("iyer", {}), "suspend": ("tess", {"note": NOTE}),
     "retire": ("sam", {}), "revalidate": ("sam", {}),
+    "restore": ("sam", {}),      # only a signed pack that no longer matches its signature (DEV-726)
 }
 PACK_PATH = {
     "validated": ["validate"], "expert_review": ["validate", "submit"],

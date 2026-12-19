@@ -56,8 +56,9 @@ def test_a_laboratory_or_a_pharmacy_can_go_live(p, kind):
     assert r.status_code == 200 and json.loads(r.content)["client"]["secret"]
 
 
-def test_other_kinds_of_partner_wait_even_with_every_check(p):
-    made = partner(p, "partner.imaging.")
+@pytest.mark.parametrize("kind", ["partner.imaging.", "partner.payer."])
+def test_other_kinds_of_partner_wait_even_with_every_check(p, kind):
+    made = partner(p, kind)
     record_all_checks(p, made["public_id"])
     r = go_live(p, made)
     assert r.status_code == 403 and json.loads(r.content)["fields"] == ["partner_kind"]
@@ -68,3 +69,27 @@ def test_the_list_of_kinds_is_a_setting(p, settings):
     made = partner(p, "partner.imaging.")
     record_all_checks(p, made["public_id"])
     assert go_live(p, made).status_code == 200
+
+
+# ---------------------------------------------- a live pharmacy also needs its licence (DEV-719)
+def test_a_live_pharmacy_needs_its_licence_seen_as_a_fifth_check(p):
+    made = partner(p, "partner.pharmacy.")
+    assert set(made["checks"]) == {"identity", "legal", "security", "sandbox_test", "licence"}
+    for which in CHECKS:
+        assert check(p, made["public_id"], which).status_code == 200
+    assert go_live(p, made).status_code == 403                     # four checks are not enough
+    assert check(p, made["public_id"], "licence",
+                 note="Saw the pharmacy's licence from its regulator").status_code == 200
+    r = go_live(p, made)
+    assert r.status_code == 200 and json.loads(r.content)["client"]["secret"]
+
+
+def test_a_laboratory_has_no_licence_check_and_cannot_be_given_one(p):
+    made = partner(p, "partner.lab.")
+    assert set(made["checks"]) == set(CHECKS)
+    assert check(p, made["public_id"], "licence").status_code == 404
+
+
+def test_the_licence_check_needs_a_note_like_the_others(p):
+    made = partner(p, "partner.pharmacy.")
+    assert check(p, made["public_id"], "licence", note="").status_code == 422

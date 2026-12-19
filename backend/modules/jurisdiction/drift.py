@@ -19,8 +19,8 @@ from foundation.cell_context import tenant_transaction
 from foundation.timeutil import Clock, utc_now
 
 from . import signing
-from .models import CountryPack, PackStatus
-from .services import _expired, _scope
+from .models import CountryPack, PackStatus, SignedPackCopy
+from .services import _expired, _scope, keep_copy
 
 CHECK_EVERY_SECONDS = 15 * 60
 INCIDENT_TITLE = "Country pack no longer matches its signature"
@@ -36,7 +36,12 @@ def drifted(clock: Clock | None = None) -> list[dict[str, Any]]:
     found = []
     for pack in CountryPack.objects.filter(status=PackStatus.SIGNED, **_scope()).order_by(
             "country", "pack_ref"):
-        if _expired(pack, today) or signing.is_valid(pack):
+        if signing.is_valid(pack):
+            if not SignedPackCopy.objects.filter(           # signed before copies were kept
+                    pack_ref=pack.pack_ref, revision=pack.revision, **_scope()).exists():
+                keep_copy(pack)
+            continue
+        if _expired(pack, today):
             continue
         found.append({"pack": f"{pack.pack_ref}@{pack.revision}", "country": pack.country,
                       "reason": OTHER_KEY if pack.signing_key_id != here else CHANGED})
@@ -59,8 +64,9 @@ def check(clock: Clock | None = None) -> int:
         trust.open_platform_incident(
             title=INCIDENT_TITLE,
             details=(f"{len(found)} signed country pack(s) no longer match their signature, so "
-                     f"their features are switched off: {listed}. Put the approved content back, "
-                     "or have the pack reviewed and signed again. If the reason is another key, "
+                     f"their features are switched off: {listed}. Use \"Restore approved "
+                     "version\" on the Country packs page, or have the pack reviewed and "
+                     "signed again. If the reason is another key, "
                      "this server's ZOIKO_PACK_SIGNING_KEY differs from the one that signed it."),
             safety_impact=False, clock=clock)
     return len(found)

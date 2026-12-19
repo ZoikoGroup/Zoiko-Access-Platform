@@ -30,7 +30,7 @@ from modules.safety import api as safety
 
 from . import signing
 from .manifest import check_identity, fingerprint, normalize, ready_to_sign
-from .models import CountryPack, PackApproval, PackStatus
+from .models import CountryPack, PackApproval, PackStatus, SignedPackCopy
 
 WRITE = "write:platform"
 ATTEST = "attest:platform"
@@ -183,6 +183,49 @@ def edit_pack(
         return pack_dict(row)
 
 
+def keep_copy(row: CountryPack) -> None:
+    """Keep the content as signed, so a later change to the live pack can be undone (F-02)."""
+    SignedPackCopy.objects.update_or_create(
+        pack_ref=row.pack_ref, revision=row.revision, **_scope(),
+        defaults={"country": row.country, "service": row.service, "manifest": row.manifest,
+                  "signature": row.signature, "signing_key_id": row.signing_key_id})
+
+
+def restore_approved(
+    *, pack_ref: str, actor_public_id: str, decision: policy.Decision, organization_ref: str | None,
+) -> dict[str, Any]:
+    """Put back the approved content of a signed pack that no longer matches its signature (GHE-18
+    F-02, DEV-726). Support or a safety officer may do it. It works only from the copy kept when
+    the pack was signed, and only while that copy's own signature checks out under the key in use:
+    nothing is ever signed again, so nobody can use it to approve new content."""
+    _check(decision, actor_public_id, ATTEST if decision.role_code == "R12" else WRITE,
+           organization_ref)
+    if decision.role_code not in ("R11", "R12"):
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    with transaction.atomic():
+        row = _own(pack_ref)
+        if row.status != PackStatus.SIGNED or signing.is_valid(row):
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)      # nothing has drifted
+        kept = SignedPackCopy.objects.filter(
+            pack_ref=row.pack_ref, revision=row.revision, **_scope()).first()
+        if kept is None:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["no_approved_copy"])
+        proof = CountryPack(
+            pack_ref=kept.pack_ref, country=kept.country, service=kept.service,
+            revision=kept.revision, manifest=kept.manifest, signature=kept.signature,
+            signing_key_id=kept.signing_key_id, **_scope())
+        if not signing.is_valid(proof):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["approved_copy_not_valid"])
+        row.manifest, row.country, row.service = kept.manifest, kept.country, kept.service
+        row.signature, row.signing_key_id = kept.signature, kept.signing_key_id
+        _rehash(row)
+        row.entity_version += 1
+        row.save(update_fields=["manifest", "country", "service", "content_hash", "signature",
+                                "signing_key_id", "entity_version", "updated_at"])
+        _audit(actor_public_id, "restored_approved_version", row)
+        return pack_dict(row)
+
+
 def _move(row: CountryPack, status: str, actor: str, action: str, note: str = "") -> None:
     before = enabled_capabilities(row.country)
     row.status = status
@@ -190,6 +233,7 @@ def _move(row: CountryPack, status: str, actor: str, action: str, note: str = ""
         row.note = note
     if status == PackStatus.SIGNED:
         signing.sign(row)
+        keep_copy(row)
     else:          # a pack that is no longer signed carries no signature to be flipped back to
         row.signature = row.signing_key_id = ""
     row.entity_version += 1
@@ -661,6 +705,34 @@ def users_allowed(capability: str) -> frozenset[str]:
         return frozenset()
     with tenant_transaction(trust.context_for(platform["public_id"])):
         return safety.users_of(capability)
+
+
+def specialties_required(capability: str) -> frozenset[str]:
+    """The specialties a doctor must hold to use a capability, by its approved statement (GHE-08
+    AT07, DEV-701). Empty: no limit. Read in the platform's space, like `users_allowed`."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if platform is None:
+        return frozenset()
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return safety.specialties_of(capability)
+
+
+def age_limits(capability: str) -> tuple[int | None, int | None]:
+    """The lowest and highest patient age a capability's approved statement allows (GHE-08 AT07,
+    DEV-702); (None, None) for no limit. Read in the platform's space, like `users_allowed`."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if platform is None:
+        return (None, None)
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return safety.age_limits_of(capability)
 
 
 def customer_capabilities(tenant_id: Any, clock: Clock | None = None) -> frozenset[str]:

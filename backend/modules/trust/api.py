@@ -141,12 +141,13 @@ from .people import (
     start_care_relationship,
     verified_login_email_of_person,
 )
-from .profile import get_person_profiles, profile_summary_for, set_person_profile
+from .profile import get_person_profiles, patient_age, profile_summary_for, set_person_profile
 from .qualifications import (
     add_qualification,
     credentials_allow,
     decide_qualification,
     grant_privilege,
+    holds_specialty,
     privilege_allows,
     privileges_enforced,
     privileges_for,
@@ -325,7 +326,8 @@ __all__ = [
     "display_name_of", "display_names", "NAME_CHECK_BASES", "verified_providers", "verify_name",
     "withdraw_check", "name_check_states",
     "add_qualification", "decide_qualification", "grant_privilege", "privileges_for",
-    "withdraw_privilege", "qualifications_for", "patient_qualifications",
+    "withdraw_privilege", "holds_specialty", "patient_age", "qualifications_for",
+    "patient_qualifications",
     "privilege_allows",
     "privileges_enforced", "set_privileges_enforced", "region_of", "set_region",
     "nation_of", "set_nation", "Nation",

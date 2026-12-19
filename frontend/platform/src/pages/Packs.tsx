@@ -210,6 +210,7 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
             {p.status === "signed" && <button className="btn ghost" disabled={busy || note.trim().length < 3} onClick={() => void run("suspend", { note })}>{t("part.team.suspend")}</button>}
           </>
         )}
+        {reviewer && p.status === "signed" && p.signature && !p.signature.valid && <><span className="sub" role="status">{t("plat.packs.noLongerMatches")}</span><button className="btn" disabled={busy} onClick={() => void run("restore")}>{t("plat.packs.restoreApprovedVersion")}</button></>}
         {canWrite && p.status === "suspended" && <button className="btn ghost" disabled={busy} onClick={() => void run("revalidate")}>{t("plat.packs.startANewRevision")}</button>}
         {canWrite && (p.status === "signed" || p.status === "suspended") && <button className="btn ghost" disabled={busy} onClick={() => void run("retire")}>{t("plat.hazards.retire")}</button>}
       </div>

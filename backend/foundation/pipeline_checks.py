@@ -95,6 +95,10 @@ def _check_block(block: Block) -> list[str]:
         if gate == -1 or (migrate != -1 and gate > migrate):
             found.append(f"{where}: migrates without first asking the readiness register "
                          "(python manage.py release_gate)")
+        check = body.find("manage.py pack_check")
+        if migrate != -1 and (check == -1 or check < migrate):
+            found.append(f"{where}: does not check the signed country packs after migrating "
+                         "(python manage.py pack_check; GHE-18 A-01)")
     if block.kind == "aws_ecr_repository":
         if _value(body, "image_tag_mutability") != "IMMUTABLE":
             found.append(f"{where}: a release tag can be moved to another image")
