@@ -4364,6 +4364,7 @@ def exchange_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
         kind = body.get("kind")
         exchange_capability = "diagnostics" if kind == "lab_order" else "record_exchange"
         require_feature(exchange_capability)
+        require_user_fit(exchange_capability, auth)
         person = text(body, "patient")
         _authorize(auth, "write:referral", organization_public_id=org, subject_ref=person)
         require_patient_age(exchange_capability, person)    # AT07: the patient's age (DEV-704)
@@ -4395,7 +4396,6 @@ def exchange_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                     order_code=order_code,
                 )
             with tenant_transaction():
-        require_user_fit(exchange_capability, auth)
                 evidence.record(
                     actor_ref=auth.actor_public_id,
                     action="exchange.send",
@@ -7475,6 +7475,7 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
         if staff or org is None or not set(auth.roles) & {"R01", "R02"}:
             raise ZoikoError(ErrorCode.POLICY_DENIED)  # only patients and guardians start threads
         require_feature("messaging")            # a new thread needs the market on (DEV-688)
+        require_user_fit("messaging", auth)
         with tenant_transaction():
             person = text(body, "person", required=False)
             if not person:
@@ -7506,7 +7507,6 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
                     )["public_id"]
                 },
             )
-        require_user_fit("messaging", auth)
             made = messaging.get_thread(str(outcome.result["thread"]))
         return JsonResponse(
             {"thread": _thread_json(made, False)}, status=200 if outcome.replayed else 201
@@ -8529,6 +8529,7 @@ def clinician_referrals(request: HttpRequest, auth: trust.Authenticated) -> Http
     if org is None:
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     require_feature("referrals")            # a new referral needs the market on (DEV-688)
+    require_user_fit("referrals", auth)
     decision = _authorize(auth, "write:referral", organization_public_id=org, subject_ref=person)
     require_patient_age("referrals", person)        # AT07: the patient's age (DEV-704)
     _credentials_in_force(auth, org)
@@ -8560,7 +8561,6 @@ def referrals_incoming(request: HttpRequest, auth: trust.Authenticated) -> HttpR
         if is_allowed(auth, "read:referral", organization_public_id=org):
             with tenant_transaction():
                 for r in referral.list_referrals(destination_organization_ref=org):
-    require_user_fit("referrals", auth)
                     seen[r["public_id"]] = r
     rows = _referrals_out(list(seen.values()), auth)
     return JsonResponse({"referrals": rows})
@@ -8577,6 +8577,7 @@ def referral_decide(
     if body.get("decision") == "accepted":
         require_feature("referrals")        # taking on new care needs the market on; asking or
         #                                     declining never does (DEV-688)
+        require_user_fit("referrals", auth)
     with tenant_transaction():
         current = referral.get_referral(referral_id)
     decision = _authorize(
@@ -8608,7 +8609,6 @@ def referral_stages(
     from modules.stages import api as stages
 
     with tenant_transaction():
-        require_user_fit("referrals", auth)
         current = referral.get_referral(referral_id)
     person = current["person_ref"]
     orgs = [current["destination_organization_ref"], current["from_organization_ref"]]
