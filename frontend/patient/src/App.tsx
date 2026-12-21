@@ -199,7 +199,7 @@ export default function App() {
   else if (page === "records") body = <Records goTo={setPage} />;
   else if (page === "insurance") body = <Insurance coverage={coverage} hasPatient={me.persons.length > 0} onChanged={refresh} people={everyone} />;
   else if (page === "profile") body = <Profile key={profiles.map((x) => x.name).join("|")} profiles={profiles} onSaved={refresh} />;
-  else if (page === "referrals") body = <Referrals referrals={referrals} />;
+  else if (page === "referrals") body = <Referrals referrals={referrals} onBook={bookAgain} />;
   else if (page === "requests") body = <MyRequests />;
   else if (page === "results") body = <Results openId={recordId} onOpen={(id) => go("results", id)} />;
   else if (page === "notes") body = <MyNotes />;

@@ -136,6 +136,8 @@ export const en = {
   "referrals.reason": "Reason: {reason}",
   "referrals.clinicNote": "Clinic's note: {note}",
   "referrals.urgent": "Urgent",
+  "referrals.bookNow": "Book now",
+  "referrals.bookNowFor": "with {clinic} for {service}",
   "referrals.title": "My Referrals",
   "referrals.lead": "When your doctor sends you to another service, it appears here, with the clinic's answer.",
   "referrals.waiting": "Waiting ({count})",
