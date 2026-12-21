@@ -29,6 +29,9 @@ EVIDENCE_KINDS = ("legal", "dpia", "cyber", "clinical")
 EVIDENCE_STATES = ("PENDING", "PROVIDED", "NOT_APPLICABLE_REVIEW_NEEDED")
 REQUIRED_TO_SIGN = ("legal", "dpia", "cyber")      # clinical may be "needs review", never PENDING
 SCHEMA_VERSION = 1
+# GHE-04 AT-03 (DEV-740): a pack may be for one part of a country instead of all of it. Only the
+# four UK nations are modelled, the same list a site's nation is chosen from.
+REGIONS = ("GB-ENG", "GB-SCT", "GB-WLS", "GB-NIR")
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
 _SLUG = re.compile(r"^[a-z][a-z0-9-]{2,60}$")
 _SERVICE = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
@@ -139,6 +142,7 @@ def normalize(raw: Any) -> dict[str, Any]:
         "data_request_days", "emergency_number", "default_language", "time_zone", "emergency_text",
         "min_group",                    # GHE-16 TC55 (DEV-652): smallest group a count may show
         "emergency_alternatives", "quiet_hours",
+        "region",                       # GHE-04 AT-03 (DEV-740): one UK nation, not all of GB
     }:
         raise _bad("settings")
     alternatives = _alternatives(settings.get("emergency_alternatives") or [])
@@ -158,6 +162,9 @@ def normalize(raw: Any) -> dict[str, Any]:
         raise _bad("settings.default_language")
     wordings = _wordings(settings.get("emergency_text") or {})
     alternatives = _alternatives(settings.get("emergency_alternatives") or [])
+    region = settings.get("region") or ""
+    if region and region not in REGIONS:
+        raise _bad("settings.region")
     zone = settings.get("time_zone") or ""
     if zone:
         try:
@@ -208,6 +215,13 @@ def normalize(raw: Any) -> dict[str, Any]:
         kept["emergency_alternatives"] = alternatives
     if quiet:           # likewise
         kept["quiet_hours"] = quiet
+    if region:          # likewise: a pack for the whole country has no such key
+        kept["region"] = region
+        # A regional pack can only tighten the data-request deadline. It states nothing else and
+        # switches nothing on, so it can never stand in for, or widen, the country's own pack.
+        if (days is None or any(capabilities.values()) or number or language or wordings
+                or alternatives or quiet or group is not None):
+            raise _bad("settings.region")
     return {
         "settings": kept,
         "capabilities": capabilities, "evidence": evidence,

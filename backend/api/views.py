@@ -8802,7 +8802,9 @@ def _enabled_capabilities(auth: trust.Authenticated) -> frozenset[str]:
     return jurisdiction.customer_capabilities(auth.context.tenant_id)
 
 
-def _data_request_deadline(auth: trust.Authenticated) -> tuple[int, str] | None:
+def _data_request_deadline(
+    auth: trust.Authenticated, org: str | None = None
+) -> tuple[int, str] | None:
     """The deadline (days, pack) a signed country pack gives this customer's data requests, or None.
     Packs live in Zoiko's platform tenant, so this reads them there, OUTSIDE the customer's own
     transaction (switching tenants inside one would lose the first context)."""
@@ -8813,8 +8815,12 @@ def _data_request_deadline(auth: trust.Authenticated) -> tuple[int, str] | None:
     )
     if not country or platform is None:
         return None
+    nation = ""
+    if org:             # AT-03 (DEV-740): a pack for the clinic's own UK nation may be stricter
+        with tenant_transaction():
+            nation = trust.nation_of(org)
     with tenant_transaction(trust.context_for(platform["public_id"])):
-        return jurisdiction.data_request_days(country)
+        return jurisdiction.data_request_days(country, region=nation)
 
 
 @endpoint("GET", while_suspended=True)
@@ -8861,7 +8867,7 @@ def rights_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     if request.method == "POST":
         body = json_body(request)
         decision = _authorize(auth, "write:rights", organization_public_id=org, subject_ref=person)
-        deadline = _data_request_deadline(auth)
+        deadline = _data_request_deadline(auth, org)
         with tenant_transaction():
             made = rights.file_request(
                 person_ref=person,

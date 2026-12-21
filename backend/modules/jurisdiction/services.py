@@ -175,6 +175,7 @@ def create_pack(
     if decision.role_code != "R11":
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     check_identity(pack_ref, country, service)
+    _check_region(country, manifest)
     from foundation.residency import allowed
 
     if not allowed(country):                     # DEV-418: no pack for a market we do not serve
@@ -191,6 +192,14 @@ def create_pack(
         return pack_dict(row)
 
 
+def _check_region(country: str, manifest: Any) -> None:
+    """AT-03 (DEV-740): a pack for one UK nation can only be a Great Britain pack."""
+    region = ((manifest or {}).get("settings") or {}).get("region") if isinstance(
+        manifest, dict) else None
+    if region and country != "GB":
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["settings.region"])
+
+
 def edit_pack(
     *, pack_ref: str, manifest: Any, actor_public_id: str, decision: policy.Decision,
     organization_ref: str | None,
@@ -202,6 +211,7 @@ def edit_pack(
     clean = normalize(manifest or {})
     with transaction.atomic():
         row = _own(pack_ref)
+        _check_region(row.country, clean)
         if row.status != PackStatus.DRAFT:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         row.manifest = clean
@@ -451,10 +461,15 @@ def revalidate(
         return pack_dict(newer)
 
 
-def data_request_days(country: str, clock: Clock | None = None) -> tuple[int, str] | None:
+def data_request_days(
+    country: str, clock: Clock | None = None, region: str = ""
+) -> tuple[int, str] | None:
     """The data-request deadline in days set by a SIGNED, unexpired pack for this country, with the
     pack and revision it came from, or None when no such pack exists. If several disagree, the
-    strictest (smallest) wins. Call with the PLATFORM tenant bound: packs live there (DEV-133)."""
+    strictest (smallest) wins. Call with the PLATFORM tenant bound: packs live there (DEV-133).
+
+    GHE-04 AT-03 (DEV-740): a pack for one UK nation counts only for a site in that nation
+    (`region`, its code), and where it is stricter than the country's own it wins there."""
     if not country:
         return None
     today = utc_now(clock).date()
@@ -462,6 +477,7 @@ def data_request_days(country: str, clock: Clock | None = None) -> tuple[int, st
         (p.manifest["settings"]["data_request_days"], f"{p.pack_ref}@{p.revision}")
         for p in CountryPack.objects.filter(country=country, status=PackStatus.SIGNED, **_scope())
         if p.manifest["settings"]["data_request_days"] and _in_force(p, today)
+        and p.manifest["settings"].get("region", region) == region
     ]
     return min(found) if found else None
 
@@ -619,7 +635,7 @@ def enabled_capabilities(country: str, clock: Clock | None = None) -> frozenset[
     approved = (PackStatus.SIGNED, PackStatus.SUSPENDED, PackStatus.RETIRED)
     for p in CountryPack.objects.filter(
             country=country, status__in=approved,
-            **_scope()).order_by("created_at"):
+            **_scope()).exclude(manifest__settings__has_key="region").order_by("created_at"):
         newest[p.service] = p
     on: set[str] = set()
     for p in newest.values():
