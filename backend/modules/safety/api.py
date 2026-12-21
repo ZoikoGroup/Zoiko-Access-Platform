@@ -17,6 +17,11 @@ from .controls import (
 from .controls import propose as propose_control
 from .controls import verify as verify_control
 from .controls import withdraw as withdraw_control
+from .escalation import approve as approve_escalation
+from .escalation import current_wait_hours as escalation_wait_hours
+from .escalation import list_protocols as list_escalation_protocols
+from .escalation import propose as propose_escalation
+from .escalation import reject as reject_escalation
 from .manufacturers import add as add_manufacturer
 from .manufacturers import list_all as list_manufacturers
 from .manufacturers import retire as retire_manufacturer
@@ -50,6 +55,8 @@ from .services import (
 )
 
 __all__ = [
+    "approve_escalation", "escalation_wait_hours", "list_escalation_protocols",
+    "propose_escalation", "reject_escalation",
     "control_in_force", "verified_controls",
     "controls_of", "propose_control", "test_status", "trace", "verify_control", "withdraw_control",
     "verified_test_refs",

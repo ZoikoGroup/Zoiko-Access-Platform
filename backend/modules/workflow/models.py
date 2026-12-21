@@ -22,6 +22,8 @@ class Kind(models.TextChoices):
     CONTACT_PATIENT = "contact_patient", "Contact a patient another way"     # TC39, DEV-449
     # A reviewed result's follow-up nobody accepted in time (GHE-13 T-57, DEV-615)
     FOLLOW_UP_RESULT = "follow_up_result", "Find someone to follow up a reviewed result"
+    # A handoff nobody accepted within the approved escalation protocol (GHE-18 E-10, DEV-741)
+    ESCALATED_HANDOFF = "escalated_handoff", "A handoff nobody has accepted yet"
 
 
 class Status(models.TextChoices):

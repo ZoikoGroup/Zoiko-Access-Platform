@@ -3156,6 +3156,49 @@ def platform_manufacturer_retire(
 
 
 @endpoint("GET", "POST")
+def platform_escalation_protocols(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: the escalation protocols, newest first, and the wait in force (support and safety staff
+    read it). POST {wait_hours, basis}: a safety officer proposes how long a clinical handoff may
+    wait unaccepted before the clinic administrator is told; another safety officer must approve
+    it (GHE-18 E-10, DEV-741)."""
+    if request.method == "POST":
+        _safety_officer(auth)
+        body = json_body(request)
+        with tenant_transaction():
+            made = safety.propose_escalation(
+                wait_hours=body.get("wait_hours"), basis=body.get("basis"),
+                actor_ref=auth.actor_public_id)
+        return JsonResponse({"protocol": made}, status=201)
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    with tenant_transaction():
+        rows = safety.list_escalation_protocols()
+        now_in_force = safety.escalation_wait_hours()
+    return JsonResponse({"protocols": rows, "can_decide": "R12" in auth.roles,
+                         "wait_hours": now_in_force[0] if now_in_force else None,
+                         "me": auth.actor_public_id})
+
+
+@endpoint("POST")
+def platform_escalation_decide(
+    request: HttpRequest, auth: trust.Authenticated, protocol_id: str, decision: str
+) -> HttpResponse:
+    """A second safety officer approves a proposed protocol (it takes effect at once and replaces
+    the one in force) or rejects it with a reason. Never the person who proposed it."""
+    _safety_officer(auth)
+    if decision not in ("approve", "reject"):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    with tenant_transaction():
+        if decision == "approve":
+            made = safety.approve_escalation(protocol_id, actor_ref=auth.actor_public_id)
+        else:
+            made = safety.reject_escalation(
+                protocol_id, reason=json_body(request).get("reason"),
+                actor_ref=auth.actor_public_id)
+    return JsonResponse({"protocol": made})
+
+
+@endpoint("GET", "POST")
 def platform_care_operators(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """GET: the register of care operators (support and safety staff read it). POST {name}: a
     safety officer adds one they have checked (GHE-08 AT06, DEV-707)."""

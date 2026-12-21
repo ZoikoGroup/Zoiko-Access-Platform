@@ -243,7 +243,7 @@ export interface Reports {
 
 export interface WorkItem {
   id: string;
-  kind: "confirm_booking" | "decide_referral" | "answer_message" | "answer_data_request" | "settle_partner_op" | "tell_cancelled" | "contact_patient" | "follow_up_result";
+  kind: "confirm_booking" | "decide_referral" | "answer_message" | "answer_data_request" | "settle_partner_op" | "tell_cancelled" | "contact_patient" | "follow_up_result" | "escalated_handoff";
   label: string;
   subject: string;
   created_at: string;

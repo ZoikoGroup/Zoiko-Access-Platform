@@ -283,6 +283,9 @@ urlpatterns = [
     path("platform/customers/<str:customer_id>/sign-up", views.platform_customer_sign_up),
     path("platform/customers/<str:customer_id>/country", views.platform_customer_country),
     path("platform/purposes", views.platform_purposes),
+    path("platform/escalation-protocols", views.platform_escalation_protocols),      # DEV-741
+    path("platform/escalation-protocols/<str:protocol_id>/<str:decision>",
+         views.platform_escalation_decide),
     path("platform/manufacturers", views.platform_manufacturers),
     path("platform/manufacturers/<str:manufacturer_id>/retire", views.platform_manufacturer_retire),
     path("platform/care-operators", views.platform_care_operators),

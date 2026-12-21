@@ -444,7 +444,7 @@ export const releaseStep = (id: string, step: "sign" | "veto" | "evaluate", body
   v1<{ release: ReleaseReadiness }>(`platform/readiness/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 
 export interface PackManifest {
-  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string>; min_group?: number; quiet_hours?: { start: string; end: string }; emergency_alternatives?: { name: string; phone: string }[] };
+  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string>; min_group?: number; region?: string; quiet_hours?: { start: string; end: string }; emergency_alternatives?: { name: string; phone: string }[] };
   capabilities: Record<string, boolean>;
   evidence: Record<string, string>;
   validity: { expires_on: string | null; evidence_until?: Record<string, string> };
@@ -871,3 +871,16 @@ export const overrideBudget = (id: string, reason: string, days: number) =>
 /** How the account page's card of outside sign-ins calls the API as this person. */
 export const securityCall = <T,>(path: string, body?: unknown): Promise<T> =>
   v1<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
+/** GHE-18 E-10 (DEV-741): how long an unaccepted clinical handoff may wait before the clinic
+ *  administrator is told. A safety officer proposes it and a different one approves it. */
+export interface EscalationProtocolRow {
+  id: string; revision: number; wait_hours: number; basis: string;
+  status: "proposed" | "approved" | "superseded" | "rejected";
+  proposed_by: string; decided_by: string; note: string; decided_at: string | null; created_at: string;
+}
+export const getEscalationProtocols = () =>
+  v1<{ protocols: EscalationProtocolRow[]; can_decide: boolean; wait_hours: number | null; me: string }>("platform/escalation-protocols");
+export const proposeEscalation = (wait_hours: number, basis: string) =>
+  v1<{ protocol: EscalationProtocolRow }>("platform/escalation-protocols", { method: "POST", body: JSON.stringify({ wait_hours, basis }) });
+export const decideEscalation = (id: string, decision: "approve" | "reject", reason = "") =>
+  v1<{ protocol: EscalationProtocolRow }>(`platform/escalation-protocols/${encodeURIComponent(id)}/${decision}`, { method: "POST", body: JSON.stringify({ reason }) });
