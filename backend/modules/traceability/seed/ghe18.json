@@ -396,8 +396,8 @@
   "req_id": "E-10",
   "group": "E",
   "title": "Clinical handoff unresolved beyond local timer -> CSO-approved escalation fires regardless of API availability.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: an overdue step opens an escalation from the worker whether or not the API is used. No approved clinical-safety officer protocol exists."
+  "status": "met",
+  "evidence": "test_orchestration.py: an overdue step opens an escalation from the worker whether or not the API is used. Safety officers write an escalation protocol (how long a clinical handoff may wait unaccepted, 1 to 24 hours) and a different officer approves it; the worker then gives any handoff that has waited that long to the clinic administrator as work, once, and the work closes when the handoff is accepted or withdrawn (test_escalation_protocol.py, DEV-741). With no approved protocol nothing is escalated by it."
  },
  {
   "source": "GHE-18",
@@ -500,8 +500,8 @@
   "req_id": "G-03",
   "group": "G",
   "title": "PSP callback state unknown -> No duplicate capture, separate Finance reconciliation.",
-  "status": "partly",
-  "evidence": "An unknown payment answer leaves the bill open and asking again uses the same key, so nothing is charged twice (test_payments.py). There is no separate finance reconciliation."
+  "status": "met",
+  "evidence": "An unknown payment answer leaves the bill open and asking again uses the same key, so nothing is charged twice (test_payments.py). A payment with no final answer after 15 minutes appears on Finance's own Payments to check list, where staff ask the provider again with the same key; each check is audited (test_payments.py, browser robot 89)."
  },
  {
   "source": "GHE-18",
@@ -589,7 +589,7 @@
   "group": "H",
   "title": "Regional metering records wrong currency -> FinOps aggregation quarantines inconsistent units.",
   "status": "partly",
-  "evidence": "Every ledger amount carries its currency and the ledger is totalled per currency, never across them (test_ledger.py, test_claim_ledger.py). There is no regional metering, and a record with the wrong currency is not quarantined by a separate check."
+  "evidence": "Every ledger amount carries its currency and the ledger is totalled per currency, never across them (test_ledger.py, test_claim_ledger.py). A ledger entry in a currency that is not a three-letter code, or that differs from its bill's, is held apart: left out of every total, named in the ledger checks, and the ledger refuses to write one (test_ledger_quarantine.py, browser robot 91). There is still no regional metering, so the case as written is not run."
  },
  {
   "source": "GHE-18",

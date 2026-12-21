@@ -21,7 +21,7 @@
   "group": "Verification",
   "title": "Country and subnational conflicts resolve to the stricter eligible authorization.",
   "status": "partly",
-  "evidence": "For the deadline, the strictest signed pack wins (test_country_deadline.py). Subnational rules are not modelled."
+  "evidence": "For the deadline, the strictest signed pack wins (test_country_deadline.py). A pack can also be for one UK nation (England, Scotland, Wales or Northern Ireland): where it is stricter than the country's own, a site in that nation gets the shorter data-request deadline, and other sites are untouched (test_regional_packs.py, DEV-740). Only that deadline is regional: every other rule, and what a pack switches on, is still for the whole country, and no other subnational area is modelled."
  },
  {
   "source": "GHE-04",

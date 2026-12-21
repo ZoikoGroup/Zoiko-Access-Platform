@@ -469,7 +469,7 @@
   "group": "Clinical safety and user-facing claims",
   "title": "Partner critical-result webhook cannot silently replace independent approved urgent notification channel.",
   "status": "met",
-  "evidence": "By decision (DEV-724): the approved urgent channels are Zoiko's own, fixed in code and never set by a partner: the ordering doctor's red mark, an email to a confirmed address, a text to their own proved number if asked, and a push. A partner's webhook or result only rates a result critical; it never sends the alert or stands in for it. If the email is the only route it is watched and the clinic is told to reach the doctor another way when it fails; a reminder follows after two hours (test_exchange.py, test_alert_phone.py, test_critical_reminder.py, test_urgent_routes_down.py, DEV-307, DEV-310, DEV-334, DEV-458, DEV-598)."
+  "evidence": "A result a partner delivers can be rated critical (DEV-307). That rating never travels as a webhook to a person and a partner cannot send or replace the alert: it shows as a red mark on the ordering doctor's page and Zoiko sends the alert itself, by the channels the clinic has approved (DEV-730): an email to a confirmed address, a text to the doctor's own proved number if they asked for one, and a push, all three until the clinic's administrator narrows them; email or text must stay on because a push is never confirmed as seen. If no approved channel can reach the doctor, the clinic is told to reach them another way, and an unreviewed result is chased once after two hours (test_urgent_channels.py, test_exchange.py, test_alert_phone.py, test_critical_reminder.py, test_urgent_routes_down.py, DEV-310, DEV-334, DEV-458, DEV-598)."
  },
  {
   "source": "GHE-13",
