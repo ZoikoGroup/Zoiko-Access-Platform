@@ -114,6 +114,7 @@ def backdate_review(request_id, hours):
     platform = next(t for t in trust_api.list_tenants() if t["type"] == "platform")
     with tenant_transaction(trust_api.context_for(platform["public_id"])):
         row = ExchangeRequest.objects.get(public_id=request_id)
+        assert row.reviewed_at is not None                 # only a reviewed request is moved back
         row.reviewed_at = row.reviewed_at - timedelta(hours=hours)
         row.save(update_fields=["reviewed_at"])
 

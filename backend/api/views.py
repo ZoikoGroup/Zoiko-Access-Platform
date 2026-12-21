@@ -7540,6 +7540,31 @@ def message_thread(request: HttpRequest, auth: trust.Authenticated, thread_id: s
 
 
 @endpoint("GET")
+def message_evidence(
+    request: HttpRequest, auth: trust.Authenticated, thread_id: str
+) -> HttpResponse:
+    """GHE-16 TC53 (DEV-707): a conversation taken out as evidence, as a JSON file. Only the
+    clinic administrator, with a recent second step and a reason from the fixed list (`?reason=`);
+    a request without one is refused. Audited either way, the reason included."""
+    if not _clinic_side(auth):
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _thread_access(auth, thread_id, "read:comms")
+    require_recent_second_step(auth)
+    with tenant_transaction():
+        done = messaging.message_evidence(
+            thread_id, actor_public_id=auth.actor_public_id,
+            reason=request.GET.get("reason", ""), roles=set(auth.roles))
+    if done.get("refused") == "reason":            # audited and committed first, then refused
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["reason"])
+    if done.get("refused"):
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["exporter"])
+    response = JsonResponse(done)
+    response["Content-Disposition"] = f'attachment; filename="messages-{thread_id}.json"'
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+@endpoint("GET")
 def message_attachment(
     request: HttpRequest, auth: trust.Authenticated, attachment_id: str
 ) -> HttpResponse:
@@ -9097,6 +9122,7 @@ def staff_webhooks(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
                 actor_public_id=auth.actor_public_id,
                 decision=decision,
                 receiver_kind=body.get("receiver_kind", "clinic_system"),
+                partner_client=body.get("partner_client", ""),          # DEV-712
             )
         return JsonResponse({"endpoint": made}, status=201)
     _authorize(auth, "read:integration", organization_public_id=org)
@@ -9204,10 +9230,11 @@ def staff_partner_step(
     request: HttpRequest, auth: trust.Authenticated, client_id: str, step: str
 ) -> HttpResponse:
     """suspend | resume | revoke | rotate-secret | issue-secret (after Zoiko's three checks) |
-    patient-authority {authority}: who issues the patient numbers it sends."""
+    patient-authority {authority}: who issues the patient numbers it sends |
+    speaks-for {speaks_for}: the partner whose results it sends (DEV-711)."""
     org = _manager(auth)
     if step not in ("suspend", "resume", "revoke", "rotate-secret", "issue-secret",
-                    "patient-authority", "approve-subprocessors"):
+                    "patient-authority", "approve-subprocessors", "speaks-for"):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     decision = _authorize(auth, "write:integration", organization_public_id=org)
     me = auth.actor_public_id
@@ -9226,6 +9253,10 @@ def staff_partner_step(
                 client_ref=client_id, authority=json_body(request).get("authority"),
                 actor_public_id=me, decision=decision, organization_ref=org
             )
+        elif step == "speaks-for":                            # DEV-711
+            done = integration.set_speaks_for(
+                client_ref=client_id, speaks_for=json_body(request).get("speaks_for"),
+                actor_public_id=me, decision=decision, organization_ref=org)
         elif step == "approve-subprocessors":                 # TC56 (DEV-459)
             done = integration.subprocessors.approve(
                 client_ref=client_id, actor_public_id=me, decision=decision,

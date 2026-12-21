@@ -39,6 +39,20 @@ function BudgetCard() {
         <div key={a.alert} className="error" role="alert"><b>{a.alert}</b>{t("plat.serviceLevels.follow")} <code>{a.runbook}</code></div>
       ))}
       {!b.recording && <div className="notice">{t("plat.serviceLevels.requestCountingIsOff")}</div>}
+      <div className="appt" style={{ marginTop: 8 }}><div className="info">
+        <b>{t("plat.serviceLevels.journeys")}</b>
+        {Object.keys(b.journeys ?? {}).length === 0 ? <small>{t("plat.serviceLevels.journeysNone")}</small>
+          : Object.entries(b.journeys ?? {}).map(([name, j]) => (
+            <small key={name}>
+              <Pill kind={j.state === "below_target" ? "warn" : "ok"}>{name === "find_care" || name === "sign_in" ? t(`plat.serviceLevels.journey.${name}`) : name}</Pill>{" "}
+              {t("plat.serviceLevels.journeyRuns", { good: j.good, runs: j.runs, share: j.share === null ? "-" : (j.share * 100).toFixed(1) })}
+              {t("plat.serviceLevels.journeyTarget", { target: (j.target * 100).toFixed(0) })}
+              {j.state === "below_target" && t("plat.serviceLevels.journeyBelow")}
+              {j.state === "not_enough_runs" && t("plat.serviceLevels.journeyTooFew")}
+              {j.last_failed_step && t("plat.serviceLevels.journeyLastFailed", { step: j.last_failed_step })}
+            </small>
+          ))}
+      </div></div>
       {b.rate_limits && (
         <div className="appt" style={{ marginTop: 8 }}>
           <div className="info">

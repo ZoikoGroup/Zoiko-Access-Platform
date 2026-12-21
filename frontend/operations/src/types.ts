@@ -488,6 +488,7 @@ export interface PartnerClient {
   label: string;
   /** The partner organisation whose results it sends; "" when not checked (DEV-604). */
   speaks_for?: string;
+  needs_partner_link?: boolean;       // DEV-711: a results sender with no partner named yet
   key_id: string;
   allowed_types: string[];
   state: "pending" | "active" | "suspended" | "revoked";
@@ -529,7 +530,8 @@ export interface WebhookEndpoint {
   verified_at: string | null;
   failure_streak: number;
   /** Who receives it (DEV-592): an employer or payer is only sent events about no one in particular. */
-  receiver_kind?: "clinic_system" | "employer" | "payer";
+  receiver_kind?: "clinic_system" | "employer" | "payer" | "partner";
+  partner_client?: string | null;     // DEV-712: the partner key a "partner" address belongs to
   /** Zoiko's approval of the address (DEV-384): nothing is sent until it is "approved". */
   address_permit?: "none" | "proposed" | "approved" | "refused" | "revoked";
   secret?: string;                  // only in the answer to "add" and "new secret"

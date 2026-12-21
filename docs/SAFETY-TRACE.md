@@ -1,8 +1,8 @@
 # Clinical safety: the specification's 54 acceptance cases, checked against what is built
 
-Updated 2026-12-01 (originally written 2026-11-12 by the developer, from the specification's own acceptance cases). Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
+Updated 2026-12-21 (originally written 2026-11-12 by the developer, from the specification's own acceptance cases). Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
 
-**Totals: 39 met, 15 partly, 0 not built (of 54).**
+**Totals: 40 met, 14 partly, 0 not built (of 54).**
 
 What exists is a hazard register with independent assessment, AI built switched off behind two-person permits, evidence rules that refuse transport receipts as clinical facts, versioned result review (DEV-373), critical-result alerting (DEV-310), expiring clinician registration gates (DEV-417), break-glass access with admin review (DEV-415), and a go-live register with vetoes. Remaining "not built" rows need external clinical sign-offs, full UK Core terminology/unit validation, regional deployment controls and postmarket processes.
 
@@ -25,7 +25,7 @@ What exists is a hazard register with independent assessment, AI built switched 
 | AT15 | Correction/retraction reopens already closed clinical handoff. | Met | Corrected/amended reports record a new version, retain `earlier` versions, and require clinician re-review of the latest version (DEV-373, test_exchange.py, test_fhir_intake.py). |
 | AT16 | Delivered SMS/email never becomes clinician review event. | Met | test_orchestration.py: an email or notification delivered is refused as evidence of a clinical review. |
 | AT17 | Patient read receipt never constitutes provider follow-up acceptance. | Met | test_orchestration.py: a read receipt or view is refused as evidence of a provider's follow-up acceptance. |
-| AT18 | Unsigned reviewer attestation rejected. | Partly | Attestations are references to artefacts held elsewhere; nothing here checks a signature. |
+| AT18 | Unsigned reviewer attestation rejected. | Met | Zoiko signs each clinical review's attestation for the signed-in reviewer with a key kept outside the database; a caller cannot send a signature, and a review step without a valid one freezes the workflow and raises the safety incident (DEV-706, test_review_signature.py). (updated 2026-12-21) |
 | AT19 | Reviewer attesting previous report version rejected. | Met | Review requests must name the exact `version` read (`test_exchange.py`, DEV-373); submitting a prior version after a correction returns `409`. |
 | AT20 | Critical event routing without active partner protocol blocked. | Partly | A critical result reaches a duty doctor only for a partner with an agreed procedure in force (test_clinical_duty.py, DEV-593). The person who ordered the test is deliberately alerted with or without one (DEV-310, test_exchange.py). |
 | AT21 | Unavailable primary provider route raises unresolved escalation incident. | Met | test_unresolved_escalations.py: an escalation that waits more than an hour with nobody reached (including after a failed try) opens one platform incident touching patient safety, of unknown severity until a safety officer assesses it, with counts only; one someone took raises nothing; while it stands no second one is opened (updated 2026-12-09). |

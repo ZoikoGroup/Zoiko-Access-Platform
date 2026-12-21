@@ -832,6 +832,11 @@ export interface ErrorBudget {
   burn: { last_hour: { availability: number; latency: number; requests: number }; last_6_hours: { availability: number; latency: number; requests: number } };
   alerts: { alert: string; runbook: string }[]; exhausted: boolean; recording: boolean; runbooks: string[];
   rate_limits?: RateLimitSummary;
+  /** GHE-20 E-04 (DEV-708): each journey the pretend user walks, over the same window. */
+  journeys?: Record<string, {
+    runs: number; good: number; share: number | null; last_failed_step: string;
+    target: number; state: "healthy" | "below_target" | "not_enough_runs";      // DEV-710
+  }>;
 }
 export const getErrorBudget = () => v1<ErrorBudget>("platform/error-budget");
 /** A safety officer lets one release go on while the budget is used up (at most 7 days). */

@@ -93,6 +93,10 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
                                       ("notice_ref", "person_ref", "notice", "kind"), ()),
     "integration.partner_workflow.v1": ("inbound_event", ("message_ref", "kind"), ()),
     "workflow.changed.v1": ("workflow", ("instance_ref", "kind", "state", "overlay"), ()),
+    # DEV-712 (WF-T27): a workflow a partner's key acted on was cancelled; sent only to that
+    # partner's own webhook addresses (receiver kind "partner").
+    "partner_workflow.cancelled.v1": ("workflow", ("instance_ref", "partner_client_ref", "state"),
+                                      ()),
     "access.denied.v1": ("access_decision", ("operation", "purpose", "reason"), ()),
     # Possible duplicate patients (DEV-180) and merging them (DEV-365). Published since DEV-180 but
     # missed by the catalogue (the type is built with an f-string); listed now.

@@ -30,6 +30,7 @@ from modules.evidence.api import AuditOutcome, record
 
 from .models import (
     CONSENT_DAYS,
+    CRITICAL_ESCALATE_MINUTES,
     CRITICAL_REMIND_MINUTES,
     HOLD_ESCALATE_DAYS,
     KIND_ROLE,
@@ -1268,6 +1269,39 @@ def chase_unreviewed_critical(clock: Clock | None = None) -> list[dict[str, str]
     return chased
 
 
+def escalate_unreviewed_critical(clock: Clock | None = None) -> list[dict[str, str]]:
+    """The second chase (DEV-714): CRITICAL results still unreviewed CRITICAL_ESCALATE_MINUTES
+    after the first chase. Each is marked once per version, recorded and audited, and returned as
+    {request, clinic, orderer, partner} so the caller can tell the clinic's doctors on duty for
+    that partner and its administrators. Call with the platform tenant bound."""
+    cutoff = utc_now(clock) - timedelta(minutes=CRITICAL_ESCALATE_MINUTES)
+    ids = list(
+        ExchangeRequest.objects.filter(
+            result_flag=ResultFlag.CRITICAL,
+            state=State.RESULT_AVAILABLE,
+            critical_reminded_at__lte=cutoff,
+            critical_escalated_at__isnull=True,
+            on_hold_at__isnull=True,
+            withdrawn_at__isnull=True,
+            **_scope(),
+        ).exclude(dispute_state="open").values_list("id", flat=True)
+    )
+    escalated: list[dict[str, str]] = []
+    for row_id in ids:
+        with transaction.atomic():
+            row = ExchangeRequest.objects.select_for_update().get(id=row_id)
+            if row.critical_escalated_at is not None or row.state != State.RESULT_AVAILABLE:
+                continue                                   # reviewed or escalated meanwhile
+            row.critical_escalated_at = utc_now(clock)
+            row.entity_version += 1
+            row.save(update_fields=["critical_escalated_at", "entity_version", "updated_at"])
+            _event(row, "critical_escalated", "platform", "system")
+            _audit("system", "exchange.critical_escalated", row)
+            escalated.append({"request": row.public_id, "clinic": row.from_tenant_ref,
+                              "orderer": row.created_by_ref, "partner": row.to_tenant_ref})
+    return escalated
+
+
 def _mismatch(row: ExchangeRequest, order_ref: Any, birth_date: Any) -> str:
     """Does what the partner says about the order or the patient disagree with the request? Only
     what the partner states is compared; saying nothing is not a mismatch."""
@@ -1702,6 +1736,7 @@ def correct_result(
         row.withdrawn_at, row.withdrawn_reason = None, ""
         row.reviewed_by_ref, row.reviewed_at, row.reviewed_version = "", None, None
         row.critical_reminded_at = None         # a new version starts its own clock (DEV-606)
+        row.critical_escalated_at = None        # ... and its own second chase (DEV-714)
         row.responded_by_ref = actor_ref
         row.entity_version += 1
         row.save()

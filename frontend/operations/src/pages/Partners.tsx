@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { formatWhen, t } from "@shared/i18n";
 import { OlderButton, usePagedList } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
-import { addPartner, listExchangePartners, listInboundEventsPage, listPartners, partnerStep, setPartnerAuthority } from "../api";
+import { addPartner, listExchangePartners, listInboundEventsPage, listPartners, partnerStep, setPartnerAuthority, setPartnerSource } from "../api";
 import type { InboundEvent, PartnerClient } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
 
@@ -40,12 +40,39 @@ function Authority({ c, onDone }: { c: PartnerClient; onDone: () => Promise<void
   );
 }
 
+/** DEV-711: an older results sender with no partner named; the administrator names it here. */
+function LinkSource({ c, onDone, partners }: { c: PartnerClient; onDone: () => Promise<void>; partners: { id: string; name: string }[] }) {
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  async function save(ev: React.FormEvent) {
+    ev.preventDefault();
+    setBusy(true); setNote(null);
+    try { await setPartnerSource(c.public_id, value); setNote({ ok: true, text: t("ops.partners.linkSaved") }); await onDone(); }
+    catch (e) { setNote({ ok: false, text: e instanceof Error ? e.message : t("common.didNotWork") }); }
+    finally { setBusy(false); }
+  }
+  return (
+    <form className="profile-form" role="alert" onSubmit={(ev) => void save(ev)}>
+      <small style={{ color: "var(--bad)" }}>{t("ops.partners.needsLink")}</small>
+      <label>{t("ops.partners.speaksFor")}
+        <select value={value} onChange={(ev) => { setValue(ev.target.value); setNote(null); }}>
+          <option value="">-</option>
+          {partners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      <div><button className="btn" type="submit" disabled={busy || !value}>{t("ops.partners.linkSave")}</button></div>
+      {note && <small role={note.ok ? "status" : "alert"}>{note.text}</small>}
+    </form>
+  );
+}
+
 const CHECKS = ["identity", "legal", "security", "sandbox_test"] as const;
 /** What Zoiko has not recorded yet, so a partner that cannot connect says why (GHE-04 AT-27). */
 const missingChecks = (c: PartnerClient): MessageKey[] =>
   CHECKS.filter((name) => !c.checks[name]).map((name): MessageKey => `ops.partners.check.${name}`);
 
-function PartnerRow({ c, onDone, names }: { c: PartnerClient; onDone: () => Promise<void>; names: Record<string, string> }) {
+function PartnerRow({ c, onDone, names, partners }: { c: PartnerClient; onDone: () => Promise<void>; names: Record<string, string>; partners: { id: string; name: string }[] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [secret, setSecret] = useState("");
@@ -106,6 +133,7 @@ function PartnerRow({ c, onDone, names }: { c: PartnerClient; onDone: () => Prom
           <button className="btn ghost" disabled={busy} onClick={() => void run("revoke")}>{t("ops.integ.revoke")}</button>
         </div>
       )}
+      {c.needs_partner_link && <LinkSource c={c} onDone={onDone} partners={partners} />}
       {c.state !== "revoked" && <Authority c={c} onDone={onDone} />}
     </div>
   );
@@ -181,7 +209,7 @@ export function Partners() {
       <Card title={t((clients?.length ?? 0) === 1 ? "ops.partners.countOne" : "ops.partners.countMany", { count: clients?.length ?? 0 })}>
         {clients === null ? <div className="empty">{t("common.loading")}</div> : clients.length === 0
           ? <div className="empty">{t("ops.partners.emptyPartners")}</div>
-          : clients.map((c) => <PartnerRow key={c.public_id} c={c} onDone={load} names={Object.fromEntries(orgs.map((o) => [o.id, o.name]))} />)}
+          : clients.map((c) => <PartnerRow key={c.public_id} c={c} onDone={load} partners={orgs} names={Object.fromEntries(orgs.map((o) => [o.id, o.name]))} />)}
       </Card>
       <Card title={t("ops.partners.messagesReceivedTitle", { held: held ? t("ops.partners.heldCount", { count: held }) : "" })} sub={t("ops.partners.messagesReceivedSub")}>
         {events.length === 0 ? <div className="empty">{t("ops.partners.emptyReceived")}</div> : events.map((e) => (

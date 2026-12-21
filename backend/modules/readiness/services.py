@@ -28,7 +28,7 @@ from typing import Any
 
 from django.db import transaction
 
-from foundation import error_budget
+from foundation import error_budget, journeys
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
@@ -230,7 +230,8 @@ def _budget_state(rel: Release, clock: Clock | None) -> dict[str, Any]:
     controlled by Clinical Safety"). A safety officer's override for THIS release, unexpired, lets
     it go on (DEV-388). Not enough traffic to judge is not exhausted."""
     found = error_budget.summary(clock)
-    if not found["exhausted"]:
+    slow = journeys.below_target(clock)                  # DEV-710: a journey under 99%
+    if not found["exhausted"] and not slow:
         states = ", ".join(f"{k} {v['state']}" for k, v in found["budgets"].items())
         return {"gate": "G3", "requirement": ERROR_BUDGET, "status": "signed", "signer": "",
                 "role": "", "reference": states, "expires_on": None, "note": ""}
@@ -246,8 +247,13 @@ def _budget_state(rel: Release, clock: Clock | None) -> dict[str, Any]:
                 "expires_on": override.expires_on.isoformat() if override.expires_on else None,
                 "note": override.note}
     used = [k for k, v in found["budgets"].items() if v["state"] == "exhausted"]
+    why = []
+    if used:
+        why.append("error budget used up: " + ", ".join(used))
+    if slow:
+        why.append(f"journeys below {journeys.TARGET:.0%}: " + ", ".join(slow))
     return {"gate": "G3", "requirement": ERROR_BUDGET, "status": "missing", "signer": "",
-            "role": "", "reference": "error budget used up: " + ", ".join(used),
+            "role": "", "reference": "; ".join(why),
             "expires_on": None, "note": ""}
 
 
@@ -302,14 +308,17 @@ def _sli_definition_state() -> dict[str, Any]:
 
     changed = sli_definition.differences()
     agreed = sli_definition.pinned()
-    if changed:
+    problems = sli_definition.shape_problems(sli_definition.current())
+    if problems:                                          # GHE-20 E-04 (DEV-705)
+        why = "not acceptable: " + "; ".join(problems)
+    elif changed:
         why = (f"measured differently from what was agreed in {agreed['agreed_in']}: "
                f"{', '.join(changed)} (agreed {agreed['fingerprint']}, now "
                f"{sli_definition.fingerprint(sli_definition.current())})")
     else:
         why = f"as agreed in {agreed['agreed_in']} ({agreed['fingerprint']})"
     return {"gate": "G3", "requirement": SLI_DEFINITION,
-            "status": "missing" if changed else "signed", "signer": "", "role": "",
+            "status": "missing" if changed or problems else "signed", "signer": "", "role": "",
             "reference": why, "expires_on": None, "note": ""}
 
 
@@ -328,7 +337,7 @@ def override_budget(
         raise _bad("reason")
     if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= OVERRIDE_MAX_DAYS:
         raise _bad("days")
-    if not error_budget.summary(clock)["exhausted"]:
+    if not error_budget.summary(clock)["exhausted"] and not journeys.below_target(clock):
         raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["budget_not_exhausted"])
     today = utc_now(clock).date()
     with transaction.atomic():

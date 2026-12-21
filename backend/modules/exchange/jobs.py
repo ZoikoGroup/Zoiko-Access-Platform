@@ -80,3 +80,33 @@ def chase_critical_all() -> int:
             logging.getLogger("zoiko.alerts").warning(
                 "critical reminder failed: %s", type(exc).__name__)
     return len(chased)
+
+
+def escalate_critical_all() -> int:
+    """The second chase (DEV-714): CRITICAL results still unreviewed CRITICAL_ESCALATE_MINUTES after
+    the first chase go to the clinic's doctors on duty for that partner and its administrators. A
+    failed alert is logged by class only and never undoes the mark."""
+    import logging
+
+    from modules.comms import api as comms
+    from modules.trust import api as trust
+
+    from .services import escalate_unreviewed_critical
+
+    platform = next(
+        (t for t in trust.list_tenants() if t["type"] == "platform" and t["status"] == "active"),
+        None,
+    )
+    if platform is None:
+        return 0
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        escalated = escalate_unreviewed_critical()
+    for item in escalated:
+        try:
+            with tenant_transaction(trust.context_for(item["clinic"])):
+                comms.alert_critical_escalation(item["orderer"], item["partner"],
+                                                item["request"])
+        except Exception as exc:  # noqa: BLE001 - one clinic's failure never stops the others
+            logging.getLogger("zoiko.alerts").warning(
+                "critical escalation failed: %s", type(exc).__name__)
+    return len(escalated)

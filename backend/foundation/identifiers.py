@@ -268,9 +268,10 @@ FIELDS: dict[str, str] = {
     "applicant_tenant_ref": "tenant_ref",                           # DEV-373
     "person_a_ref": "person_ref", "person_b_ref": "person_ref",
     "incident_ref": "object_ref",                                   # DEV-428: a platform incident
-    "batch_ref": "object_ref",                                      # DEV-434: a notice batch
+    "batch_ref": "object_ref",                                      # DEV-718: a notice batch
     "notice_ref": "object_ref", "fact_ref": "external_ref",         # DEV-450: partner notices
     "message_ref": "object_ref",                                    # DEV-499: a partner message
+    "partner_client_ref": "object_ref",                             # DEV-712: a partner's key
 }
 # Every name for a login: who did, approved, checked, owns or watches something.
 FIELDS.update(dict.fromkeys((

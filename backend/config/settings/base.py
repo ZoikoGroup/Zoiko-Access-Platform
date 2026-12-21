@@ -319,7 +319,14 @@ STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", "")
 STRIPE_WEBHOOK_SECRET = env("STRIPE_WEBHOOK_SECRET", "")          # DEV-403, "whsec_..."
 # DEV-401 (decided 27 Nov 2026): which partner kinds may go live. First a laboratory and a
 # pharmacy; "partner.booking." is a clinic's own booking-system connection, not a care partner.
-PARTNER_LIVE_KINDS = ("partner.lab.", "partner.pharmacy.", "partner.booking.")
+PARTNER_LIVE_KINDS = ("partner.lab.", "partner.pharmacy.", "partner.booking.", "partner.homecare.",
+                      "partner.workflow.")
+# DEV-709 (decided 21 Dec 2026): a live key may send workflow updates (DEV-499) only when it is
+# also a laboratory's or a home-care provider's key: the partners whose work moves a workflow.
+PARTNER_WORKFLOW_LIVE_WITH = ("partner.lab.", "partner.homecare.")
+# DEV-711 (decided 21 Dec 2026): a NEW live sender of results must name the partner it speaks for
+# (T-27, DEV-604). Existing unlinked senders keep working and are flagged for the administrator.
+PARTNER_RESULTS_NEED_SOURCE = True
 # DEV-400: who is paged when an error budget burns or a serious incident is not acknowledged:
 # "pagerduty" (with PAGERDUTY_ROUTING_KEY) or "" (development: logged only, nobody is paged).
 PAGER_PROVIDER = env("PAGER_PROVIDER", "")

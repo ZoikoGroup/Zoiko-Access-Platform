@@ -63,10 +63,11 @@ GATED: dict[str, str] = {
     "messages/threads": MESSAGING,
     "messages/threads/<str:thread_id>": MESSAGING,
     "messages/threads/<str:thread_id>/close": MESSAGING,
+    "messages/threads/<str:thread_id>/evidence": MESSAGING,          # TC53, DEV-707
     "messages/threads/<str:thread_id>/reply": MESSAGING,
     "messages/threads/<str:thread_id>/draft-reply": MESSAGING,      # DEV-399
-    "staff/clinic-notices": MESSAGING,                               # TC16, DEV-433
-    "staff/clinic-notices/<str:batch_id>/recall": MESSAGING,         # TC24, DEV-434
+    "staff/clinic-notices": MESSAGING,                               # TC16, DEV-717
+    "staff/clinic-notices/<str:batch_id>/recall": MESSAGING,         # TC24, DEV-718
     "clinician/messages": MESSAGING,
     # referrals
     "referrals": REFERRALS,

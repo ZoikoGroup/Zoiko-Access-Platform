@@ -11701,6 +11701,65 @@
     "summary": "A draft reply to the patient's last message, for staff to read, change and send themselves     (DEV-399). Personal details are removed before any text leaves; nothing is sent or stored."
    }
   },
+  "/messages/threads/{thread_id}/evidence": {
+   "get": {
+    "operationId": "get_message_evidence",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "thread_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GHE-16 TC53 (DEV-707): a conversation taken out as evidence, as a JSON file. Only the     clinic administrator, with a recent second step and a reason from the fixed list (`?reason=`);     a request w"
+   }
+  },
   "/messages/threads/{thread_id}/reply": {
    "post": {
     "operationId": "post_message_reply",
@@ -16257,6 +16316,7 @@
         "schema": {
          "description": "Only the fields the code names are listed; the answer can carry others.",
          "properties": {
+          "journeys": {},
           "rate_limits": {},
           "runbooks": {}
          },
@@ -33066,7 +33126,8 @@
        "schema": {
         "properties": {
          "authority": {},
-         "overlap_hours": {}
+         "overlap_hours": {},
+         "speaks_for": {}
         },
         "type": "object"
        }
@@ -33123,7 +33184,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "suspend | resume | revoke | rotate-secret | issue-secret (after Zoiko's three checks) |     patient-authority {authority}: who issues the patient numbers it sends."
+    "summary": "suspend | resume | revoke | rotate-secret | issue-secret (after Zoiko's three checks) |     patient-authority {authority}: who issues the patient numbers it sends |     speaks-for {speaks_for}: the pa"
    }
   },
   "/staff/integrations/webhooks": {
@@ -33204,6 +33265,7 @@
          "label": {
           "type": "string"
          },
+         "partner_client": {},
          "receiver_kind": {},
          "topics": {},
          "url": {

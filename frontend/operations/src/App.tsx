@@ -143,7 +143,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (page === "partner-systems") body = <PartnerSystems staff={staff} />;
   else if (page === "settings") body = <><Settings staff={staff} /><AlertPhone admin={session.roles.some((r) => r.role === "R13")} /></>;
   else if (page === "workflows") body = <WorkQueue staff={staff} onGo={setPage} />;
-  else if (page === "messages") body = <><Messages staff={staff} />{session.roles.some((r) => r.role === "R13") && <ClinicNotices />}</>;
+  else if (page === "messages") body = <><Messages staff={staff} admin={session.roles.some((r) => r.role === "R13")} />{session.roles.some((r) => r.role === "R13") && <ClinicNotices />}</>;
   else if (page === "family") body = <FamilyRequests staff={staff} />;
   else if (page === "waitlist") body = <WaitingList staff={staff} />;
   else if (page === "compliance") body = <Compliance />;

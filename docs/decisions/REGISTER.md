@@ -3398,7 +3398,9 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
   - `modules/integration/services.py` checks `gave_up_count() >= dlq_alert_threshold()` (`WEBHOOK_DLQ_ALERT_THRESHOLD`, default `5`) inside `deliver_all_tenants()`, raising `"Webhook dead-letter threshold exceeded (<tenant_public_id>)"` with counts only and no payloads or URLs.
 - **Tests:** `tests/test_text_breaker.py` (breaker alert & deduplication, no phone numbers), `tests/test_webhooks.py` (below vs at threshold, deduplication, no payload/URL leak), plus `test_incidents.py` / `test_incident_oncall.py`.
 
-### DEV-433: one notice to many patients, checked person by person (5 December 2026)
+### DEV-717: one notice to many patients, checked person by person (5 December 2026)
+
+*Numbered DEV-433 until 21 December 2026, when the duplicate number was given up (DEV-720).*
 
 - **Why:** GHE-16 TC16 ("mass send with one unapproved recipient in batch: the unapproved recipient is excluded with a reason, the rest are sent, nothing leaks"). There was no way for a clinic to tell many patients the same thing (a closure, "please contact us", a change of services), so the case could not be tested at all.
 - **What:**
@@ -3411,9 +3413,11 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Not built:** notices written by the clinic, scheduled sends, sending to a saved group, and per-recipient delivery status for the batch.
 - **Tests:** `tests/test_clinic_notices.py` (14); OpenAPI snapshot refreshed; capability gate, consumer contract and email-notice tests; the staff app type-checks.
 
-### DEV-434: recalling a notice after some of it has already gone out (5 December 2026)
+### DEV-718: recalling a notice after some of it has already gone out (5 December 2026)
 
-- **Why:** GHE-16 TC24 ("attempt cancellation after irreversible external delivery: what can be stopped is stopped, what has been delivered is recorded as not recallable, nothing is hidden"). A clinic notice sent by mistake (DEV-433) could not be taken back at all, and there was no record of which emails, texts and pushes belonged to it.
+*Numbered DEV-434 until 21 December 2026, when the duplicate number was given up (DEV-720).*
+
+- **Why:** GHE-16 TC24 ("attempt cancellation after irreversible external delivery: what can be stopped is stopped, what has been delivered is recorded as not recallable, nothing is hidden"). A clinic notice sent by mistake (DEV-717) could not be taken back at all, and there was no record of which emails, texts and pushes belonged to it.
 - **What:**
   - `foundation/batches.py`: while a batch is sent, `tagged(batch_ref)` marks it, and `queue_email`, `queue_text` and `queue_push` stamp each row with `batch_ref` (a new column on the three queues). `recall(batch_ref)` cancels that batch's rows still queued or held (wiped and masked as after a send) and counts the ones sent or being sent.
   - `comms.NoticeBatch` (row-level secured) keeps each batch's counts; the in-app notices carry `batch_ref`.
@@ -3427,7 +3431,7 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Why:** GHE-16 TC51 ("patient withdraws optional marketing consent: marketing stops, including anything already queued; care messages continue"). There was no marketing at all and no choice to withdraw.
 - **What:**
   - A consent purpose `clinic_news` ("Send me news and offers from my clinic"), off until the patient says yes (opt-in, as UK direct-marketing rules expect). It appears on the patient's privacy page with the other choices.
-  - A clinic notice `clinic_news` ("News and offers from your clinic") is the only marketing a clinic can send. It reaches only patients who said yes; anyone else is held back with `no_marketing_consent`, like any other unapproved recipient (DEV-433).
+  - A clinic notice `clinic_news` ("News and offers from your clinic") is the only marketing a clinic can send. It reaches only patients who said yes; anyone else is held back with `no_marketing_consent`, like any other unapproved recipient (DEV-717).
   - Saying no (`POST /access/consent`) at once stops every marketing email, text and push still waiting for that patient (their confirmed address, their phone, their own devices; `foundation.batches.recall_to`) and removes their unread marketing notices from the app. Audited with the counts. Care notices and every other message are untouched; marketing that already went out stays recorded as sent.
 - **Not built:** an unsubscribe link in the marketing email itself; marketing by guardians' consent.
 - **Tests:** `tests/test_clinic_notices.py` (3 more, 24 in all) with the consent tests; the staff and patient apps type-check.
@@ -5304,6 +5308,150 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Open question for the lead:** should a doctor be able to add a short plain-words message for the patient when reviewing a report-only result? Built on 18 December as DEV-696, awaiting the lead's confirmation.
 - **Also:** the demo story (`scripts/seed_venky_story.py`, development only) adds an X-ray of the left leg, reported by Spandana at Demo Lab, next to the blood count.
 - **Checked:** `test_result_detail.py` (new test) and `test_health_record.py`, 12 passed; `test_openapi.py`; consumer contract; patient type check; in the browser as Venky.
+
+### DEV-720: the public website and GHE-16's requirements stay, and the duplicate numbers are given up (decided 21 December 2026)
+
+**Decision.** The project lead decided:
+- `frontend/website` (the public site) stays in this repository as it is.
+- `backend/modules/traceability/seed/ghe16.json` stays: it is GHE-16's requirements, loaded into the traceability matrix like the other six files.
+- The second DEV-433 and DEV-434 (5 December, clinic notices and their recall) are now DEV-717 and DEV-718. Every reference in code, tests, the GHE-16 seed, the traces, the handover and the staff console was changed; the 4 December pair (keys and `/readyz`, incident alerts) keeps DEV-433 and DEV-434.
+
+### DEV-719: demo data goes only to a local development backend (decided 21 December 2026)
+
+**Decision.** The project lead decided, for "drop mock data before go-live", to guard the seed scripts rather than delete them, and to delete only the ones nothing uses.
+
+**What.**
+- `scripts/seed_guard.py`: every seed script that calls the API (and `set_demo_passwords.py`) calls `local_only(...)` with its addresses before sending anything, and stops unless each host is this machine or the Docker Compose `backend`. A mistyped or exported `ZOIKO_API` / `ZOIKO_DEV_API` can no longer send demo patients, logins or passwords anywhere real. The backend already answers 404 on the dev console API outside development (`test_devconsole.py`).
+- `seed_console_demo.py` (run inside Django) refuses unless DEBUG, the development sign-in and the partner simulator are all on, with an explicit check rather than an `assert` that `python -O` would skip.
+- Deleted, as nothing referred to them: `seed_appolo.py`, `seed_identity_demo.py`, `seed_nearby.py`, `seed_showcase.py`. The five CI uses (`seed_simple_demo`, `seed_admins`, `seed_platform_tenant`, `seed_e2e`, `seed_partners`) and the Venky demo stay.
+
+**Checked.** The guard accepts 127.0.0.1, localhost, ::1 and backend and refuses others, including `127.0.0.1.evil.example`; `seed_partners.py` pointed at another host stops before sending; `seed_platform_tenant.py` still runs locally.
+
+### DEV-716: employer and payer webhooks stay closed to anything about a person (GHE-13 T-61, decided 21 December 2026)
+
+**Decision.** The project lead decided to keep DEV-592 as it is: an employer's or payer's webhook address is sent only news about clinicians and free times, never anything about a person (not a booking reference for billing either). No code changed; the existing rule and its tests stand (`test_webhooks.py`).
+
+### DEV-715: who approves a new or changed event (GHE-13 T-02, decided 21 December 2026)
+
+**Decision.** The project lead decided that every new or changed event needs the integration lead's approval, and the clinical safety officer's too when the event is about a person.
+
+**What.**
+- `foundation/event_approvals.json` records it, reviewed like code: a `baseline` of the catalogue on 21 December 2026 by schema hash (no sign-off is claimed for these; any change to one needs one), and `approvals`, one entry per event and schema hash with the names and the day.
+- `foundation/event_approvals.py`: only events about a service, a staff role or a test ping are exempt from the safety officer; an unknown subject counts as about a person. A test fails on an event without the approvals it needs, or an approval of an event that does not exist.
+- `python manage.py approve_event <event> --lead "<name>" [--safety "<name>"]` records one, and refuses one that would still fall short.
+- Note: `partner_workflow.cancelled.v1` (DEV-712) is in the baseline because it was built before this rule; it still deserves the two sign-offs.
+
+**Tests.** `tests/test_event_approvals.py` (7), with `test_event_catalog.py`.
+
+### DEV-714: a critical result still unreviewed after the chase goes to the duty doctors and administrators (GHE-13 T-59, decided 21 December 2026)
+
+**Decision.** The project lead kept the 60-minute chase (DEV-606) and added a second one: still unreviewed 60 minutes after the first chase, it goes to others, not only the person who ordered it.
+
+**What.**
+- `exchange.escalate_critical`, every 5 minutes: a CRITICAL result still unreviewed `CRITICAL_ESCALATE_MINUTES` (60) after its first chase is marked once per version (`ExchangeRequest.critical_escalated_at`, migration `exchange 0025`), recorded in its history (`critical_escalated`) and audited (`exchange.critical_escalated`). Withdrawn, held or disputed results are skipped, as for the first chase; a new version clears both marks.
+- The clinic's doctors on duty for that partner (DEV-593) and its administrators (R13) are told by push and by email to a confirmed address (`critical_result_escalated`, no patient and no result in it). The person who ordered it is not told a third time. When there is nobody else, it opens on the clinic's list of doctors nobody could reach.
+- The clinic has no "lead clinician" role, so the duty doctors and administrators stand in for one. If a named lead clinician is wanted, that needs a new role.
+
+**Tests.** `tests/test_critical_escalation.py` (5), with `test_critical_reminder.py`.
+
+### DEV-713: partners get at least six months' notice before an API version is switched off (GHE-13 T-05, decided 21 December 2026)
+
+**Decision.** The project lead set the least notice between deprecating an API version and switching it off at six months.
+
+**What.** `foundation/api_versions.py`: `NOTICE_MONTHS = 6` and `earliest_sunset()`, counted in calendar months (31 August gives 28 February). The version table's check fails on a sunset earlier than that, so a shorter notice cannot be shipped.
+
+**Tests.** `tests/test_api_versions.py` (19).
+
+### DEV-712: a partner is told when a workflow it acted on is cancelled (GHE-12 WF-T27, decided 21 December 2026)
+
+**Decision.** The project lead decided that a partner gets a signed webhook when a workflow it acted on is cancelled, once each webhook address is tied to one partner.
+
+**What.**
+- A webhook address can be of the new kind `partner`, naming one of the customer's partner keys that is not revoked (`partner_client`; `WebhookEndpoint.partner_client_ref`, migration `integration 0018`, catalogued in `foundation/identifiers.py`). Such an address may take only the family `partner_workflow.`; no other kind may name a key or take that family (422).
+- When a workflow is cancelled (by a person or automatically), one event `partner_workflow.cancelled.v1` (in the event catalogue) is published for each partner key that acted on it (moved it or marked its outcome unknown), carrying `instance_ref`, `partner_client_ref` and `state` only. The webhook sender gives each event only to that key's own addresses, signed and retried like every webhook.
+- Staff console: Integrations, "Add an address", kind "A partner's own system (workflow news)" with the partner to choose.
+
+**Tests.** `tests/test_partner_cancel_webhook.py` (7). API and event snapshots refreshed.
+
+### DEV-711: a new results sender must name the partner it speaks for (GHE-13 T-27 follow-up, decided 21 December 2026)
+
+**Decision.** Required for new senders only; existing ones keep working and are flagged.
+
+**What.** A new live key that sends results (`partner.lab.` or `partner.imaging.`) is refused without `speaks_for` (422), under `PARTNER_RESULTS_NEED_SOURCE` (on; the test settings turn it off because most tests register an unlinked lab, and the rule's own tests turn it on). Sandbox keys and keys that send no results are not affected. Every key shows `needs_partner_link` when it sends results without a partner named; the administrator names it with `POST staff/integrations/partners/<id>/speaks-for` (audited `integration.partner_source_set`; it can be changed, never cleared), and the staff Partners page shows the warning and a chooser.
+
+**Tests.** `tests/test_sender_link.py` (7).
+
+### DEV-710: a journey below 99% holds releases (GHE-20 E-04 follow-up, decided 21 December 2026)
+
+**Decision.** Each journey's 30-day share of good runs must be at least 99%.
+
+**What.** `foundation/journeys.py`: `TARGET` 0.99 and `MIN_RUNS` 288 (one day of runs). A journey is `healthy`, `below_target`, or `not_enough_runs` (never below target). The error-budget release requirement (`error_budget`, G3) is missing while any journey is below target, naming it, and the safety officer's existing budget override covers it the same way. The target and minimum are pinned in the agreed service-level definition (`sli_definition.json`, now `agreed_in: DEV-710`). The platform's Service levels page shows each journey's state and target.
+
+**Tests.** `tests/test_journey_runs.py` (now 11).
+
+### DEV-709: live workflow updates for laboratory and home-care keys (DEV-499 follow-up, decided 21 December 2026)
+
+**Decision.** A live partner key may send workflow updates (`partner.workflow.`) when it is a laboratory's or a home-care provider's key.
+
+**What.** `PARTNER_LIVE_KINDS` now includes `partner.workflow.` and `partner.homecare.`. A live key holding `partner.workflow.` is issued its secret only when it also holds `partner.lab.` or `partner.homecare.` (`PARTNER_WORKFLOW_LIVE_WITH`); otherwise 403, field `partner_kind`. Sandbox keys are unchanged.
+
+**Tests.** `tests/test_partner_workflow.py` (4 new).
+
+### DEV-708: each journey's share of good runs over 30 days (GHE-20 E-04 follow-up, 21 December 2026)
+
+**Why.** DEV-705 named the journeys but kept only the latest run: a journey's record over the error budget's window was lost on restart.
+
+**What.** New cell-wide table `foundation_journeyrun` (migration `foundation 0017`, `FULL_ACCESS` in `foundation/dbgrants.py`): one row per journey per pretend-user run, with whether it got through and the step that stopped it. A journey fails at the first of its steps that failed, or at the step that stopped the run before it could start; one whose steps were not taken with nothing failed (no synthetic login set) is not counted that run. `foundation/journeys.py` gives runs, good runs, share and the latest failed step over 30 days, and the worker deletes rows older than 35 days daily. `GET platform/error-budget` returns `journeys`, and the platform app's Service levels page shows each journey under the error budget (warning when any run in the window failed; no journey target has been agreed). Names and steps only: no address, account or person.
+
+**Tests.** `tests/test_journey_runs.py` (6). API snapshot refreshed.
+
+### DEV-707: a conversation is taken out as evidence only with a stated reason (GHE-16 TC53, 21 December 2026)
+
+**Why.** TC53: "Staff requests message evidence without purpose". Staff could read a conversation, but there was no separate way to take it out as evidence, so no rule said who may or why.
+
+**What.** `GET messages/threads/<id>/evidence?reason=<reason>` downloads one conversation as a JSON file (no caching): every message with its side, author, time, when the other side first opened it, its attachments, and a fingerprint of the whole. The reason must come from a fixed list (`complaint`, `legal_claim`, `regulator_request`, `safety_investigation`, `patient_request`); without one it is refused (422, field `reason`). Only the clinic administrator (R13) may, with a recent second sign-in step; a receptionist is refused (403, field `exporter`), a patient or another clinic gets nothing. Every export is audited with its reason (`messages.evidence_exported`), and every refusal too (`messages.evidence_refused`, reason `no_purpose` or `role`), committed before the refusal. Nothing is marked read.
+
+**Staff console.** A clinic administrator opening a conversation sees "Take out as evidence": choose the reason, then "Download as evidence" saves the file (`frontend/operations/src/pages/Messages.tsx`). Other staff do not see it, and the server refuses them anyway. API snapshot refreshed.
+
+**Tests.** `tests/test_message_evidence.py` (9).
+
+**Trace.** Comms TC53 is Met.
+
+### DEV-706: a clinical review's attestation is signed, and an unsigned one is rejected (GHE-08 AT18, 21 December 2026)
+
+**Why.** AT18: "Unsigned reviewer attestation rejected". A review attestation was a reference the caller typed; the history chain is a plain digest, so someone able to write to the database could append a review step and recompute the chain.
+
+**What.** When the signed-in reviewer moves a workflow to `clinical_reviewed` (owner only, registration in force, naming the result and version received), the engine signs the attestation for them: `signer` and `signature` (`crypto.seal`, a key kept outside the database) over the reviewer, the workflow, the time and every piece of evidence given with it (`modules/orchestration/engine.py`, `REVIEW_SEAL`). A caller can never send `signer` or `signature` (the evidence check refuses them, 422). Replay checks every review step: one without a valid signature for its own reviewer is the problem `unsigned_review`, so the workflow is frozen (`HOLD_ACTIVE`), cannot move or close, and `check_workflow_history` raises the safety incident. Automatic moves (a module's record, a partner's message) can never enter a review or a handoff (`needs_a_person`).
+
+**Limits.** The signature is Zoiko's, made for the signed-in reviewer, not the reviewer's own key (there are no personal signing keys). Review steps recorded before this change have no signature: in a development database those workflows are now frozen; production has none.
+
+**Tests.** `tests/test_review_signature.py` (9).
+
+**Trace.** Safety AT18 is Met.
+
+### DEV-705: the service levels must measure whole journeys, not only uptime (GHE-20 E-04, 21 December 2026)
+
+**Why.** E-04: "SLO set only for pod uptime -> Rejected; journey-level SLI required". The request indicators were never uptime-only, but nothing stopped the agreed definition (DEV-468) being cut down to one.
+
+**What.** The pinned definition (`modules/readiness/sli_definition.py` and `.json`, now `agreed_in: DEV-705`) names two journeys, each measured by the scheduled pretend user (DEV-469) over its steps: `find_care` (readiness, capabilities, clinics) and `sign_in` (readiness, sign in, me), checked every 5 minutes and alerting after 2 failed runs. `shape_problems()` refuses a definition with no journey, a journey made only of uptime steps (`readiness`), a step the pretend user never takes, or a journey without a failed-run threshold. Readiness requirement `sli_definition` (G3) is missing while any is found, even when the JSON was changed to match, and names the problem.
+
+**Limit.** A journey's result is the pretend user's run (a page and an incident after 2 failed runs). Its share of good runs over 30 days is stored and shown since DEV-708; no target for that share has been agreed.
+
+**Tests.** `tests/test_sli_definition.py` (12, 7 new).
+
+**Trace.** Operations E-04 is Met.
+
+### DEV-704: clinical payload in a log line is scrubbed and raised as privacy (GHE-20 E-05, 21 December 2026)
+
+**Why.** E-05: "Regional logs contain token or clinical payload -> Scrubber rejects and flags privacy issue". Tokens were already redacted and raised as a security incident (DEV-186, DEV-625); clinical content was not.
+
+**What.** The log filter (`foundation/log_redaction.py`) also replaces, with `[redacted]`: the whole value after a field that names clinical or identifying content (diagnosis, complaint, symptoms, clinical, medication, prescription, allergies, note text or body, consultation, date of birth, dob, NHS number), a quoted value up to its closing quote and an unquoted one up to the next separator; and an NHS number after the words "NHS number" or "nhs no", or alone in its 3-3-4 form when its check digit is valid. These kinds are counted as privacy kinds, and the reporter (`modules/trust/leaked_secrets.py`) opens one platform incident "Privacy: clinical or personal data reached the logs and was redacted" (not marked security, no safety impact) while one is open, with kinds and counts only. A line with a secret and a clinical value raises both incidents.
+
+**Limits.** A bare ten-digit number is left alone (timestamps look the same), and so are email addresses (a sign-in line may name the login). Free text with no field name before it cannot be recognised: the filter is a net, not a licence to log clinical content.
+
+**Tests.** `tests/test_log_privacy.py` (21).
+
+**Trace.** Operations E-05 is Met.
 
 ### DEV-703: one follow-up, one booking (18 December 2026)
 

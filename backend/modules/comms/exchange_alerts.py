@@ -23,6 +23,7 @@ from .push import push_to_login
 CRITICAL_KIND = "critical_result"
 DUTY_KIND = "critical_result_duty"
 REMINDER_KIND = "critical_result_reminder"      # T-59: the chase's own wording (DEV-606)
+ESCALATED_KIND = "critical_result_escalated"    # the second chase, to others (DEV-714)
 ESCALATION_KIND = "hold_escalation"
 ESCALATION_EVERY_SECONDS = 3600.0
 ADMIN_ROLE = "R13"
@@ -43,6 +44,27 @@ def alert_duty_doctors(partner_ref: str, orderer_ref: str) -> int:
                 "staff_app_url": str(settings.STAFF_APP_URL)})
             queued += 1
     return queued
+
+
+def alert_critical_escalation(orderer_ref: str, partner_ref: str, request_ref: str = "") -> int:
+    """The second chase (DEV-714): a critical result still unreviewed after the first chase goes to
+    the clinic's doctors on duty for that partner and to its administrators, not to the person who
+    ordered it, who has been told twice. Runs with the CLINIC's tenant bound. Returns how many
+    people it went to. No patient and no result in it: only that one is waiting, and a link."""
+    people = set(critical_cover.duty_for_partner(partner_ref))
+    for org in trust.organization_names():
+        people.update(trust.actors_with_role(org, ADMIN_ROLE))
+    people.discard(orderer_ref)
+    for person in sorted(people):
+        push_to_login(person, kind=ESCALATED_KIND, template="urgent", urgency="high")
+        address = trust.verified_login_email_of_actor(person)
+        if address:
+            queue_email(kind=ESCALATED_KIND, to_address=address, values={
+                "doctor_app_url": str(settings.CLINICIAN_APP_URL),
+                "staff_app_url": str(settings.STAFF_APP_URL)})
+    if not people:
+        _urgent_route_unavailable(orderer_ref, request_ref)   # nobody else: the staff list shows it
+    return len(people)
 
 
 def alert_critical_result(orderer_ref: str, request_ref: str = "", reminder: bool = False) -> int:

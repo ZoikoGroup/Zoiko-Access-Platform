@@ -184,6 +184,7 @@ urlpatterns = [
     path("messages/threads/<str:thread_id>/draft-reply", views.message_draft_reply),
     path("messages/attachments/<str:attachment_id>", views.message_attachment),
     path("messages/threads/<str:thread_id>/close", views.message_close),
+    path("messages/threads/<str:thread_id>/evidence", views.message_evidence),   # TC53
     path("family", views.family_members),
     path("family/<str:grant_id>/withdraw", views.family_withdraw),
     path("staff/family-requests", views.staff_family_requests),

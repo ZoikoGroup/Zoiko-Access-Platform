@@ -312,6 +312,22 @@ class RateWindow(models.Model):
         return f"{self.key[:12]}@{self.window_start:%H:%M}"
 
 
+class JourneyRun(models.Model):
+    """One run of one journey by the scheduled pretend user, cell-wide (GHE-20 E-04, DEV-708): the
+    journey's name, whether it got through, and the step that stopped it. No address, account or
+    person. Kept 35 days, then deleted by the worker, like the request counts."""
+
+    id = models.BigAutoField(primary_key=True)
+    ran_at = models.DateTimeField(db_index=True)
+    journey = models.CharField(max_length=32)
+    ok = models.BooleanField()
+    failed_step = models.CharField(max_length=32, blank=True, default="")
+
+    def __str__(self) -> str:
+        outcome = "ok" if self.ok else self.failed_step
+        return f"{self.ran_at:%Y-%m-%d %H:%M} {self.journey} {outcome}"
+
+
 class SloMinute(models.Model):
     """Requests in one minute, cell-wide, for the 30-day error budget (DEV-388, GHE-18 section 05).
     Counts only: no route, tenant, person or address. Written by every web process (one upsert per

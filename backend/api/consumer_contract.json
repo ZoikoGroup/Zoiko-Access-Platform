@@ -84,6 +84,7 @@
   "GET /me",
   "GET /messages/threads",
   "GET /messages/threads/{x}",
+  "GET /messages/threads/{x}/evidence",
   "GET /my/push",
   "GET /people/{x}/contact-problems",
   "GET /people/{x}/coverage",

@@ -24,6 +24,7 @@ from .contact_needs import (
 )
 from .contact_problems import check_report, list_contact_problems, report_contact_problem
 from .exchange_alerts import (
+    alert_critical_escalation,
     alert_critical_result,
     alert_duty_doctors,
     open_urgent_failures,
@@ -56,7 +57,7 @@ __all__ = [
     "tell_service_restored",                                             # G-10, DEV-628
     "emails_allowed",                                                     # TC01
     "alert_phone",
-    "alert_critical_result", "alert_duty_doctors",
+    "alert_critical_escalation", "alert_critical_result", "alert_duty_doctors",
     "check_report", "list_contact_problems", "report_contact_problem",   # TC15, TC46
     "CONTACT_NEEDS", "CONTACT_OUTCOMES", "CONTACT_WAYS", "get_fallback", "needs_of",
     "record_contact", "set_needs", "with_needs",                 # TC39, DEV-449, DEV-617

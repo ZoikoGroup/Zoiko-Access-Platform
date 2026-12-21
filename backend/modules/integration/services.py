@@ -57,7 +57,11 @@ RECEIVER_FAMILIES: dict[str, tuple[str, ...]] = {
     "clinic_system": FAMILIES,
     "employer": ("professional.", "slot."),
     "payer": ("professional.", "slot."),
+    # DEV-712 (WF-T27): a partner's own address, tied to its key: only news of workflows that key
+    # acted on, by reference. No clinic family is ever sent to a partner this way.
+    "partner": ("partner_workflow.",),
 }
+PARTNER_FAMILIES = ("partner_workflow.",)
 MAX_ENDPOINTS = 10
 MAX_TOPICS = 10
 MAX_ATTEMPTS = 8
@@ -99,6 +103,7 @@ def endpoint_dict(ep: WebhookEndpoint, *, with_permit: bool = False) -> dict[str
         "key_id": ep.key_id, "state": ep.state, "created_at": ep.created_at.isoformat(),
         "verified_at": ep.verified_at.isoformat() if ep.verified_at else None,
         "failure_streak": ep.failure_streak, "receiver_kind": ep.receiver_kind,
+        "partner_client": ep.partner_client_ref or None,
     }
     if with_permit:   # Zoiko's approval of the address (DEV-384): none, proposed, approved ...
         out["address_permit"] = egress.state_for(
@@ -160,6 +165,7 @@ def _own(ref: str) -> WebhookEndpoint:
 def create_endpoint(
     *, label: str, url: str, topics: list[str], organization_ref: str | None,
     actor_public_id: str, decision: policy.Decision, receiver_kind: Any = "clinic_system",
+    partner_client: Any = "",
 ) -> dict[str, Any]:
     """Register an address. The signing secret is returned ONCE, here; it is stored sealed. An
     employer's or payer's address may only ask for events that never concern a person (DEV-592):
@@ -169,6 +175,7 @@ def create_endpoint(
     if not isinstance(receiver_kind, str) or receiver_kind not in RECEIVER_FAMILIES:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["receiver_kind"])
     chosen = _clean_topics(topics, receiver_kind)
+    partner_ref = _partner_key(receiver_kind, partner_client)            # DEV-712
     try:
         check_url_shape(url)
     except UnsafeTarget as exc:
@@ -180,7 +187,7 @@ def create_endpoint(
         key_id, secret = _new_secret()
         row = WebhookEndpoint(label=name, url=url, topics=chosen, key_id=key_id, secret_enc="",
                               created_by_ref=actor_public_id, receiver_kind=receiver_kind,
-                              **_scope())
+                              partner_client_ref=partner_ref, **_scope())
         row.secret_enc = encrypt(secret, tenant_id=row.tenant_id,
                                  context=_secret_context(row.public_id))
         row.save()
@@ -194,6 +201,31 @@ def create_endpoint(
             egress.ask(_customer_ref(), host, egress.EgressPurpose.WEBHOOK,
                        label=trust.actor_labels().get(actor_public_id, ""))
         return {**endpoint_dict(row, with_permit=True), "secret": secret}
+
+
+def _partner_key(receiver_kind: str, partner_client: Any) -> str:
+    """DEV-712: a partner address names one of this customer's partner keys that is not revoked;
+    no other kind of address may name one."""
+    if receiver_kind != "partner":
+        if partner_client:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["partner_client"])
+        return ""
+    from .models import ClientState, PartnerClient
+
+    if not isinstance(partner_client, str) or not PartnerClient.objects.filter(
+            public_id=partner_client, **_scope()).exclude(state=ClientState.REVOKED).exists():
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["partner_client"])
+    return partner_client
+
+
+def partner_keys_among(refs: set[str]) -> set[str]:
+    """Which of these actor references are this customer's partner keys (DEV-712)."""
+    from .models import PartnerClient
+
+    if not refs:
+        return set()
+    return set(PartnerClient.objects.filter(public_id__in=refs, **_scope())
+               .values_list("public_id", flat=True))
 
 
 def _send(
@@ -386,6 +418,10 @@ def enqueue(event: PublishedEvent) -> None:
             continue
         if not may_receive(ep.receiver_kind, event.event_type):    # never, whatever it asked for
             continue
+        if ep.receiver_kind == "partner" and (
+                not ep.partner_client_ref
+                or event.payload.get("partner_client_ref") != ep.partner_client_ref):
+            continue                                   # DEV-712: only that partner's own news
         WebhookDelivery.objects.get_or_create(
             endpoint=ep, event_id=event.event_id,
             defaults={"event_type": event.event_type, "body": body, "next_attempt_at": now,
@@ -394,7 +430,7 @@ def enqueue(event: PublishedEvent) -> None:
 
 
 def register_subscribers() -> None:
-    for family in FAMILIES:
+    for family in FAMILIES + PARTNER_FAMILIES:
         try:
             subscribe(f"integration.webhooks.{family.rstrip('.')}", family, enqueue)
         except ValueError:      # already registered (the app registry was loaded twice in a test)

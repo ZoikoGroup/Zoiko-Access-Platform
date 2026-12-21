@@ -34,6 +34,10 @@ import uuid
 
 API = "http://127.0.0.1:8000/api/v1/"
 DEV = "http://127.0.0.1:8000/dev/api/"
+
+from seed_guard import local_only  # DEV-719: local backends only
+
+local_only(API, DEV)
 CLINIC, CLINIC_PW = "Demo Clinic", "demo@123"
 PARTNER_PW = "E2e-Pass-2026!"
 TODAY = dt.date.today()

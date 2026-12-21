@@ -35,4 +35,33 @@ def test_a_change_holds_releases_and_names_what_changed(settings):
     settings.PARTNER_DELIVERY_TARGET = 0.9
     state = _sli_definition_state()
     assert state["status"] == "missing" and state["gate"] == "G3"
-    assert "partner_target" in state["reference"] and "DEV-468" in state["reference"]
+    assert "partner_target" in state["reference"] and "DEV-710" in state["reference"]
+
+
+# ------------------------------------------------------------------ journeys, not uptime (E-04)
+def test_the_agreed_definition_measures_whole_journeys():
+    definition = sli_definition.current()
+    assert sli_definition.shape_problems(definition) == []
+    assert set(definition["journeys"]) == {"find_care", "sign_in"}
+    assert definition == sli_definition.pinned()["definition"]
+
+
+@pytest.mark.parametrize(("journeys", "problem"), [
+    ({}, "measures only uptime is refused"),
+    ({"up": {"steps": ["readiness"], "alert_after_failed_runs": 2}}, "measures only uptime"),
+    ({"x": {"steps": ["pod_alive"], "alert_after_failed_runs": 2}}, "never takes: pod_alive"),
+    ({"x": {"steps": [], "alert_after_failed_runs": 2}}, "has no steps"),
+    ({"x": {"steps": ["clinics"], "alert_after_failed_runs": 0}}, "no failed-run threshold"),
+])
+def test_an_uptime_only_or_broken_definition_is_refused(journeys, problem):
+    definition = dict(sli_definition.current(), journeys=journeys)
+    assert any(problem in p for p in sli_definition.shape_problems(definition))
+
+
+def test_an_uptime_only_definition_holds_releases_even_when_pinned(monkeypatch):
+    monkeypatch.setattr(sli_definition, "JOURNEYS", {"up": ["readiness"]})
+    agreed = dict(sli_definition.pinned(), definition=sli_definition.current())
+    monkeypatch.setattr(sli_definition, "pinned", lambda: agreed)   # the JSON changed to match
+    assert sli_definition.differences() == []
+    state = _sli_definition_state()
+    assert state["status"] == "missing" and "measures only uptime" in state["reference"]

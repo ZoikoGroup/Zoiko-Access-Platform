@@ -24,6 +24,10 @@ import urllib.error
 import urllib.request
 
 API = os.environ.get("ZOIKO_API", "http://127.0.0.1:8000/api/v1/")
+
+from seed_guard import local_only  # DEV-719: local backends only
+
+local_only(API)
 ORG, LOGIN, PASSWORD = "Zoiko Platform", "vikram@zoiko.example", "Demo-Pass-2026!"
 PACK = "gb-care-navigation"
 

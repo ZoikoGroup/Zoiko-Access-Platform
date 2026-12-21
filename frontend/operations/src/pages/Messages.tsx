@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { t } from "@shared/i18n";
 import { OlderButton, usePagedList } from "@shared/paging";
-import { closeMessageThread, draftMessageReply, getMessageThread, getPatients, listMessageThreadsPage, replyMessageThread, type ListFilter, type Staff, downloadMessageAttachment } from "../api";
+import { closeMessageThread, downloadMessageEvidence, draftMessageReply, EVIDENCE_REASONS, type EvidenceReason, getMessageThread, getPatients, listMessageThreadsPage, replyMessageThread, type ListFilter, type Staff, downloadMessageAttachment } from "../api";
 import { FilterBar } from "../FilterBar";
 import { allRows, saveCsv } from "../listCsv";
 import { AttachPicker, AttachmentLinks, toPayloads } from "@shared/Attachments";
@@ -13,7 +13,40 @@ function when(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
-function Conversation({ id, onChanged }: { id: string; onChanged: () => Promise<void> }) {
+/** GHE-16 TC53 (DEV-707): the clinic administrator takes a conversation out as evidence, only
+ *  with a reason from the list. The server checks the role and records every download. */
+function Evidence({ id }: { id: string }) {
+  const [reason, setReason] = useState<EvidenceReason | "">("");
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState("");
+  const [error, setError] = useState("");
+  async function go() {
+    if (!reason) return;
+    setBusy(true); setError(""); setSaid("");
+    try { await downloadMessageEvidence(id, reason); setSaid(t("ops.messages.evidenceSaved")); }
+    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
+    finally { setBusy(false); }
+  }
+  return (
+    <details style={{ marginTop: 12 }}>
+      <summary>{t("ops.messages.evidenceTitle")}</summary>
+      <div className="row" style={{ marginTop: 8 }}>
+        <label>{t("ops.messages.evidenceWhy")}{" "}
+          <select value={reason} onChange={(e) => setReason(e.target.value as EvidenceReason | "")}>
+            <option value="">{t("ops.messages.evidencePick")}</option>
+            {EVIDENCE_REASONS.map((r) => <option key={r} value={r}>{t(`ops.messages.reason.${r}`)}</option>)}
+          </select>
+        </label>{" "}
+        <button className="btn ghost" type="button" disabled={busy || !reason} onClick={() => void go()}>{t("ops.messages.evidenceDownload")}</button>
+      </div>
+      <small>{t("ops.messages.evidenceNote")}</small>
+      {said && <div role="status">{said}</div>}
+      {error && <div className="error" role="alert">{error}</div>}
+    </details>
+  );
+}
+
+function Conversation({ id, onChanged, admin }: { id: string; onChanged: () => Promise<void>; admin: boolean }) {
   const [view, setView] = useState<ThreadView | null>(null);
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<File[]>([]);
@@ -73,6 +106,7 @@ function Conversation({ id, onChanged }: { id: string; onChanged: () => Promise<
           </div>
         </form>
       )}
+      {admin && <Evidence id={id} />}
     </Card>
   );
 }
@@ -81,13 +115,13 @@ function Conversation({ id, onChanged }: { id: string; onChanged: () => Promise<
 const getThreads = (p: { threads: MessageThread[] }) => p.threads;
 const threadKey = (th: MessageThread) => th.id;
 
-export function Messages({ staff }: { staff: Staff | null }) {
+export function Messages({ staff, admin = false }: { staff: Staff | null; admin?: boolean }) {
   const [filter, setFilter] = useState<ListFilter>({});
   // A new search starts the list again from its newest page.
-  return <Inbox key={JSON.stringify(filter)} staff={staff} filter={filter} onFilter={setFilter} />;
+  return <Inbox key={JSON.stringify(filter)} staff={staff} admin={admin} filter={filter} onFilter={setFilter} />;
 }
 
-function Inbox({ staff, filter, onFilter }: { staff: Staff | null; filter: ListFilter; onFilter: (f: ListFilter) => void }) {
+function Inbox({ staff, admin, filter, onFilter }: { staff: Staff | null; admin: boolean; filter: ListFilter; onFilter: (f: ListFilter) => void }) {
   const page = useCallback((cursor?: string | null) => listMessageThreadsPage(cursor, filter), [filter]);
   const { rows: threads, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(page, getThreads, threadKey);
   const [patients, setPatients] = useState<PatientRow[]>([]);
@@ -160,7 +194,7 @@ function Inbox({ staff, filter, onFilter }: { staff: Staff | null; filter: ListF
             ))}
           <OlderButton hasMore={hasMore} busy={busy} error={moreError} label={t("common.showOlderConversations")} onMore={loadOlder} />
         </Card>
-        {open && <Conversation id={open} onChanged={load} />}
+        {open && <Conversation id={open} onChanged={load} admin={admin} />}
       </div>
     </>
   );

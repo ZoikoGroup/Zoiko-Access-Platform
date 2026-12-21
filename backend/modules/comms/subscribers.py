@@ -71,7 +71,7 @@ _EMAIL_HEADLINE = {
     "exchange_reviewed": "Your doctor reviewed a result.",
     "exchange_consent": "A request is waiting for your agreement.",
     "claim_consent": "A claim is waiting for your agreement.",
-    "clinic_notice": "Your clinic has posted a notice for you.",       # TC16, DEV-433
+    "clinic_notice": "Your clinic has posted a notice for you.",       # TC16, DEV-717
     "partner_notice": "A service handling one of your requests has a message for you.",  # TC57
     "follow_up_reminder": "Your doctor asked you to book a visit.",                      # DEV-695
 }

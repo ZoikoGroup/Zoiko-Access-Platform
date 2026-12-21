@@ -152,6 +152,13 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         + "\n\nOpen the doctor app: {doctor_app_url}\n(or the staff app: {staff_app_url})\n",
         {"doctor_app_url": _URL, "staff_app_url": _URL}),
     EmailTemplate(
+        "critical_result_escalated", CLINICAL_ALERT, "staff",
+        "A critical result has waited two hours unreviewed",
+        "A critical result at your clinic has not been reviewed, two hours after it arrived and "
+        "after the doctor who ordered it was reminded. Please make sure someone reviews it now."
+        + "\n\nOpen the doctor app: {doctor_app_url}\n(or the staff app: {staff_app_url})\n",
+        {"doctor_app_url": _URL, "staff_app_url": _URL}),
+    EmailTemplate(
         "critical_result_duty", CLINICAL_ALERT, "staff",
         "A critical result is waiting and you are on duty",
         "A result has come back rated critical, and you are on duty for it.\n\n"

@@ -249,6 +249,19 @@ export async function downloadClosureExport(id: string): Promise<void> {
   link.click();
   URL.revokeObjectURL(url);
 }
+/** GHE-16 TC53 (DEV-707): one conversation as evidence, with a reason from the fixed list. Clinic
+ *  administrator only; the server audits every download and every refusal. Saved as a file. */
+export const EVIDENCE_REASONS = ["complaint", "legal_claim", "regulator_request", "safety_investigation", "patient_request"] as const;
+export type EvidenceReason = (typeof EVIDENCE_REASONS)[number];
+export async function downloadMessageEvidence(id: string, reason: EvidenceReason): Promise<void> {
+  const body = await v1<Record<string, unknown>>(`messages/threads/${encodeURIComponent(id)}/evidence?reason=${encodeURIComponent(reason)}`);
+  const url = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `messages-${id}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 export const closeMessageThread = (id: string) => post(`messages/threads/${encodeURIComponent(id)}/close`);
 export const CLOSED_DAYS = 14;                       // how far back "recently closed" looks
 export const listWork = (filter: "" | "mine" | "unassigned" | "closed") =>
@@ -554,6 +567,9 @@ export const addPartner = async (label: string, allowed_types: string[], speaks_
   (await post<{ client: PartnerClient }>("staff/integrations/partners", { label, allowed_types, speaks_for })).client;
 export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors", body: Record<string, unknown> = {}) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`, body)).client;
+/** DEV-711: name the partner an existing results sender speaks for (changeable, never cleared). */
+export const setPartnerSource = async (id: string, speaks_for: string) =>
+  (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/speaks-for`, { speaks_for })).client;
 export const setPartnerAuthority = async (id: string, authority: string) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/patient-authority`, { authority })).client;
 export interface CriticalCover {
@@ -585,8 +601,9 @@ export const offboardIntegrations = async (reason: OffboardReason, confirm: stri
 export const listWebhooks = async () =>
   (await v1<{ endpoints: WebhookEndpoint[] }>("staff/integrations/webhooks")).endpoints;
 export const addWebhook = async (label: string, url: string, topics: string[],
-  receiver_kind: NonNullable<WebhookEndpoint["receiver_kind"]> = "clinic_system") =>
-  (await post<{ endpoint: WebhookEndpoint }>("staff/integrations/webhooks", { label, url, topics, receiver_kind })).endpoint;
+  receiver_kind: NonNullable<WebhookEndpoint["receiver_kind"]> = "clinic_system", partner_client = "") =>
+  (await post<{ endpoint: WebhookEndpoint }>("staff/integrations/webhooks",
+    { label, url, topics, receiver_kind, ...(partner_client ? { partner_client } : {}) })).endpoint;
 export const webhookStep = async (id: string, step: "verify" | "pause" | "resume" | "revoke" | "rotate-secret") =>
   (await post<{ endpoint: WebhookEndpoint }>(`staff/integrations/webhooks/${encodeURIComponent(id)}/${step}`)).endpoint;
 // One page of deliveries, newest first (DEV-337); the cursor from the last page gives older ones.

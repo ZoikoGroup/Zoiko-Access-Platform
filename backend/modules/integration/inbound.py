@@ -130,6 +130,14 @@ def _secret_context(public_id: str) -> str:
     return f"integration:{public_id}:client-secret"
 
 
+# Senders of results (T-27, DEV-604/DEV-711): these must name the partner they speak for.
+RESULT_TYPES = ("partner.lab.", "partner.imaging.")
+
+
+def sends_results(types: list[str] | None) -> bool:
+    return any(str(t).startswith(RESULT_TYPES) for t in (types or []))
+
+
 def client_dict(c: PartnerClient) -> dict[str, Any]:
     return {
         "public_id": c.public_id, "label": c.label, "key_id": c.key_id,
@@ -137,6 +145,9 @@ def client_dict(c: PartnerClient) -> dict[str, Any]:
         "rate_per_minute": c.rate_per_minute, "created_at": c.created_at.isoformat(),
         "scopes": scopes_of(c), "environment": c.environment,
         "speaks_for": c.speaks_for,
+        # DEV-711: a results sender registered before the link was required, still without it.
+        "needs_partner_link": (sends_results(c.allowed_types) and not c.speaks_for
+                               and c.state != ClientState.REVOKED),
         "patient_id_authority": c.patient_id_authority,
         "checks": {name: name in (c.validation or {}) for name in CHECKS},
         "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None,
@@ -217,6 +228,9 @@ def create_client(
     source = speaks_for or ""
     if source and not (isinstance(source, str) and PUBLIC_ID.match(source)):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["speaks_for"])
+    if (not source and environment == "live" and sends_results(chosen)
+            and getattr(settings, "PARTNER_RESULTS_NEED_SOURCE", True)):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["speaks_for"])   # DEV-711
     ctx = require_context()
     tenant_public = trust.tenant_public_id(ctx.tenant_id)
     with transaction.atomic():
@@ -281,6 +295,28 @@ def set_patient_id_authority(
         row.entity_version += 1
         row.save(update_fields=["patient_id_authority", "entity_version", "updated_at"])
         record(actor_ref=actor_public_id, action="integration.partner_authority_set",
+               object_type="partner_client", object_ref=row.public_id,
+               outcome=AuditOutcome.ALLOWED)
+        return client_dict(row)
+
+
+def set_speaks_for(
+    *, client_ref: str, speaks_for: Any, actor_public_id: str, decision: policy.Decision,
+    organization_ref: str | None,
+) -> dict[str, Any]:
+    """DEV-711: name the partner organisation an existing sender speaks for (T-27). It can be
+    changed but never cleared: from then on a result for an order sent elsewhere is held."""
+    _managed(decision, actor_public_id, organization_ref)
+    if not (isinstance(speaks_for, str) and PUBLIC_ID.match(speaks_for)):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["speaks_for"])
+    with transaction.atomic():
+        row = _own(client_ref)
+        if row.state == ClientState.REVOKED:
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        row.speaks_for = speaks_for
+        row.entity_version += 1
+        row.save(update_fields=["speaks_for", "entity_version", "updated_at"])
+        record(actor_ref=actor_public_id, action="integration.partner_source_set",
                object_type="partner_client", object_ref=row.public_id,
                outcome=AuditOutcome.ALLOWED)
         return client_dict(row)
@@ -398,6 +434,12 @@ def issue_client_secret(
         if row.environment == "live" and any(
             not t.startswith(live) for t in (row.allowed_types or [])
         ):
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["partner_kind"])
+        # DEV-709: live workflow updates only for a laboratory or home-care key.
+        types = row.allowed_types or []
+        carriers = tuple(getattr(settings, "PARTNER_WORKFLOW_LIVE_WITH", ()))
+        if (row.environment == "live" and any(t.startswith("partner.workflow.") for t in types)
+                and not any(t.startswith(carriers) for t in types)):
             raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["partner_kind"])
         secret = f"pcsec_{secrets.token_urlsafe(32)}"
         row.secret_enc = encrypt(secret, tenant_id=row.tenant_id,

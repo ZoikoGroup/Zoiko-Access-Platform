@@ -97,7 +97,26 @@ def test_a_deprecated_version_is_served_with_warnings_on_every_answer(monkeypatc
                 dt.date(2026, 6, 1), "v9"), "successor must exist"),
     (ApiVersion("api", "v3", "current", dt.date(2027, 1, 1), sunset=dt.date(2028, 1, 1)),
      "a current version has no"),
+    (ApiVersion("api", "v0", "deprecated", dt.date(2025, 1, 1), dt.date(2026, 3, 1),
+                dt.date(2026, 8, 31), "v1"), "less than 6 months' notice"),
 ])
 def test_a_version_table_that_breaks_the_rules_is_caught(monkeypatch, bad, words):
     _with(monkeypatch, bad)
     assert any(words in p for p in api_versions.problems())
+
+
+@pytest.mark.parametrize("deprecated, earliest", [
+    (dt.date(2026, 3, 1), dt.date(2026, 9, 1)),
+    (dt.date(2026, 8, 31), dt.date(2027, 2, 28)),    # no 31 February: the month's last day
+    (dt.date(2026, 7, 15), dt.date(2027, 1, 15)),    # across the year end
+])
+def test_six_months_notice_is_counted_in_calendar_months(deprecated, earliest):
+    """DEV-713: partners get at least six months between deprecation and sunset."""
+    assert api_versions.NOTICE_MONTHS == 6
+    assert api_versions.earliest_sunset(deprecated) == earliest
+
+
+def test_exactly_six_months_notice_passes(monkeypatch):
+    _with(monkeypatch, ApiVersion("api", "v0", "retired", dt.date(2025, 1, 1),
+                                  dt.date(2026, 3, 1), dt.date(2026, 9, 1), "v1"))
+    assert api_versions.problems() == []

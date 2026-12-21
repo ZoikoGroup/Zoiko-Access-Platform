@@ -43,6 +43,9 @@ class WebhookEndpoint(CellScopedModel):
     # Who receives what is sent here (API trace T-61, DEV-592): the customer's own system, an
     # employer or a payer. An employer or payer is sent only events that never concern a person.
     receiver_kind = models.CharField(max_length=16, default="clinic_system")
+    # DEV-712 (WF-T27): a "partner" address belongs to ONE partner key (PartnerClient.public_id)
+    # and is sent only news of workflows that key acted on. Empty for every other kind.
+    partner_client_ref = models.CharField(max_length=22, blank=True, default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [
