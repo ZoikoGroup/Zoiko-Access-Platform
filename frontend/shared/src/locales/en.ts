@@ -5798,6 +5798,8 @@ export const en = {
   "ops.ledger.problem.unbalanced": "Debits and credits do not agree. Tell Zoiko support: the ledger must always balance.",
   "ops.ledger.problem.notInLedger": "Bills issued before the ledger was switched on: {count}. Bring them in below.",
   "ops.ledger.problem.mismatch": "Bill {number}: the bill says {expected} is owed, the ledger says {ledger}.",
+  "ops.ledger.problem.heldUnknown": "Ledger entry {number} is held apart and left out of every total: its currency \"{currency}\" is not a currency code. Tell Zoiko support.",
+  "ops.ledger.problem.heldDiffers": "Ledger entry {number} is held apart and left out of every total: it is in {currency} but its bill is in {bill}. Tell Zoiko support.",
   "ops.ledger.problem.notPosted": "A payment of {amount} for bill {number} succeeded but is not in the ledger.",
   "ops.ledger.problem.other": "Something does not agree.",
   "ops.ledger.bringIn": "Bring earlier bills and claims into the ledger",
