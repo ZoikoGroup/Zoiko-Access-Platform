@@ -651,6 +651,12 @@ export const addCareOperator = (name: string) =>
   v1<{ care_operator: CareOperatorRow }>("platform/care-operators", { method: "POST", body: JSON.stringify({ name }) });
 export const retireCareOperator = (id: string) =>
   v1<{ care_operator: CareOperatorRow }>(`platform/care-operators/${encodeURIComponent(id)}/retire`, { method: "POST", body: "{}" });
+export interface ClaimVersion {
+  public_id: string; version: number; status: string; marketing_claim: string; changed: boolean; reclassifies: boolean;
+  trail: { what: string; at: string; by: string }[];
+}
+export const getClaimHistory = (capability: string) =>
+  v1<{ capability: string; versions: ClaimVersion[] }>(`platform/purposes/${encodeURIComponent(capability)}/claims`);
 export const purposeStep = (id: string, step: "approve" | "retire", reason = "") =>
   v1<{ purpose: PurposeRow }>(`platform/purposes/${encodeURIComponent(id)}/${step}`, {
     method: "POST", body: JSON.stringify({ reason }),

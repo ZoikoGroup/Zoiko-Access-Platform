@@ -22,6 +22,7 @@ from .manufacturers import list_all as list_manufacturers
 from .manufacturers import retire as retire_manufacturer
 from .purposes import (
     age_limits_of,
+    claim_history,
     list_purposes,
     missing_for,
     missing_recovery_for,
@@ -54,6 +55,7 @@ __all__ = [
     "verified_test_refs",
     "approve_purpose", "add_manufacturer", "list_manufacturers", "retire_manufacturer",
     "add_care_operator", "list_care_operators", "retire_care_operator",
+    "claim_history",
     "list_purposes",
     "missing_for", "age_limits_of", "specialties_of", "users_of",
     "retired_for",

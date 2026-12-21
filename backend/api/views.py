@@ -3081,6 +3081,25 @@ def platform_purposes(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
     return JsonResponse({"purposes": rows, "capabilities": list(jurisdiction.CAPABILITIES)})
 
 
+@endpoint("GET")
+def platform_purpose_claims(
+    request: HttpRequest, auth: trust.Authenticated, capability: str
+) -> HttpResponse:
+    """The marketing claim of each version of one capability's statement, oldest first, and who
+    proposed, reviewed and approved each (support and safety staff read it; GHE-08 AT02)."""
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    if capability not in jurisdiction.CAPABILITIES:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    with tenant_transaction():
+        history = safety.claim_history(capability)
+        labels = trust.actor_labels()
+    for version in history:
+        for step in version["trail"]:
+            step["by"] = labels.get(step["by"], "Zoiko staff")
+    return JsonResponse({"capability": capability, "versions": history})
+
+
 @endpoint("POST")
 def platform_purpose_step(
     request: HttpRequest, auth: trust.Authenticated, purpose_id: str, step: str
