@@ -475,6 +475,8 @@ urlpatterns = [
     path("billing/invoices/<str:invoice_id>/payments", views.my_invoice_payments),
     path("billing/payments/<str:payment_id>/refresh", views.my_payment_refresh),
     path("staff/billing/payments", views.staff_billing_payments),
+    path("staff/billing/payments/to-check", views.staff_payments_to_check),          # DEV-737
+    path("staff/billing/payments/<str:payment_id>/check", views.staff_payment_check),
     path("staff/billing/ledger", ledger.staff_ledger),                     # DEV-572
     path("staff/billing/ledger/journal", ledger.staff_ledger_journal),
     path("staff/billing/ledger/apply", ledger.staff_ledger_apply),

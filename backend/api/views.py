@@ -10915,6 +10915,34 @@ def staff_billing_payments(request: HttpRequest, auth: trust.Authenticated) -> H
     return JsonResponse(_with_cursor({"payments": rows}, pg))
 
 
+@endpoint("GET")
+def staff_payments_to_check(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Online payments with no final answer for a while, for Finance to check (DEV-737, G-03)."""
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "read:billing", organization_public_id=org)
+    with tenant_transaction():
+        rows = billing.payments_to_check(org)
+    return JsonResponse({"payments": rows, "after_minutes": int(
+        billing.CHECK_AFTER.total_seconds() // 60)})
+
+
+@endpoint("POST")
+def staff_payment_check(
+    request: HttpRequest, auth: trust.Authenticated, payment_id: str
+) -> HttpResponse:
+    """Finance asks the payment provider again about one open payment of this clinic. The same key
+    is used, so nothing is charged twice."""
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "write:billing", organization_public_id=org)
+    done = billing.check_payment(
+        payment_ref=payment_id, organization_ref=org, actor_public_id=auth.actor_public_id)
+    return JsonResponse({"payment": done})
+
+
 # --------------------------------------------------------------------------- circuits (DEV-221)
 @endpoint("GET")
 def staff_connector_circuits(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:

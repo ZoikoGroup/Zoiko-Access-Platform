@@ -4,9 +4,11 @@ This is the ONLY module other domain modules may import from `modules.billing`.
 """
 from . import ledger, money
 from .services import (
+    CHECK_AFTER,
     apply_held,
     bill_numbers,
     bring_into_ledger,
+    check_payment,
     claimable_bill,
     create_invoice,
     credit_note,
@@ -17,6 +19,7 @@ from .services import (
     online_payment,
     patient_invoices,
     payer_payments,
+    payments_to_check,
     post_claim,
     refresh_by_provider_ref,
     refresh_payment,
@@ -30,5 +33,6 @@ __all__ = [
     "apply_held", "bill_numbers", "bring_into_ledger", "claimable_bill", "post_claim",
     "money", "refund_held", "create_invoice", "credit_note", "get_invoice", "list_fees",
     "list_invoices", "list_payments", "online_payment", "patient_invoices", "payer_payments",
-    "refresh_by_provider_ref", "refresh_payment", "set_fee", "start_payment", "step", "ledger",
+    "CHECK_AFTER", "check_payment", "payments_to_check", "refresh_by_provider_ref",
+    "refresh_payment", "set_fee", "start_payment", "step", "ledger",
 ]

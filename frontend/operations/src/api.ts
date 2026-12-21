@@ -435,6 +435,12 @@ export interface PaymentAttempt {
   public_id: string; invoice_number: string; provider: string; provider_ref: string; amount_minor: number;
   currency: string; status: "pending" | "succeeded" | "failed" | "unknown"; attempts: number; created_at: string;
 }
+/** An online payment with no final answer for a while, for Finance to check (DEV-737). */
+export interface PaymentToCheck extends PaymentAttempt { waiting_minutes: number }
+export const getPaymentsToCheck = () =>
+  v1<{ payments: PaymentToCheck[]; after_minutes: number }>("staff/billing/payments/to-check");
+export const checkPayment = (id: string) =>
+  post<{ payment: PaymentAttempt }>(`staff/billing/payments/${encodeURIComponent(id)}/check`, {});
 export const getPaymentAttempts = async () =>
   (await v1<{ payments: PaymentAttempt[] }>("staff/billing/payments")).payments;
 
@@ -447,7 +453,8 @@ export interface LedgerEntry {
 }
 export interface LedgerAccountRow { account: string; name: string; debit_minor: number; credit_minor: number; balance_minor: number }
 export interface LedgerProblem {
-  kind: "unbalanced" | "invoice_mismatch" | "not_in_ledger" | "payment_not_posted" | "claims_not_in_ledger" | "claim_mismatch"; text?: string; number?: string;
+  kind: "unbalanced" | "invoice_mismatch" | "not_in_ledger" | "payment_not_posted" | "claims_not_in_ledger" | "claim_mismatch" | "quarantined"; text?: string; number?: string;
+  reason?: "unknown" | "differs"; bill_currency?: string;
   expected_minor?: number; ledger_minor?: number; amount_minor?: number; currency?: string; count?: number;
 }
 export interface MoneyTotals { currency: string; patients_owe_minor: number; to_give_back_minor: number; insurers_owe_minor: number; held_minor: number; received_month_minor: number }

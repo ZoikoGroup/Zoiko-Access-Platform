@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { billingAction, createInvoice, getBillingFees, getInvoice, getInvoices, getPatients, setFee, getPaymentAttempts, type ListFilter, type PaymentAttempt } from "../api";
+import { billingAction, createInvoice, getBillingFees, getInvoice, getInvoices, getPatients, setFee, getPaymentAttempts, getPaymentsToCheck, checkPayment, type PaymentToCheck, type ListFilter, type PaymentAttempt } from "../api";
 import { FilterBar } from "../FilterBar";
 import { allRows, saveCsv } from "../listCsv";
 import type { FeeRow, InvoiceRow, PatientRow } from "../types";
@@ -162,6 +162,46 @@ const ATTEMPT: Record<PaymentAttempt["status"], { text: MessageKey; kind: "ok" |
   pending: { text: "ops.pay.processing", kind: "warn" }, unknown: { text: "ops.pay.unknown", kind: "warn" },
 };
 
+/** Online payments with no final answer for a while: Finance asks the provider again. Asking uses
+ *  the same key, so nothing is charged twice (DEV-737). */
+function PaymentsToCheck() {
+  const [rows, setRows] = useState<PaymentToCheck[] | null>(null);
+  const [after, setAfter] = useState(15);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const load = useCallback(() => {
+    getPaymentsToCheck().then((got) => { setRows(got.payments); setAfter(got.after_minutes); setError(""); })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : t("ops.pay.couldNotLoad")));
+  }, []);
+  useEffect(() => { load(); const timer = setInterval(load, 30_000); return () => clearInterval(timer); }, [load]);
+  async function ask(p: PaymentToCheck) {
+    setBusy(p.public_id); setError(""); setDone("");
+    try {
+      const got = (await checkPayment(p.public_id)).payment;
+      setDone(t(got.status === "succeeded" ? "ops.pay.check.received" : got.status === "failed" ? "ops.pay.check.failed" : "ops.pay.check.stillOpen", { number: p.invoice_number }));
+      load();
+    } catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
+    finally { setBusy(""); }
+  }
+  if (rows !== null && rows.length === 0 && !error && !done) return null;     // nothing to check: no card
+  return (
+    <Card title={t("ops.pay.check.title", { count: rows?.length ?? 0 })} sub={t("ops.pay.check.sub", { minutes: after })}>
+      {error && <div className="error" role="alert">{error}</div>}
+      {done && <div className="success" role="status">{done}</div>}
+      {rows === null ? <div className="empty">{t("common.loading")}</div> : rows.map((p) => (
+        <div key={p.public_id} className="appt">
+          <div className="info">
+            <b>{p.invoice_number} <Pill kind="warn">{p.status === "unknown" ? t("ops.pay.unknown") : t("ops.pay.processing")}</Pill></b>
+            <small>{(p.amount_minor / 100).toFixed(2)} {p.currency} · {t("ops.pay.check.waiting", { minutes: p.waiting_minutes })} · {t(p.attempts === 1 ? "ops.pay.askedOne" : "ops.pay.askedMany", { count: p.attempts })}</small>
+          </div>
+          <button className="btn ghost" disabled={busy !== ""} aria-label={t("ops.pay.check.askFor", { number: p.invoice_number })} onClick={() => void ask(p)}>{t("ops.pay.check.ask")}</button>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
 /** What patients have tried to pay online, and what the provider said. */
 function Attempts() {
   const [rows, setRows] = useState<PaymentAttempt[] | null>(null);
@@ -247,6 +287,7 @@ export function Billing() {
             ? <div className="empty">{searching ? t("ops.find.noBill") : t("ops.billing.noInvoiceYet")}</div> : invoices.map((i) => <Row key={i.public_id} inv={i} canAdmin={canAdmin} onDone={load} />)}
           {more && <div style={{ marginTop: 8 }}><button className="btn ghost" onClick={() => void older()}>{t("ops.billing.showOlderInvoices")}</button></div>}
         </Card>
+        <PaymentsToCheck />
         <Attempts />
       </div>
     </>
