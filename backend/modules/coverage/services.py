@@ -130,7 +130,7 @@ def add_coverage(
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["member_id"])
     start, end = _date(valid_from, "valid_from"), _date(valid_until, "valid_until")
     if start and end and end < start:
-        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["valid_until"])
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["date_order"])   # not a bad date
     with transaction.atomic():
         active = Coverage.objects.filter(
             person_ref=person_ref, status=CoverageStatus.ACTIVE, **_scope()

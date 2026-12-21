@@ -11,6 +11,7 @@ from modules.evidence.models import AuditEvent
 from modules.trust import api as trust
 from tests.test_api import Web
 from tests.test_clinician import Practice
+from tests.test_family import approved
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
 
@@ -102,6 +103,28 @@ def test_several_policies_can_be_held_up_to_a_limit(p):
 def test_bad_input_is_refused_and_nothing_is_stored(p, fields):
     assert add(p, **fields).status_code == 422
     assert mine(p) == []
+
+
+@pytest.mark.parametrize(("fields", "named"), [
+    ({"insurer": "X"}, "insurer"), ({"member_id": "ab"}, "member_id"),
+    ({"valid_from": "01/01/2026"}, "valid_from"), ({"valid_until": "2026-13-45"}, "valid_until"),
+    ({"valid_from": "2027-06-01", "valid_until": "2027-01-01"}, "date_order"),
+])
+def test_a_refusal_names_the_field_that_was_wrong(p, fields, named):
+    """The screen turns the field into a plain sentence (DEV-734), so each cause must be told apart:
+    a bad end date and an end before the start are different mistakes."""
+    r = add(p, **fields)
+    assert r.status_code == 422 and json.loads(r.content)["fields"] == [named]
+
+
+def test_a_login_reaching_two_people_must_name_one_and_may_only_write_its_own(p):
+    """Without a person the server cannot guess, so the screen sends the login's own record. A
+    guardian may read a child's insurance but not write it: the clinic records that."""
+    kid = approved(p)["person"]                      # a clinic-approved link: a second person
+    refused = add(p)
+    assert refused.status_code == 422 and json.loads(refused.content)["fields"] == ["person"]
+    assert add(p, person=kid).status_code == 403
+    assert add(p, person=p.person).status_code == 201
 
 
 def test_dates_and_the_plan_are_optional(p):
