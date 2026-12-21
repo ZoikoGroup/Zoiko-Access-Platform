@@ -93,6 +93,7 @@ def create_slots(
     provider_ref: str = "",
     days: int = 1,
     weekdays_only: bool = False,
+    operation: str = "write:catalog",
     clock: Clock | None = None,
 ) -> list[dict[str, Any]]:
     """Add `count` back-to-back slots starting at a wall-clock time at the location, and the same
@@ -105,7 +106,7 @@ def create_slots(
     """
     service = catalog.get_service(service_ref)
     policy.check_receipt(
-        decision, actor_public_id=actor_public_id, operation="write:catalog",
+        decision, actor_public_id=actor_public_id, operation=operation,
         organization_public_id=service["organization_ref"], subject_ref=None,
     )
     if not 1 <= count <= 200:
@@ -177,6 +178,7 @@ def withdraw_slot(
     slot_ref: str,
     actor_public_id: str,
     decision: policy.Decision,
+    operation: str = "write:catalog",
     clock: Clock | None = None,
 ) -> None:
     """Take ONE free, future time off the calendar. A time that has a booking (waiting or
@@ -186,7 +188,7 @@ def withdraw_slot(
     if slot is None:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     policy.check_receipt(
-        decision, actor_public_id=actor_public_id, operation="write:catalog",
+        decision, actor_public_id=actor_public_id, operation=operation,
         organization_public_id=slot.organization_ref, subject_ref=None,
     )
     taken = Booking.objects.filter(slot=slot, status__in=ACTIVE_BOOKING).exists()
@@ -256,6 +258,17 @@ def _open_slots(service_ref: str, now: dt.datetime) -> QuerySet[Slot]:
         .annotate(is_taken=Exists(taken))
         .filter(is_taken=False)
     )
+
+
+def open_slots_of_provider(provider_ref: str, *, limit: int = 200,
+                           clock: Clock | None = None) -> list[dict[str, Any]]:
+    """The free future times that belong to one doctor, soonest first (DEV-736). A time with a
+    waiting or confirmed booking is not free and is left out; the doctor sees it as a visit."""
+    taken = Booking.objects.filter(slot=OuterRef("pk"), status__in=ACTIVE_BOOKING)
+    rows = (Slot.objects.filter(provider_ref=provider_ref, status=SlotStatus.OPEN,
+                                starts_at__gt=utc_now(clock), **_scope())
+            .annotate(is_taken=Exists(taken)).filter(is_taken=False))
+    return [slot_dict(s) for s in rows.order_by("starts_at")[: max(1, min(limit, 500))]]
 
 
 def open_slot_places(clock: Clock | None = None) -> dict[str, set[str]]:

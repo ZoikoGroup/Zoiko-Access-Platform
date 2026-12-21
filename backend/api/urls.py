@@ -165,6 +165,8 @@ urlpatterns = [
     path("portal/members/<str:member_id>/end", views.portal_member_end),
     path("portal/entitlement", views.portal_entitlement),
     path("clinician/schedule", views.clinician_schedule),
+    path("clinician/times", views.clinician_times),                              # DEV-736
+    path("clinician/times/<str:slot_id>/withdraw", views.clinician_time_withdraw),
     path("clinician/qualifications", views.clinician_qualifications),
     path("clinician/messages", views.clinician_messages),
     path("clinician/notes", views.clinician_notes),

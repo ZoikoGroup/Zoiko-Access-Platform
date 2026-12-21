@@ -6827,6 +6827,94 @@ def clinician_schedule(request: HttpRequest, auth: trust.Authenticated) -> HttpR
     return JsonResponse({"appointments": _add_names(auth, out)})
 
 
+def _own_time_json(
+    slot: dict[str, Any], services: dict[str, str], places: dict[str, str]
+) -> dict[str, Any]:
+    return {
+        "id": slot["public_id"], "starts_at": slot["starts_at"], "ends_at": slot["ends_at"],
+        "local_start": slot["local_start"], "local_zone": slot["local_zone"],
+        "service": {"id": slot["service_ref"], "name": services.get(slot["service_ref"], "")},
+        "location": {"id": slot["location_ref"], "name": places.get(slot["location_ref"], "")},
+    }
+
+
+@endpoint("GET", "POST")
+def clinician_times(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """A doctor's OWN free times (DEV-736). GET lists them with what the doctor may offer; POST
+    adds more. The doctor is always the signed-in one: nobody adds times for someone else here,
+    and a clinic that enforces privileges only lets the doctor offer a service they hold."""
+    _clinician_only(auth)
+    if request.method == "POST":
+        return _add_own_times(request, auth)
+    orgs = held_organizations(auth)
+    with tenant_transaction():
+        slots = scheduling.open_slots_of_provider(auth.actor_public_id)
+        offer = [s for o in orgs for s in catalog.list_services(organization_ref=o)]
+        places = [p for o in orgs for p in catalog.list_locations(organization_ref=o)]
+        service_names = {s["public_id"]: s["name"] for s in offer}
+        for s in slots:             # a service no longer listed still needs a name
+            if s["service_ref"] not in service_names:
+                service_names[s["service_ref"]] = catalog.get_service(s["service_ref"])["name"]
+        place_names = {p["public_id"]: p["name"] for p in places}
+        for s in slots:
+            if s["location_ref"] not in place_names:
+                place_names[s["location_ref"]] = catalog.get_location(s["location_ref"])["name"]
+    return JsonResponse({
+        "times": [_own_time_json(s, service_names, place_names) for s in slots],
+        "services": [{"id": s["public_id"], "name": s["name"],
+                      "duration_minutes": s["duration_minutes"],
+                      "organization": s["organization_ref"]} for s in offer],
+        "locations": [{"id": p["public_id"], "name": p["name"],
+                       "organization": p["organization_ref"]} for p in places],
+    })
+
+
+def _add_own_times(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    body = json_body(request)
+    count, days = body.get("count"), body.get("days", 1)
+    weekdays_only = body.get("weekdays_only", False)
+    if not isinstance(count, int) or isinstance(count, bool):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["count"])
+    if not isinstance(days, int) or isinstance(days, bool):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["days"])
+    if not isinstance(weekdays_only, bool):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["weekdays_only"])
+    try:
+        first = dt.datetime.fromisoformat(text(body, "first_local"))
+    except ValueError:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["first_local"]) from None
+    service_id = text(body, "service")
+    with tenant_transaction():
+        org = catalog.get_service(service_id)["organization_ref"]
+    decision = _authorize(auth, "write:schedule", organization_public_id=org)
+    with tenant_transaction():
+        if not trust.privilege_allows(auth.actor_public_id, org, service_id, first.date()):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["service"])
+        made = scheduling.create_slots(
+            service_ref=service_id, location_ref=text(body, "location"), first_local=first,
+            count=count, provider_ref=auth.actor_public_id, days=days,
+            weekdays_only=weekdays_only, actor_public_id=auth.actor_public_id,
+            decision=decision, operation="write:schedule")
+    return JsonResponse({"created": len(made)}, status=201)
+
+
+@endpoint("POST")
+def clinician_time_withdraw(request: HttpRequest, auth: trust.Authenticated,
+                            slot_id: str) -> HttpResponse:
+    """Take one of the doctor's OWN free times off the calendar. Someone else's time, or one that
+    does not exist, is the same NOT_FOUND. A booked or past time is refused (409)."""
+    _clinician_only(auth)
+    with tenant_transaction():
+        slot = scheduling.get_slot(slot_id)
+    if slot["provider_ref"] != auth.actor_public_id:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    decision = _authorize(auth, "write:schedule", organization_public_id=slot["organization_ref"])
+    with tenant_transaction():
+        scheduling.withdraw_slot(slot_ref=slot_id, actor_public_id=auth.actor_public_id,
+                                 decision=decision, operation="write:schedule")
+    return JsonResponse({"withdrawn": True})
+
+
 @endpoint("GET")
 def clinician_patients(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """The doctor's patients: people they hold an active care relationship with."""
