@@ -467,6 +467,8 @@ export interface PackRow {
   days_left: number | null;                             // until the review date (DEV-604)
   no_purpose: string[];                                 // asked for, with no approved statement (DEV-612)
   signature: { key_id: string; valid: boolean } | null;   // DEV-210: null unless signed
+  owner: string;                                        // who answers for this pack, "" if nobody yet (DEV-733)
+  owner_id: string;
 }
 /** Per country with a pack: what a signed, current pack switches on now, and for how many customers. */
 export interface PackCountry { country: string; on: string[]; customers: number }

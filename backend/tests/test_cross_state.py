@@ -73,7 +73,8 @@ def check_table(allowed: dict[str, set[str]], actions: tuple[str, ...]) -> None:
 
 
 # ====================================================================== 1. country packs
-PACK_ACTIONS = tuple(_PACK_STEPS)
+# "owner" names who answers for a pack; it moves nothing and works in every state (DEV-733).
+PACK_ACTIONS = tuple(s for s in _PACK_STEPS if s != "owner")
 PACK_ALLOWED: dict[str, set[str]] = {
     "draft": {"edit", "validate"},
     "validated": {"submit", "reject"},

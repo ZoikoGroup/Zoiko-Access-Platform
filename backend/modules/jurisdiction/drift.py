@@ -20,7 +20,7 @@ from foundation.timeutil import Clock, utc_now
 
 from . import signing
 from .models import CountryPack, PackStatus, SignedPackCopy
-from .services import _expired, _scope, keep_copy
+from .services import _expired, _scope, keep_copy, owner_of
 
 CHECK_EVERY_SECONDS = 15 * 60
 INCIDENT_TITLE = "Country pack no longer matches its signature"
@@ -44,6 +44,7 @@ def drifted(clock: Clock | None = None) -> list[dict[str, Any]]:
         if _expired(pack, today):
             continue
         found.append({"pack": f"{pack.pack_ref}@{pack.revision}", "country": pack.country,
+                      "owner": owner_of(pack.pack_ref),
                       "reason": OTHER_KEY if pack.signing_key_id != here else CHANGED})
     return found
 
@@ -59,8 +60,12 @@ def check(clock: Clock | None = None) -> int:
     with tenant_transaction(trust.context_for(platform["public_id"])):
         found = drifted(clock)
     if found:
-        listed = "; ".join(f"{d['pack']} ({d['country']}): {d['reason'].replace('_', ' ')}"
-                           for d in found[:10])
+        with tenant_transaction(trust.context_for(platform["public_id"])):
+            names = trust.actor_labels()
+        listed = "; ".join(
+            f"{d['pack']} ({d['country']}): {d['reason'].replace('_', ' ')}, owner "
+            f"{names.get(d['owner'], 'Zoiko staff') if d['owner'] else 'none named'}"
+            for d in found[:10])
         trust.open_platform_incident(
             title=INCIDENT_TITLE,
             details=(f"{len(found)} signed country pack(s) no longer match their signature, so "

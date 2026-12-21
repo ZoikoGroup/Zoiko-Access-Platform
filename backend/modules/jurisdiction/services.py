@@ -30,7 +30,7 @@ from modules.safety import api as safety
 
 from . import signing
 from .manifest import check_identity, fingerprint, normalize, ready_to_sign
-from .models import CountryPack, PackApproval, PackStatus, SignedPackCopy
+from .models import CountryPack, PackApproval, PackOwner, PackStatus, SignedPackCopy
 
 WRITE = "write:platform"
 ATTEST = "attest:platform"
@@ -84,6 +84,34 @@ def _asked(pack: CountryPack) -> list[str]:
     return sorted(n for n, v in pack.manifest.get("capabilities", {}).items() if v)
 
 
+def owner_of(pack_ref: str) -> str:
+    """Public id of the person who owns this pack, or "" while nobody does."""
+    found = PackOwner.objects.filter(pack_ref=pack_ref, **_scope()).first()
+    return found.owner_ref if found else ""
+
+
+def set_owner(
+    *, pack_ref: str, owner_public_id: str, actor_public_id: str, decision: policy.Decision,
+    organization_ref: str | None,
+) -> dict[str, Any]:
+    """Name the person answerable for a pack (GHE-18 F-02, DEV-733). `pack_ref` is the id of any
+    revision. The owner must be an active login of the platform. Support or a safety officer."""
+    from modules.trust import api as trust
+
+    _check(decision, actor_public_id, ATTEST if decision.role_code == "R12" else WRITE,
+           organization_ref)
+    if decision.role_code not in ("R11", "R12"):
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    if owner_public_id not in trust.actor_labels() or owner_public_id in trust.inactive_actors():
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["owner"])
+    with transaction.atomic():
+        row = _own(pack_ref)
+        PackOwner.objects.update_or_create(
+            pack_ref=row.pack_ref, **_scope(), defaults={"owner_ref": owner_public_id})
+        _audit(actor_public_id, "set_owner", row, extra={"owner_ref": owner_public_id})
+        return pack_dict(row)
+
+
 def pack_dict(pack: CountryPack, clock: Clock | None = None) -> dict[str, Any]:
     approvals = {a.role: a for a in PackApproval.objects.filter(pack=pack, **_scope())}
     today = utc_now(clock).date()
@@ -91,7 +119,8 @@ def pack_dict(pack: CountryPack, clock: Clock | None = None) -> dict[str, Any]:
         "public_id": pack.public_id, "pack_ref": pack.pack_ref, "country": pack.country,
         "service": pack.service, "revision": pack.revision, "status": pack.status,
         "manifest": pack.manifest, "content_hash": pack.content_hash,
-        "author": pack.author_ref, "note": pack.note, "created_at": pack.created_at.isoformat(),
+        "author": pack.author_ref, "owner": owner_of(pack.pack_ref), "note": pack.note,
+        "created_at": pack.created_at.isoformat(),
         "approvals": {r: {"by": a.approver_ref, "at": a.created_at.isoformat()}
                       for r, a in approvals.items()},
         # Capabilities it asks for whose purpose has no approved statement (DEV-612).

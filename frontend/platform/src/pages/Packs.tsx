@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, createPack, getPackPreflight, getPacksData, packStep, type PackManifest, type PackPreflight, type PackRow, type PacksData } from "../api";
+import { ApiError, createPack, getOnCallStaff, getPackPreflight, getPacksData, packStep, type OnCallPerson, type PackManifest, type PackPreflight, type PackRow, type PacksData } from "../api";
 import { Card, Pill } from "../ui";
 
 import { t, translated, directionOf } from "@shared/i18n";
@@ -141,6 +141,27 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
   );
 }
 
+function PackOwner({ p, canChange, busy, onSet }: { p: PackRow; canChange: boolean; busy: boolean; onSet: (owner: string) => void }) {
+  const [staff, setStaff] = useState<OnCallPerson[] | null>(null);
+  const [choice, setChoice] = useState("");
+  const drifted = p.status === "signed" && p.signature !== null && !p.signature.valid;
+  return (
+    <span className="sub">
+      {p.owner ? t("plat.packs.ownerIs", { name: p.owner }) : <>{drifted ? <Pill kind="bad">{t("plat.packs.noOwnerDrift")}</Pill> : t("plat.packs.noOwner")}</>}
+      {canChange && staff === null && <> <button className="btn ghost" disabled={busy} onClick={() => void getOnCallStaff().then(setStaff).catch(() => setStaff([]))}>{p.owner ? t("plat.packs.changeOwner") : t("plat.packs.nameOwner")}</button></>}
+      {canChange && staff !== null && (
+        <span className="form-row">
+          <select aria-label={t("plat.packs.ownerOf", { pack_ref: p.pack_ref })} value={choice} onChange={(e) => setChoice(e.target.value)}>
+            <option value="">{t("plat.packs.chooseOwner")}</option>
+            {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <button className="btn" disabled={busy || !choice} onClick={() => onSet(choice)}>{t("plat.packs.saveOwner")}</button>
+        </span>
+      )}
+    </span>
+  );
+}
+
 function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: boolean; canAttest: boolean; onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -197,6 +218,7 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
           <div><button className="btn" type="submit" disabled={busy}>{t("plat.packs.saveChanges")}</button> <button className="btn ghost" type="button" onClick={() => setDraft(null)}>{t("appts.cancel")}</button></div>
         </form>
       )}
+      {(p.status === "signed" || p.status === "suspended") && <PackOwner p={p} canChange={reviewer} busy={busy} onSet={(owner) => void run("owner", { owner })} />}
       <div className="form-row">
         {canWrite && p.status === "draft" && !draft && <button className="btn ghost" disabled={busy} onClick={() => setDraft(p.manifest)}>{t("plat.packs.edit")}</button>}
         {canWrite && p.status === "draft" && <button className="btn ghost" disabled={busy || p.missing.length > 0} onClick={() => void run("validate")}>{t("plat.packs.markAsChecked")}</button>}

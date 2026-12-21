@@ -77,6 +77,23 @@ class SignedPackCopy(CellScopedModel):
                                 name="jurisdiction_copy_scope_idx")]
 
 
+class PackOwner(CellScopedModel):
+    """The platform person answerable for one country pack, whatever its revision (GHE-18 F-02,
+    DEV-733). When a pack drifts from its signature, the incident names its owner; a pack with no
+    owner is flagged, so drift never waits on someone guessing whose it is. One row per pack."""
+
+    pack_ref = models.CharField(max_length=64)
+    owner_ref = models.CharField(max_length=22)
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["tenant_id", "pack_ref"],
+                                    name="jurisdiction_one_owner_per_pack"),
+        ]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"],
+                                name="jurisdiction_owner_scope_idx")]
+
+
 class PackApproval(CellScopedModel):
     pack = models.ForeignKey(CountryPack, on_delete=models.PROTECT, related_name="+")
     role = models.CharField(max_length=16)                   # "legal" or "clinical"

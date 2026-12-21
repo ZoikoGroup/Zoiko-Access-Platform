@@ -58,7 +58,7 @@ def test_a_pack_changed_after_signing_is_switched_off_named_and_announced_once(w
         CountryPack.objects.filter(pk=row.pk).update(manifest=row.manifest)
     found, on = drifted(world)
     assert found == [{"pack": "gb-care-navigation@1", "country": "GB",
-                      "reason": drift.CHANGED}]
+                      "owner": "", "reason": drift.CHANGED}]
     assert on == frozenset()                                       # nothing it switched on counts
     assert drift.check() == 1 and drift.check() == 1
     (incident,) = incidents(world)

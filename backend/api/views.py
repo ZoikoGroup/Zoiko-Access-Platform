@@ -2795,6 +2795,8 @@ def _pack_json(p: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
         "no_purpose": p["no_purpose"],
         "expired": p["expired"],
         "days_left": p["days_left"],                                        # AT-28
+        "owner": labels.get(p["owner"], "Zoiko staff") if p["owner"] else "",
+        "owner_id": p["owner"],
         "signature": p["signature"],  # DEV-210: null unless signed; "valid" is checked now
     }
 
@@ -2858,6 +2860,7 @@ _PACK_STEPS = (
     "retire",
     "revalidate",
     "restore",
+    "owner",
 )
 
 
@@ -2881,7 +2884,8 @@ def platform_pack_step(
         raise ZoikoError(ErrorCode.NOT_FOUND)
     body = json_body(request)
     safety = "R12" in auth.roles and "R11" not in auth.roles
-    attesting = step.startswith("approve-") or (step in ("reject", "suspend", "restore") and safety)
+    attesting = step.startswith("approve-") or (
+        step in ("reject", "suspend", "restore", "owner") and safety)
     decision = _authorize(
         auth, "attest:platform" if attesting else "write:platform", organization_public_id=org
     )
@@ -2896,6 +2900,10 @@ def platform_pack_step(
                 decision=decision,
                 organization_ref=org,
             )
+        elif step == "owner":
+            done = jurisdiction.set_owner(
+                pack_ref=pack_id, owner_public_id=text(body, "owner"), actor_public_id=me,
+                decision=decision, organization_ref=org)
         elif step == "reject":
             done = jurisdiction.reject(
                 pack_ref=pack_id,
