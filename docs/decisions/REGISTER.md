@@ -5323,7 +5323,8 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 **What.**
 - `scripts/seed_guard.py`: every seed script that calls the API (and `set_demo_passwords.py`) calls `local_only(...)` with its addresses before sending anything, and stops unless each host is this machine or the Docker Compose `backend`. A mistyped or exported `ZOIKO_API` / `ZOIKO_DEV_API` can no longer send demo patients, logins or passwords anywhere real. The backend already answers 404 on the dev console API outside development (`test_devconsole.py`).
 - `seed_console_demo.py` (run inside Django) refuses unless DEBUG, the development sign-in and the partner simulator are all on, with an explicit check rather than an `assert` that `python -O` would skip.
-- Deleted, as nothing referred to them: `seed_appolo.py`, `seed_identity_demo.py`, `seed_nearby.py`, `seed_showcase.py`. The five CI uses (`seed_simple_demo`, `seed_admins`, `seed_platform_tenant`, `seed_e2e`, `seed_partners`) and the Venky demo stay.
+- Deleted, as nothing referred to them: `seed_appolo.py`, `seed_identity_demo.py`, `seed_nearby.py`, `seed_showcase.py`. The five CI uses (`seed_platform_tenant`, `seed_venky_demo`, `seed_admins`, `seed_e2e`, `seed_partners`) and `seed_simple_demo` stay.
+- CI now seeds the Venky demo people (`seed_venky_demo.py`) instead of `seed_simple_demo.py`, which makes a "Demo Clinic" of the same name. The launcher page has listed those people since 18 December (DEV-703), but CI never created them, so robot 11 (`11-dev-links.spec.ts`) failed on all 11 of their direct logins.
 
 **Checked.** The guard accepts 127.0.0.1, localhost, ::1 and backend and refuses others, including `127.0.0.1.evil.example`; `seed_partners.py` pointed at another host stops before sending; `seed_platform_tenant.py` still runs locally.
 
