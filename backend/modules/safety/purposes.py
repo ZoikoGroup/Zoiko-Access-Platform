@@ -15,6 +15,7 @@ from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from modules.evidence.api import AuditOutcome, record
 
+from . import care_operators, manufacturers
 from .models import Classification, IntendedPurpose, PurposeStatus
 
 
@@ -35,6 +36,8 @@ def _text(value: object, field: str, low: int, high: int) -> str:
 
 
 # the roles that can be named as a capability's users (patients, carers, clinic and partner staff)
+MAX_SPECIALTIES = 10
+MAX_AGE = 120
 USER_ROLES = ("R01", "R02", "R03", "R04", "R05", "R06", "R09", "R13")
 
 
@@ -46,12 +49,50 @@ def users_of(capability: str) -> frozenset[str]:
     return frozenset(row.allowed_roles) if row else frozenset()
 
 
+def specialties_of(capability: str) -> frozenset[str]:
+    """The specialties the APPROVED statement requires of a doctor using this capability (GHE-08
+    AT07, DEV-701), lower-cased. Empty: no limit. Needs a bound tenant."""
+    row = IntendedPurpose.objects.filter(
+        capability=capability, status=PurposeStatus.APPROVED, **_scope()).first()
+    return frozenset(s.casefold() for s in row.allowed_specialties) if row else frozenset()
+
+
+def age_limits_of(capability: str) -> tuple[int | None, int | None]:
+    """The approved statement's lowest and highest patient age (GHE-08 AT07, DEV-702); (None,
+    None) when it states no age limit. Needs a bound tenant."""
+    row = IntendedPurpose.objects.filter(
+        capability=capability, status=PurposeStatus.APPROVED, **_scope()).first()
+    return (row.min_age, row.max_age) if row else (None, None)
+
+
+def _age(value: object, field: str) -> int | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_AGE:
+        raise _bad(field)
+    return value
+
+
+def _specialties(value: object) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > MAX_SPECIALTIES:
+        raise _bad("allowed_specialties")
+    clean: dict[str, str] = {}
+    for v in value:
+        name = _text(v, "allowed_specialties", 2, 60)
+        clean.setdefault(name.casefold(), name)          # "Cardiology" and "cardiology" are one
+    return sorted(clean.values(), key=str.casefold)
+
+
 def purpose_dict(p: IntendedPurpose) -> dict[str, Any]:
     return {
         "public_id": p.public_id, "capability": p.capability, "version": p.version,
         "statement": p.statement, "classification": p.classification,
         "intended_users": p.intended_users, "legal_manufacturer": p.legal_manufacturer,
-        "allowed_roles": p.allowed_roles,
+        "allowed_roles": p.allowed_roles, "allowed_specialties": p.allowed_specialties,
+        "min_age": p.min_age, "max_age": p.max_age, "marketing_claim": p.marketing_claim,
+        "care_operator_required": p.care_operator_required, "care_operator": p.care_operator,
         "status": p.status, "author_ref": p.author_ref, "approved_by_ref": p.approved_by_ref,
         "reclassifies": p.reclassifies, "reviews": 1 if p.first_reviewer_ref else 0,
         "reviews_needed": 2 if p.reclassifies else 1,
@@ -67,7 +108,10 @@ def list_purposes() -> list[dict[str, Any]]:
 def propose(
     *, capability: str, statement: object, classification: object, intended_users: object,
     legal_manufacturer: object, actor_ref: str, rto_minutes: object = None,
-    allowed_roles: object = None,
+    allowed_roles: object = None, allowed_specialties: object = None,
+    min_age: object = None, max_age: object = None,
+    care_operator_required: object = False, care_operator: object = "",
+    marketing_claim: object = "",
 ) -> dict[str, Any]:
     """A new version of the statement for one capability, as a proposal. The caller has checked
     that `capability` is a real one."""
@@ -78,9 +122,24 @@ def propose(
     roles = [] if allowed_roles is None else allowed_roles
     if not isinstance(roles, list) or not all(r in USER_ROLES for r in roles):
         raise _bad("allowed_roles")
+    specialties = _specialties(allowed_specialties)
+    lowest, highest = _age(min_age, "min_age"), _age(max_age, "max_age")
+    if lowest is not None and highest is not None and lowest > highest:
+        raise _bad("max_age")
     maker = " ".join(legal_manufacturer.split()) if isinstance(legal_manufacturer, str) else ""
     if len(maker) > 120 or any(ord(ch) < 32 for ch in maker):
         raise _bad("legal_manufacturer")
+    if not isinstance(care_operator_required, bool):
+        raise _bad("care_operator_required")
+    operator = " ".join(care_operator.split()) if isinstance(care_operator, str) else ""
+    if len(operator) > 120 or any(ord(ch) < 32 for ch in operator) or (
+            care_operator_required and not operator):
+        raise _bad("care_operator")              # AT06: a statement that needs one must name it
+    if not care_operator_required:
+        operator = ""                            # a name left over after unticking is dropped
+    claim = ""
+    if marketing_claim not in (None, ""):
+        claim = _text(marketing_claim, "marketing_claim", 5, 300)
     if rto_minutes is not None and (isinstance(rto_minutes, bool) or not isinstance(
             rto_minutes, int) or not 1 <= rto_minutes <= MAX_RTO_MINUTES):
         raise _bad("rto_minutes")
@@ -93,8 +152,12 @@ def propose(
             capability=capability, version=(newest.version + 1) if newest else 1,
             statement=clean, classification=classification, intended_users=users,
             legal_manufacturer=maker, author_ref=actor_ref, rto_minutes=rto_minutes,
-            allowed_roles=sorted(set(roles)),
-            reclassifies=approved is not None and approved.classification != classification,
+            allowed_roles=sorted(set(roles)), allowed_specialties=specialties,
+            min_age=lowest, max_age=highest,
+            care_operator_required=care_operator_required, care_operator=operator,
+            marketing_claim=claim,
+            reclassifies=approved is not None and (
+                approved.classification != classification or approved.marketing_claim != claim),
             **_scope())
         record(actor_ref=actor_ref, action="safety.purpose_proposed", object_type="purpose",
                object_ref=row.public_id, outcome=AuditOutcome.ALLOWED,
@@ -118,8 +181,11 @@ def approve(ref: str, *, actor_ref: str) -> dict[str, Any]:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         if actor_ref == row.author_ref:
             raise ZoikoError(ErrorCode.POLICY_DENIED)            # nobody approves their own text
-        if row.classification == Classification.REGULATED and not row.legal_manufacturer:
-            raise _bad("legal_manufacturer")                      # AT05
+        if row.classification == Classification.REGULATED and not manufacturers.is_registered(
+                row.legal_manufacturer):
+            raise _bad("legal_manufacturer")                      # AT05: a checked name
+        if row.care_operator_required and not care_operators.is_registered(row.care_operator):
+            raise _bad("care_operator")                           # AT06: a checked name
         if row.reclassifies:                                      # AT02: two different reviewers
             if not row.first_reviewer_ref:
                 row.first_reviewer_ref = actor_ref

@@ -13,7 +13,7 @@ function when(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
-/** GHE-16 TC53 (DEV-707): the clinic administrator takes a conversation out as evidence, only
+/** GHE-16 TC53 (DEV-750): the clinic administrator takes a conversation out as evidence, only
  *  with a reason from the list. The server checks the role and records every download. */
 function Evidence({ id }: { id: string }) {
   const [reason, setReason] = useState<EvidenceReason | "">("");

@@ -24,7 +24,7 @@ from modules.workflow import api as workflow
 from modules.workflow.api import Evidence
 
 if not (settings.DEBUG and settings.DEV_AUTH_STUB and settings.CONNECTOR_SIMULATOR):
-    raise SystemExit("Refused: demo data goes only to a development backend (DEV-719).")
+    raise SystemExit("Refused: demo data goes only to a development backend (DEV-762).")
 
 CUSTOMER = os.environ.get("DEMO_TENANT", "Demo Clinic")
 tenant = next(t for t in trust.list_tenants() if t["name"] == CUSTOMER)

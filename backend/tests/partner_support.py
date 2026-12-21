@@ -40,6 +40,9 @@ def record_all_checks(world: Any, client_id: str) -> None:
     for which in CHECKS:
         r = check(world, client_id, which)
         assert r.status_code == 200, r.content
+    # A live pharmacy also needs its licence seen (DEV-719); any other partner has no such check.
+    r = check(world, client_id, "licence")
+    assert r.status_code in (200, 404), r.content
 
 
 def issue(world: Any, client: dict[str, Any], subject: str = "boss") -> dict[str, Any]:

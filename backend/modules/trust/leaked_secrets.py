@@ -6,7 +6,7 @@ incident: while one with this title is open, later catches add nothing new, so a
 not bury the incident list. The details carry the kinds and how many, never the secret, the line,
 the logger or the request. Whoever looks rotates what leaked and finds the line that logged it.
 
-Clinical payload caught the same way (GHE-20 E-05, DEV-704) is a privacy issue, not a secret: it
+Clinical payload caught the same way (GHE-20 E-05, DEV-747) is a privacy issue, not a secret: it
 opens its own incident (PRIVACY_TITLE), again once while one is open, with kinds and counts only.
 """
 from __future__ import annotations

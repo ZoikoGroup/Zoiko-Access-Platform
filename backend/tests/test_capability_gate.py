@@ -76,10 +76,11 @@ def test_only_known_capabilities_are_used():
 
 # ------------------------------------------------------------------ enforce
 def test_without_a_country_or_pack_the_gated_features_are_refused(p):
-    r = p.get("bookings", subject="pat")
+    r = p.get("staff/booking-system", subject="ops")
     assert r.status_code == 403 and code_of(r)["code"] == "JURISDICTION_INACTIVE"
     assert code_of(r)["fields"] == ["booking"]
-    assert code_of(p.get("messages/threads", subject="pat"))["fields"] == ["messaging"]
+    assert code_of(p.post("messages/threads/nothing/reply", {"body": "hi"}, subject="ops"))[
+        "fields"] == ["messaging"]
     assert code_of(p.get("staff/waitlist", subject="ops"))["fields"] == ["waiting_list"]
     assert code_of(p.get("services", subject="pat"))["fields"] == ["provider_directory"]
 
@@ -92,23 +93,23 @@ def test_what_is_not_gated_keeps_working(p):
 def test_a_signed_pack_switches_on_exactly_what_it_names(world, p):
     set_country(world, p, "GB")
     pack(world, "booking", "provider_directory")
-    assert p.get("bookings", subject="pat").status_code == 200
+    assert p.get("staff/booking-system", subject="ops").status_code == 200
     assert p.get("services", subject="pat").status_code == 200
-    r = p.get("messages/threads", subject="pat")                   # not in the pack
+    r = p.post("messages/threads/nothing/reply", {"body": "hi"}, subject="ops")    # not in the pack
     assert r.status_code == 403 and code_of(r)["fields"] == ["messaging"]
 
 
 def test_a_pack_for_another_country_counts_for_nothing(world, p):
     set_country(world, p, "IE")
     pack(world, "booking")            # signed() makes a GB pack
-    assert p.get("bookings", subject="pat").status_code == 403
+    assert p.get("staff/booking-system", subject="ops").status_code == 403
 
 
 def test_an_unknown_country_gets_no_default_market(world, p):
     """GHE-04 AT-01: no fallback to the UK or any other market."""
     pack(world, "booking")                      # a signed GB pack exists
     set_country(world, p, "ZZ")
-    r = p.get("bookings", subject="pat")
+    r = p.get("staff/booking-system", subject="ops")
     assert r.status_code == 403 and code_of(r)["code"] == "JURISDICTION_INACTIVE"
 
 
@@ -124,21 +125,21 @@ def test_zoikos_own_console_is_never_gated(world):
 
 def test_an_unknown_mode_fails_closed(p, settings):
     settings.ZOIKO_PACK_GATING = "maybe"
-    assert p.get("bookings", subject="pat").status_code == 403
+    assert p.get("staff/booking-system", subject="ops").status_code == 403
 
 
 # ------------------------------------------------------------------ report and off
 def test_report_allows_and_logs_the_route_and_capability_only(p, settings, caplog):
     settings.ZOIKO_PACK_GATING = "report"
     with caplog.at_level(logging.WARNING, logger="zoiko.pack_gating"):
-        assert p.get("bookings", subject="pat").status_code == 200
+        assert p.get("staff/booking-system", subject="ops").status_code == 200
     line = next(r.getMessage() for r in caplog.records if r.name == "zoiko.pack_gating")
-    assert line == "pack_gating would_refuse capability=booking route=bookings"
+    assert line == "pack_gating would_refuse capability=booking route=staff/booking-system"
 
 
 def test_off_does_nothing(p, settings):
     settings.ZOIKO_PACK_GATING = "off"
-    assert p.get("bookings", subject="pat").status_code == 200
+    assert p.get("staff/booking-system", subject="ops").status_code == 200
 
 
 # ------------------------------------------------------------------ production
@@ -162,3 +163,36 @@ def test_the_apps_are_told_what_is_switched_off_so_they_can_hide_it(world, p, se
     assert off() == ["provider_directory", "referrals", "waiting_list"]
     settings.ZOIKO_PACK_GATING = "report"
     assert off() == []                                  # nothing is refused, so nothing hidden
+
+
+def test_a_pack_that_has_expired_switches_nothing_on_any_more(world, p, monkeypatch):
+    """GHE-08 AT-04 (DEV-692): the same request that worked is refused once the pack's date has
+    passed, with nobody having to switch anything off."""
+    import datetime as dt
+
+    from modules.jurisdiction import services
+
+    set_country(world, p, "GB")
+    pack(world, "booking")
+    assert p.get("staff/booking-system", subject="ops").status_code == 200
+    real = services.utc_now
+    later = dt.timedelta(days=400)                       # the pack ends a year from today
+    monkeypatch.setattr(services, "utc_now", lambda clock=None: real(clock) + later)
+    r = p.get("staff/booking-system", subject="ops")
+    assert r.status_code == 403 and code_of(r)["code"] == "JURISDICTION_INACTIVE"
+
+
+def test_a_pack_without_its_legal_evidence_never_opens_a_service_whatever_is_paid(world, p):
+    """GHE-04 AT-04: the legal evidence (licence, legal entity) is held in the market's own
+    vault and
+    the pack only says PROVIDED or not; without it the pack cannot be checked, so nothing opens."""
+    from tests.test_packs import make, status_of, step
+    set_country(world, p, "GB")
+    manifest = full(evidence={"legal": "PENDING", "dpia": "PROVIDED", "cyber": "PROVIDED",
+                              "clinical": "PROVIDED"})
+    manifest["capabilities"] = {"booking": True}
+    draft = make(world, manifest=manifest)
+    refused = step(world, draft, "validate")
+    assert refused.status_code == 422 and status_of(world, draft) == "draft"
+    r = p.get("staff/booking-system", subject="ops")
+    assert r.status_code == 403 and code_of(r)["code"] == "JURISDICTION_INACTIVE"

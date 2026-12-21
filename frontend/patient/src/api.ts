@@ -79,7 +79,7 @@ export interface Booking {
   local_zone: string;
   provider: { id: string; name: string; verified?: boolean } | null;
   rescheduled_from: string | null;     // the appointment this one replaced
-  follow_up_note?: string | null;      // DEV-697: the visit note whose follow-up this is
+  follow_up_note?: string | null;      // DEV-740: the visit note whose follow-up this is
   attendance: "attended" | "no_show" | null;   // recorded by the clinic after the visit time
   // A change the patient asked for that the clinic has not answered yet: the appointment stays.
   pending_change: "cancel" | "rebook" | null;
@@ -762,7 +762,7 @@ export interface MyRequest {
   created_at: string; result_at: string | null; reviewed_at: string | null;
   values_ready?: boolean;
   fulfilment?: string | null;           // a pharmacy request: dispensed, partly or not
-  /** The result has measured values (false: a report only, such as an X-ray; DEV-691). */
+  /** The result has measured values (false: a report only, such as an X-ray; DEV-734). */
   has_values?: boolean;
   /** Held from you (DEV-385): while your records are being checked, while your dispute is open,
    *  or because your clinic agreed it is not yours. */
@@ -817,8 +817,8 @@ export interface MyNote {
   medications?: MyMedication[];
   vitals?: import("@shared/Vitals").Vitals;
   follow_up?: import("@shared/FollowUp").FollowUp;
-  follows_up_date?: string | null;                       // DEV-698: this visit follows up that one
-  follows_up?: string | null; has_follow_up?: boolean;   // DEV-700: for the episode view
+  follows_up_date?: string | null;                       // DEV-741: this visit follows up that one
+  follows_up?: string | null; has_follow_up?: boolean;   // DEV-743: for the episode view
   followed_up_by?: { id: string; note_date: string }[];  // later visits that followed this one up
   attachments?: MyNoteAttachment[];
   addenda?: { id: string; added_at: string; body: string }[];
@@ -879,7 +879,7 @@ export interface MyResultDetail extends MyRequest {
   reviewed_version: number | null; reviewed_by: string;
   versions: { version: number; received_at: string | null; correction: string | null; preliminary: boolean; current: boolean }[];
   values: MyValue[] | null;
-  doctor_message?: string | null;       // DEV-696: the reviewing doctor's words, a day after review
+  doctor_message?: string | null;       // DEV-739: the reviewing doctor's words, a day after review
 }
 export const getMyResult = async (id: string) =>
   (await request<{ result: MyResultDetail }>(`exchange/mine/${encodeURIComponent(id)}`)).body.result;

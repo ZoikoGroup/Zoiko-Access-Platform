@@ -111,7 +111,7 @@ def test_a_version_table_that_breaks_the_rules_is_caught(monkeypatch, bad, words
     (dt.date(2026, 7, 15), dt.date(2027, 1, 15)),    # across the year end
 ])
 def test_six_months_notice_is_counted_in_calendar_months(deprecated, earliest):
-    """DEV-713: partners get at least six months between deprecation and sunset."""
+    """DEV-756: partners get at least six months between deprecation and sunset."""
     assert api_versions.NOTICE_MONTHS == 6
     assert api_versions.earliest_sunset(deprecated) == earliest
 

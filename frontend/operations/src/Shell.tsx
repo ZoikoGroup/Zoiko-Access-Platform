@@ -43,7 +43,7 @@ export function Sidebar({ page, onPage, cell, api, database, off = [] }: {
 }) {
   return (
     <nav className="sidebar" aria-label="Main">
-      {NAV.filter((item) => !item.capability || !off.includes(item.capability)).map((item) => (
+      {NAV.filter((item) => !item.capability || !off.includes(item.capability) || item.windDown).map((item) => (
         <button key={item.id} className={`nav-item ${page === item.id ? "active" : ""}`}
           onClick={() => onPage(item.id)} aria-current={page === item.id ? "page" : undefined}>
           <Icon name={item.icon} />

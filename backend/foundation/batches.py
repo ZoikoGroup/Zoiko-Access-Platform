@@ -1,5 +1,5 @@
 """Which batch a queued email, text or push belongs to, so a batch sent by mistake can be recalled
-(GHE-16 TC24, DEV-718).
+(GHE-16 TC24, DEV-761).
 
 While a batch is being sent, `tagged(batch_ref)` marks it as the current one; `queue_email`,
 `queue_text` and `queue_push` stamp every row they make with it. `recall` then stops whatever of

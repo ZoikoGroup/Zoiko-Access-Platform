@@ -17,7 +17,7 @@ import urllib.request
 DEV = "http://127.0.0.1:8000/dev/api/"
 API = "http://127.0.0.1:8000/api/v1/"
 
-from seed_guard import local_only  # DEV-719: local backends only
+from seed_guard import local_only  # DEV-762: local backends only
 
 local_only(DEV, API)
 PASSWORD = "demo@123"

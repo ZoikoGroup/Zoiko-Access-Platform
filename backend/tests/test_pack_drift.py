@@ -61,7 +61,7 @@ def tamper(world, pack, *, keep_copy=True):
 
 def test_a_pack_changed_after_signing_is_switched_off_named_and_announced_once(world):
     pack = signed(world)
-    tamper(world, pack, keep_copy=False)                           # signed before DEV-687
+    tamper(world, pack, keep_copy=False)                           # signed before DEV-730
     found, on = drifted(world)
     assert found == [{"pack": "gb-care-navigation@1", "country": "GB",
                       "reason": drift.CHANGED}]
@@ -122,7 +122,7 @@ def test_the_start_up_check_rejects_packs_signed_with_another_key(world, setting
     assert ANOTHER_KEY not in out.getvalue()
 
 
-# ------------------------------------------- rollback to the approved version (F-02, DEV-687)
+# ------------------------------------------- rollback to the approved version (F-02, DEV-730)
 def test_a_pack_changed_after_signing_is_put_back_to_what_was_signed(world):
     from modules.evidence.models import AuditEvent
 

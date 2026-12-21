@@ -1,5 +1,5 @@
 """Each journey's runs are kept, so its share of good runs over 30 days shows (GHE-20 E-04,
-DEV-708)."""
+DEV-751)."""
 import datetime as dt
 import json
 
@@ -51,7 +51,7 @@ def test_a_journey_stopped_before_it_started_counts_as_failed(settings):
 def test_the_share_covers_thirty_days_and_old_runs_are_forgotten():
     now = utc_now()
     for days, ok in ((1, True), (2, True), (3, False), (40, False)):
-        JourneyRun.objects.create(ran_at=now - dt.timedelta(days=days), journey="find_care",
+        JourneyRun.objects.create(at=now - dt.timedelta(days=days), journey="find_care",
                                   ok=ok, failed_step="" if ok else "clinics")
     got = journeys.summary()["find_care"]
     assert (got["runs"], got["good"], got["share"], got["last_failed_step"]) == (
@@ -72,13 +72,13 @@ def test_the_platform_error_budget_shows_the_journeys(world):
     assert data["journeys"]["find_care"]["runs"] == 1
 
 
-# ------------------------------------------------------------------ the 99% target (DEV-710)
+# ------------------------------------------------------------------ the 99% target (DEV-753)
 def runs(good, bad, journey="find_care"):
     now = utc_now()
     JourneyRun.objects.bulk_create(
-        [JourneyRun(ran_at=now - dt.timedelta(minutes=5 * i), journey=journey, ok=True)
+        [JourneyRun(at=now - dt.timedelta(minutes=5 * i), journey=journey, ok=True)
          for i in range(good)]
-        + [JourneyRun(ran_at=now - dt.timedelta(minutes=5 * (good + i)), journey=journey,
+        + [JourneyRun(at=now - dt.timedelta(minutes=5 * (good + i)), journey=journey,
                       ok=False, failed_step="clinics") for i in range(bad)])
 
 
@@ -108,5 +108,5 @@ def test_a_journey_below_target_holds_every_release_until_overridden(world):
 def test_the_target_is_part_of_the_agreed_definition():
     from modules.readiness import sli_definition
     agreed = sli_definition.pinned()
-    assert agreed["agreed_in"] == "DEV-710"
+    assert agreed["agreed_in"] == "DEV-753"
     assert agreed["definition"]["journey_target"] == 0.99

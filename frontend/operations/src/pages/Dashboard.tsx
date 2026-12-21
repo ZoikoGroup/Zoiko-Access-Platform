@@ -38,6 +38,7 @@ const ATTENTION: { key: keyof DashboardData["attention"]; text: (n: number) => s
   { key: "handoffs_timed_out", page: "workflows", text: (n) => `${n} handoff${n === 1 ? "" : "s"} nobody answered: back with ${n === 1 ? "its" : "their"} sender` },
   { key: "care_tasks_overdue", page: "patients", text: (n) => `${n} care-plan task${n === 1 ? " is" : "s are"} overdue` },
   { key: "family_requests", page: "family", text: (n) => `${n} family request${n === 1 ? "" : "s"} waiting for proof to be checked` },
+  { key: "on_call_gap", page: "team", text: () => t("ops.oncall.gap") },
   { key: "waiting_list", page: "waitlist", text: (n) => `${n} ${n === 1 ? "person" : "people"} on a waiting list` },
 ];
 
@@ -173,6 +174,8 @@ function View({ d, tenantName, api, database, onGo }: {
         </div>
       )}
 
+      {d.market_hold && <div className="grid"><MarketHold hold={d.market_hold} onGo={onGo} /></div>}
+
       <div className="grid"><UrgentUnreached items={d.urgent ?? []} contact={d.urgent_contact ?? null} onDone={() => window.location.reload()} /></div>
 
       <Forecast />
@@ -191,5 +194,20 @@ function View({ d, tenantName, api, database, onGo }: {
         </div>
       )}
     </>
+  );
+}
+
+/** The country's market is switched off for booking: what is still in this clinic's hands, and who
+ *  to call to carry it on (GHE-04 AT-20, AT-29). Counts only. */
+function MarketHold({ hold, onGo }: { hold: NonNullable<DashboardData["market_hold"]>; onGo: (page: PageId) => void }) {
+  return (
+    <Card title={t("ops.dash.holdTitle")} sub={t("ops.dash.holdSub")}>
+      <p><Pill kind="warn">{t("ops.dash.holdPill")}</Pill>{" "}
+        {t("ops.dash.holdCounts", { requested: hold.requested, confirmed: hold.confirmed })}</p>
+      {hold.contact?.contact
+        ? <p>{t("ops.dash.holdContact", { contact: hold.contact.contact })}{hold.contact.stale ? ` ${t("ops.dash.holdStale")}` : ""}</p>
+        : <p><b>{t("ops.dash.holdNoContact")}</b></p>}
+      <button className="btn ghost" onClick={() => onGo("appointments")}>{t("ops.dash.holdOpen")}</button>
+    </Card>
   );
 }

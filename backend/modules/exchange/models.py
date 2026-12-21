@@ -71,7 +71,7 @@ HOLD_ESCALATE_DAYS = 3  # a held request waits this long before the administrato
 # person who ordered it is alerted again and the clinic's staff see it as overdue.
 CRITICAL_REMIND_MINUTES = 60
 # Still unreviewed this long after that chase, it goes to the clinic's doctors on duty for the
-# partner and its administrators, not only the person who ordered it (DEV-714).
+# partner and its administrators, not only the person who ordered it (DEV-757).
 CRITICAL_ESCALATE_MINUTES = 60
 
 
@@ -132,7 +132,7 @@ class ExchangeRequest(CellScopedModel):
     on_hold_escalated_at = models.DateTimeField(null=True, blank=True)
     # When an unreviewed CRITICAL result was chased (T-59, DEV-606); cleared by a new version.
     critical_reminded_at = models.DateTimeField(null=True, blank=True)
-    # When it went on to the duty doctors and administrators (DEV-714); cleared by a new version.
+    # When it went on to the duty doctors and administrators (DEV-757); cleared by a new version.
     critical_escalated_at = models.DateTimeField(null=True, blank=True)
     on_hold_owner_ref = models.CharField(max_length=22, blank=True, default="")
     # Which version of the result this is (DEV-325, FHIR step 5): 1 for the first delivery, one
@@ -141,7 +141,7 @@ class ExchangeRequest(CellScopedModel):
     # The measured values of the result (DEV-330, LEAD DECISION): name, code, value, unit, normal
     # range and flag, as JSON, ENCRYPTED; only the ordering clinic's treating doctors open them.
     result_values_enc = models.TextField(blank=True, default="")
-    # The reviewing doctor's plain-words message for the patient (DEV-696), ENCRYPTED, and the
+    # The reviewing doctor's plain-words message for the patient (DEV-739), ENCRYPTED, and the
     # result version it was written about: shown to the patient only for that version, with the
     # same delay as values. A new review replaces it (an empty one clears it).
     patient_message_enc = models.TextField(blank=True, default="")

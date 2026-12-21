@@ -42,7 +42,7 @@ ZOIKO_TEMPLATE_GATING = "report"
 ZOIKO_RATE_LIMITING = "off"
 # One extra write per request is not needed by most tests; the error-budget tests switch it on.
 ZOIKO_SLO_RECORDING = False
-# Most tests register a results sender without its partner; the DEV-711 tests switch this on.
+# Most tests register a results sender without its partner; the DEV-754 tests switch this on.
 PARTNER_RESULTS_NEED_SOURCE = False
 # Report measures are not approved in tests: show, and log (DEV-389); their tests enforce.
 ZOIKO_MEASURE_GATING = "report"

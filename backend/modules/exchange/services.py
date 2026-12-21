@@ -193,7 +193,7 @@ MAX_PATIENT_MESSAGE = 500
 
 def clean_patient_message(value: Any) -> str:
     """The doctor's message for the patient: optional plain text, up to 500 characters, line
-    breaks allowed, no other control characters (DEV-696)."""
+    breaks allowed, no other control characters (DEV-739)."""
     if value in (None, ""):
         return ""
     if not isinstance(value, str) or len(value.strip()) > MAX_PATIENT_MESSAGE or any(
@@ -354,7 +354,7 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
         "result_at": r.result_at.isoformat() if r.result_at else None,
         "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
         "values_ready": _patient_may_see_values(r, utc_now()),
-        # Whether the result has measured values at all (DEV-691): a scan or X-ray report has none,
+        # Whether the result has measured values at all (DEV-734): a scan or X-ray report has none,
         # so the patient is not told to wait for values that will never come. Never the values.
         "has_values": bool(r.result_values_enc),
         # Held from the patient (DEV-385): "dispute" while their dispute is open, "not_theirs"
@@ -385,7 +385,7 @@ def reviewed_final(r: ExchangeRequest) -> bool:
 
 
 def _patient_may_see_message(r: ExchangeRequest, now: dt.datetime) -> bool:
-    """The doctor's message (DEV-696): under the same rules as values, but also for a report with
+    """The doctor's message (DEV-739): under the same rules as values, but also for a report with
     no values (an X-ray), and only while it is about the version on file."""
     return (
         bool(r.patient_message_enc)
@@ -478,7 +478,7 @@ def patient_result_detail(
         "reviewed_by_ref": row.reviewed_by_ref,
         "versions": versions,
         "values": _open_values(row, row.result_values_enc) if shown else None,
-        "doctor_message": _open_patient_message(row) if told else None,       # DEV-696
+        "doctor_message": _open_patient_message(row) if told else None,       # DEV-739
     }
 
 
@@ -686,7 +686,7 @@ def clinic_step(
 ) -> dict[str, Any]:
     """`version`, for a review: the version of the result the doctor read (DEV-373). A review of
     any other version is refused, so nobody can review a correction they have not seen.
-    `message`, for a review: the doctor's plain words for the patient (DEV-696), already cleaned
+    `message`, for a review: the doctor's plain words for the patient (DEV-739), already cleaned
     by `clean_patient_message`; an empty one leaves none."""
     if step not in CLINIC_STEPS:
         raise ZoikoError(ErrorCode.NOT_FOUND)
@@ -1270,7 +1270,7 @@ def chase_unreviewed_critical(clock: Clock | None = None) -> list[dict[str, str]
 
 
 def escalate_unreviewed_critical(clock: Clock | None = None) -> list[dict[str, str]]:
-    """The second chase (DEV-714): CRITICAL results still unreviewed CRITICAL_ESCALATE_MINUTES
+    """The second chase (DEV-757): CRITICAL results still unreviewed CRITICAL_ESCALATE_MINUTES
     after the first chase. Each is marked once per version, recorded and audited, and returned as
     {request, clinic, orderer, partner} so the caller can tell the clinic's doctors on duty for
     that partner and its administrators. Call with the platform tenant bound."""
@@ -1539,7 +1539,7 @@ def read_result(*, request_ref: str, tenant_ref: str, actor_ref: str) -> dict[st
         "result_ref": row.result_ref,
         "delivered_at": row.result_at.isoformat() if row.result_at else None,
         "values": _open_values(row, row.result_values_enc),
-        # The reviewing doctor's message for the patient, and the version it is about (DEV-696).
+        # The reviewing doctor's message for the patient, and the version it is about (DEV-739).
         "patient_message": _open_patient_message(row) or None,
         "patient_message_version": row.patient_message_version,
         "version": row.result_version,
@@ -1736,7 +1736,7 @@ def correct_result(
         row.withdrawn_at, row.withdrawn_reason = None, ""
         row.reviewed_by_ref, row.reviewed_at, row.reviewed_version = "", None, None
         row.critical_reminded_at = None         # a new version starts its own clock (DEV-606)
-        row.critical_escalated_at = None        # ... and its own second chase (DEV-714)
+        row.critical_escalated_at = None        # ... and its own second chase (DEV-757)
         row.responded_by_ref = actor_ref
         row.entity_version += 1
         row.save()

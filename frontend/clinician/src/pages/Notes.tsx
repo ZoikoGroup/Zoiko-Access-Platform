@@ -26,7 +26,7 @@ function Open({ id, onDone }: { id: string; onDone: (openId?: string) => void })
   const [meds, setMeds] = useState<Medication[]>([]);
   const [vitals, setVitals] = useState<VitalsForm>({});
   const [followUp, setFollowUp] = useState<FollowUp>({});
-  const [episode, setEpisode] = useState(false);       // DEV-699: the whole story of this problem
+  const [episode, setEpisode] = useState(false);       // DEV-742: the whole story of this problem
   const [attachments, setAttachments] = useState<NoteAttachment[]>([]);
   const [reason, setReason] = useState("clarification");
   const [addendum, setAddendum] = useState("");
@@ -162,10 +162,10 @@ export function Notes({ start: begin }: { start?: NoteStart } = {}) {
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [openId, setOpenId] = useState("");
   const [rev, setRev] = useState(0);   // reopens the same note fresh after a step on it
-  const [writing, setWriting] = useState(!!begin);   // DEV-701: opened from a schedule booking
+  const [writing, setWriting] = useState(!!begin);   // DEV-744: opened from a schedule booking
   const [day, setDay] = useState(begin?.day ?? today());
   const [text, setText] = useState("");
-  const [followsUp, setFollowsUp] = useState(begin?.followsUp ?? "");  // DEV-698: the earlier visit
+  const [followsUp, setFollowsUp] = useState(begin?.followsUp ?? "");  // DEV-741: the earlier visit
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [off, setOff] = useState(false);
@@ -297,7 +297,7 @@ const followUpOut = (f: FollowUp): FollowUp =>
 
 const FOLLOW_UP_DAYS = [3, 7, 14, 28, 42, 90];
 
-/** The doctor's follow-up (DEV-693): come back in N days, for one of this clinic's services, why. */
+/** The doctor's follow-up (DEV-736): come back in N days, for one of this clinic's services, why. */
 function FollowUpEditor({ value, organization, onChange }: { value: FollowUp; organization?: string; onChange: (f: FollowUp) => void }) {
   const [services, setServices] = useState<ServiceOption[]>([]);
   useEffect(() => {
@@ -347,7 +347,7 @@ function fromForm(f: VitalsForm): Vitals {
   return out as Vitals;
 }
 
-/** The visit's check-in (DEV-690): the main complaint and the readings taken at the start. */
+/** The visit's check-in (DEV-733): the main complaint and the readings taken at the start. */
 function VitalsEditor({ form, onChange }: { form: VitalsForm; onChange: (f: VitalsForm) => void }) {
   const set = (k: keyof Vitals, v: string) => onChange({ ...form, [k]: v });
   const num = (k: keyof Vitals, label: string, unit: string, width = 90) => (

@@ -1,4 +1,4 @@
-"""Who approved each event (GHE-13 T-02, DEV-715, the lead's answer to DEV-600).
+"""Who approved each event (GHE-13 T-02, DEV-758, the lead's answer to DEV-600).
 
 The catalogue (event_catalog.py) says what each event carries. This module says who agreed to it.
 A new event, or a change to what one carries (its schema hash), needs a recorded approval:
@@ -23,7 +23,7 @@ from typing import Any
 from . import event_catalog
 
 PATH = Path(__file__).with_name("event_approvals.json")
-AGREED_IN = "DEV-715"
+AGREED_IN = "DEV-758"
 # What these subjects are about is never a person: a clinic's service, a staff role, a test ping.
 NOT_ABOUT_A_PERSON = frozenset({"service", "role_assignment", "webhook"})
 

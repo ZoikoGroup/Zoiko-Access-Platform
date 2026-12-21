@@ -176,6 +176,8 @@
   "GET /staff/business-hours": [
    "business_hours",
    "can_set",
+   "country_quiet_hours",
+   "quiet_hours",
    "zone",
    "zone_source"
   ],
@@ -283,6 +285,14 @@
   "GET /staff/matches": [
    "can_decide",
    "cases"
+  ],
+  "GET /staff/on-call": [
+   "can_manage",
+   "covered_now",
+   "covered_until",
+   "people",
+   "shifts",
+   "stale"
   ],
   "GET /staff/patients": [
    "patients"
@@ -571,6 +581,10 @@
   "GET /platform/ai-permits": [
    "permits"
   ],
+  "GET /platform/care-operators": [
+   "can_decide",
+   "care_operators"
+  ],
   "GET /platform/codemaps": [
    "can_decide",
    "can_propose",
@@ -626,6 +640,10 @@
   ],
   "GET /platform/incidents/on-call-staff": [
    "staff"
+  ],
+  "GET /platform/manufacturers": [
+   "can_decide",
+   "manufacturers"
   ],
   "GET /platform/named-roles": [
    "can_name",

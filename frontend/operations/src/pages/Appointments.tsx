@@ -20,7 +20,7 @@ function when(local: string, zone: string): string {
   return `${d} ${timePart.slice(0, 5)} (${zone})`;
 }
 
-export function Appointments({ staff }: { staff: Staff | null }) {
+export function Appointments({ staff, windDown = false }: { staff: Staff | null; windDown?: boolean }) {
   const [rows, setRows] = useState<BookingRow[] | null>(null);
   const [filter, setFilter] = useState<"all" | BookingRow["status"]>("all");
   const [busy, setBusy] = useState("");
@@ -54,7 +54,7 @@ export function Appointments({ staff }: { staff: Staff | null }) {
   }, [staff]);
   const handConfirm = !partner || partnerDown;
 
-  // DEV-688: the clinic's doctors, so reception can choose or change a booking's doctor.
+  // DEV-731: the clinic's doctors, so reception can choose or change a booking's doctor.
   const [doctors, setDoctors] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
     if (!staff) return;
@@ -114,13 +114,14 @@ export function Appointments({ staff }: { staff: Staff | null }) {
 
   return (
     <>
+      {windDown && <div className="card" role="status"><p><Pill kind="warn">{t("ops.appts.windDownPill")}</Pill> {t("ops.appts.windDown")}</p></div>}
       <div className="hero">
         <div>
           <h1>{t("ops.nav.appointments")}</h1>
           <p>{t("ops.appts.lead", { org: staff.organizationName })}{waiting > 0 && <b>{t("ops.appts.waitingForConf", { count: waiting })}</b>}</p>
         </div>
         <span className="spacer" />
-        {confirmable.length > 1 && bulk === "" && handConfirm && (
+        {confirmable.length > 1 && bulk === "" && handConfirm && !windDown && (
           <button className="btn" onClick={() => setBulk("asking")}>{t("ops.appts.confirmAllBtn", { count: confirmable.length })}</button>
         )}
         {bulk === "asking" && (
@@ -211,23 +212,23 @@ export function Appointments({ staff }: { staff: Staff | null }) {
                       )}{" "}
                     </>
                   )}
-                  {b.status !== "cancelled" && b.starts_at > new Date().toISOString() && doctors.length > 0 && (
+                  {b.status !== "cancelled" && !windDown && b.starts_at > new Date().toISOString() && doctors.length > 0 && (
                     <><select aria-label={t("ops.appts.chooseDoctorFor", { when: when(b.local_start, b.local_zone) })} disabled={busy === b.id}
                       value={b.provider?.id ?? ""} onChange={(ev) => { const id = ev.target.value; if (id) void run(b.id, (bid) => assignDoctor(bid, id)); }}>
                       <option value="">{t("ops.appts.chooseDoctor")}</option>
                       {doctors.map((d) => <option key={d.id} value={d.id}>{d.name || shortId(d.id)}</option>)}
                     </select>{" "}</>
                   )}
-                  {b.status === "requested" && handConfirm && (
+                  {b.status === "requested" && handConfirm && !windDown && (
                     <button className="btn" disabled={busy === b.id} onClick={() => void run(b.id, confirmBooking)}>{partner ? t("ops.appts.confirmByHand") : t("ops.appts.confirm")}</button>
                   )}
-                  {b.status === "requested" && partner && !partnerDown && (
+                  {b.status === "requested" && partner && !partnerDown && !windDown && (
                     <button className="btn" disabled={busy === b.id} title={t("ops.appts.askBookingSystemTitle")}
                       onClick={() => void run(b.id, askProvider)}>{t("ops.appts.askBookingSystem")}</button>
                   )}{" "}
                   {b.status !== "cancelled" && asking !== b.id && (
                     <>
-                      {b.starts_at > new Date().toISOString() && (
+                      {b.starts_at > new Date().toISOString() && !windDown && (
                         <><button className="btn ghost" onClick={() => void openMove(b)}>{t("ops.appts.move")}</button>{" "}</>
                       )}
                       {!b.attendance && (

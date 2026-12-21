@@ -13,14 +13,22 @@ from foundation.cell_context import tenant_transaction
 from foundation.timeutil import Clock, utc_now
 
 from .models import CountryPack, PackStatus
-from .services import _scope, days_left
+from .services import _scope
 
 CHECK_EVERY_SECONDS = 15 * 60
 WARN_DAYS = (7, 30)          # the nearest first
 
 
-def _title(pack: CountryPack, left: int) -> str | None:
+def _title(pack: CountryPack, left: int, what: str = "review") -> str | None:
     name = f"{pack.pack_ref} revision {pack.revision}"
+    if what != "review":                                  # AT-28: a piece of evidence ran out
+        kind = what.split(".", 1)[1]
+        if left < 0:
+            return f"Country pack evidence out of date ({kind}): {name}"
+        for days in WARN_DAYS:
+            if left <= days:
+                return f"Country pack evidence ({kind}) runs out within {days} days: {name}"
+        return None
     if left < 0:
         return f"Country pack review date passed: {name}"
     for days in WARN_DAYS:
@@ -41,15 +49,22 @@ def check(clock: Clock | None = None) -> int:
     due = []
     with tenant_transaction(trust.context_for(platform["public_id"])):
         for pack in CountryPack.objects.filter(status=PackStatus.SIGNED, **_scope()):
-            left = days_left(pack, today)
-            title = None if left is None else _title(pack, left)
-            if title and not trust.incident_ever_opened(title):
-                expires = pack.manifest["validity"]["expires_on"]
-                due.append((title, pack.country, expires))
-    for title, country, expires in due:
+            # Each date is watched on its own: the review date and every dated piece of evidence.
+            validity = pack.manifest["validity"]
+            dates = [("review", validity["expires_on"])] if validity.get("expires_on") else []
+            dated = (validity.get("evidence_until") or {}).items()
+            dates += [(f"evidence.{k}", d) for k, d in dated]
+            for what, day in dates:
+                left = (dt.date.fromisoformat(day) - today).days
+                title = _title(pack, left, what)
+                if title and not trust.incident_ever_opened(title):
+                    due.append((title, pack.country, day, what))
+    for title, country, expires, what in due:
+        subject = ("the review date" if what == "review"
+                   else f"the {what.split('.', 1)[1]} evidence, good until")
         trust.open_platform_incident(
             title=title,
-            details=(f"The {country} pack has the review date {expires}. After that day it stops "
+            details=(f"The {country} pack has {subject} {expires}. After that day it stops "
                      "counting and the features it switches on are off. Have a new revision "
                      "reviewed and signed."),
             safety_impact=False, clock=clock)

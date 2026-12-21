@@ -435,7 +435,7 @@ def assign_doctor(
     *, booking_ref: str, provider_ref: str, actor_public_id: str, decision: policy.Decision,
     clock: Clock | None = None,
 ) -> dict[str, Any]:
-    """Reception chooses or changes the doctor of a booking that has not started (DEV-688). The
+    """Reception chooses or changes the doctor of a booking that has not started (DEV-731). The
     doctor must hold a care role at the clinic, and may not already be booked at that time (the
     database refuses it: 409). A confirmed booking gives the new doctor the care link a confirmed
     appointment gives; the earlier doctor's link runs out as it would have."""
@@ -884,7 +884,7 @@ def list_bookings(
 ) -> list[dict[str, Any]]:
     """Bookings for these patients and/or this organization, oldest first. The caller has
     authorized each. Current and upcoming ones come first, so a clinic or patient with many old
-    bookings still sees today's and the next ones (DEV-689); any room left is filled with the most
+    bookings still sees today's and the next ones (DEV-732); any room left is filled with the most
     recent past ones."""
     rows = Booking.objects.select_related("slot").filter(**_scope())
     if person_refs is not None and organization_ref:
@@ -910,8 +910,8 @@ def visits_since(
 ) -> list[dict[str, str]]:
     """Wanted bookings (requested or confirmed) at this clinic for these patients on or after a
     day (UTC): person, service, start, and "missed" ("1" when the clinic recorded that the patient
-    did not come, else ""). Shows whether a follow-up was booked (DEV-694), and whether that
-    booked visit was then missed, so it counts as not booked (DEV-702)."""
+    did not come, else ""). Shows whether a follow-up was booked (DEV-737), and whether that
+    booked visit was then missed, so it counts as not booked (DEV-745)."""
     if not person_refs:
         return []
     start = dt.datetime.combine(since, dt.time(0, 0), tzinfo=dt.timezone.utc)
@@ -924,8 +924,8 @@ def visits_since(
 
 
 def follow_up_booking(note_ref: str) -> dict[str, str] | None:
-    """DEV-703: the wanted booking (requested or confirmed, not missed) made for a note's
-    follow-up (DEV-697), or None: its id, status and local start. One follow-up, one booking."""
+    """DEV-746: the wanted booking (requested or confirmed, not missed) made for a note's
+    follow-up (DEV-740), or None: its id, status and local start. One follow-up, one booking."""
     if not note_ref:
         return None
     row = Booking.objects.select_related("slot").filter(
@@ -948,6 +948,16 @@ def patients_with_upcoming_visits(
         slot__organization_ref=organization_ref, slot__starts_at__gte=utc_now(clock),
         status__in=[BookingStatus.REQUESTED, BookingStatus.CONFIRMED], **_scope(),
     ).values_list("person_ref", flat=True).distinct())
+
+
+def in_flight_counts(organization_ref: str, clock: Clock | None = None) -> dict[str, int]:
+    """Work at this clinic that is still to happen: bookings asked for and not yet confirmed, and
+    confirmed ones still to come. Numbers only (GHE-04 AT-20: what a market being switched off
+    leaves in the clinic's hands)."""
+    live = Booking.objects.filter(
+        slot__organization_ref=organization_ref, slot__starts_at__gte=utc_now(clock), **_scope())
+    return {"requested": live.filter(status=BookingStatus.REQUESTED).count(),
+            "confirmed": live.filter(status=BookingStatus.CONFIRMED).count()}
 
 
 def booking_counts(clock: Clock | None = None) -> dict[str, int]:

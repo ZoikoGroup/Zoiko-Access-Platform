@@ -168,7 +168,7 @@ const post = <T,>(path: string, body: unknown = {}) =>
 
 export const listBookings = async () => (await v1<{ bookings: BookingRow[] }>("bookings")).bookings;
 export const confirmBooking = (id: string) => post(`bookings/${encodeURIComponent(id)}/confirm`);
-/** Reception chooses or changes the doctor of a booking that has not started (DEV-688). */
+/** Reception chooses or changes the doctor of a booking that has not started (DEV-731). */
 export const assignDoctor = (id: string, doctor: string) => post(`bookings/${encodeURIComponent(id)}/doctor`, { doctor });
 export const cancelBooking = (id: string, reason = "") =>
   post(`bookings/${encodeURIComponent(id)}/cancel`, reason ? { reason } : {});
@@ -249,7 +249,7 @@ export async function downloadClosureExport(id: string): Promise<void> {
   link.click();
   URL.revokeObjectURL(url);
 }
-/** GHE-16 TC53 (DEV-707): one conversation as evidence, with a reason from the fixed list. Clinic
+/** GHE-16 TC53 (DEV-750): one conversation as evidence, with a reason from the fixed list. Clinic
  *  administrator only; the server audits every download and every refusal. Saved as a file. */
 export const EVIDENCE_REASONS = ["complaint", "legal_claim", "regulator_request", "safety_investigation", "patient_request"] as const;
 export type EvidenceReason = (typeof EVIDENCE_REASONS)[number];
@@ -319,6 +319,9 @@ export const setWeeklyReport = (on: boolean) => post("staff/settings", { weekly_
 export const getBusinessHours = () => v1<BusinessHoursData>("staff/business-hours");
 export const setBusinessHours = (business_hours: BusinessHours | null) =>
   post("staff/business-hours", { business_hours });
+/** The clinic's quiet hours for routine reminders (DEV-642): null clears them. */
+export const setClinicQuietHours = (quiet_hours: { start: string; end: string } | null) =>
+  post("staff/business-hours", { quiet_hours });
 export const getProviders = async () =>
   (await v1<{ days: number; can_manage: boolean; bases: Record<string, string>; providers: ProviderRow[] }>("staff/providers"));
 export interface ProviderCredentialsData {
@@ -446,7 +449,7 @@ export interface PaymentAttempt {
 }
 export const getPaymentAttempts = async () =>
   (await v1<{ payments: PaymentAttempt[] }>("staff/billing/payments")).payments;
-/** Online payments still unclear a day after they started, for finance to settle by hand (G-03, DEV-685). */
+/** Online payments still unclear a day after they started, for finance to settle by hand (G-03, DEV-728). */
 export const getPaymentsToReconcile = () =>
   v1<{ payments: PaymentAttempt[]; after_hours: number }>("staff/billing/payments-to-reconcile");
 
@@ -567,7 +570,7 @@ export const addPartner = async (label: string, allowed_types: string[], speaks_
   (await post<{ client: PartnerClient }>("staff/integrations/partners", { label, allowed_types, speaks_for })).client;
 export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors", body: Record<string, unknown> = {}) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`, body)).client;
-/** DEV-711: name the partner an existing results sender speaks for (changeable, never cleared). */
+/** DEV-754: name the partner an existing results sender speaks for (changeable, never cleared). */
 export const setPartnerSource = async (id: string, speaks_for: string) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/speaks-for`, { speaks_for })).client;
 export const setPartnerAuthority = async (id: string, authority: string) =>
@@ -632,6 +635,15 @@ export interface ForecastData {
 export const getForecast = () => v1<ForecastData>("staff/forecast");
 export const getCompliance = () => v1<Compliance>("staff/compliance");
 export const getDirectory = () => v1<Directory>("staff/directory");
+export interface ClinicRota {
+  shifts: { public_id: string; owner: string; can_act: boolean; starts_at: string; ends_at: string }[];
+  covered_now: boolean; covered_until: string | null; stale: boolean;
+  people: { id: string; name: string }[]; can_manage: boolean;
+}
+export const getOnCall = () => v1<ClinicRota>("staff/on-call");
+export const addOnCallShift = (owner: string, starts_at: string, ends_at: string) =>
+  post("staff/on-call", { owner, starts_at, ends_at });
+export const endOnCallShift = (id: string) => post(`staff/on-call/${encodeURIComponent(id)}/end`);
 
 // ---- the full audit trail (DEV-445): searched by who, what, result, record and day ----
 export interface AuditRow {
@@ -957,11 +969,11 @@ export interface PartnerOperations {
   can_act: boolean; attention: PartnerOperation[]; waiting: PartnerOperation[]; recent: PartnerOperation[];
 }
 export const getBookingSystem = () => v1<BookingSystem>("staff/booking-system");
-/** DEV-694: follow-ups due or overdue and not booked yet; the desk may close one with a reason. */
+/** DEV-737: follow-ups due or overdue and not booked yet; the desk may close one with a reason. */
 export interface FollowUpRow {
   note: string; person: string; patient_name?: string | null; due_date: string; note_date: string;
   in_days: number; service: string | null; service_name: string | null; doctor_name: string; overdue: boolean;
-  missed_visit?: boolean;   // DEV-702: the follow-up was booked, then the patient did not come
+  missed_visit?: boolean;   // DEV-745: the follow-up was booked, then the patient did not come
 }
 export const getFollowUps = () => v1<{ follow_ups: FollowUpRow[]; today: string; reasons: string[] }>("staff/follow-ups");
 export const closeFollowUp = (note: string, reason: string) =>

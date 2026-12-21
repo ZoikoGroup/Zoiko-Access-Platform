@@ -45,6 +45,13 @@ def step(w, purpose, name, who="iyer", **body):
     return call(w, "POST", f"platform/purposes/{purpose['public_id']}/{name}", body, who)
 
 
+def register(w, name="Example Devices Ltd", who="iyer"):
+    """A safety officer puts a checked legal manufacturer on the register (GHE-08 AT05)."""
+    r = call(w, "POST", "platform/manufacturers", {"name": name}, who)
+    assert r.status_code == 201, r.content
+    return json.loads(r.content)["manufacturer"]
+
+
 def listing(w, who="sam"):
     r = call(w, "GET", "platform/purposes", who=who)
     assert r.status_code == 200, r.content
@@ -87,6 +94,8 @@ def test_a_regulated_capability_needs_a_named_legal_manufacturer_to_be_approved(
     assert step(world, bare, "approve").status_code == 422                  # AT05
     named = made(world, capability="booking", classification="regulated",
                  legal_manufacturer="Example Devices Ltd")
+    assert step(world, named, "approve").status_code == 422                 # not on the register
+    register(world)
     assert step(world, named, "approve").status_code == 200
 
 
@@ -129,6 +138,7 @@ def approved_first(w, capability="booking"):
 
 def test_a_change_of_class_needs_two_different_safety_officers(world):
     approved_first(world)                                             # administrative
+    register(world)
     changed = made(world, classification="regulated", legal_manufacturer="Example Devices Ltd")
     assert changed["reclassifies"] is True and changed["reviews_needed"] == 2
     first = json.loads(step(world, changed, "approve", "noor").content)["purpose"]
@@ -168,3 +178,28 @@ def test_the_first_review_is_audited(world):
     with tenant_transaction(world.ctx):
         assert "safety.purpose_first_review" in set(
             AuditEvent.objects.values_list("action", flat=True))
+
+
+# ------------------------------------------------------------------ marketing claim (AT02, DEV-723)
+CLAIM = "Helps patients find the right clinic faster"
+
+
+def test_a_changed_marketing_claim_needs_two_different_safety_officers(world):
+    first = made(world, marketing_claim=CLAIM)
+    assert first["marketing_claim"] == CLAIM and first["reclassifies"] is False
+    step(world, first, "approve")
+    changed = made(world, marketing_claim="Diagnoses skin conditions from a photo")   # same class
+    assert changed["reclassifies"] is True and changed["reviews_needed"] == 2
+    one = json.loads(step(world, changed, "approve", "noor").content)["purpose"]
+    assert one["status"] == "draft"
+    assert step(world, changed, "approve", "noor").status_code == 403
+    done = json.loads(step(world, changed, "approve", "iyer").content)["purpose"]
+    assert done["status"] == "approved"
+
+
+def test_the_same_claim_again_needs_one_reviewer_and_a_claim_must_be_plain_text(world):
+    first = made(world, marketing_claim=CLAIM)
+    step(world, first, "approve")
+    assert made(world, marketing_claim=CLAIM)["reclassifies"] is False
+    for bad in ("abc", "x" * 301, "bad\x07claim", 5):
+        assert propose(world, marketing_claim=bad).status_code == 422, bad

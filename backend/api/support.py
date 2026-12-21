@@ -83,6 +83,14 @@ def require_feature(capability: str) -> None:
     capability_gate.require(capability, require_context().tenant_id)
 
 
+def require_patient_age(capability: str, person_ref: str) -> None:
+    """The age limit of a capability's approved statement, for the patient a request is about
+    (GHE-08 AT07, DEV-704). Call it once the caller is allowed to act for that patient."""
+    from . import capability_gate
+
+    capability_gate.require_patient_age(capability, person_ref)
+
+
 def endpoint(
     *methods: str, during_set_up: bool = False, while_suspended: bool = False,
 ) -> Callable[[View], Callable[..., HttpResponse]]:

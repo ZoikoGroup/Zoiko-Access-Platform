@@ -192,7 +192,7 @@ export const getMyCredentials = () =>
 export const addQualification = (q: NewQualification) =>
   v1<unknown>("clinician/qualifications", { method: "POST", body: JSON.stringify(q) });
 export const getPartnerRequests = async () => (await v1<{ requests: PartnerRequest[] }>("exchange/requests")).requests;
-/** One patient's requests, for the episode view (DEV-699). */
+/** One patient's requests, for the episode view (DEV-742). */
 export const getPatientRequests = async (person: string) =>
   (await v1<{ requests: PartnerRequest[] }>(`exchange/requests?patient=${encodeURIComponent(person)}`)).requests;
 export const getPartnerRequestsPage = (cursor?: string | null) =>
@@ -228,7 +228,9 @@ export const handoffStep = (id: string, step: "accept" | "decline" | "cancel", b
 export const emergencySearch = (name: string, birth_date: string) =>
   v1<{ match: { person: string; initials: string } | null }>("clinician/emergency-access/search", { method: "POST", body: JSON.stringify({ name, birth_date }) });
 export const openEmergencyAccess = (body: { person: string; reason: string; note: string; password: string }) =>
-  v1<{ access: { expires_at: string } }>("clinician/emergency-access", { method: "POST", body: JSON.stringify(body) });
+  v1<{ access: { id: string; expires_at: string } }>("clinician/emergency-access", { method: "POST", body: JSON.stringify(body) });
+export const endEmergencyAccess = (id: string) =>
+  v1<{ access: { active: boolean } }>(`clinician/emergency-access/${id}/end`, { method: "POST", body: "{}" });
 
 // ---- prescriptions (DEV-385) -----------------------------------------------------------------
 export interface Prescription {

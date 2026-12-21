@@ -55,11 +55,14 @@ export interface Dashboard extends Evidence {
   patients_by_region?: RegionCount[] | null;
   urgent?: { id: string; doctor: string; created_at: string }[];
   urgent_contact?: { contact: string; confirmed_at: string | null; stale: boolean } | null;
+  /** While the market has booking switched off: what is still in this clinic's hands (AT-20). */
+  market_hold?: { capability: string; requested: number; confirmed: number;
+    contact: { contact: string; confirmed_at: string | null; stale: boolean } | null } | null;
   counts: { patients: number; organizations: number; staff: number; roles_in_force: number; care_links: number };
   late: { hours: number; bookings: number; messages: number; data_requests: number };
   today: { confirmed: number; waiting: number; still_to_come: number };
   claims: { waiting: number; approved: number; paid: number; declined: number } | null;  // null: not yours to see
-  attention: { bookings_to_confirm: number; family_requests: number; waiting_list: number; referrals_to_decide: number; messages: number; data_requests: number; workflows_without_owner: number; partner_results: number; partner_on_hold: number; partner_held_mine: number; partner_hold_escalated: number; partner_critical_overdue: number; webhooks_gave_up: number; handoffs_timed_out: number; urgent_unreached: number; care_tasks_overdue: number };
+  attention: { bookings_to_confirm: number; family_requests: number; waiting_list: number; referrals_to_decide: number; messages: number; data_requests: number; workflows_without_owner: number; partner_results: number; partner_on_hold: number; partner_held_mine: number; partner_hold_escalated: number; partner_critical_overdue: number; webhooks_gave_up: number; handoffs_timed_out: number; urgent_unreached: number; care_tasks_overdue: number; on_call_gap: number };
 }
 
 export interface Directory {
@@ -122,7 +125,7 @@ export interface BookingRow {
   local_start: string;
   local_zone: string;
   rescheduled_from: string | null;
-  follow_up_note?: string | null;           // DEV-697: booked as a doctor's follow-up
+  follow_up_note?: string | null;           // DEV-740: booked as a doctor's follow-up
   attendance: "attended" | "no_show" | null;
   cancel_reason?: string | null;
   pending_change?: "cancel" | "rebook" | null;   // a change the patient asked for, not yet answered
@@ -130,7 +133,7 @@ export interface BookingRow {
   patient_name?: string | null;
   /** Where the booking stands with the clinic's booking system (null: the clinic confirms by hand). */
   provider_stage?: { stage: string; operation: string } | null;
-  /** The doctor the time belongs to, if any; reception can choose or change it (DEV-688). */
+  /** The doctor the time belongs to, if any; reception can choose or change it (DEV-731). */
   provider?: { id: string; name: string; verified: boolean } | null;
   /** The patient needs an interpreter (spoken or sign language) to be arranged (TC39, DEV-620). */
   interpreter?: { needs: string[]; language: string };
@@ -281,8 +284,11 @@ export interface RegionCount { region: string; patients: number; sites: { name: 
 
 /** A clinic's working days and opening times (0 = Monday), or null when it has not set any. */
 export interface BusinessHours { days: number[]; opens: string; closes: string; holidays: string[] }
+/** Quiet hours for routine reminders (GHE-16 TC30): the clinic's own, and the country pack's. */
+export interface QuietHours { start: string; end: string }
 export interface BusinessHoursData {
   business_hours: BusinessHours | null; zone: string; zone_source: string; can_set: boolean;
+  quiet_hours: QuietHours | null; country_quiet_hours: (QuietHours & { zone: string }) | null;
 }
 
 export interface NameCheck {
@@ -488,14 +494,14 @@ export interface PartnerClient {
   label: string;
   /** The partner organisation whose results it sends; "" when not checked (DEV-604). */
   speaks_for?: string;
-  needs_partner_link?: boolean;       // DEV-711: a results sender with no partner named yet
+  needs_partner_link?: boolean;       // DEV-754: a results sender with no partner named yet
   key_id: string;
   allowed_types: string[];
   state: "pending" | "active" | "suspended" | "revoked";
   rate_per_minute: number;
   patient_id_authority: string;
   created_at: string;
-  checks: { identity: boolean; legal: boolean; security: boolean; sandbox_test?: boolean };    // what Zoiko has recorded so far
+  checks: { identity: boolean; legal: boolean; security: boolean; sandbox_test?: boolean; licence?: boolean };    // what Zoiko has recorded so far
   last_used_at: string | null;
   secret_expires_at?: string | null;
   /** After a rotation with an approved overlap, the old secret works until then (T-14). */
@@ -531,7 +537,7 @@ export interface WebhookEndpoint {
   failure_streak: number;
   /** Who receives it (DEV-592): an employer or payer is only sent events about no one in particular. */
   receiver_kind?: "clinic_system" | "employer" | "payer" | "partner";
-  partner_client?: string | null;     // DEV-712: the partner key a "partner" address belongs to
+  partner_client?: string | null;     // DEV-755: the partner key a "partner" address belongs to
   /** Zoiko's approval of the address (DEV-384): nothing is sent until it is "approved". */
   address_permit?: "none" | "proposed" | "approved" | "refused" | "revoked";
   secret?: string;                  // only in the answer to "add" and "new secret"

@@ -230,7 +230,7 @@ def _budget_state(rel: Release, clock: Clock | None) -> dict[str, Any]:
     controlled by Clinical Safety"). A safety officer's override for THIS release, unexpired, lets
     it go on (DEV-388). Not enough traffic to judge is not exhausted."""
     found = error_budget.summary(clock)
-    slow = journeys.below_target(clock)                  # DEV-710: a journey under 99%
+    slow = journeys.below_target(clock)                  # DEV-753: a journey under 99%
     if not found["exhausted"] and not slow:
         states = ", ".join(f"{k} {v['state']}" for k, v in found["budgets"].items())
         return {"gate": "G3", "requirement": ERROR_BUDGET, "status": "signed", "signer": "",
@@ -309,7 +309,7 @@ def _sli_definition_state() -> dict[str, Any]:
     changed = sli_definition.differences()
     agreed = sli_definition.pinned()
     problems = sli_definition.shape_problems(sli_definition.current())
-    if problems:                                          # GHE-20 E-04 (DEV-705)
+    if problems:                                          # GHE-20 E-04 (DEV-748)
         why = "not acceptable: " + "; ".join(problems)
     elif changed:
         why = (f"measured differently from what was agreed in {agreed['agreed_in']}: "

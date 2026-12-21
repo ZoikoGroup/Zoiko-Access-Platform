@@ -3422,7 +3422,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Reception chooses or changes the doctor of a booking that has not started (DEV-688): body     {\"doctor\": <a doctor's public id>}. The booking moves to that doctor's schedule."
+    "summary": "Reception chooses or changes the doctor of a booking that has not started (DEV-731): body     {\"doctor\": <a doctor's public id>}. The booking moves to that doctor's schedule."
    }
   },
   "/bookings/{booking_id}/history": {
@@ -5974,6 +5974,92 @@
      }
     ],
     "summary": "{name, birth_date}: the one patient who matches exactly (reference and initials), or     none. Only for a doctor, only where the country pack allows emergency access."
+   }
+  },
+  "/clinician/emergency-access/{access_id}/end": {
+   "post": {
+    "operationId": "post_clinician_emergency_end",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "access_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "access": {}
+         },
+         "required": [
+          "access"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "End your own emergency access now. Never switched off by a market: closing access is     always allowed."
    }
   },
   "/clinician/handoffs": {
@@ -11757,7 +11843,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GHE-16 TC53 (DEV-707): a conversation taken out as evidence, as a JSON file. Only the     clinic administrator, with a recent second step and a reason from the fixed list (`?reason=`);     a request w"
+    "summary": "GHE-16 TC53 (DEV-750): a conversation taken out as evidence, as a JSON file. Only the     clinic administrator, with a recent second step and a reason from the fixed list (`?reason=`);     a request w"
    }
   },
   "/messages/threads/{thread_id}/reply": {
@@ -14990,6 +15076,239 @@
      }
     ],
     "summary": "A Zoiko officer signs a customer's AI permit: one of the two signatures (DEV-399)."
+   }
+  },
+  "/platform/care-operators": {
+   "get": {
+    "operationId": "get_platform_care_operators",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "can_decide": {},
+          "care_operators": {}
+         },
+         "required": [
+          "can_decide",
+          "care_operators"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: the register of care operators (support and safety staff read it). POST {name}: a     safety officer adds one they have checked (GHE-08 AT06, DEV-707)."
+   },
+   "post": {
+    "operationId": "post_platform_care_operators",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "care_operator": {}
+         },
+         "required": [
+          "care_operator"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Created."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: the register of care operators (support and safety staff read it). POST {name}: a     safety officer adds one they have checked (GHE-08 AT06, DEV-707)."
+   }
+  },
+  "/platform/care-operators/{operator_id}/retire": {
+   "post": {
+    "operationId": "post_platform_care_operator_retire",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "operator_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "care_operator": {}
+         },
+         "required": [
+          "care_operator"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A safety officer takes a name off the register. Statements already approved stay."
    }
   },
   "/platform/certification-applications/{application_id}/{step}": {
@@ -18819,6 +19138,239 @@
     "summary": "Mark a website request contacted, close it, or reopen it, with a note (DEV-451)."
    }
   },
+  "/platform/manufacturers": {
+   "get": {
+    "operationId": "get_platform_manufacturers",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "can_decide": {},
+          "manufacturers": {}
+         },
+         "required": [
+          "can_decide",
+          "manufacturers"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: the register of legal manufacturers (support and safety staff read it). POST {name}: a     safety officer adds one they have checked (GHE-08 AT05, DEV-703)."
+   },
+   "post": {
+    "operationId": "post_platform_manufacturers",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "name": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "manufacturer": {}
+         },
+         "required": [
+          "manufacturer"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Created."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: the register of legal manufacturers (support and safety staff read it). POST {name}: a     safety officer adds one they have checked (GHE-08 AT05, DEV-703)."
+   }
+  },
+  "/platform/manufacturers/{manufacturer_id}/retire": {
+   "post": {
+    "operationId": "post_platform_manufacturer_retire",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "manufacturer_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "manufacturer": {}
+         },
+         "required": [
+          "manufacturer"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A safety officer takes a name off the register. Statements already approved stay."
+   }
+  },
   "/platform/named-roles": {
    "get": {
     "operationId": "get_platform_named_roles",
@@ -19953,12 +20505,18 @@
        "schema": {
         "properties": {
          "allowed_roles": {},
+         "allowed_specialties": {},
          "capability": {
           "type": "string"
          },
+         "care_operator": {},
+         "care_operator_required": {},
          "classification": {},
          "intended_users": {},
          "legal_manufacturer": {},
+         "marketing_claim": {},
+         "max_age": {},
+         "min_age": {},
          "rto_minutes": {},
          "statement": {}
         },
@@ -28764,7 +29322,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "For finance: online payments still pending or unknown a day after they started, to settle     with the provider by hand (G-03, DEV-685). The bill stays open meanwhile."
+    "summary": "For finance: online payments still pending or unknown a day after they started, to settle     with the provider by hand (G-03, DEV-728). The bill stays open meanwhile."
    }
   },
   "/staff/booking-system": {
@@ -28930,12 +29488,16 @@
          "properties": {
           "business_hours": {},
           "can_set": {},
+          "country_quiet_hours": {},
+          "quiet_hours": {},
           "zone": {},
           "zone_source": {}
          },
          "required": [
           "business_hours",
           "can_set",
+          "country_quiet_hours",
+          "quiet_hours",
           "zone",
           "zone_source"
          ],
@@ -28999,7 +29561,8 @@
       "application/json": {
        "schema": {
         "properties": {
-         "business_hours": {}
+         "business_hours": {},
+         "quiet_hours": {}
         },
         "type": "object"
        }
@@ -29015,12 +29578,16 @@
          "properties": {
           "business_hours": {},
           "can_set": {},
+          "country_quiet_hours": {},
+          "quiet_hours": {},
           "zone": {},
           "zone_source": {}
          },
          "required": [
           "business_hours",
           "can_set",
+          "country_quiet_hours",
+          "quiet_hours",
           "zone",
           "zone_source"
          ],
@@ -30758,6 +31325,7 @@
           "claims": {},
           "counts": {},
           "late": {},
+          "market_hold": {},
           "patients_by_region": {},
           "tenant": {},
           "today": {},
@@ -32148,7 +32716,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "DEV-694: follow-ups the clinic's doctors asked for that are due within a week or overdue,     and not yet booked at this clinic (for the service named, else any) after the visit, nor closed     by the"
+    "summary": "DEV-737: follow-ups the clinic's doctors asked for that are due within a week or overdue,     and not yet booked at this clinic (for the service named, else any) after the visit, nor closed     by the"
    }
   },
   "/staff/follow-ups/{note_id}/close": {
@@ -32237,7 +32805,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "DEV-694: {reason}: the desk closes a follow-up that will not be booked here. Staff only."
+    "summary": "DEV-737: {reason}: the desk closes a follow-up that will not be booked here. Staff only."
    }
   },
   "/staff/forecast": {
@@ -34412,6 +34980,243 @@
      }
     ],
     "summary": "staff member status"
+   }
+  },
+  "/staff/on-call": {
+   "get": {
+    "operationId": "get_staff_on_call",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "Only the fields the code names are listed; the answer can carry others.",
+         "properties": {
+          "can_manage": {},
+          "people": {}
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The clinic's on-call rota (TC45). POST {owner, starts_at, ends_at} adds a shift; the     clinic's administrator only."
+   },
+   "post": {
+    "operationId": "post_staff_on_call",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ends_at": {},
+         "owner": {
+          "type": "string"
+         },
+         "starts_at": {}
+        },
+        "required": [
+         "owner"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "shift": {}
+         },
+         "required": [
+          "shift"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Created."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The clinic's on-call rota (TC45). POST {owner, starts_at, ends_at} adds a shift; the     clinic's administrator only."
+   }
+  },
+  "/staff/on-call/{shift_id}/end": {
+   "post": {
+    "operationId": "post_staff_on_call_end",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "shift_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "shift": {}
+         },
+         "required": [
+          "shift"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "End a shift now, or take a coming one off the rota."
    }
   },
   "/staff/patients": {

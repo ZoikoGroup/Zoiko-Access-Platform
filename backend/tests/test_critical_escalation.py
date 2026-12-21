@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
-"""DEV-714 (T-59, the lead's answer to DEV-606): the second chase. A CRITICAL result still
+"""DEV-757 (T-59, the lead's answer to DEV-606): the second chase. A CRITICAL result still
 unreviewed an hour after the first chase goes to the clinic's administrators (and the doctors on
 duty for that partner), not only to the person who ordered it. Once per version."""
 

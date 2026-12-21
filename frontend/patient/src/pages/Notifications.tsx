@@ -15,7 +15,7 @@ const KIND: Record<string, { label: MessageKey; kind: PillKind }> = {
   booking_cancelled: { label: "notices.kind.cancelled", kind: "bad" },
   booking_rescheduled: { label: "notices.kind.moved", kind: "info" },
   booking_reminder: { label: "notices.kind.reminder", kind: "warn" },
-  follow_up_reminder: { label: "notices.kind.followUp", kind: "warn" },   // DEV-695
+  follow_up_reminder: { label: "notices.kind.followUp", kind: "warn" },   // DEV-738
   waitlist_offer: { label: "notices.kind.timeOpen", kind: "ok" },
   family_approved: { label: "notices.kind.family", kind: "ok" },
   message_received: { label: "notices.kind.message", kind: "info" },

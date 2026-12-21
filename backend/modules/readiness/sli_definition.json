@@ -1,5 +1,5 @@
 {
-  "agreed_in": "DEV-710",
+  "agreed_in": "DEV-753",
   "definition": {
     "availability_target": 0.999,
     "budget_min_requests": 1000,

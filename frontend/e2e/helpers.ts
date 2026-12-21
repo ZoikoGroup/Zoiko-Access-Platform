@@ -80,6 +80,17 @@ export async function cancelPatientsBookings(request: APIRequestContext) {
   }
 }
 
+/** The login's own person. The API must be told which person when a login can reach more than one
+ *  (a patient who has since been given a family link, say), so the robots say it: the one person that
+ *  no family link points to. Undefined when that is not exactly one (the API then decides). */
+export async function ownPerson(request: APIRequestContext, headers: Record<string, string>) {
+  const me = (await (await request.get(`${API}me`, { headers })).json()) as { persons: string[] };
+  const family = ((await (await request.get(`${API}family`, { headers })).json()).family ?? []) as
+    { person: string }[];
+  const own = me.persons.filter((x) => !family.some((f) => f.person === x));
+  return own.length === 1 ? own[0] : undefined;
+}
+
 /** The patient books the first free time through the API (setup for robots that start after booking). */
 export async function patientBooksViaApi(request: APIRequestContext, serviceId: string, withDoctor = false) {
   const token = await apiToken(request, LOGINS.patient);
@@ -88,9 +99,10 @@ export async function patientBooksViaApi(request: APIRequestContext, serviceId: 
     { id: string; provider?: { name: string } | null }[];
   const pick = withDoctor ? slots.filter((x) => x.provider) : slots;
   expect(pick.length, "free times to book").toBeGreaterThan(0);
+  const own = await ownPerson(request, headers);
   const r = await request.post(`${API}bookings`, {
     headers: { ...headers, "Idempotency-Key": crypto.randomUUID().replace(/-/g, "") },
-    data: { slot: pick[0].id },
+    data: own ? { slot: pick[0].id, person: own } : { slot: pick[0].id },
   });
   expect(r.status()).toBe(201);
   return (await r.json()).booking.id as string;
@@ -137,7 +149,8 @@ export async function patientInsurance(request: APIRequestContext) {
   const headers = bearer(token);
   return {
     async add(insurer: string) {
-      const r = await request.post(`${API}coverage`, { headers, data: { insurer, plan: "Robot", member_id: "ROBOT-0000-1234" } });
+      const person = await ownPerson(request, headers);
+      const r = await request.post(`${API}coverage`, { headers, data: { insurer, plan: "Robot", member_id: "ROBOT-0000-1234", ...(person ? { person } : {}) } });
       expect(r.status()).toBe(201);
     },
     async share(on: boolean) {

@@ -1,4 +1,4 @@
-"""Demo data goes only to a local development backend (DEV-719, the lead's "drop mock data"
+"""Demo data goes only to a local development backend (DEV-762, the lead's "drop mock data"
 answer: guard the seed scripts rather than delete them).
 
 Every seed script calls `local_only(...)` with the addresses it will write to, before it sends

@@ -40,7 +40,7 @@ function Authority({ c, onDone }: { c: PartnerClient; onDone: () => Promise<void
   );
 }
 
-/** DEV-711: an older results sender with no partner named; the administrator names it here. */
+/** DEV-754: an older results sender with no partner named; the administrator names it here. */
 function LinkSource({ c, onDone, partners }: { c: PartnerClient; onDone: () => Promise<void>; partners: { id: string; name: string }[] }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -67,10 +67,10 @@ function LinkSource({ c, onDone, partners }: { c: PartnerClient; onDone: () => P
   );
 }
 
-const CHECKS = ["identity", "legal", "security", "sandbox_test"] as const;
+const CHECKS = ["identity", "legal", "security", "sandbox_test", "licence"] as const;
 /** What Zoiko has not recorded yet, so a partner that cannot connect says why (GHE-04 AT-27). */
 const missingChecks = (c: PartnerClient): MessageKey[] =>
-  CHECKS.filter((name) => !c.checks[name]).map((name): MessageKey => `ops.partners.check.${name}`);
+  CHECKS.filter((name) => (name !== "licence" || "licence" in c.checks) && !c.checks[name]).map((name): MessageKey => `ops.partners.check.${name}`);
 
 function PartnerRow({ c, onDone, names, partners }: { c: PartnerClient; onDone: () => Promise<void>; names: Record<string, string>; partners: { id: string; name: string }[] }) {
   const [busy, setBusy] = useState(false);
@@ -116,7 +116,7 @@ function PartnerRow({ c, onDone, names, partners }: { c: PartnerClient; onDone: 
       </div>
       {c.state === "pending" && (
         <div className="form-row">
-          <button className="btn" disabled={busy || !c.checks.identity || !c.checks.legal || !c.checks.security || !c.checks.sandbox_test} onClick={() => void run("issue-secret")}>{t("ops.partners.getSecret")}</button>
+          <button className="btn" disabled={busy || missingChecks(c).length > 0} onClick={() => void run("issue-secret")}>{t("ops.partners.getSecret")}</button>
           <button className="btn ghost" disabled={busy} onClick={() => void run("revoke")}>{t("ops.integ.revoke")}</button>
         </div>
       )}

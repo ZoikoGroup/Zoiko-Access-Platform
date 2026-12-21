@@ -1,5 +1,5 @@
 """Fail when a Terraform rule in deploy/ opens outbound traffic to the whole internet without a
-written approval on its line (GHE-18 A-06, DEV-686).
+written approval on its line (GHE-18 A-06, DEV-729).
 
 Usage, from the repository root:  python scripts/check_egress.py
 Exit 0 when every wide rule is approved; exit 1 and one line per problem otherwise.

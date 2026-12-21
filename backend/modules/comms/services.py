@@ -16,8 +16,11 @@ from django.db import transaction
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.mail import cancel_queued
+from foundation.texts import cancel_texts_to
 from foundation.timeutil import Clock, utc_now
+from modules.catalog import api as catalog
 from modules.evidence.api import AuditOutcome, record
+from modules.jurisdiction import api as jurisdiction
 from modules.policy import api as policy
 from modules.trust import api as trust
 
@@ -139,11 +142,33 @@ def set_quiet_hours(
     return quiet_hours_of(actor_ref)
 
 
-def next_allowed_send(actor_ref: str, now: dt.datetime) -> dt.datetime:
+def effective_quiet_hours(
+    actor_ref: str, organization_ref: str = ""
+) -> dict[str, str] | None:
+    """The quiet window that applies to this person's routine reminders (GHE-16 TC30, DEV-642),
+    and where it came from: their own, else their clinic's, else their country's pack. The clinic's
+    is read on the clinic's clock (its time zone), the country's on the pack's. {"start", "end",
+    "zone", "source"}, or None when nobody has set any."""
+    own = quiet_hours_of(actor_ref)
+    if own is not None:
+        return {**own, "source": "own"}
+    if organization_ref:
+        clinic = trust.clinic_quiet_hours_of(organization_ref)
+        if clinic is not None:
+            zone = catalog.organization_zone(organization_ref)["zone"]
+            return {**clinic, "zone": zone, "source": "clinic"}
+    ctx = require_context()
+    country = jurisdiction.customer_quiet_hours(ctx.tenant_id)
+    return {**country, "source": "country"} if country else None
+
+
+def next_allowed_send(
+    actor_ref: str, now: dt.datetime, organization_ref: str = ""
+) -> dt.datetime:
     """When a routine email may go out: now, or the moment the quiet window ends if `now` falls
-    inside it. The end is a wall-clock time in the login's zone, so a clock change cannot move it
+    inside it. The end is a wall-clock time in the window's zone, so a clock change cannot move it
     onto the wrong side of the window."""
-    window = quiet_hours_of(actor_ref)
+    window = effective_quiet_hours(actor_ref, organization_ref)
     if window is None:
         return now
     zone = ZoneInfo(window["zone"])
@@ -190,6 +215,13 @@ def set_texts(actor_ref: str, enabled: bool) -> bool:
             defaults={"texts_enabled": enabled})
         record(actor_ref=actor_ref, action="comms.texts_on" if enabled else "comms.texts_off",
                object_type="actor", object_ref=actor_ref, outcome=AuditOutcome.ALLOWED)
+        if not enabled:                      # TC37: an update text already waiting does not go out
+            person = trust.own_person_of(actor_ref)
+            phone = (trust.get_person_profiles([person]).get(person) or {}).get("phone", "") \
+                if person else ""
+            if phone and cancel_texts_to(phone, kind="patient_update"):
+                record(actor_ref=actor_ref, action="comms.queued_texts_cancelled",
+                       object_type="actor", object_ref=actor_ref, outcome=AuditOutcome.ALLOWED)
     return enabled
 
 

@@ -16,7 +16,7 @@ const dayLabel = (local: string) =>
 const timeLabel = (local: string) =>
   parts(local).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
-/** DEV-701: what the doctor needs to start the visit's note from the schedule. */
+/** DEV-744: what the doctor needs to start the visit's note from the schedule. */
 export interface NoteStart { person: string; day: string; followsUp?: string }
 
 export function Schedule({ onWriteNote }: { onWriteNote?: (s: NoteStart) => void }) {

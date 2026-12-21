@@ -22,7 +22,7 @@ const kmLabel = (km: number) => t("find.km", { km: km < 10 ? km.toFixed(1) : Str
 export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery = "", initialService = "", initialFrom = "", followUpNote = "" }: {
   initialQuery?: string; initialService?: string;
   initialFrom?: string;            // a follow-up's date (YYYY-MM-DD): list times from that day first
-  followUpNote?: string;           // DEV-697: a booking of the opened service is that note's follow-up
+  followUpNote?: string;           // DEV-740: a booking of the opened service is that note's follow-up
   me: Me; waiting: WaitEntry[]; profiles: ProfileRow[]; onBooked: () => Promise<void>; goTo: (p: PageId) => void;
 }) {
   const [query, setQuery] = useState(initialQuery);
@@ -154,7 +154,7 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
 
   const byDay = new Map<string, Slot[]>();
   for (const s of slots ?? []) byDay.set(dayKey(s.local_start), [...(byDay.get(dayKey(s.local_start)) ?? []), s]);
-  // From a follow-up (DEV-693): start at the day the doctor asked for, earlier times one click away.
+  // From a follow-up (DEV-736): start at the day the doctor asked for, earlier times one click away.
   const allDays = [...byDay.entries()];
   const fromDays = from ? allDays.filter(([day]) => day >= from) : allDays;
   const shownDays = fromDays.length ? fromDays : allDays;

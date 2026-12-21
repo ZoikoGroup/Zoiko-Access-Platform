@@ -3398,9 +3398,9 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
   - `modules/integration/services.py` checks `gave_up_count() >= dlq_alert_threshold()` (`WEBHOOK_DLQ_ALERT_THRESHOLD`, default `5`) inside `deliver_all_tenants()`, raising `"Webhook dead-letter threshold exceeded (<tenant_public_id>)"` with counts only and no payloads or URLs.
 - **Tests:** `tests/test_text_breaker.py` (breaker alert & deduplication, no phone numbers), `tests/test_webhooks.py` (below vs at threshold, deduplication, no payload/URL leak), plus `test_incidents.py` / `test_incident_oncall.py`.
 
-### DEV-717: one notice to many patients, checked person by person (5 December 2026)
+### DEV-760: one notice to many patients, checked person by person (5 December 2026)
 
-*Numbered DEV-433 until 21 December 2026, when the duplicate number was given up (DEV-720).*
+*Numbered DEV-433 until 21 December 2026, when the duplicate number was given up (DEV-763).*
 
 - **Why:** GHE-16 TC16 ("mass send with one unapproved recipient in batch: the unapproved recipient is excluded with a reason, the rest are sent, nothing leaks"). There was no way for a clinic to tell many patients the same thing (a closure, "please contact us", a change of services), so the case could not be tested at all.
 - **What:**
@@ -3413,11 +3413,11 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Not built:** notices written by the clinic, scheduled sends, sending to a saved group, and per-recipient delivery status for the batch.
 - **Tests:** `tests/test_clinic_notices.py` (14); OpenAPI snapshot refreshed; capability gate, consumer contract and email-notice tests; the staff app type-checks.
 
-### DEV-718: recalling a notice after some of it has already gone out (5 December 2026)
+### DEV-761: recalling a notice after some of it has already gone out (5 December 2026)
 
-*Numbered DEV-434 until 21 December 2026, when the duplicate number was given up (DEV-720).*
+*Numbered DEV-434 until 21 December 2026, when the duplicate number was given up (DEV-763).*
 
-- **Why:** GHE-16 TC24 ("attempt cancellation after irreversible external delivery: what can be stopped is stopped, what has been delivered is recorded as not recallable, nothing is hidden"). A clinic notice sent by mistake (DEV-717) could not be taken back at all, and there was no record of which emails, texts and pushes belonged to it.
+- **Why:** GHE-16 TC24 ("attempt cancellation after irreversible external delivery: what can be stopped is stopped, what has been delivered is recorded as not recallable, nothing is hidden"). A clinic notice sent by mistake (DEV-760) could not be taken back at all, and there was no record of which emails, texts and pushes belonged to it.
 - **What:**
   - `foundation/batches.py`: while a batch is sent, `tagged(batch_ref)` marks it, and `queue_email`, `queue_text` and `queue_push` stamp each row with `batch_ref` (a new column on the three queues). `recall(batch_ref)` cancels that batch's rows still queued or held (wiped and masked as after a send) and counts the ones sent or being sent.
   - `comms.NoticeBatch` (row-level secured) keeps each batch's counts; the in-app notices carry `batch_ref`.
@@ -3431,7 +3431,7 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Why:** GHE-16 TC51 ("patient withdraws optional marketing consent: marketing stops, including anything already queued; care messages continue"). There was no marketing at all and no choice to withdraw.
 - **What:**
   - A consent purpose `clinic_news` ("Send me news and offers from my clinic"), off until the patient says yes (opt-in, as UK direct-marketing rules expect). It appears on the patient's privacy page with the other choices.
-  - A clinic notice `clinic_news` ("News and offers from your clinic") is the only marketing a clinic can send. It reaches only patients who said yes; anyone else is held back with `no_marketing_consent`, like any other unapproved recipient (DEV-717).
+  - A clinic notice `clinic_news` ("News and offers from your clinic") is the only marketing a clinic can send. It reaches only patients who said yes; anyone else is held back with `no_marketing_consent`, like any other unapproved recipient (DEV-760).
   - Saying no (`POST /access/consent`) at once stops every marketing email, text and push still waiting for that patient (their confirmed address, their phone, their own devices; `foundation.batches.recall_to`) and removes their unread marketing notices from the app. Audited with the counts. Care notices and every other message are untouched; marketing that already went out stays recorded as sent.
 - **Not built:** an unsubscribe link in the marketing email itself; marketing by guardians' consent.
 - **Tests:** `tests/test_clinic_notices.py` (3 more, 24 in all) with the consent tests; the staff and patient apps type-check.
@@ -5255,14 +5255,14 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **No code change.**
 - **Checked:** `tests/test_self_registration_match.py` (5 tests), `test_result_holds.py`, `test_identity.py`, `test_identity_merge.py`, `test_auth.py`, FHIR tests.
 
-### DEV-685: an unclear online payment is asked again, never charged twice, and goes to finance (GHE-18 G-03, 17 December 2026)
+### DEV-728: an unclear online payment is asked again, never charged twice, and goes to finance (GHE-18 G-03, 17 December 2026)
 
 - **What:** the worker asks the payment provider again, every 5 minutes, about any online payment left pending or unknown for 15 minutes (`billing.recheck_payments`, `recheck_open_payments`). It asks with the same provider reference, or with the same idempotency key when the first answer never came, so a second charge cannot happen.
 - **Finance:** a payment still unclear 24 hours after it started is listed for finance on the Billing page, at `GET /api/v1/staff/billing/payments-to-reconcile`, to settle with the provider by hand. The bill stays open meanwhile.
 - **Paid another way:** money that arrives for a bill paid by hand meanwhile is held in the ledger for the clinic to refund (DEV-572), never applied twice.
 - **Checked:** `tests/test_payment_reconciliation.py` (4 tests), `test_payments.py`, `test_provider_webhooks.py`, the contract tests.
 
-### DEV-686: outbound internet rules need a written approval (GHE-18 A-06, 17 December 2026)
+### DEV-729: outbound internet rules need a written approval (GHE-18 A-06, 17 December 2026)
 
 - **What:** a CI step (`scripts/check_egress.py`, rule in `foundation/egress_policy.py`) fails when a Terraform rule lets something send to the whole internet (0.0.0.0/0, ::/0, or Cloud Run's ALL_TRAFFIC) without `# egress-approved: <reason>` on the same line. The reason must be at least 10 characters.
 - **Checked:** AWS egress rules, `aws_security_group_rule` of type egress, egress blocks inside a security group, Google egress firewalls and Cloud Run egress. Routes and inbound rules are not checked.
@@ -5270,14 +5270,14 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Not done:** the check reads the Terraform source, not a `terraform plan`, because CI does not plan.
 - **Checked:** `tests/test_egress_policy.py` (5 tests, including the deployment as written).
 
-### DEV-687: a country pack changed after signing is rolled back to what was signed (GHE-20 F-02, 17 December 2026)
+### DEV-730: a country pack changed after signing is rolled back to what was signed (GHE-20 F-02, 17 December 2026)
 
 - **What:** signing a pack now keeps a copy of exactly the fields the signature covers (`CountryPack.signed_copy`, migration `jurisdiction 0005_pack_signed_copy`).
 - **Rollback:** the 15-minute drift check (DEV-481) first puts that copy back for any signed pack whose content was changed after signing. It does this only when the restored row checks out against the signature, so nothing unsigned is ever restored, and nothing is re-signed. It is audited as `jurisdiction.rolled_back` by "system", naming the changed fields, and needs no incident.
 - **Still for a person:** a pack signed with another key, or one whose copy does not match, still opens the platform incident. A pack signed before this change gets its copy at the next check while it is still valid.
 - **Checked:** `tests/test_pack_drift.py` (10 tests, 4 new), `test_packs.py`, `test_country_deadline.py`, `test_migrate_guard.py`, `test_contracts.py`, `test_db_grants.py`.
 
-### DEV-688: reception chooses or changes a booking's doctor (17 December 2026)
+### DEV-731: reception chooses or changes a booking's doctor (17 December 2026)
 
 - **Why:** the doctor was fixed when the clinic made the free times. A time made without a doctor led to a booking that reached no doctor's schedule, and reception could not change it.
 - **What:** `POST /api/v1/bookings/<id>/doctor` with `{"doctor": <id>}`, for reception (R04) and the clinic administrator (R13), on a requested or confirmed booking that has not started. The doctor must hold a care role at the clinic. A doctor already booked at that time is refused (409, by the database's no-double-booking rule).
@@ -5285,13 +5285,13 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Screen:** the staff Appointments page shows "With <doctor>" or "No doctor yet" under the service, and a doctor list on each upcoming booking.
 - **Checked:** `tests/test_assign_doctor.py` (6 tests), `test_clinician.py`, `test_booking_history.py`, browser robot 02 and a browser check of the list.
 
-### DEV-689: booking lists show current bookings first (17 December 2026)
+### DEV-732: booking lists show current bookings first (17 December 2026)
 
 - **Bug:** the staff and patient booking lists returned the oldest 100 bookings. After 100 old ones, a clinic could no longer see today's or new requests to confirm them (found when robot 02 failed on a long-used development database).
 - **Fix:** `scheduling.list_bookings` takes bookings from yesterday onwards first, then fills any room with the most recent past ones. Still shown oldest first, and the answer's shape is unchanged.
 - **Checked:** `test_assign_doctor.py::test_a_long_list_shows_current_bookings_before_old_ones`, `test_api.py`, browser robot 02.
 
-### DEV-690: the visit's check-in on the doctor's note (17 December 2026)
+### DEV-733: the visit's check-in on the doctor's note (17 December 2026)
 
 - **Gap:** a visit had no structured readings. Temperature, blood pressure and the reason for coming could only be typed into the free text, so nobody could read them at a glance.
 - **Built:** a draft note now carries a check-in: the main complaint (up to 300 characters), temperature, blood pressure (both numbers), pulse, breathing rate, oxygen (SpO2) and weight, each optional. Like diagnoses and medications (DEV-344, DEV-375) it is encrypted JSON (`ClinicalNote.vitals_enc`), changed only while a draft, signed with the note, kept in a correction, erased with the note under the retention rules, and shown to the patient with the note a day after signing. The doctor app has a check-in box on the draft and a table on the signed note; the patient's My Notes shows the same table (`shared/src/Vitals.tsx`).
@@ -5300,23 +5300,37 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Also:** the doctor's open note now reloads after signing or correcting it; before, the card kept showing the draft editor.
 - **Checked:** `test_note_vitals.py` and `test_clinical_notes.py` (59 passed), `test_openapi.py` (snapshot refreshed), consumer contract, clinician and patient type checks, and in the browser: Dr Kavya fills and signs a check-in for Venky, then Venky reads it in My Notes. Migration clinicalnote 0007.
 
-### DEV-691: a report without values is not shown as waiting for values (17 December 2026)
+### DEV-734: a report without values is not shown as waiting for values (17 December 2026)
 
 - **Bug:** an X-ray or scan report has no measured values, only the lab's written summary. After the doctor's review the patient's result page still said "The values will appear here a day after the review", which never happens (found while adding an X-ray to the demo story).
 - **Fix:** the patient's result carries `has_values` (whether measured values exist, never the values). The Results page and My Health Records now say a report without measured values is one the doctor will talk through.
 - **Kept:** the lab's summary stays for clinicians only (DEV-332, lead decision); the patient still never sees it.
-- **Open question for the lead:** should a doctor be able to add a short plain-words message for the patient when reviewing a report-only result? Built on 18 December as DEV-696, awaiting the lead's confirmation.
+- **Open question for the lead:** should a doctor be able to add a short plain-words message for the patient when reviewing a report-only result? Built on 18 December as DEV-739, awaiting the lead's confirmation.
 - **Also:** the demo story (`scripts/seed_venky_story.py`, development only) adds an X-ray of the left leg, reported by Spandana at Demo Lab, next to the blood count.
 - **Checked:** `test_result_detail.py` (new test) and `test_health_record.py`, 12 passed; `test_openapi.py`; consumer contract; patient type check; in the browser as Venky.
 
-### DEV-720: the public website and GHE-16's requirements stay, and the duplicate numbers are given up (decided 21 December 2026)
+### DEV-764: main merged into venky; this branch's DEV-685 to DEV-720 renumbered DEV-728 to DEV-763 (21 December 2026)
+
+**Why.** After PR #21 from the maruthi branch, both branches had used DEV-686 to DEV-720 for different work, and some rows were built twice.
+
+**What.**
+- This branch's numbers DEV-685 to DEV-720 became DEV-728 to DEV-763, in the same order, in code, tests, traces, the handover and this register. The maruthi branch's DEV-686 to DEV-727 are unchanged. (The clinic notices first renumbered from DEV-433/434 to DEV-717/718 are now DEV-760/761.)
+- One journey table: `foundation.JourneyRun` is main's (`at`, `ok`, `failed_step`, DEV-686) with a `journey` name added (migration `foundation 0018_journey_run_name`). Rows with no name are the whole walk that DEV-686's indicator counts; named rows (find care, sign in) feed the per-journey 99% release hold (DEV-751, DEV-753). This branch's own `0017_journey_runs` was dropped.
+- Signed pack copies: both kept. The pack's own `signed_copy` for the worker's automatic rollback (DEV-730), and main's `SignedPackCopy` for support's restore (DEV-726); `jurisdiction 0006_merge_pack_copies` joins the two migrations.
+- Outbound network rules: main's stricter rules (HTTPS only, the database and scanner by group) kept, each wide rule carrying both approval comments, so both checks pass (`scripts/check_egress.py`, DEV-729; `scripts/check_iac.py`, DEV-633).
+- Market wind-down (main's DEV-688): the evidence export (DEV-750) joins the routes that keep working; choosing a doctor (DEV-731) is gated and hidden on the staff page during wind-down.
+- The follow-up reminder (DEV-738) now uses an approved in-app template (`follow_up_reminder`), as main's TC49 requires for every patient notice.
+- Two wording keys had the same name: this branch's per-journey line is now `plat.serviceLevels.journeyLastFailedStep`.
+- Trace rows changed on both sides were joined: the stronger status kept, both evidence texts kept, and sentences one side made untrue taken out.
+
+### DEV-763: the public website and GHE-16's requirements stay, and the duplicate numbers are given up (decided 21 December 2026)
 
 **Decision.** The project lead decided:
 - `frontend/website` (the public site) stays in this repository as it is.
 - `backend/modules/traceability/seed/ghe16.json` stays: it is GHE-16's requirements, loaded into the traceability matrix like the other six files.
-- The second DEV-433 and DEV-434 (5 December, clinic notices and their recall) are now DEV-717 and DEV-718. Every reference in code, tests, the GHE-16 seed, the traces, the handover and the staff console was changed; the 4 December pair (keys and `/readyz`, incident alerts) keeps DEV-433 and DEV-434.
+- The second DEV-433 and DEV-434 (5 December, clinic notices and their recall) are now DEV-760 and DEV-761. Every reference in code, tests, the GHE-16 seed, the traces, the handover and the staff console was changed; the 4 December pair (keys and `/readyz`, incident alerts) keeps DEV-433 and DEV-434.
 
-### DEV-719: demo data goes only to a local development backend (decided 21 December 2026)
+### DEV-762: demo data goes only to a local development backend (decided 21 December 2026)
 
 **Decision.** The project lead decided, for "drop mock data before go-live", to guard the seed scripts rather than delete them, and to delete only the ones nothing uses.
 
@@ -5324,15 +5338,15 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - `scripts/seed_guard.py`: every seed script that calls the API (and `set_demo_passwords.py`) calls `local_only(...)` with its addresses before sending anything, and stops unless each host is this machine or the Docker Compose `backend`. A mistyped or exported `ZOIKO_API` / `ZOIKO_DEV_API` can no longer send demo patients, logins or passwords anywhere real. The backend already answers 404 on the dev console API outside development (`test_devconsole.py`).
 - `seed_console_demo.py` (run inside Django) refuses unless DEBUG, the development sign-in and the partner simulator are all on, with an explicit check rather than an `assert` that `python -O` would skip.
 - Deleted, as nothing referred to them: `seed_appolo.py`, `seed_identity_demo.py`, `seed_nearby.py`, `seed_showcase.py`. The five CI uses (`seed_platform_tenant`, `seed_venky_demo`, `seed_admins`, `seed_e2e`, `seed_partners`) and `seed_simple_demo` stay.
-- CI now seeds the Venky demo people (`seed_venky_demo.py`) instead of `seed_simple_demo.py`, which makes a "Demo Clinic" of the same name. The launcher page has listed those people since 18 December (DEV-703), but CI never created them, so robot 11 (`11-dev-links.spec.ts`) failed on all 11 of their direct logins.
+- CI now seeds the Venky demo people (`seed_venky_demo.py`) instead of `seed_simple_demo.py`, which makes a "Demo Clinic" of the same name. The launcher page has listed those people since 18 December (DEV-746), but CI never created them, so robot 11 (`11-dev-links.spec.ts`) failed on all 11 of their direct logins.
 
 **Checked.** The guard accepts 127.0.0.1, localhost, ::1 and backend and refuses others, including `127.0.0.1.evil.example`; `seed_partners.py` pointed at another host stops before sending; `seed_platform_tenant.py` still runs locally.
 
-### DEV-716: employer and payer webhooks stay closed to anything about a person (GHE-13 T-61, decided 21 December 2026)
+### DEV-759: employer and payer webhooks stay closed to anything about a person (GHE-13 T-61, decided 21 December 2026)
 
 **Decision.** The project lead decided to keep DEV-592 as it is: an employer's or payer's webhook address is sent only news about clinicians and free times, never anything about a person (not a booking reference for billing either). No code changed; the existing rule and its tests stand (`test_webhooks.py`).
 
-### DEV-715: who approves a new or changed event (GHE-13 T-02, decided 21 December 2026)
+### DEV-758: who approves a new or changed event (GHE-13 T-02, decided 21 December 2026)
 
 **Decision.** The project lead decided that every new or changed event needs the integration lead's approval, and the clinical safety officer's too when the event is about a person.
 
@@ -5340,11 +5354,11 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - `foundation/event_approvals.json` records it, reviewed like code: a `baseline` of the catalogue on 21 December 2026 by schema hash (no sign-off is claimed for these; any change to one needs one), and `approvals`, one entry per event and schema hash with the names and the day.
 - `foundation/event_approvals.py`: only events about a service, a staff role or a test ping are exempt from the safety officer; an unknown subject counts as about a person. A test fails on an event without the approvals it needs, or an approval of an event that does not exist.
 - `python manage.py approve_event <event> --lead "<name>" [--safety "<name>"]` records one, and refuses one that would still fall short.
-- Note: `partner_workflow.cancelled.v1` (DEV-712) is in the baseline because it was built before this rule; it still deserves the two sign-offs.
+- Note: `partner_workflow.cancelled.v1` (DEV-755) is in the baseline because it was built before this rule; it still deserves the two sign-offs.
 
 **Tests.** `tests/test_event_approvals.py` (7), with `test_event_catalog.py`.
 
-### DEV-714: a critical result still unreviewed after the chase goes to the duty doctors and administrators (GHE-13 T-59, decided 21 December 2026)
+### DEV-757: a critical result still unreviewed after the chase goes to the duty doctors and administrators (GHE-13 T-59, decided 21 December 2026)
 
 **Decision.** The project lead kept the 60-minute chase (DEV-606) and added a second one: still unreviewed 60 minutes after the first chase, it goes to others, not only the person who ordered it.
 
@@ -5355,7 +5369,7 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 **Tests.** `tests/test_critical_escalation.py` (5), with `test_critical_reminder.py`.
 
-### DEV-713: partners get at least six months' notice before an API version is switched off (GHE-13 T-05, decided 21 December 2026)
+### DEV-756: partners get at least six months' notice before an API version is switched off (GHE-13 T-05, decided 21 December 2026)
 
 **Decision.** The project lead set the least notice between deprecating an API version and switching it off at six months.
 
@@ -5363,7 +5377,7 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 **Tests.** `tests/test_api_versions.py` (19).
 
-### DEV-712: a partner is told when a workflow it acted on is cancelled (GHE-12 WF-T27, decided 21 December 2026)
+### DEV-755: a partner is told when a workflow it acted on is cancelled (GHE-12 WF-T27, decided 21 December 2026)
 
 **Decision.** The project lead decided that a partner gets a signed webhook when a workflow it acted on is cancelled, once each webhook address is tied to one partner.
 
@@ -5374,7 +5388,7 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 **Tests.** `tests/test_partner_cancel_webhook.py` (7). API and event snapshots refreshed.
 
-### DEV-711: a new results sender must name the partner it speaks for (GHE-13 T-27 follow-up, decided 21 December 2026)
+### DEV-754: a new results sender must name the partner it speaks for (GHE-13 T-27 follow-up, decided 21 December 2026)
 
 **Decision.** Required for new senders only; existing ones keep working and are flagged.
 
@@ -5382,15 +5396,15 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 **Tests.** `tests/test_sender_link.py` (7).
 
-### DEV-710: a journey below 99% holds releases (GHE-20 E-04 follow-up, decided 21 December 2026)
+### DEV-753: a journey below 99% holds releases (GHE-20 E-04 follow-up, decided 21 December 2026)
 
 **Decision.** Each journey's 30-day share of good runs must be at least 99%.
 
-**What.** `foundation/journeys.py`: `TARGET` 0.99 and `MIN_RUNS` 288 (one day of runs). A journey is `healthy`, `below_target`, or `not_enough_runs` (never below target). The error-budget release requirement (`error_budget`, G3) is missing while any journey is below target, naming it, and the safety officer's existing budget override covers it the same way. The target and minimum are pinned in the agreed service-level definition (`sli_definition.json`, now `agreed_in: DEV-710`). The platform's Service levels page shows each journey's state and target.
+**What.** `foundation/journeys.py`: `TARGET` 0.99 and `MIN_RUNS` 288 (one day of runs). A journey is `healthy`, `below_target`, or `not_enough_runs` (never below target). The error-budget release requirement (`error_budget`, G3) is missing while any journey is below target, naming it, and the safety officer's existing budget override covers it the same way. The target and minimum are pinned in the agreed service-level definition (`sli_definition.json`, now `agreed_in: DEV-753`). The platform's Service levels page shows each journey's state and target.
 
 **Tests.** `tests/test_journey_runs.py` (now 11).
 
-### DEV-709: live workflow updates for laboratory and home-care keys (DEV-499 follow-up, decided 21 December 2026)
+### DEV-752: live workflow updates for laboratory and home-care keys (DEV-499 follow-up, decided 21 December 2026)
 
 **Decision.** A live partner key may send workflow updates (`partner.workflow.`) when it is a laboratory's or a home-care provider's key.
 
@@ -5398,15 +5412,15 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 **Tests.** `tests/test_partner_workflow.py` (4 new).
 
-### DEV-708: each journey's share of good runs over 30 days (GHE-20 E-04 follow-up, 21 December 2026)
+### DEV-751: each journey's share of good runs over 30 days (GHE-20 E-04 follow-up, 21 December 2026)
 
-**Why.** DEV-705 named the journeys but kept only the latest run: a journey's record over the error budget's window was lost on restart.
+**Why.** DEV-748 named the journeys but kept only the latest run: a journey's record over the error budget's window was lost on restart.
 
 **What.** New cell-wide table `foundation_journeyrun` (migration `foundation 0017`, `FULL_ACCESS` in `foundation/dbgrants.py`): one row per journey per pretend-user run, with whether it got through and the step that stopped it. A journey fails at the first of its steps that failed, or at the step that stopped the run before it could start; one whose steps were not taken with nothing failed (no synthetic login set) is not counted that run. `foundation/journeys.py` gives runs, good runs, share and the latest failed step over 30 days, and the worker deletes rows older than 35 days daily. `GET platform/error-budget` returns `journeys`, and the platform app's Service levels page shows each journey under the error budget (warning when any run in the window failed; no journey target has been agreed). Names and steps only: no address, account or person.
 
 **Tests.** `tests/test_journey_runs.py` (6). API snapshot refreshed.
 
-### DEV-707: a conversation is taken out as evidence only with a stated reason (GHE-16 TC53, 21 December 2026)
+### DEV-750: a conversation is taken out as evidence only with a stated reason (GHE-16 TC53, 21 December 2026)
 
 **Why.** TC53: "Staff requests message evidence without purpose". Staff could read a conversation, but there was no separate way to take it out as evidence, so no rule said who may or why.
 
@@ -5418,7 +5432,7 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 **Trace.** Comms TC53 is Met.
 
-### DEV-706: a clinical review's attestation is signed, and an unsigned one is rejected (GHE-08 AT18, 21 December 2026)
+### DEV-749: a clinical review's attestation is signed, and an unsigned one is rejected (GHE-08 AT18, 21 December 2026)
 
 **Why.** AT18: "Unsigned reviewer attestation rejected". A review attestation was a reference the caller typed; the history chain is a plain digest, so someone able to write to the database could append a review step and recompute the chain.
 
@@ -5430,19 +5444,19 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 **Trace.** Safety AT18 is Met.
 
-### DEV-705: the service levels must measure whole journeys, not only uptime (GHE-20 E-04, 21 December 2026)
+### DEV-748: the service levels must measure whole journeys, not only uptime (GHE-20 E-04, 21 December 2026)
 
 **Why.** E-04: "SLO set only for pod uptime -> Rejected; journey-level SLI required". The request indicators were never uptime-only, but nothing stopped the agreed definition (DEV-468) being cut down to one.
 
-**What.** The pinned definition (`modules/readiness/sli_definition.py` and `.json`, now `agreed_in: DEV-705`) names two journeys, each measured by the scheduled pretend user (DEV-469) over its steps: `find_care` (readiness, capabilities, clinics) and `sign_in` (readiness, sign in, me), checked every 5 minutes and alerting after 2 failed runs. `shape_problems()` refuses a definition with no journey, a journey made only of uptime steps (`readiness`), a step the pretend user never takes, or a journey without a failed-run threshold. Readiness requirement `sli_definition` (G3) is missing while any is found, even when the JSON was changed to match, and names the problem.
+**What.** The pinned definition (`modules/readiness/sli_definition.py` and `.json`, now `agreed_in: DEV-748`) names two journeys, each measured by the scheduled pretend user (DEV-469) over its steps: `find_care` (readiness, capabilities, clinics) and `sign_in` (readiness, sign in, me), checked every 5 minutes and alerting after 2 failed runs. `shape_problems()` refuses a definition with no journey, a journey made only of uptime steps (`readiness`), a step the pretend user never takes, or a journey without a failed-run threshold. Readiness requirement `sli_definition` (G3) is missing while any is found, even when the JSON was changed to match, and names the problem.
 
-**Limit.** A journey's result is the pretend user's run (a page and an incident after 2 failed runs). Its share of good runs over 30 days is stored and shown since DEV-708; no target for that share has been agreed.
+**Limit.** A journey's result is the pretend user's run (a page and an incident after 2 failed runs). Its share of good runs over 30 days is stored and shown since DEV-751; no target for that share has been agreed.
 
 **Tests.** `tests/test_sli_definition.py` (12, 7 new).
 
 **Trace.** Operations E-04 is Met.
 
-### DEV-704: clinical payload in a log line is scrubbed and raised as privacy (GHE-20 E-05, 21 December 2026)
+### DEV-747: clinical payload in a log line is scrubbed and raised as privacy (GHE-20 E-05, 21 December 2026)
 
 **Why.** E-05: "Regional logs contain token or clinical payload -> Scrubber rejects and flags privacy issue". Tokens were already redacted and raised as a security incident (DEV-186, DEV-625); clinical content was not.
 
@@ -5454,17 +5468,17 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 **Trace.** Operations E-05 is Met.
 
-### DEV-703: one follow-up, one booking (18 December 2026)
+### DEV-746: one follow-up, one booking (18 December 2026)
 
-**Decision.** Once a booking has been made for a note's follow-up (DEV-697), the note shows it, for the patient and the doctor: "Booked for {date} at {time}", or "Asked for ... waiting for the clinic to confirm", and the patient's "Book this visit" button is gone. A second booking claiming the same follow-up is refused (422, field `follow_up_note`). To change the time the patient moves the booked visit; moving it keeps the link.
+**Decision.** Once a booking has been made for a note's follow-up (DEV-740), the note shows it, for the patient and the doctor: "Booked for {date} at {time}", or "Asked for ... waiting for the clinic to confirm", and the patient's "Book this visit" button is gone. A second booking claiming the same follow-up is refused (422, field `follow_up_note`). To change the time the patient moves the booked visit; moving it keeps the link.
 
-**Rules.** Only a wanted booking counts (requested or confirmed). A cancelled one does not, and neither does one marked as missed (DEV-702), so the patient can book again. A booking made without the follow-up link is not affected.
+**Rules.** Only a wanted booking counts (requested or confirmed). A cancelled one does not, and neither does one marked as missed (DEV-745), so the patient can book again. A booking made without the follow-up link is not affected.
 
 **Test.** `test_a_follow_up_is_booked_once_and_the_note_says_when`.
 
-### DEV-702: a missed follow-up visit is not a booked one (18 December 2026)
+### DEV-745: a missed follow-up visit is not a booked one (18 December 2026)
 
-**Decision.** When the clinic records that a patient did not come to a booked visit (attendance "no show"), that booking no longer counts as the doctor's follow-up being booked. Reception's follow-up list (DEV-694) shows the patient again, marked "Missed the booked visit", and the reminder job (DEV-695) sends the reminder if it has not been sent before.
+**Decision.** When the clinic records that a patient did not come to a booked visit (attendance "no show"), that booking no longer counts as the doctor's follow-up being booked. Reception's follow-up list (DEV-737) shows the patient again, marked "Missed the booked visit", and the reminder job (DEV-738) sends the reminder if it has not been sent before.
 
 **Why.** Before, a confirmed booking counted as booked even after a no-show, so a patient who missed their follow-up dropped off every list. For a fracture check that is a safety gap.
 
@@ -5472,32 +5486,32 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 
 **Test.** `test_a_missed_follow_up_visit_puts_the_patient_back_on_the_desk_list_and_reminds`.
 
-### DEV-701: a visit note started from the schedule (18 December 2026)
+### DEV-744: a visit note started from the schedule (18 December 2026)
 
-**Decision.** Each booking on the doctor's schedule that is today or earlier, and not marked as missed, has "Write the visit note". It opens Notes with the patient chosen, the visit date filled in and the note form open. When the booking was made from a follow-up request (DEV-697), "This visit follows up" is set to that earlier visit, so the episode links (DEV-698 to DEV-700) are made without the doctor looking it up.
+**Decision.** Each booking on the doctor's schedule that is today or earlier, and not marked as missed, has "Write the visit note". It opens Notes with the patient chosen, the visit date filled in and the note form open. When the booking was made from a follow-up request (DEV-740), "This visit follows up" is set to that earlier visit, so the episode links (DEV-741 to DEV-743) are made without the doctor looking it up.
 
-**Rules.** The preset is a suggestion: the doctor can change or clear it, and it is dropped when the earlier visit is not a signed note the doctor can pick. The server checks the link as before (DEV-698). No backend change.
+**Rules.** The preset is a suggestion: the doctor can change or clear it, and it is dropped when the earlier visit is not a signed note the doctor can pick. The server checks the link as before (DEV-741). No backend change.
 
 **Test.** Checked in the browser as Kavya, with a normal booking and with a follow-up booking.
 
-### DEV-700: the patient's view of a whole episode (18 December 2026)
+### DEV-743: the patient's view of a whole episode (18 December 2026)
 
-**Decision.** A patient opening one of their own notes can press "See the whole story". It lists, oldest first, the visits linked by "this visit follows up" (DEV-698), plus their tests and medicines from the first visit date until the last visit, or until today when the last visit still asks for a follow-up. Tests show plain words only ("checked by your doctor", "result ready, waiting for your doctor"); values stay on the Results page. Home-care referrals are left out.
+**Decision.** A patient opening one of their own notes can press "See the whole story". It lists, oldest first, the visits linked by "this visit follows up" (DEV-741), plus their tests and medicines from the first visit date until the last visit, or until today when the last visit still asks for a follow-up. Tests show plain words only ("checked by your doctor", "result ready, waiting for your doctor"); values stay on the Results page. Home-care referrals are left out.
 
-**Why.** The patient should see the same story the doctor sees (DEV-699), in their own words, without piecing it together from three pages.
+**Why.** The patient should see the same story the doctor sees (DEV-742), in their own words, without piecing it together from three pages.
 
 **Rules.** The patient's note list now carries `follows_up` (the earlier visit's id) and `has_follow_up`. For a guardian, the link is dropped when the earlier note is kept from guardians (DEV-324), so the guardian never learns that such a visit exists. The chain is built in the app from data the patient can already see; nothing new leaves the server. The doctor's and the patient's views share one chain helper (`frontend/shared/src/episode.ts`).
 
 **Test.** `test_the_patient_list_carries_the_link_but_a_guardian_never_learns_of_a_kept_note`; checked in the browser as Venky.
 
-### DEV-699: the doctor's view of a whole episode (18 December 2026)
+### DEV-742: the doctor's view of a whole episode (18 December 2026)
 
-- **What:** "Show the whole episode" on an open note, in the doctor app. It lists, by date, the visits linked by "This visit follows up" (DEV-698, from the first visit to the last, a correction counted once), and this patient's tests and medicines from the first visit until the last one, or until today while a follow-up is still to come. Each row shows where it stands (a test's rating and state, a medicine's pharmacy and whether it was dispensed); another visit opens with one click.
+- **What:** "Show the whole episode" on an open note, in the doctor app. It lists, by date, the visits linked by "This visit follows up" (DEV-741, from the first visit to the last, a correction counted once), and this patient's tests and medicines from the first visit until the last one, or until today while a follow-up is still to come. Each row shows where it stands (a test's rating and state, a medicine's pharmacy and whether it was dispensed); another visit opens with one click.
 - **Honest about the link:** tests and medicines are not tied to a visit in the data, so they are included by date, and the panel says so in one line.
 - **Nothing new opened:** it is built in the app from lists the doctor may already read (the patient's notes, their prescriptions, and the clinic's requests). One server change: `GET exchange/requests?patient=` narrows the list to one patient, still under the same checks (a doctor only for their own patients; staff need `read:referral` for that patient).
 - **Checked:** `test_result_detail.py` (1 new test: narrowed for a doctor and for staff, empty for someone not their patient); OpenAPI snapshot refreshed; consumer contract check passed; clinician type check; in the browser as Dr Kavya on Venky's note (the visit, the blood test and X-ray, both abnormal and reviewed, and the paracetamol dispensed).
 
-### DEV-698: the follow-up visit's note points back to the first visit (18 December 2026)
+### DEV-741: the follow-up visit's note points back to the first visit (18 December 2026)
 
 - **Gap:** at the follow-up visit the doctor wrote a new note with nothing tying it to the visit that asked for it, so an episode (fever, then the fracture check) read as unrelated visits.
 - **What:** a new note may name the earlier visit it follows up (`follows_up` on create). Accepted only for a signed note of the same patient at the same clinic, dated on or before the new one; otherwise `VALIDATION_FAILED`, field `follows_up`. Stored as `follows_up_ref` (migration `clinicalnote 0011`, catalogued as a note reference) and kept in a correction.
@@ -5506,40 +5520,40 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Doctor's screen:** "This visit follows up" when starting a note: nothing (a new problem) or one of the patient's signed visits, marked when it asked for a follow-up; links open the other note.
 - **Checked:** `test_note_follow_up.py` (2 new tests) with `test_clinical_notes.py` and the identifier tests, 103 passed; OpenAPI snapshot refreshed; consumer contract check passed; in the browser as Dr Kavya (choice offered, link on the draft, the first note lists the follow-up once signed).
 
-### DEV-697: a follow-up booking is linked to the note that asked for it (18 December 2026)
+### DEV-740: a follow-up booking is linked to the note that asked for it (18 December 2026)
 
 - **Gap:** a booking made from "Book this visit" was an ordinary booking: the doctor's schedule could not tell it was the follow-up of an earlier visit.
 - **What:** `POST bookings` takes an optional `follow_up_note`. It is accepted only for a signed note of this patient at this clinic whose follow-up is still open (not closed by the desk) and names this service or none; otherwise `VALIDATION_FAILED`, field `follow_up_note`. Stored on the booking (`follow_up_note_ref`, migration `scheduling 0011`, catalogued as a note reference) and kept when the booking is moved.
 - **Screens:** the patient's "Book this visit" sends it; the patient's and reception's appointment lists show a "Follow-up" tag; the doctor's schedule says "Follow-up of the visit on <date>" (the note's date only, never its text).
 - **Checked:** `test_note_follow_up.py` (2 new tests: linked, off the desk's list, the doctor sees the visit day; closed, missing or follow-up-less notes refused), with identifier, event catalogue and OpenAPI tests, 81 passed; snapshots refreshed; consumer contract check passed; in the browser: Venky booked from his note, Ashraf confirmed, Dr Kavya's schedule showed it.
 
-### DEV-696: the doctor's plain-words message to the patient on a result (18 December 2026)
+### DEV-739: the doctor's plain-words message to the patient on a result (18 December 2026)
 
 - **Gap:** for a report without values (an X-ray) the patient saw only "ask your doctor": the lab's report is for clinicians only (DEV-332), so nothing told them what it meant.
 - **What:** when reviewing a result, the doctor may write an optional message for the patient (plain text, up to 500 characters, line breaks allowed). It is stored encrypted with the result version it is about (`patient_message_enc`, `patient_message_version`, migration `exchange 0024`). Each review sets it; one without a message leaves none.
 - **Patient:** "From your doctor" on the result page, under the same rules as values (a day after the review, not while disputed, preliminary or withdrawn), and also for a result with no values. A correction hides it until the doctor reviews the new version. Each read is audited (`exchange.message_read_by_patient`). The lab's summary stays clinicians' only.
 - **Doctor:** a "Message for the patient" box above "I have reviewed this result", and their message shown with the result afterwards.
-- **Lead decision:** DEV-691 asked the lead whether to allow this; it was built on the user's go-ahead, with the conservative rules above. The lead should confirm, or it can be switched off by not offering the box.
+- **Lead decision:** DEV-734 asked the lead whether to allow this; it was built on the user's go-ahead, with the conservative rules above. The lead should confirm, or it can be switched off by not offering the box.
 - **Demo:** Dr Kavya's reviews carry a message for Venky on the blood test and the X-ray.
 - **Checked:** `test_result_detail.py` (4 new tests, 7 cases: shown a day after review even without values, the doctor sees it, none when not written, hidden after a correction, bad messages refused with nothing reviewed, stored as ciphertext), 14 passed; OpenAPI snapshot refreshed; consumer contract check passed; in the browser as Venky.
 
-### DEV-695: the patient is reminded to book a follow-up (18 December 2026)
+### DEV-738: the patient is reminded to book a follow-up (18 December 2026)
 
 - **What:** a worker job (`clinicalnote.follow_up_reminders`, hourly) finds signed notes whose follow-up is due within 3 days or passed up to a week ago, not booked at the clinic after the visit (for the service named, else any), not closed by the desk, not reminded yet, and already visible to the patient (after the 24-hour delay). It marks the note (`follow_up_reminded_at`, migration `clinicalnote 0010`) and publishes `note.follow_up_due.v1` together, once. The event carries only the patient and the clinic (corrected the same day: a note's id must never leave the cell, so the first version, which carried it, failed the identifier rule); comms reads the patient's latest reminded follow-up at that clinic.
 - **Patient:** comms turns the event into a notification ("Book your follow-up visit": the clinic, the date and the service, never the doctor's reason), and the usual short email, push and text. Like an appointment reminder it needs the patient's yes to reminders (`appointment_reminders`) and waits out their quiet hours. Nothing goes to guardians.
 - **Demo:** `seed_venky_story.py --follow-up-soon` now makes the follow-up 3 days, so Venky is reminded and Ashraf lists it.
 - **Checked:** `test_note_follow_up.py` (2 new tests: reminded once, only after the patient can see the note, never the reason, the event carries references only; not reminded when booked, closed or far off), 21 passed with the event catalogue tests; AsyncAPI and OpenAPI snapshots refreshed; consumer contract check passed; in the browser as Venky.
 
-### DEV-694: reception sees follow-ups nobody has booked (17 December 2026)
+### DEV-737: reception sees follow-ups nobody has booked (17 December 2026)
 
-- **Gap:** after DEV-693 a patient who never booked the follow-up was not noticed by anyone.
+- **Gap:** after DEV-736 a patient who never booked the follow-up was not noticed by anyone.
 - **What:** `GET staff/follow-ups` (staff console accounts only) lists the clinic's signed notes whose follow-up is due within 7 days or overdue (up to 90 days), with no wanted booking at this clinic after the visit day (for the service named, else any service), and not closed by the desk. Each row: patient, due date, visit date, service, the doctor who asked, overdue or due soon. Never the doctor's reason, which is clinical.
 - **Close:** `POST staff/follow-ups/<note>/close {reason}` with booked_elsewhere, not_needed, patient_declined or could_not_reach. Recorded on the note (`follow_up_closed_at`, `follow_up_closed_by_ref`, `follow_up_close_reason`, migration `clinicalnote 0009`) and in the note's audit trail; closing twice is refused.
 - **Screen:** a "Follow-ups to book" card at the top of the staff console's Appointments page, shown only when there is one.
 - **Demo:** `seed_venky_story.py --follow-up-soon` makes the follow-up 5 days, so Ashraf sees it today.
 - **Checked:** `test_note_follow_up.py` (3 new tests, including that a patient and a doctor cannot use the list or close), capability gate and identifier tests; OpenAPI snapshot refreshed; consumer contract check passed; in the browser as Ashraf.
 
-### DEV-693: the doctor's follow-up visit on a note (17 December 2026)
+### DEV-736: the doctor's follow-up visit on a note (17 December 2026)
 
 - **Gap:** a doctor could not ask the patient to come back. The visit plan said "review", but nothing gave the patient a date or a way to book it.
 - **What:** a draft note can carry a follow-up: come back in N days (1 to 365), optionally for one of the clinic's own bookable services, with a short reason (up to 200 characters). It is stored encrypted (`follow_up_enc`, migration `clinicalnote 0008`), signed with the note, carried into a correction, and wiped by the retention erase like the rest of the note.
@@ -5548,7 +5562,7 @@ Written as DEV-416 in the code at first; renumbered on 1 December 2026.
 - **Demo:** Dr Kavya's note asks Venky to come back in 14 days for Orthopaedics; the story adds Orthopaedics times with her on that day.
 - **Checked:** `test_note_follow_up.py` (new, 16 cases) with `test_note_vitals.py`, 30 passed; OpenAPI snapshot refreshed (13 passed); consumer contract check passed; in the browser as Dr Kavya (draft editor, signed note) and Venky (note, booking).
 
-### DEV-692: a dispensed prescription is not a result waiting for a doctor (17 December 2026)
+### DEV-735: a dispensed prescription is not a result waiting for a doctor (17 December 2026)
 
 - **Bug:** in the patient's My Health Records, a prescription the pharmacy had answered was also listed under Results as "Waiting for your doctor". A pharmacy's answer is never reviewed by a doctor, so it waited forever. It already shows under "My medicines", and the Results page already listed tests only.
 - **Fix:** `my/health` leaves pharmacy requests out of its results and their count.
@@ -6550,6 +6564,7 @@ These entries were written on the maruthi branch while main used the same number
 - **Choices made:** an empty list means no limit, so nothing changes until a safety officer sets one. It follows the country-pack setting: report only logs, enforce refuses.
 - **Not covered:** patient population and clinician specialty. The check made inside a request (lab orders) does not apply it.
 - **Checked:** the new tests, purposes, the gate, robot 63. Migration safety 0006 (adds one column).
+
 ### DEV-622 A retried order is not sent twice
 
 - **Gap:** sending an order to a laboratory, pharmacy or home-care partner had no repeat protection, so pressing send again after a lost connection could create a second order.
@@ -6595,3 +6610,398 @@ These entries were written on the maruthi branch while main used the same number
 - **Not covered:** there is no public status page.
 - **Checked:** test_service_restored.py, API description and contract tests, robot 65, four apps type-checked. No migration.
 
+### DEV-629 A clinic on-call rota that says when it is stale
+
+- **Gap:** a clinic had one urgent contact and no rota, so nothing could say a rota had gone out of date.
+- **Built:** shifts of one person each (up to 31 days, no overlap), on the Team page; the administrator edits them. The dashboard shows "nobody is on call now" once a clinic has a rota that no longer covers this moment, including when its person has left or been switched off.
+- **Choice made:** a clinic that never made a rota is not warned; its urgent contact is its cover. Alerts are not rerouted by the rota.
+- **Checked:** test_clinic_on_call.py, test_attention.py, API description, robot 66. No migration (the existing shift table, kept apart by customer).
+
+### DEV-632: the referral journey starts only for a received referral (GHE-12 WF-T08)
+
+- **Why:** a person could start the referral journey with any reference, so for a patient the clinic has nothing to do with.
+- **What:** starting it by hand needs the reference of a referral this clinic received.
+- **Choices made:** received, not sent, because the journey is the receiving clinic's work. Other journeys still take any reference.
+- **Not covered:** the app has no screen for starting a journey by hand (the form exists in the code but is on no page), so this guards the API.
+- **Checked:** test_journey_start_referral.py and the workflow tests. No migration.
+
+### DEV-633: checks the build and release run before anything reaches a server (GHE-18 A-06, B-01, B-02, B-03, A-07)
+
+- **Why:** CI never built the production image, nothing scanned the Terraform, and nothing stopped a release that lacked a bill of materials, named an image by a movable tag, or used an expired credential. The first scan found two real faults: the app and the scanner could send any protocol anywhere.
+- **What:** `scripts/check_iac.py` (rules in `foundation/pipeline_checks.py`) reads the Terraform in CI and fails on the rules above; the app and the scanner now send HTTPS only, and reach the database and scanner by their groups. New CI jobs build the production image, fail on a critical flaw with a fix, keep the image's bill of materials, and run `scripts/release_gate.py` (a bill of materials for the server, each app and the image; at release also the digest, the registry and the credential register). A weekly `drift.yml` compares the real account with the files. Runbook 10.
+- **Choices made:** an exception is a `# approved:` comment with a reason of 20 letters or more, so it is read in review. The release is named by digest, from our registry only. The credential register starts empty and the release (not CI) requires an entry. The image scan fails only on critical flaws that have a fix, so it cannot be blocked by something nobody can fix.
+- **Not covered:** nothing signs the image; no admission check at the platform; the credential register is kept by hand; the drift workflow has never run (no account yet); a required status check on the repository is a setting, not code. The Terraform has still not been planned or applied, so the narrowed rules are checked by reading, not by a real deployment.
+- **Checked:** `tests/test_pipeline_checks.py` (13 cases, run on the checks directly; to be run by the test runner after the full suite); `python scripts/check_iac.py` on the real files; both workflow files parse. No screen, no migration.
+
+### DEV-634: a deploy's migration runs only when the readiness register approves the release (GHE-18 F-05, H-08, H-10, F-08; GHE-16 TC61; GHE-04 AT-15)
+
+- **Why:** the register said whether a release was ready, and `manage.py release_gate` could check it, but the deploy definitions never ran it: those rows said "records a decision and blocks nothing". A release with a missing signature, or a recovery requirement not signed, could still be deployed.
+- **What:** the AWS migration task and the GCP migration job now run `release_gate` before `migrate`, with `release_ref`, `release_country` and `first_run` as Terraform variables. The gate also refuses a release made for another cell. `scripts/check_iac.py` fails the build if a migration task has no gate before `migrate`. Runbook 10 and the deployment guide say what each refusal means.
+- **Choices made:** the very first migration of an empty database has no register to read, so `first_run = true` passes only while the readiness tables do not exist and is refused after. Terraform needs 1.9 or later (a variable check reads another variable). The release is named in the Terraform variables, not guessed.
+- **Not covered:** a person with deploy rights can still update a running service directly and skip the migration task; closing that needs a cloud permission rule so only the pipeline can update a service. The release names a build label, not the image digest, so the image that runs is not compared with the one approved (F-08 stays partly). Never run against a real account.
+- **Checked:** `tests/test_named_roles.py` (another cell refused, first run), `tests/test_pipeline_checks.py` (a migration task with no gate, or a late gate, fails), the real Terraform passes `check_iac.py`. No screen and no migration.
+
+### DEV-635: a declined handoff's audit entry is tested (GHE-16 TC31)
+
+- **Why:** the decline was already recorded (`handoff.declined`), but no test asserted it, so the row stayed partly.
+- **What:** `tests/test_handoff_decline_audit.py` declines a handoff and reads the audit entry (who, which handoff, outcome) and the kept reason. No product change, no screen, no migration.
+
+### DEV-636: the log scrubber also catches tokens, keys and NHS numbers (GHE-18 E-05)
+
+- **Why:** the scrubber knew only the product's own secret shapes. A signed token, a cloud key, a pasted private key or a patient's NHS number in a log line or exception text would have been kept.
+- **What:** `redact()` now also replaces a signed web token, an AWS access key, a private key block and a ten-digit number that passes the NHS check digit. A ten-digit number that is not an NHS number is left alone.
+- **Not covered:** nothing flags a privacy issue when it catches one; free text with a clinical detail and no known shape is not recognised. No screen, no migration.
+- **Checked:** `tests/test_log_redaction.py`.
+
+### DEV-637: CI fails when a tracked file holds a secret (GHE-18 B-05)
+
+- **Why:** the log scrubber catches a secret that reaches a log, but nothing stopped one reaching the repository, and so every build log.
+- **What:** `scripts/check_secrets.py` (rules in `foundation/secret_scan.py`) reads the tracked files and names the file and line of a cloud key, private key, signed token, partner or webhook secret, or a literal password in a settings or environment file, never the value. A line can be approved with `# not-a-secret: <reason of at least 20 letters>`. New CI step. Code files and the demo seed scripts are not checked for literal passwords, because code names such variables constantly and the seeds set synthetic ones on purpose.
+- **Not covered:** a shape the rules do not know; no security incident is raised; CI output itself is not scrubbed. No screen, no migration.
+- **Checked:** `tests/test_secret_scan.py` (including the whole repository); `python scripts/check_secrets.py` finds 0.
+
+### DEV-638: `migrate` refuses to go backwards by accident (GHE-18 F-06)
+
+- **Why:** migrations only add, so a rollback never needs a step that loses data, but running `migrate <app> <earlier>` by hand could still undo one and drop a column or table with its rows.
+- **What:** `foundation/management/commands/migrate.py` wraps Django's command and refuses any plan that undoes a migration unless `--allow-backwards` is given, then prints what it is undoing. Going forward is unchanged.
+- **Choice made:** the flag is a deliberate, visible act, not a block; there are real cases (a development database) where undoing is wanted.
+- **Not covered:** someone with direct database access can run SQL by hand. No screen, no migration.
+- **Checked:** `tests/test_no_backward_migrate.py`.
+
+### DEV-639: a text already queued is withdrawn when its market is switched off (GHE-16 TC07)
+
+- **Why:** a suspended, expired or unsigned country pack stopped new texts, but a text queued before the change still went out when the worker next ran.
+- **What:** the worker's text job first looks at every customer with a text waiting and cancels those whose country pack no longer switches messaging on (body wiped, number masked, reason `market_off`). A text already handed to the provider cannot be taken back. The stand-in providers send nothing real, so nothing is withdrawn for them.
+- **Not covered:** a text is withdrawn at the next worker run, up to 30 seconds after the change, not at the instant of suspension. No screen, no migration.
+- **Checked:** `tests/test_text_market.py`.
+
+### DEV-640: the second confirmation of a critical identity match is the clinic administrator's (GHE-06 AT-14)
+
+- **Why:** a critical match (twins, a slipped birth date) links two people. It already needed two different people, but any two reviewers qualified, so there was no approving role.
+- **What:** any reviewer may give the first opinion or overrule; the confirmation that links the records must come from the clinic's administrator (R13). The matches page tells another reviewer so and hides the button, and the board says whether you can approve (`can_approve`).
+- **Choice made:** the administrator is the approving role because it is the customer's own highest role. If the specification names another approver, this is one constant to change.
+- **Not covered:** a clinic with a single administrator who also gave the first opinion cannot finish the case; a second person with the role is needed. No migration.
+- **Checked:** `tests/test_identity.py`, `tests/test_identity_merge.py`.
+
+### DEV-641: in-app notices are approved templates too (GHE-16 TC49)
+
+- **Why:** emails and texts had approved wording with named, shape-checked gaps; the notices a patient reads in the app were sentences built in code.
+- **What:** every in-app notice is now a template (`INAPP_TEMPLATES`) with named gaps and a shape for each. A value the template does not name, a missing one, or a wrong shape is refused; names from the data are cleaned before they go in; the templates are on the approval screen's list as `in_app`. No notice is worded anywhere else (a test fails if one is).
+- **Not covered:** in-app templates are listed but not held for sign-off the way emails and texts are, because nothing queues them. Their wording changes only through reviewed code. No migration.
+- **Checked:** `tests/test_inapp_templates.py` and the notice tests.
+
+### DEV-642: quiet hours for a clinic and for a country (GHE-16 TC30)
+
+- **Why:** only a patient could set quiet hours, and only email honoured them.
+- **What:** a reminder waits by the patient's own hours, else the clinic's (set by its administrator on the Settings page, on the clinic's clock), else the hours a signed, current country pack states (new optional pack setting, needs the pack's time zone). Email, text and push all follow it; appointment changes, clinic messages and urgent notices never wait.
+- **Choice made:** the patient's own choice comes first, then the clinic, then the country, so a country rule is a default and not a ban. If a country must forbid night reminders outright, that is a different rule.
+- **Needs a migration:** `trust.0048_organization_quiet_hours`. Packs signed before keep their fingerprint.
+- **Checked:** `tests/test_quiet_hours_levels.py`, `tests/test_email_notices.py`.
+
+### DEV-643: evidence in a country pack has dates (GHE-04 AT-28)
+
+- **Why:** only the pack as a whole had a review date.
+- **What:** a pack may give the day each kind of evidence (legal, DPIA, cyber, clinical) stops being good. The pack stops counting on the earliest of those days and its review date; support gets one incident at 30 days, 7 days and once passed, for each date; evidence already out of date cannot be signed. The packs page has a date field for each kind.
+- **Not covered:** the evidence documents stay in the country's own vault; only the dates are here. No migration.
+- **Checked:** `tests/test_pack_continuity.py`, `tests/test_pack_expiry.py`.
+
+### DEV-644: tests for suspension, rollback and an unreachable backup (GHE-04 AT-19, AT-20, AT-29; GHE-16 TC29)
+
+- **What:** tests that a suspended pack has no way back to signed, that suspending changes no booking already made, that only support or a safety officer can suspend and must say why, and that an escalation whose fallback does not answer stays open and raises one incident. AT-19 and TC29 now count as met.
+- **Found, not fixed:** while a pack is suspended every booking route is switched off, so nobody can cancel or record attendance on work already in flight, and no local continuation person is named. AT-20 and AT-29 stay partly met until that is decided.
+- **Checked:** `tests/test_pack_continuity.py`, `tests/test_backup_contact_unreachable.py`.
+
+### DEV-645: work in flight can be finished while a market is switched off (GHE-04 AT-20, AT-29)
+
+- **Why:** switching booking off refused every booking route, so nobody could cancel a booking already made or record who came, and no one was named to carry the work on.
+- **What:** seeing, cancelling, marking attendance on and adding to a calendar a booking that exists stay possible while booking is off; making, confirming, moving or asking a partner about a booking is still refused (a new booking is checked in the view). The patient's Appointments page and the clinic's stay, with a notice and without the buttons that would start something new. The clinic's dashboard shows how many bookings are asked for and not confirmed and how many are confirmed and to come, with the clinic's urgent contact as the person to carry them on (or says nobody is named).
+- **Choice made:** the clinic's urgent contact is the "local continuation" person, because it is the one contact the clinic already keeps current. If a separate role is wanted, that is a new setting.
+- **Not covered:** a patient asking to cancel a confirmed booking still waits for the clinic to confirm, as before. Referrals and messages are not given this treatment. No migration.
+- **Checked:** `tests/test_pack_continuity.py`, `tests/test_capability_gate.py`.
+
+### DEV-646: emergency access checks the doctor's registration and can be ended early (GHE-06 AT-34, AT-35)
+
+- **Why:** the matrix said emergency access needed an active registration and could be ended early, but the code did neither: a doctor with a lapsed registration could break glass, and the only way an access ended was the hour running out.
+- **What:** where a clinic checks credentials, finding a patient and opening emergency access both need a registration in force (same rule and wording as reviewing a result). A doctor can end their own access from the Emergency access page ("End access now"), and an administrator who judges a use not appropriate ends it at the same moment. Ending is allowed even where the country has switched emergency access off. The care link ends with it, so the next read is refused.
+- **Choice made:** the registration check follows the clinic's existing "check credentials" setting rather than being always on, so clinics that have not turned it on behave as before.
+- **Not covered:** the administrator cannot end an access without judging it; a doctor cannot end someone else's. No migration.
+- **Checked:** `tests/test_emergency_limits.py`, `tests/test_batch9_batch10.py`, browser robot 71.
+
+### DEV-647: an email change can be undone from the old address (GHE-06 AT-02)
+
+- **Why:** the old address was told when a login email changed, but could do nothing about it. Whoever held a stolen session and password could move the account to an address of their own and reset the password from there.
+- **What:** the notice to the old (verified) address now carries a one-time link, valid 7 days. Opening it puts the old address back as verified, signs everyone out, makes the current password unusable and emails a reset link to the old address, because whoever changed the address knew the password. The page is shown by all five apps. Only the latest change can be undone; a second change cancels the first link; a used, expired or wrong link gets the same plain refusal.
+- **Choice made:** the password is locked on undo, not just the address restored, because an attacker who changed the email had the password.
+- **Not covered:** an old address that was never verified is not told and has no link; nothing detects a changed address on its own. One migration, `trust.0049_credential_previous_email`, adds two columns and one choice to `AuthToken.purpose`.
+- **Checked:** `tests/test_email_undo.py`, browser robot 72.
+
+### DEV-648: GHE-04 AT-35 corrected, nothing built
+
+- **Why:** the matrix row said support access has "no purpose or ticket duration", so a build of exactly that was planned.
+- **What was found:** it is already built (DEV-381). A request needs a ticket, a reason, the views wanted and 10, 20 or 30 minutes; the customer's administrator approves; every look is audited; both the platform and the customer's screens show it. `tests/test_support_access.py` has 19 tests on it.
+- **Change:** the row's evidence was out of date, so it is rewritten and the row set to met.
+- **Choice made:** "approved cell" is read as the customer's own tenant and cell, because there is one region (DEV-418) and a grant is stored inside the customer it is for. If a second region is ever added, this row needs the cell named separately.
+- **Not covered:** nothing places Zoiko support staff by country, so GHE-06 AT-29 (overseas support session) stays partly.
+- **Checked:** `tests/test_support_access.py`, `tests/test_matrix_documents.py`.
+
+### DEV-686: a whole-journey indicator, and the accessibility scan feeds the release gate (GHE-18 E-04, H-06)
+
+- **Why:** the indicators counted requests answered. A pod can be up, and the request counts clean, while nobody can sign in. The pretend-user check (DEV-469) already paged on-call after two failures in a row, but its results were not kept, so there was no number to set a target against. And the build's release gate did not wait for the accessibility scan.
+- **What:** every run of the synthetic journey is now stored (`foundation.JourneyRun`: when, passed or not, the step that failed; nothing else) and deleted after 35 days. The error-budget summary has a `journey` figure: runs and failures in 30 days against a proposed target of 99%, the failures by step, and the last run. The Service levels page shows it as "Whole journey". The build's `release-gate` job now needs the `robots` job, which includes robot 10, the WCAG 2.2 AA scan.
+- **Choices made:** the 99% target is a proposal, like the two existing ones. With fewer than 100 runs (about eight hours) there is no verdict. A used-up journey budget is shown but does not hold a release by itself: one failed run in a hundred is a flaky probe as often as an outage, and two in a row already page on-call. The gate is in the build, not in the script a person runs at release time, so a hand deploy is not rechecked for accessibility.
+- **Deployment step:** one migration, `foundation.0016_journey_run`, adds the table (and its grant). The indicator fills only where `ZOIKO_SYNTHETIC_BASE_URL` is set.
+- **Checked:** `tests/test_journey_indicator.py`, `tests/test_error_budget.py`, `tests/test_synthetic_journey.py`, grant and row-level-security tests, browser robot 74.
+
+### DEV-687: a mock partner anyone can run (GHE-13 T-42)
+
+- **Why:** the tests used a fake partner to make signature, timeout, duplicate and mismatch cases, but nothing a partner's developer could run. They could not rehearse against Zoiko, or check their own receiver against Zoiko's signed calls, before certification.
+- **What:** `scripts/mock_partner.py`, standard library only. `send` makes the partner's calls to the partner-events address (good, bad signature, stale, duplicate, mismatch, malformed, oversized) and prints the answer Zoiko should give next to the one it gave, exit 1 on any difference. Everything comes from `--seed` (and `--at` fixes the clock), so a run is repeatable. `serve` is the partner's own address: it checks Zoiko's signature, answers the address check, and behaves by path (`/ok`, `/error`, `/slow` which outlasts Zoiko's five-second wait, `/refuse`). A repeated delivery id with the same body is called a duplicate; with another body it is refused with 409.
+- **Choices made:** a command-line tool, not a hosted server: a hosted sandbox needs its own credentials, tenant and hosting, and this needs none. It is synthetic only, binds to 127.0.0.1, and prints sizes and ids, never a body. The tests check it signs byte for byte as Zoiko does and that each case gets the answer the real endpoint gives, so a change to the signature format or the checking order fails a test instead of quietly leaving the tool wrong.
+- **No screen, no migration, no deploy step:** it is a developer tool.
+- **Checked:** `tests/test_mock_partner.py`, `tests/test_partner_events.py`.
+
+### DEV-688: messages and referrals already open carry on when a market is switched off (GHE-04 AT-20)
+
+- **Why:** when a country pack switched booking off, work already booked could still be seen and cancelled (DEV-645). Messages and referrals had no such rule: every route was shut, so a patient could not read an old reply and a clinic could not close a thread or turn down a referral it could no longer take.
+- **What:** with messaging off, existing threads can be listed, opened, downloaded and closed, and a clinic notice recalled; starting a thread, replying and sending a clinic notice are refused. With referrals off, the sent, received and patient lists, stages, receiving a referral, asking for more information and declining it all work; sending a new referral and accepting one are refused. Refusals say plainly that the feature is not approved for the country.
+- **Choices made:** replying counts as new work, so a clinic cannot answer an open thread while messaging is off: it can only close it. Accepting is taking on new care and is refused; declining and asking never are. Nothing is cancelled automatically. The apps are still told messaging and referrals are off, so they can hide the screens.
+- **No migration, no deploy step.**
+- **Checked:** `tests/test_market_off_messages_referrals.py`, `tests/test_capability_gate.py`, browser robot 75.
+
+### DEV-689: the operations rows that said "nothing exists" are corrected, and the start-up pack check is in the deploy (GHE-18 A-01, B-10, H-04)
+
+- **Why:** thirteen GHE-18 rows still read "there is no build pipeline, no backups, no infrastructure-as-code in this project yet". That has not been true for weeks: there are Terraform files for two clouds, a release gate, a restore check, a recovery drill, a key-service health check and a per-currency ledger.
+- **What:** each row now says what exists and what does not. A-01, B-10 and H-04 move from not built to partly. The other ten stay not built, with a plain statement of what is missing: regional cells and failover, canaries, capacity tests, a measured recovery-point gap, a check of deployed infrastructure against the code.
+- **One code change:** the start-up pack check (`manage.py pack_check`, DEV-489) existed but nothing ran it. Both deploy tasks now run it after migrating, and the infrastructure check fails the build if one does not. A deploy now stops when a signed country pack was changed after signing.
+- **Not done:** the regional-cell, failover, canary and capacity rows need real cloud infrastructure and are left as they are.
+- **No migration.** Deploy step: none beyond running the next release; the new check passes when there are no packs or all are intact.
+- **Checked:** `tests/test_pipeline_checks.py`, `tests/test_pack_drift.py`, `scripts/check_iac.py`.
+
+### DEV-690: a critical result is not alerted to a doctor who may no longer review it (GHE-06 AT-37); two workflow rows corrected (WF-T45, WF-T47)
+
+- **Why:** a doctor whose registration had run out or been withdrawn could not review a result, but the alert that a result was critical still went to them as if they could. The clinic was not told to reach someone else, so a critical result could sit with a person who could not act on it.
+- **What:** the critical-result alert (first and reminder) now treats a doctor whose registration is not in force, where the clinic checks registrations, the same as one who has left: no email, text or push goes to them, and the clinic's staff see that they must reach the doctor another way. Anyone who is not a doctor, and any clinic that does not check registrations, is unchanged.
+- **Two rows corrected, no code:** WF-T45 and WF-T47 said nothing set the "reconciling" state and nothing fed held messages into the engine. Both were built and tested (partner outcome-unknown messages; held messages; the outbox's ten-try quarantine).
+- **Not done:** GHE-06 AT-38 (an outside sign-in provider down during urgent care) waits on a clinical-safety decision about an urgent-care mode and about staff at customers that require organization sign-in.
+- **No migration, no deploy step.**
+- **Checked:** `tests/test_critical_lapsed_registration.py`, `tests/test_departures.py`, `tests/test_critical_reminder.py`, `tests/test_safety_gaps.py`.
+
+### DEV-691: turning texts off stops an update text already waiting (GHE-16 TC37); three comms rows corrected (TC09, TC25, TC26)
+
+- **What:** turning text updates off now cancels any `patient_update` text still waiting for the patient's own number, as turning email updates off already did for email: the body is wiped, the number masked and the change audited (`comms.queued_texts_cancelled`). Other kinds of text, other numbers and texts already being sent are untouched. `cancel_texts_to` takes an optional kind for this.
+- **Three rows corrected, no code:** TC09 (texts go only to a number the patient proved), TC25 and TC26 (a receipt or an opened result is never evidence of a clinical step or review) said there was no phone channel, adapter or results. All three exist and are tested.
+- **No migration, no deploy step. No new screen:** the switch already exists in the patient's notice settings; only what it stops changed.
+- **Checked:** `tests/test_text_preference_change.py`, `tests/test_texts.py`, `tests/test_email_notices.py`, `tests/test_contact_problems.py`.
+
+### DEV-692: GHE-08 safety sweep, five rows corrected and one run-time test added (AT03, AT04, AT29, AT39, AT53)
+
+- **What:** the sweep checked all 21 "partly" rows against the code. Five were stale and are now met. AT03 and AT04 said nothing checks the market at run time; the capability gate does, and a new test shows an expired pack switches features off for the same request that worked before. AT29, AT39 and AT53 said there were no incidents, no decommissioning and no feature activation to record; all three exist and are tested.
+- **Left as they are:** AT02 (marketing claims are not recorded), AT05, AT06, AT07, AT08, AT18 (no manufacturer or care-operator register, no patient-population model, no signature check on attestations), AT20, AT21, AT26, AT35, AT36, AT42, AT43, AT45, AT46, AT54. Each still names something not built, or a decision the safety officer has to make.
+- **No migration, no deploy step, no new screen.**
+- **Checked:** `tests/test_capability_gate.py` (18 passed), matrix and traceability checks.
+
+### DEV-693: GHE-13 partner-API sweep, ten rows corrected to met (T-26, T-35, T-36, T-41, T-49, T-51, T-56, T-58, T-60, T-63)
+
+- **What:** the sweep checked all 28 rows not yet met against the code. Ten said something was not built (an HL7 acknowledgement handler, lab-order reconciliation, audit origin and source evidence, regional and safety rate limits, an offboarding workflow, a manual reconciliation screen's guards, partner messages feeding the workflow engine, a sandbox). All ten were built later, with tests, and the evidence had never been updated.
+- **Left as they are:** T-02, T-09, T-11, T-16, T-31, T-37, T-39, T-44, T-46, T-47, T-48, T-50, T-52, T-59, T-61, T-64 (partly: no approved topic review, no own OAuth flow, no source versions, no use-case or contract binding, no independent partner proof, and so on) and T-28, T-40 (no imaging, one region).
+- **No code, no migration, no deploy step, no new screen.**
+- **Checked:** matrix and traceability checks.
+
+### DEV-695: GHE-04 sweep, two rows now met (AT-08, AT-26) and one corrected (AT-33)
+
+- **What:** the 13 rows not yet met were checked against the code. AT-08 said no signatures existed; every pack carries one, a tampered or hand-signed pack switches nothing on, and a server refuses to start with one (DEV-489, DEV-689). AT-26 already had its tests named and nothing missing. AT-33 said the apps are English only; they have a language picker and the screens are ready for more, but no other language is approved, so it stays partly.
+- **Left as they are:** AT-03 (no subnational rules), AT-04 (no licence record), AT-06 (no deployed model), AT-09 (no cell mapping), AT-24, AT-30, AT-31 (no global registry, other controlling entities or cells), and AT-18, AT-23, AT-32 (no global control plane, cross-jurisdiction transfers or regional restore).
+- **No code, no migration, no deploy step, no new screen.**
+- **Checked:** matrix and traceability checks.
+
+### DEV-696: GHE-12 and GHE-06 sweep, two workflow rows now met (WF-T29, WF-T44)
+
+- **What:** every row not yet met in both specifications was checked against the code. WF-T29 and WF-T44 said nothing connects partner messages to the workflow engine, so a forged or repeated message cannot be shown to do nothing. Partner messages have since been connected (DEV-131 onward) and both cases are tested.
+- **Left as they are:** WF-T50, WF-T51, WF-T56, WF-T58, WF-T49 and WF-T52 (one region, no failover); GHE-06 AT-10, AT-24, AT-29, AT-30, AT-32 and AT-38 (no probabilistic score, no OAuth, no staff placement by country, no cross-cell referral, one region, a clinical-safety decision).
+- **No code, no migration, no deploy step, no new screen.**
+- **Checked:** matrix and traceability checks.
+
+### DEV-697: three more GHE-12 rows now met (WF-T02, WF-T26, WF-T33)
+
+- **What:** DEV-696 left these three as gaps without finding their tests. A clinical template is not published without a timer chasing each clinical step and an approved safety plan (DEV-498); a safety obligation whose owner has left goes to the administrator (DEV-500); a tampered live workflow raises one safety incident (DEV-497). All three were built and tested; the evidence said otherwise.
+- **No code, no migration, no deploy step, no new screen.**
+- **Checked:** matrix and traceability checks.
+
+### DEV-698: GHE-16 sweep, two rows now met (TC39, TC63)
+
+- **What:** the 12 rows not yet met were checked against the code. TC39 said printed letters, large print, easy read and a phone channel were not built; the letter (large print or easy read), the interpreter and braille flags and the text channel all exist and are tested (DEV-620). Braille and interpreters are flagged for a person to arrange, by choice: Zoiko uses no outside supplier. TC63 had no test named; suspending a pack stops texts and withdraws one already queued, and emails are queued only while the market is on.
+- **Left as they are:** TC02, TC03, TC06, TC08, TC48 (one region, no cell, no analytics plane), TC05 (templates, not a content classification), TC33 and TC34 (a person on a real phone and a real screen reader must still try), TC35 (no approved right-to-left wording yet), TC52 (no tracing tool), TC53 (no separate message-evidence feature), TC57 (Zoiko sending its own request to a partner).
+- **No code, no migration, no deploy step, no new screen.**
+- **Checked:** matrix and traceability checks.
+
+### DEV-699: two more GHE-08 rows now met (AT36, AT42)
+
+- **What:** AT42 said the readiness register records a decision and stops no real release; the deploy job runs the release gate before it migrates, and a refusal stops the deploy (DEV-634). AT36 said packs are checked only when read; the deploy task now also runs the pack check (DEV-689), so a modified pack stops the start.
+- **No code, no migration, no deploy step, no new screen.**
+- **Checked:** matrix and traceability checks.
+
+### DEV-700: an offline copy of the runbooks and on-call contacts (GHE-18 G-05)
+
+- **What:** `scripts/export_runbooks.py` writes every runbook the README lists, with the date and commit, and the team's own contacts file when one is given, into one plain-text file to keep on each on-call laptop and printed. A new runbook, 11 "Cloud console down", says how to keep and use it. A runbook missing from the README or from disk, or a named contacts file that is not there, is an error, not a quiet gap.
+- **Contacts stay out of the repository.** Names, phone numbers and the cloud account details are the team's own file; nothing in the repository holds them, and it must never be committed.
+- **G-05 stays partly:** nothing checks that someone actually holds a current copy.
+- **No migration, no deploy step, no new screen** (a script and a document).
+- **Checked:** `tests/test_offline_runbooks.py`, matrix and traceability checks.
+
+### DEV-701: an approved statement can limit a capability to doctors of named specialties (GHE-08 AT07)
+
+- **What:** an intended-purpose statement can now list up to ten specialties (2 to 60 characters each, case ignored). Once such a statement is approved, a DOCTOR may use the capability only while they hold a specialty of one of those names that a clinic administrator has checked and that has not expired; a specialty only written down, expired or named differently counts for nothing. Everyone who is not a doctor is limited by the roles list alone, as before. The check is in the same place as the roles check, so it covers every route of the capability, in enforce, report and off modes.
+- **Screen:** the safety officer's "Propose a statement" form has a "Doctor specialties (optional)" field (comma-separated) and the list says "Doctors need: ..." (browser robot 76, checked at 320 pixels).
+- **Migration:** `safety.0007_intendedpurpose_allowed_specialties` adds one list column with an empty default, so every existing statement keeps no limit. No other deploy step.
+- **Chosen:** the match is on the specialty's title, case-insensitive, because that is what the clinic administrator checks; there is no list of approved specialty names yet.
+- **AT07 stays partly:** patient population (for example an age range) is not modelled.
+- **Checked:** `tests/test_intended_specialties.py`, `test_intended_users.py`, `test_purposes.py`, `test_capability_gate.py`, matrix and traceability checks.
+
+### DEV-702: an approved statement can limit a capability to patients of an age range (GHE-08 AT07)
+
+- **What:** an intended-purpose statement can now state the youngest and the oldest patient age, in whole years (0 to 120; the lowest may not pass the highest; either may be left empty). Once such a statement is approved, a patient who is outside the range, or whose birth date is not on their profile, cannot use the capability for themselves: the request is refused as not allowed. The ends count. Doctors and staff are not limited by it; they are limited by the roles and specialties of the same statement. The check is in the same place as those two, so it covers every route of the capability and follows the enforce, report and off modes.
+- **Screen:** the safety officer's "Propose a statement" form has "Youngest patient" and "Oldest patient" fields with a hint, and the list says "Patients aged 16 to 65." (browser robot 76, checked at 320 pixels).
+- **Chosen:** a patient with no birth date on record is refused where a limit is stated, because an unknown age cannot be shown to be inside it (fail closed). With no limit stated nothing changes.
+- **Not done:** a clinician acting on a patient is not checked against that patient's age: the market-gated routes do not name the patient, so it would need a per-route lookup. AT07 stays partly for that reason.
+- **Migration:** `safety.0008_intendedpurpose_age_limits` adds two nullable whole-number columns, so every existing statement keeps no limit. No other deploy step.
+- **Checked:** `tests/test_intended_population.py`, `test_intended_specialties.py`, `test_intended_users.py`, `test_purposes.py`, `test_capability_gate.py`, OpenAPI, matrix and traceability checks (95 passed), ruff, mypy and the import rules.
+
+### DEV-703: a regulated statement must name a legal manufacturer from a register (GHE-08 AT05)
+
+- **What:** there is now a register of legal manufacturers, kept by the safety officers on the platform. A statement classed as regulated can be approved only when the manufacturer it names matches an active entry (case and spacing ignored); otherwise the approval is refused. Only a safety officer adds a name or takes one off. Taking one off stops new approvals and leaves statements already approved as they are. Both actions are audited.
+- **Screen:** the Intended purposes page has a "Legal manufacturers" card (list, "taken off" marker, add form and "Take off" button for safety officers only), and the manufacturer field on the statement form suggests names from the list (browser robot 77, checked at 320 pixels).
+- **Choice made:** the register holds names a person has checked against the manufacturer's own record outside the product. It is not a link to any national register, so AT05 stays partly.
+- **Migration:** `safety.0009_legalmanufacturer` creates the table with tenant row protection. Statements already approved are not rechecked.
+- **Checked:** `tests/test_manufacturers.py`, `test_purposes.py`, `test_intended_population.py`, `test_intended_specialties.py`, `test_intended_users.py`, `test_capability_gate.py`, `test_db_grants.py`, OpenAPI, matrix and traceability checks (135 passed, plus the one test corrected below), ruff, mypy and the import rules.
+
+### DEV-704: the patient age limit also holds when someone else acts for the patient (GHE-08 AT07)
+
+- **What:** an approved statement's age range was applied only to a patient using a capability for themselves. It is now also checked, for the patient the request is about, when a booking, a message thread, a referral, a lab order or a partner record request is started, and when a referral is accepted. That covers a doctor, a guardian and the clinic acting for a patient. A patient outside the range, or with no birth date on record, is refused (policy denied); with no limit stated, or with pack checking set to off, nothing changes. In report mode it is logged and let through, like the rest of the gate.
+- **Chosen:** the check comes after the usual permission check, so someone who may not act for the patient learns nothing about their age. Only starting something new is checked: a referral already open can still be questioned or declined, and what already exists can still be read and settled.
+- **Screen:** none new. The refusal reaches the existing screens as the usual "not allowed" message; the age fields are the ones from DEV-702 (browser robot 76).
+- **Not done:** agreeing to share a record with a partner (the second step of a record request) is not re-checked, since it settles something already started. No other population trait (a condition, say) is modelled, so AT07 stays partly.
+- **No migration.** No API shape changes, so the OpenAPI snapshot is unchanged.
+- **Checked:** `tests/test_intended_population_clinicians.py`, `test_intended_population.py`, `test_intended_specialties.py`, `test_capability_gate.py`, `test_market_off_messages_referrals.py`, `test_referral.py`, `test_messaging.py`, `test_pack_continuity.py`, matrix checks (115 passed), mypy and the import rules.
+
+### DEV-705: a capability approved for adults only cannot be used for a child through a guardian (GHE-08 AT08)
+
+- **What:** a statement with a lowest age (for example 18) now stops a guardian starting a booking, a message thread or a waiting-list place for a child under it, using the check from DEV-704. A statement that covers children (a highest age of 17, say) lets the same guardian through. The waiting list is now checked too, like the other places that name a patient.
+- **Changed in the gate:** the age limit used to be applied to a patient's own age on the gated routes, and a guardian signs in as a patient too. An adult guardian would therefore have been refused a "minors only" capability, and one with no birth date refused an "adults only" one, before the child was even looked at. A guardian (R02) is no longer judged by their own age on those routes; what they start for someone is judged by that person's age in the view.
+- **Chosen:** AT08 is marked met on the strength of starting something new being blocked. A child's booking or message that already exists is not stopped when a limit is added later, as for every other limit.
+- **Screen:** none new. The refusal shows as the usual "not allowed" message (the age fields are from DEV-702, browser robot 76).
+- **No migration; no API shape change.**
+- **Checked:** `tests/test_minors_through_a_guardian.py`, `test_intended_population.py`, `test_intended_population_clinicians.py`, `test_capability_gate.py`, `test_guardian_scope.py`, `test_family.py`, `test_attention.py`, matrix checks (122 passed), ruff, mypy.
+
+### DEV-706: GHE-08 AT35 (a rollback cannot reinstate a retired feature) recorded as met
+
+- **What:** nothing was built. The row still said "partly" and mentioned only the suspended-pack rule, although a retired statement already vetoes every release that carries its capability and switches it off in the market (DEV-491, DEV-612), with tests for both. I checked the code and ran `test_retired_feature.py` and `test_packs.py` (58 passed) before changing the row.
+- **Not covered:** nothing a rollback could reach is left out, so the row is met. A feature that was never approved and then withdrawn as a proposal is not a retired feature, and the tests say so.
+- **No migration, no screen, no code change.**
+
+### DEV-707: a statement can require a registered care operator before it is approved (GHE-08 AT06)
+
+- **What:** a statement can now be marked "used only with a care operator" (the clinical service responsible for the patients who use the capability), and must then name one. It can be approved only when that name matches an active entry on a new register of care operators (case and spacing ignored); otherwise approval is refused. Only a safety officer adds or takes off a name. Taking one off stops new approvals and leaves statements already approved as they are. Both actions are audited. A statement not marked as needing one is not held by the register.
+- **Screen:** the Intended purposes page has a "Care operators" card (list, "taken off" marker, add form and "Take off" button for safety officers only), and the statement form has a tick box that asks for the operator's name, with the register's names suggested (browser robot 78, checked at 320 pixels).
+- **Choice made:** "when required" is the safety officer's choice for each statement. The matrix does not say which capabilities or countries require an operator, and inventing a list of them in code would be guessing. If a country's rules should decide it, that is a later change to the pack.
+- **Not a national register:** like DEV-703, the register is names a person has checked outside the product, so AT06 stays partly.
+- **Migration:** `safety.0010_careoperator` creates the table with tenant row protection and adds two columns to statements (not required, no name), so every existing statement is unchanged. Apply it with the backend restart.
+- **Checked:** `tests/test_care_operators.py`, `test_manufacturers.py`, `test_purposes.py`, `test_capability_gate.py`, `test_db_grants.py`, `test_rls.py`, OpenAPI, consumer contract and matrix checks (144 passed), ruff, mypy, the import rules and `makemigrations --check`.
+
+### DEV-708: GHE-08 AT21 (an unresolved escalation raises an incident) recorded as met
+
+- **What:** nothing was built. The row still said the incident register was "separate" from escalations, although DEV-486 already opens a platform safety incident while any escalation has waited an hour for a person, with tests. I read `orchestration/unresolved.py` and ran `test_unresolved_escalations.py` and `test_backup_contact_unreachable.py` (7 passed) before changing the row.
+- **What "unavailable route" means here:** the named person and the fallback cannot be reached, so the escalation waits. A booking system that is down is a different case (AT26) and stays partly.
+- **No migration, no screen, no code change.**
+
+### DEV-709: a sweep of the GHE-13 and GHE-16 rows still marked partly
+
+- **What:** nothing was built. I read the open rows of GHE-13 and GHE-16 against the code and the tests, as for DEV-693 to 699. Two rows were out of date.
+- **GHE-16 TC05 (no care detail can go out by text): now met.** A text can only be built from two approved templates with strictly checked values; anything else is refused (`test_texts.py`). The old row held it back because content is not sorted into classes, but the rule holds by what can be sent.
+- **GHE-13 T-46 (a failed privacy or country pack check blocks production use): evidence corrected, still partly.** It said a partner has no certification stages, which stopped being true with DEV-230. A booking partner now needs a signed pack and a live interface. Laboratories and pharmacies are held by their go-live checklist, not by the pack, so the row stays partly.
+- **Left as they are:** the rows that need a region, a second cell, imaging, payers, signatures on attestations, tracing tools, a translator's approved wording, a real phone or a screen reader. None can be shown by code alone.
+- **No migration, no screen, no code change.**
+
+### DEV-710: a code review of the age-limit and register work (DEV-701 to DEV-707)
+
+- **What:** a medium-depth review of the changes from this stretch found five points. Two were real and are fixed, one is a trade-off recorded here, one is housekeeping, and one was wrong.
+- **Fixed:** a care-operator name sent without the tick (left behind when the box is unticked) was stored and shown; it is now dropped, with a test. The held-back restore-drill workflow carried the DEV-704 label that the age check uses; the label is removed.
+- **Kept as is (a trade-off):** a guardian (R02) is not judged by their own age on the gated routes (DEV-705), and this also applies to a patient who is a guardian. What they start for anyone, themselves included, is checked against that person's age in the view, so the loophole is limited to routes that start nothing (browsing times, for example). If a route that starts something is added later, it must call `require_patient_age`.
+- **Not a fault:** accepting a referral is checked only for the exact value `accepted`, but the referral rules accept no other spelling, so nothing can slip past.
+- **Housekeeping, not code:** the local-only `docker-compose.override.yml` stays out of every commit.
+- **Checked:** `test_care_operators.py`, `test_purposes.py`, `test_manufacturers.py` (42 passed), ruff and mypy.
+
+### DEV-711 to DEV-713: the full browser-robot run and what it found
+
+- **What:** all 176 browser robot tests were run, one after another, against the development stack with every migration applied (including `safety.0010`). 168 passed and 6 failed; none of the failures came from this stretch's code changes.
+- **Fixed (robots):** robot 09 (insurance sharing) and robots 02 and 03 (booking) called the API for the test patient without naming which person. That patient can now reach three people (two family links added by hand in the development database), so the API correctly asks which. The robots' helper now says the patient's own person (`ownPerson` in `frontend/e2e/helpers.ts`).
+- **Fixed (development database only):** robot 19 (a lab adds a colleague) failed because the development database still carried a migration from an older branch, `trust.0049_credential_previous_email`, which left `trust_credential.previous_email` as NOT NULL with no default. Creating any new login failed, and the failure was reported as "login already exists". The column is unused by the code, so its NOT NULL rule was dropped in the development database; nothing in the repository changed. A fresh database (CI, a new machine) never had the column.
+- **Not a fault (your data):** robot 11 (direct sign-in links) fails for the four plain demo accounts because in the development database their logins are no longer the `example.org` addresses the launcher page uses (the clinic administrator, patient and doctor now sign in with other addresses), so the launcher's links cannot match them. Nothing was changed; the launcher's list would need to follow the accounts.
+- **Left as it is:** one moderate finding in the operations app's dev tools (`semver` 6.3.1, build time only). Fixing it changes a lock file.
+- **No migration, no screen change.**
+
+### DEV-714 to DEV-716: committing the work in order, and a local run of the restore drill
+
+- **What:** nothing was built. The uncommitted work was split into separate commits (patches checked to apply in order and to end at the working files), and the backup-and-restore drill was run on the development machine.
+- **Restore drill result:** the restore itself passes every check (the backup restores without errors, each customer's audit chain checks out, no key is missing, the queued work and the workflow history match). The drill still reports FAILED, because the live database changes during the 6-second backup. The cause is on the development machine: signed-in browser sessions for three demo accounts (a doctor, a patient and a clinic administrator) keep asking the server for their pages, about 70 access-check records every 45 seconds. Closing those tabs gives the quiet database the drill needs.
+- **Held-back weekly workflow:** it now stops the background worker before the drill, since the worker also writes while it runs. It has not run on GitHub yet.
+- **No migration, no screen, no code change.**
+
+### DEV-719: a live pharmacy needs its local licence seen before it gets a secret (GHE-13 T-31)
+
+- **Why:** a pharmacy could go live once identity, contract, security and sandbox checks were recorded, without anyone having seen its licence from the regulator.
+- **What:** a partner that may send pharmacy messages and is going live has a fifth check, "licence", recorded by a support person with a note, like the other four. The customer cannot be given the secret until it is recorded. A laboratory, and any sandbox key, has no such check (asking to record it gives "not found"). The platform "Partner checks" page shows a "Local licence" row only for such a pharmacy; the customer's Partners page and the partner's own Keys page list it only when it applies.
+- **Choice made:** only pharmacies need the licence (the kinds are one list, easy to extend). Payers are not covered yet.
+- **Checked:** `tests/test_partner_checklist.py` plus every test file that records checks (120 passed); robot 79 (stubbed page, axe, 320 px, no sideways scroll) and robot 19.
+- **No migration.**
+
+### DEV-720: matrix corrections (GHE-13 T-61, T-48, T-59, T-31)
+
+- **What:** T-61 is Met: tests already show an employer or payer cannot ask for, or be sent, a person's events. T-48 and T-59 evidence was stale (a changed way of signing in is already caught; a text alert to the doctor's own proved number already exists). T-31 names the new licence check. All four rows other than T-61 stay Partly.
+- **No code, no migration, no screen change.**
+
+### DEV-721: three matrix rows tested and reworded (GHE-13 T-31, GHE-06 AT-30, GHE-04 AT-04)
+
+- **T-31 is Met:** a live pharmacy needs its licence seen (DEV-719), and a payer cannot go live at all (only laboratory, pharmacy and booking partners can). The payer case is now in the existing "other kinds wait" test.
+- **AT-30 stays Partly, but was marked Not built wrongly:** a referral needs a care relationship and cannot cross customers (a referral across customers does not exist), so there is no source consent to check.
+- **AT-04 stays Partly:** a new test shows a pack without its legal evidence cannot be checked, so a regulated service stays closed. The licence or legal entity itself is not recorded in the platform, by design (it stays in the market's own vault).
+- **Choice made:** we did not add a legal-entity field to the pack; it would duplicate the vault. Say if you want one.
+- **No code, no migration, no screen change.**
+
+### DEV-722: three matrix rows found already built (GHE-08 AT54, GHE-13 T-48 and T-39)
+
+- **What:** the rows said a requalification event, an automated compatibility check, a time limit on held requests and a disconnect of one partner were missing. All four were built earlier (DEV-619, DEV-612, DEV-610) and tested; the rows had not been updated. Evidence now names the tests; all three become Met.
+- **Left open on AT54:** requalifying an AI permit, and recording a pack revalidation automatically when a revision is signed.
+- **No code, no migration, no screen change.** Nothing was built because nothing was missing.
+
+### DEV-723: a statement records its marketing claim, and a changed claim needs two reviewers (GHE-08 AT02)
+
+- **Why:** a changed marketing claim should trigger the same review as a changed class, but claims were not recorded anywhere.
+- **What:** `IntendedPurpose.marketing_claim` (optional text, 5 to 300 characters, no control characters). A new version whose claim differs from the approved version's is flagged `reclassifies`, so it needs two different safety officers, neither its author, and the old version stays in force until then. The platform Intended purposes page has a "Marketing claim (if any)" field, shows the claim on each row, and the review notice now says "classed as or claims".
+- **Choice made:** only a difference from the approved version counts; the same claim again is an ordinary one-reviewer change. Clearing a claim also counts as a change.
+- **Migration:** `safety 0011_marketing_claim` (one new column with an empty default; depends on `safety 0010`). Not yet applied to the development database; the backend needs a restart after `migrate`.
+- **Checked:** `tests/test_purposes.py` (two new tests), readiness, OpenAPI snapshot (one new field), consumer contract; browser robot 80 (stubbed page, axe, 320 px, no sideways scroll) and robots 76 and 78.
+
+### DEV-724: GHE-13 T-44 and T-59 closed (matrix only)
+
+- **T-44:** already built in DEV-611 (regions, use cases and contract are part of the certification). The row had not been updated. Now Met.
+- **T-59, lead decision:** the "approved urgent channel" is Zoiko's own set (red mark, email, text, push, with a watched fallback and a reminder), not a list each clinic edits. A partner can never send or replace it. So the row is Met without a per-clinic list. If a clinic should choose its own channels, that is a new feature.
+- **No code, no migration, no screen change.**
+
+### DEV-725: GHE-18 E-05 corrected (matrix only)
+
+- **What:** the row said the scrubber did not flag a privacy issue when it caught something. It does: DEV-625 counts each catch by kind and opens one security incident, tested in `test_leaked_secrets.py`. The row now says so and is Met; the limit (free text of an unknown shape passes) is stated in it.
+- **Looked at and left alone:** B-03 (the release gate already fails on a missing bill of materials; checking an image signature needs a registry and signing keys that do not exist yet) and D-01 (detecting a backup that never ran is a cloud monitoring policy that cannot be tried without a real Cloud SQL instance, and `terraform` is not available here to validate it).
+- **No code, no migration, no screen change.**
+
+### DEV-726: restore the approved version of a country pack that drifted (GHE-18 F-02)
+
+- **Why:** when a signed pack was changed after signing, its features were switched off and support was told, but the way back was to retype the approved content or have two people sign again; the database kept no copy of what was approved.
+- **What:** `jurisdiction.SignedPackCopy` (migration `jurisdiction 0005`, row-level security on) keeps the manifest and signature of each revision as it is signed. A copy is also kept, by the 15-minute drift check, for a valid signed pack that was signed before copies existed. `POST platform/packs/{id}/restore` (support, or a safety officer): allowed only for a signed pack that no longer matches its signature; it puts the kept content and signature back only if the copy's own signature verifies under the key in use, then audits `jurisdiction.restored_approved_version`. Otherwise it answers 409 (nothing drifted) or 422 (`no_approved_copy`, `approved_copy_not_valid`). Nothing is ever signed again by this step, so it cannot approve new content. The Country packs page shows a notice and a "Restore approved version" button for such a pack, and the drift incident text points to it.
+- **Choices made:** it is a one-step manual action, not automatic: restoring by itself every 15 minutes could hide a real tampering from the people who should look. If the cause is a server holding another signing key, the restore is refused (the copy cannot verify either) and the key must be fixed.
+- **Migration:** `jurisdiction 0005_signedpackcopy` (a new table). Not applied to the development database; the backend needs `migrate` and a restart.
+- **Checked:** `tests/test_pack_restore.py` (6), `test_pack_drift.py`, `test_packs.py`; migrations check, mypy, ruff; robot 81 (stubbed page, axe, 320 px, no sideways scroll) and robot 56.
+
+### DEV-727: sweep of the remaining GHE-04, GHE-12 and GHE-16 "partly" rows (no change)
+
+- **What:** every remaining "partly" row in these three matrices was read against the code and tests. None is stale. Each one waits on something that does not exist yet (regions or cells, a deployed model, a global registry, subnational rules, a receiving organization's own approval) or on a person trying it (a screen reader, a real phone).
+- **No code, no migration, no screen change, no row changed.**

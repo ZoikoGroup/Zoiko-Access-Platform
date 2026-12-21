@@ -1,4 +1,4 @@
-"""An unsigned reviewer attestation is rejected (GHE-08 AT18, DEV-706).
+"""An unsigned reviewer attestation is rejected (GHE-08 AT18, DEV-749).
 
 Zoiko signs a clinical review's attestation for the signed-in reviewer with a key kept outside the
 database. A caller cannot send a signature, and a review step without a valid one, even one

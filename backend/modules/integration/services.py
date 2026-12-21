@@ -57,7 +57,7 @@ RECEIVER_FAMILIES: dict[str, tuple[str, ...]] = {
     "clinic_system": FAMILIES,
     "employer": ("professional.", "slot."),
     "payer": ("professional.", "slot."),
-    # DEV-712 (WF-T27): a partner's own address, tied to its key: only news of workflows that key
+    # DEV-755 (WF-T27): a partner's own address, tied to its key: only news of workflows that key
     # acted on, by reference. No clinic family is ever sent to a partner this way.
     "partner": ("partner_workflow.",),
 }
@@ -175,7 +175,7 @@ def create_endpoint(
     if not isinstance(receiver_kind, str) or receiver_kind not in RECEIVER_FAMILIES:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["receiver_kind"])
     chosen = _clean_topics(topics, receiver_kind)
-    partner_ref = _partner_key(receiver_kind, partner_client)            # DEV-712
+    partner_ref = _partner_key(receiver_kind, partner_client)            # DEV-755
     try:
         check_url_shape(url)
     except UnsafeTarget as exc:
@@ -204,7 +204,7 @@ def create_endpoint(
 
 
 def _partner_key(receiver_kind: str, partner_client: Any) -> str:
-    """DEV-712: a partner address names one of this customer's partner keys that is not revoked;
+    """DEV-755: a partner address names one of this customer's partner keys that is not revoked;
     no other kind of address may name one."""
     if receiver_kind != "partner":
         if partner_client:
@@ -219,7 +219,7 @@ def _partner_key(receiver_kind: str, partner_client: Any) -> str:
 
 
 def partner_keys_among(refs: set[str]) -> set[str]:
-    """Which of these actor references are this customer's partner keys (DEV-712)."""
+    """Which of these actor references are this customer's partner keys (DEV-755)."""
     from .models import PartnerClient
 
     if not refs:
@@ -421,7 +421,7 @@ def enqueue(event: PublishedEvent) -> None:
         if ep.receiver_kind == "partner" and (
                 not ep.partner_client_ref
                 or event.payload.get("partner_client_ref") != ep.partner_client_ref):
-            continue                                   # DEV-712: only that partner's own news
+            continue                                   # DEV-755: only that partner's own news
         WebhookDelivery.objects.get_or_create(
             endpoint=ep, event_id=event.event_id,
             defaults={"event_type": event.event_type, "body": body, "next_attempt_at": now,

@@ -237,17 +237,38 @@ def queue_text(*, kind: str, to_number: str, template: str,
         content_digest=hashlib.sha256(f"{template}\n{body}".encode()).hexdigest())
 
 
-def cancel_texts_to(to_number: str) -> int:
+MARKET_OFF = "market_off"       # last_error of a text withdrawn because its market was switched off
+
+
+def withdraw_waiting_for(tenant_ids: set[Any]) -> int:
+    """Cancel every text still waiting for these customers (GHE-16 TC07, DEV-639): the country pack
+    that let them go has been suspended, has expired or is gone, so nothing queued before may be
+    sent now. The body is wiped and the number masked, as after a send; one already handed to the
+    provider cannot be taken back. Returns how many were stopped."""
+    stopped = 0
+    with transaction.atomic():
+        for row in QueuedText.objects.select_for_update(skip_locked=True).filter(
+                tenant_id__in=tenant_ids, state__in=[MailState.QUEUED, MailState.HELD]):
+            row.state, row.last_error, row.body = MailState.CANCELLED, MARKET_OFF, ""
+            row.to_number, row.locked_until = mask_number(row.to_number), None
+            row.save(update_fields=["state", "last_error", "body", "to_number", "locked_until",
+                                    "updated_at"])
+            stopped += 1
+    return stopped
+
+
+def cancel_texts_to(to_number: str, kind: str = "") -> int:
     """Cancel every text still waiting for this number (GHE-16 TC15/TC46): the number reaches the
     wrong person, so nothing queued for it may go, and nothing is resent automatically. One already
     being sent cannot be taken back, but it is never tried again (DEV-587). The body is wiped and
     the number masked, as after a send; the content fingerprint stays as evidence. Returns how many
-    were stopped before sending."""
+    were stopped before sending. With a `kind`, only texts of that kind are stopped (a person
+    turning one kind off, TC37)."""
     number = (to_number or "").replace(" ", "")
     if not number:
         return 0
     gone = {"state": MailState.CANCELLED, "body": "", "to_number": mask_number(number)}
-    rows = QueuedText.objects.filter(to_number=number)
+    rows = QueuedText.objects.filter(to_number=number, **({"kind": kind} if kind else {}))
     stopped = rows.filter(state__in=[MailState.QUEUED, MailState.HELD]).update(**gone)
     rows.filter(state=MailState.SENDING).update(locked_until=None, **gone)
     return stopped

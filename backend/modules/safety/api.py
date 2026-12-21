@@ -3,6 +3,9 @@
 This is the ONLY module other domain modules may import from `modules.safety`.
 """
 
+from .care_operators import add as add_care_operator
+from .care_operators import list_all as list_care_operators
+from .care_operators import retire as retire_care_operator
 from .controls import (
     control_in_force,
     controls_of,
@@ -14,16 +17,21 @@ from .controls import (
 from .controls import propose as propose_control
 from .controls import verify as verify_control
 from .controls import withdraw as withdraw_control
+from .manufacturers import add as add_manufacturer
+from .manufacturers import list_all as list_manufacturers
+from .manufacturers import retire as retire_manufacturer
 from .purposes import (
-    approve as approve_purpose,
-)
-from .purposes import (
+    age_limits_of,
     list_purposes,
     missing_for,
     missing_recovery_for,
     propose,
     retired_for,
+    specialties_of,
     users_of,
+)
+from .purposes import (
+    approve as approve_purpose,
 )
 from .purposes import (
     retire as retire_purpose,
@@ -44,9 +52,10 @@ __all__ = [
     "control_in_force", "verified_controls",
     "controls_of", "propose_control", "test_status", "trace", "verify_control", "withdraw_control",
     "verified_test_refs",
-    "approve_purpose",
+    "approve_purpose", "add_manufacturer", "list_manufacturers", "retire_manufacturer",
+    "add_care_operator", "list_care_operators", "retire_care_operator",
     "list_purposes",
-    "missing_for", "users_of",
+    "missing_for", "age_limits_of", "specialties_of", "users_of",
     "retired_for",
     "missing_recovery_for",
     "propose",

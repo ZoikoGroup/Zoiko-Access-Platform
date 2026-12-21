@@ -56,8 +56,21 @@ WRITE_PLATFORM = "write:platform"
 # T-43: what Zoiko records before a secret exists. Decided 27 Nov 2026 (DEV-401): identity, a
 # signed contract ("legal"), the security questionnaire, and a passed sandbox test run.
 CHECKS = ("identity", "legal", "security", "sandbox_test")
+# GHE-13 T-31 (DEV-719): a pharmacy that handles medicines also needs its local licence to be
+# recorded as seen before it can go live. Sandbox keys, which see only synthetic data, do not.
+LICENCE = "licence"
+LICENCE_KINDS = ("partner.pharmacy.",)
 CHECK_WORDS = {"identity": "Identity checked", "legal": "Signed contract",
-               "security": "Security questionnaire", "sandbox_test": "Passed sandbox test run"}
+               "security": "Security questionnaire", "sandbox_test": "Passed sandbox test run",
+               LICENCE: "Local licence seen"}
+
+
+def checks_needed(c: PartnerClient) -> tuple[str, ...]:
+    """The checks this partner needs before it has a secret: the four every partner needs, and
+    for a live pharmacy its local licence as well."""
+    needs_licence = c.environment == "live" and any(
+        str(t).startswith(LICENCE_KINDS) for t in (c.allowed_types or []))
+    return CHECKS + (LICENCE,) if needs_licence else CHECKS
 # R10: a partner developer manages its own keys and webhooks (DEV-161)
 MANAGING_ROLES = frozenset({"R13", "R10"})
 MAX_BODY = 4096
@@ -130,7 +143,7 @@ def _secret_context(public_id: str) -> str:
     return f"integration:{public_id}:client-secret"
 
 
-# Senders of results (T-27, DEV-604/DEV-711): these must name the partner they speak for.
+# Senders of results (T-27, DEV-604/DEV-754): these must name the partner they speak for.
 RESULT_TYPES = ("partner.lab.", "partner.imaging.")
 
 
@@ -145,11 +158,11 @@ def client_dict(c: PartnerClient) -> dict[str, Any]:
         "rate_per_minute": c.rate_per_minute, "created_at": c.created_at.isoformat(),
         "scopes": scopes_of(c), "environment": c.environment,
         "speaks_for": c.speaks_for,
-        # DEV-711: a results sender registered before the link was required, still without it.
+        # DEV-754: a results sender registered before the link was required, still without it.
         "needs_partner_link": (sends_results(c.allowed_types) and not c.speaks_for
                                and c.state != ClientState.REVOKED),
         "patient_id_authority": c.patient_id_authority,
-        "checks": {name: name in (c.validation or {}) for name in CHECKS},
+        "checks": {name: name in (c.validation or {}) for name in checks_needed(c)},
         "last_used_at": c.last_used_at.isoformat() if c.last_used_at else None,
         "secret_expires_at": c.secret_expires_at.isoformat() if c.secret_expires_at else None,
         "previous_secret_until": (c.previous_secret_until.isoformat()
@@ -230,7 +243,7 @@ def create_client(
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["speaks_for"])
     if (not source and environment == "live" and sends_results(chosen)
             and getattr(settings, "PARTNER_RESULTS_NEED_SOURCE", True)):
-        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["speaks_for"])   # DEV-711
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["speaks_for"])   # DEV-754
     ctx = require_context()
     tenant_public = trust.tenant_public_id(ctx.tenant_id)
     with transaction.atomic():
@@ -304,7 +317,7 @@ def set_speaks_for(
     *, client_ref: str, speaks_for: Any, actor_public_id: str, decision: policy.Decision,
     organization_ref: str | None,
 ) -> dict[str, Any]:
-    """DEV-711: name the partner organisation an existing sender speaks for (T-27). It can be
+    """DEV-754: name the partner organisation an existing sender speaks for (T-27). It can be
     changed but never cleared: from then on a result for an order sent elsewhere is held."""
     _managed(decision, actor_public_id, organization_ref)
     if not (isinstance(speaks_for, str) and PUBLIC_ID.match(speaks_for)):
@@ -380,7 +393,7 @@ def record_check(
     no secret yet. Nothing is checked automatically: this is a person's statement."""
     policy.check_receipt(decision, actor_public_id=actor_public_id, operation=WRITE_PLATFORM,
                          organization_public_id=platform_organization_ref)
-    if check not in CHECKS:
+    if check not in CHECKS + (LICENCE,):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     clean = " ".join(str(note or "").split())
     if not 3 <= len(clean) <= 300 or any(ord(ch) < 32 for ch in clean):
@@ -392,6 +405,8 @@ def record_check(
         row = _own(client_ref)
         if row.state != ClientState.PENDING:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if check not in checks_needed(row):
+            raise ZoikoError(ErrorCode.NOT_FOUND)           # this partner has no such check
         row.validation = {**(row.validation or {}), check: {
             "by": actor_public_id, "note": clean, "at": utc_now(clock).isoformat()}}
         row.entity_version += 1
@@ -426,7 +441,7 @@ def issue_client_secret(
         row = _own(client_ref)
         if row.state != ClientState.PENDING:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
-        if any(name not in (row.validation or {}) for name in CHECKS):
+        if any(name not in (row.validation or {}) for name in checks_needed(row)):
             raise ZoikoError(ErrorCode.POLICY_DENIED)
         # DEV-401: the first partners are a laboratory and a pharmacy; other kinds wait.
         # Sandbox keys (DEV-404) are isolated from live clinic queues, so any kind may test.
@@ -435,7 +450,7 @@ def issue_client_secret(
             not t.startswith(live) for t in (row.allowed_types or [])
         ):
             raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["partner_kind"])
-        # DEV-709: live workflow updates only for a laboratory or home-care key.
+        # DEV-752: live workflow updates only for a laboratory or home-care key.
         types = row.allowed_types or []
         carriers = tuple(getattr(settings, "PARTNER_WORKFLOW_LIVE_WITH", ()))
         if (row.environment == "live" and any(t.startswith("partner.workflow.") for t in types)

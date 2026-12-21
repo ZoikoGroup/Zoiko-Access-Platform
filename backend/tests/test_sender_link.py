@@ -1,6 +1,6 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
 """A new results sender must name the partner it speaks for; old ones are flagged and can be
-linked (T-27, DEV-711, decided 21 December 2026)."""
+linked (T-27, DEV-754, decided 21 December 2026)."""
 import pytest
 
 from foundation.cell_context import tenant_transaction

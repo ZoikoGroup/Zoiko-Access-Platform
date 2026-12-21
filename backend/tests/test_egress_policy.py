@@ -1,4 +1,4 @@
-"""Outbound internet rules need a written approval on their line (GHE-18 A-06, DEV-686)."""
+"""Outbound internet rules need a written approval on their line (GHE-18 A-06, DEV-729)."""
 from pathlib import Path
 
 import pytest

@@ -1,4 +1,4 @@
-"""G-03 (DEV-685): a payment whose answer never came is asked again by the worker with the same key,
+"""G-03 (DEV-728): a payment whose answer never came is asked again by the worker with the same key,
 never charged twice, and goes to finance when it stays unclear for a day."""
 # ruff: noqa: F811
 from __future__ import annotations

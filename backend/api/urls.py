@@ -139,6 +139,7 @@ urlpatterns = [
     path("my/care-handoffs", views.my_care_handoffs),
     path("staff/urgent-failures/<str:failure_id>/resolve", views.staff_urgent_failure_resolve),
     path("clinician/emergency-access", views.clinician_emergency_access),
+    path("clinician/emergency-access/<str:access_id>/end", views.clinician_emergency_end),
     path("staff/emergency-access", views.staff_emergency_access),
     path("staff/emergency-access/<str:access_id>/review", views.staff_emergency_review),
     path("my/emergency-access", views.my_emergency_access),
@@ -219,7 +220,7 @@ urlpatterns = [
     path("referrals/<str:referral_id>/stages", views.referral_stages),
     path("clinician/referral-inbox", views.clinician_referral_inbox),
     path("staff/referral-inbox", views.staff_referral_inbox),
-    path("staff/follow-ups", views.staff_follow_ups),                       # DEV-694
+    path("staff/follow-ups", views.staff_follow_ups),                       # DEV-737
     path("staff/follow-ups/<str:note_id>/close", views.staff_follow_up_close),
     path("rights", views.rights_requests),
     path("rights/<str:case_id>/withdraw", views.rights_withdraw),
@@ -283,6 +284,10 @@ urlpatterns = [
     path("platform/customers/<str:customer_id>/sign-up", views.platform_customer_sign_up),
     path("platform/customers/<str:customer_id>/country", views.platform_customer_country),
     path("platform/purposes", views.platform_purposes),
+    path("platform/manufacturers", views.platform_manufacturers),
+    path("platform/manufacturers/<str:manufacturer_id>/retire", views.platform_manufacturer_retire),
+    path("platform/care-operators", views.platform_care_operators),
+    path("platform/care-operators/<str:operator_id>/retire", views.platform_care_operator_retire),
     path("platform/purposes/<str:purpose_id>/<str:step>", views.platform_purpose_step),
     path("platform/partner-checks", views.platform_partner_checks),
     path(
@@ -359,6 +364,8 @@ urlpatterns = [
          views.staff_incident_notice_acknowledge),
     path("platform/customers", views.platform_customers),
     path("staff/departed-work", views.staff_departed_work),
+    path("staff/on-call", views.staff_on_call),
+    path("staff/on-call/<str:shift_id>/end", views.staff_on_call_end),
     path("staff/members", views.staff_invite),
     path("staff/members/<str:member_id>/status", views.staff_member_status),
     path("staff/members/<str:member_id>/roles", views.staff_member_role_add),

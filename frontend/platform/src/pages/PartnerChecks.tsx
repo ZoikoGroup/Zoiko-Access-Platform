@@ -8,6 +8,7 @@ const NAMES: { id: PartnerCheckName; label: string; hint: string }[] = translate
   { id: "legal", label: "plat.partnerChecks.signedContract", hint: "plat.partnerChecks.isTheContractSigned" },
   { id: "security", label: "plat.partnerChecks.securityQuestionnaire", hint: "plat.partnerChecks.didTheyCompleteZoiko" },
   { id: "sandbox_test", label: "plat.partnerChecks.passedSandboxTest", hint: "plat.partnerChecks.didTheirSystemPass" },
+  { id: "licence", label: "plat.partnerChecks.localLicence", hint: "plat.partnerChecks.haveYouSeenTheir" },
 ]);
 
 function friendly(e: unknown): string {
@@ -36,7 +37,7 @@ function PartnerBlock({ row, canWrite, onDone }: { row: PartnerCheckRow; canWrit
         <small>Key {row.key_id}. May send: {row.allowed_types.join(" ")}.</small>
         {error && <small style={{ color: "var(--bad)" }} role="alert">{error}</small>}
       </div>
-      {NAMES.map((n) => (
+      {NAMES.filter((n) => n.id in row.checks).map((n) => (
         <div key={n.id} className="form-row" style={{ alignItems: "center" }}>
           <span style={{ minWidth: 80 }}><b>{n.label}</b> {row.checks[n.id] ? <Pill kind="ok">{t("plat.partnerChecks.recorded")}</Pill> : <Pill kind="warn">{t("appts.waiting")}</Pill>}</span>
           {!row.checks[n.id] && canWrite && (

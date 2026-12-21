@@ -13,8 +13,9 @@ const STATUS: Record<Booking["status"], { text: MessageKey; kind: PillKind }> = 
   cancelled: { text: "appts.statusCancelled", kind: "bad" },
 };
 
-function Row({ b, onChanged, earlierStays, onBookAgain }: {
+function Row({ b, onChanged, earlierStays, onBookAgain, windDown = false }: {
   b: Booking; onChanged: () => Promise<void>; earlierStays: boolean; onBookAgain?: (serviceId: string) => void;
+  windDown?: boolean;
 }) {
   const [asking, setAsking] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -78,7 +79,7 @@ function Row({ b, onChanged, earlierStays, onBookAgain }: {
       {upcoming && !asking && !moving && (
         <button className="btn ghost" onClick={() => void downloadCalendar(b.id).catch(() => setError(t("appts.couldNotCalendar")))}>{t("appts.addToCalendar")}</button>
       )}
-      {upcoming && !waiting && !asking && !moving && <button className="btn ghost" onClick={() => void openTimes()}>{t("appts.changeTime")}</button>}
+      {upcoming && !windDown && !waiting && !asking && !moving && <button className="btn ghost" onClick={() => void openTimes()}>{t("appts.changeTime")}</button>}
       {upcoming && !waiting && !asking && <button className="btn ghost" onClick={() => setAsking(true)}>{b.status === "requested" ? t("appts.cancel") : t("appts.askToCancel")}</button>}
       {upcoming && b.pending_change === "cancel" && (
         <button className="btn ghost" disabled={busy} onClick={() => {
@@ -98,7 +99,7 @@ function Row({ b, onChanged, earlierStays, onBookAgain }: {
           <button className="btn ghost" onClick={() => setAsking(false)}>{t("appts.keepIt")}</button>
         </span>
       )}
-      {!upcoming && onBookAgain && <button className="btn ghost" onClick={() => onBookAgain(b.service.id)}>{t("appts.bookAgain")}</button>}
+      {!upcoming && !windDown && onBookAgain && <button className="btn ghost" onClick={() => onBookAgain(b.service.id)}>{t("appts.bookAgain")}</button>}
       {showHistory && <div style={{ flexBasis: "100%" }}><BookingHistory load={loadHistory} /></div>}
       {moving && (
         <div style={{ flexBasis: "100%" }}>
@@ -146,8 +147,9 @@ function WaitRow({ w, onChanged, onBookAgain }: { w: WaitEntry; onChanged: () =>
   );
 }
 
-export function Appointments({ bookings, waiting, onChanged, onBookAgain }: {
+export function Appointments({ bookings, waiting, onChanged, onBookAgain, windDown = false }: {
   bookings: Booking[]; waiting: WaitEntry[]; onChanged: () => Promise<void>; onBookAgain?: (serviceId: string) => void;
+  windDown?: boolean;
 }) {
   const now = new Date().toISOString();
   // True while the earlier appointment this one would replace is still standing.
@@ -157,9 +159,10 @@ export function Appointments({ bookings, waiting, onChanged, onBookAgain }: {
   return (
     <>
       <div className="hero"><div><h1>{t("appts.title")}</h1><p>{t("appts.lead")}</p></div></div>
+      {windDown && <div className="notice" role="status">{t("appts.windDown")}</div>}
       <div className="grid">
         <Card title={t("appts.upcoming", { n: upcoming.length })}>
-          {upcoming.length === 0 ? <div className="empty">{t("appts.nothingUpcoming")}</div> : upcoming.map((b) => <Row key={b.id} b={b} onChanged={onChanged} earlierStays={stays(b)} />)}
+          {upcoming.length === 0 ? <div className="empty">{t("appts.nothingUpcoming")}</div> : upcoming.map((b) => <Row key={b.id} b={b} onChanged={onChanged} earlierStays={stays(b)} windDown={windDown} />)}
         </Card>
         {waiting.length > 0 && (
           <Card title={t("appts.waitingList", { n: waiting.length })} sub={t("appts.waitingListSub")}>
@@ -167,7 +170,7 @@ export function Appointments({ bookings, waiting, onChanged, onBookAgain }: {
           </Card>
         )}
         <Card title={t("appts.past", { n: other.length })}>
-          {other.length === 0 ? <div className="empty">{t("common.nothingYet")}</div> : other.map((b) => <Row key={b.id} b={b} onChanged={onChanged} earlierStays={stays(b)} onBookAgain={onBookAgain} />)}
+          {other.length === 0 ? <div className="empty">{t("common.nothingYet")}</div> : other.map((b) => <Row key={b.id} b={b} onChanged={onChanged} earlierStays={stays(b)} onBookAgain={onBookAgain} windDown={windDown} />)}
         </Card>
       </div>
     </>

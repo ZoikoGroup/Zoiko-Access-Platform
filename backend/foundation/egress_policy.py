@@ -1,4 +1,4 @@
-"""Policy as code for outbound network rules in the Terraform (GHE-18 A-06, DEV-686).
+"""Policy as code for outbound network rules in the Terraform (GHE-18 A-06, DEV-729).
 
 A rule that lets a resource send to the whole internet (0.0.0.0/0, ::/0, or Cloud Run's
 "ALL_TRAFFIC") fails the check unless the same line says why it was approved:

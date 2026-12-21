@@ -1,4 +1,4 @@
-"""One notice from a clinic to many of its patients at once (GHE-16 TC16, DEV-717).
+"""One notice from a clinic to many of its patients at once (GHE-16 TC16, DEV-760).
 
 Every recipient is checked on its own before anything is sent. One that is not approved (not a
 patient of this clinic, no longer an active record, or recorded as having died) is held back with
@@ -20,6 +20,7 @@ from django.db import transaction
 from foundation import batches
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
+from foundation.message_templates import INAPP_TEMPLATES
 from foundation.timeutil import Clock, utc_now
 from modules.consent import api as consent
 from modules.evidence.api import AuditOutcome, record
@@ -33,22 +34,12 @@ MAX_RECIPIENTS = 500
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,22}$")          # a public id's characters
 
 # The ONLY notices a clinic can send to many patients. A reviewed code list, not data.
+# Each notice is an approved in-app template (message_templates.INAPP_TEMPLATES, TC49).
 NOTICES: dict[str, tuple[str, str]] = {
-    "clinic_closed": (
-        "Your clinic will be closed for a time",
-        "Your clinic will be closed for a time. Check your appointments and messages: the "
-        "clinic will tell you there if anything of yours changes."),
-    "contact_clinic": (
-        "Please contact your clinic",
-        "Your clinic has asked you to get in touch. Send them a message or call them."),
-    "service_change": (
-        "News from your clinic",
-        "Your clinic has changed something about its services. Sign in to see what is new."),
-    # Marketing (GHE-16 TC51, DEV-435): only to patients who said yes to "clinic_news".
-    "clinic_news": (
-        "News and offers from your clinic",
-        "Your clinic has shared news and offers. Sign in to see them."),
-}
+    name: (INAPP_TEMPLATES[f"clinic_notice_{name}"].title,
+           INAPP_TEMPLATES[f"clinic_notice_{name}"].body)
+    for name in ("clinic_closed", "contact_clinic", "service_change", "clinic_news")}
+# Marketing (GHE-16 TC51, DEV-435): only to patients who said yes to "clinic_news".
 MARKETING = frozenset({"clinic_news"})
 MARKETING_CONSENT = "clinic_news"
 
@@ -83,7 +74,6 @@ def send_clinic_notice(
     dead = set(trust.death_dates(people))
     agreed = (consent.allowed_for(people, MARKETING_CONSENT) if notice in MARKETING
               else set(people))
-    title, body = NOTICES[notice]
     sent, withheld = 0, []
     for person in people:
         reason = (NOT_FOUND if not trust.person_exists(person) else
@@ -95,11 +85,11 @@ def send_clinic_notice(
             record(actor_ref=by, action="comms.clinic_notice_withheld", object_type="person",
                    object_ref=person, outcome=AuditOutcome.DENIED, reason_code=reason)
             continue
-        if _notify(person_ref=person, kind=KIND, title=title, body=body,
+        if _notify(template=f"clinic_notice_{notice}", person_ref=person, kind=KIND,
                    batch_ref=batch.public_id, source_event_id=uuid.uuid4()) is None:
             continue                                 # (died between the check and now)
         with batches.tagged(batch.public_id):        # every email, text, push: recallable (TC24)
-            _email_the_patient(person, KIND)          # their own channels and quiet hours
+            _email_the_patient(person, KIND, organization_ref)   # their channels, quiet hours
         sent += 1
     batch.sent, batch.withheld = sent, len(withheld)
     batch.save(update_fields=["sent", "withheld", "updated_at"])

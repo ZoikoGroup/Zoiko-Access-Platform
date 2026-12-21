@@ -91,6 +91,10 @@ class Organization(CellScopedModel):
     # {"days": [0..6], "opens": "09:00", "closes": "17:00", "holidays": ["2026-12-25", ...]}.
     # Empty means every hour counts towards the response target, as before.
     business_hours = models.JSONField(null=True, blank=True)
+    # The hours this clinic's routine reminders stay quiet (GHE-16 TC30, DEV-642), on the clinic's
+    # own clock: {"start": "21:00", "end": "08:00"}. A patient's own hours come first; a country
+    # pack's come after this. Empty means the clinic sets none.
+    quiet_hours = models.JSONField(null=True, blank=True)
     # The partner connector that confirms this clinic's bookings (modules/bookingflow). Empty means
     # the clinic's own staff confirm them by hand, as before.
     booking_system = models.CharField(max_length=32, blank=True, default="")

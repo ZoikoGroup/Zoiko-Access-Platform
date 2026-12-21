@@ -5,7 +5,7 @@ while DEBUG and DEV_AUTH_STUB are on) and use the demo password `Demo-Pass-2026!
 anything real. They need only Python (no packages), and the backend running (`docker compose up -d`).
 
 Each seed script refuses any backend that is not on this machine or the Docker Compose `backend`
-(`seed_guard.py`, DEV-719), even if `ZOIKO_API` or `ZOIKO_DEV_API` points elsewhere.
+(`seed_guard.py`, DEV-762), even if `ZOIKO_API` or `ZOIKO_DEV_API` points elsewhere.
 
 | Script | What it does |
 |---|---|

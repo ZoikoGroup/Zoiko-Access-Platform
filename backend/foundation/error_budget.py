@@ -32,7 +32,7 @@ from django.db import connection
 from django.db.models import Sum
 
 from . import metrics
-from .models import SloMinute
+from .models import JourneyRun, SloMinute
 from .timeutil import Clock, utc_now
 
 WINDOW = dt.timedelta(days=30)
@@ -40,6 +40,8 @@ KEEP_FOR = dt.timedelta(days=35)
 MIN_REQUESTS = 1000
 FAST_BURN = (dt.timedelta(hours=1), 14.4)
 SLOW_BURN = (dt.timedelta(hours=6), 6.0)
+JOURNEY_TARGET = 0.99                              # PROPOSED: 99% of synthetic journeys get through
+JOURNEY_MIN_RUNS = 100                             # about 8 hours of runs, five minutes apart
 WARNING_AT = 0.75                                  # three quarters of the budget used
 
 # Each alert, and the runbook (docs/runbooks/) that says what to do.
@@ -88,10 +90,11 @@ def _sums(since: dt.datetime) -> tuple[int, int, int]:
     return int(got["total"] or 0), failures, int(got["fast"] or 0)
 
 
-def _budget(failures: int, total: int, target: float) -> dict[str, Any]:
+def _budget(failures: int, total: int, target: float,
+            minimum: int = MIN_REQUESTS) -> dict[str, Any]:
     allowed = (1 - target) * total
     used = failures / allowed if allowed > 0 else 0.0
-    if total < MIN_REQUESTS:
+    if total < minimum:
         state = "not_enough_traffic"
     elif used >= 1:
         state = "exhausted"
@@ -137,11 +140,39 @@ def summary(clock: Clock | None = None) -> dict[str, Any]:
         "burn": {"last_hour": fast_burn, "last_6_hours": slow_burn},
         "alerts": [{"alert": a, "runbook": RUNBOOKS[a]} for a in alerts],
         "exhausted": any(b["state"] == "exhausted" for b in budgets.values()),
+        "journey": journey(clock),
         "recording": recording(),
     }
 
 
+def record_journey(ok: bool, failed_step: str = "", clock: Clock | None = None) -> None:
+    """One run of the synthetic journey (modules/readiness/synthetic.py)."""
+    JourneyRun.objects.create(at=utc_now(clock), ok=ok, failed_step="" if ok else failed_step[:24])
+
+
+def journey(clock: Clock | None = None) -> dict[str, Any]:
+    """The user-journey indicator (E-04): how many whole journeys, over the real address, got
+    through in 30 days. Request counts cannot see a journey that never reaches the server, and a
+    pod can be up while sign-in is broken. Shown beside the two budgets; it does not hold a release
+    by itself, because a run that fails once in a while is a probe problem as often as an outage
+    (two in a row already page on-call)."""
+    now = utc_now(clock)
+    runs = JourneyRun.objects.filter(at__gte=now - WINDOW, journey="")   # the whole walk only
+    total = runs.count()
+    failed = runs.filter(ok=False)
+    steps: dict[str, int] = {}
+    for step in failed.values_list("failed_step", flat=True):
+        steps[step] = steps.get(step, 0) + 1
+    last = JourneyRun.objects.filter(journey="").order_by("-at").first()
+    return {**_budget(failed.count(), total, JOURNEY_TARGET, minimum=JOURNEY_MIN_RUNS),
+            "runs": total, "failed_by_step": steps,
+            "last_run": None if last is None else {"at": last.at.isoformat(), "ok": last.ok,
+                                                   "failed_step": last.failed_step}}
+
+
 def forget_old(clock: Clock | None = None) -> int:
     """For the worker: minutes older than 35 days."""
-    deleted, _ = SloMinute.objects.filter(minute__lt=utc_now(clock) - KEEP_FOR).delete()
-    return int(deleted)
+    cutoff = utc_now(clock) - KEEP_FOR
+    deleted, _ = SloMinute.objects.filter(minute__lt=cutoff).delete()
+    more, _ = JourneyRun.objects.filter(at__lt=cutoff).delete()
+    return int(deleted) + int(more)

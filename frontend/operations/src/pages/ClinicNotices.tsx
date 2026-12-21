@@ -16,7 +16,7 @@ function newKey(): string {
   return `notice-${crypto.randomUUID()}`;
 }
 
-/** One notice from the clinic to many of its patients (GHE-16 TC16, DEV-717). The administrator
+/** One notice from the clinic to many of its patients (GHE-16 TC16, DEV-760). The administrator
  *  picks a notice from a fixed list and the patients; anyone not approved is held back and named. */
 export function ClinicNotices() {
   const [notices, setNotices] = useState<ClinicNotice[]>([]);

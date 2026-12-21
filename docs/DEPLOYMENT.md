@@ -70,9 +70,11 @@ before starting anything:
    python manage.py release_gate --release <release name> --build "$ZOIKO_BUILD" [--country GB]
    ```
 
+   The Terraform migration task (AWS and GCP) now runs this itself before `migrate`: set `release_ref` (and `release_country` for the country go-live) in the variables, and a release the register does not approve stops there, so the migration never runs (DEV-634). For the very first migration of an empty database, which has no register yet, set `first_run = true` once; the gate refuses that flag as soon as the register exists. The release must also be for this cell. CI (`scripts/check_iac.py`) fails the build if a migration task has no such check.
+
    It passes only when the readiness register approves that exact release and build now: every production requirement signed, including the CTO's and the Clinical safety lead's, two confirmed holders of the master key's recovery copy, and every system check. The master key must come from AWS KMS (`ZOIKO_KEY_SOURCE=aws_kms`, DEV-396); the release check refuses anything else.
 
-   **Run migrations as the owner.** Set the connection variables to the owner's, run, then switch back:
+   **Run migrations as the owner.** `migrate` refuses to undo a migration unless `--allow-backwards` is given (DEV-638); never use it on production data. Set the connection variables to the owner's, run, then switch back:
 
    ```
    POSTGRES_DB=zoiko POSTGRES_USER=zoiko_owner POSTGRES_PASSWORD=<owner password> \

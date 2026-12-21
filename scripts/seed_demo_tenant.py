@@ -6,7 +6,7 @@ import urllib.request
 
 BASE = "http://127.0.0.1:8000/dev/api/"
 
-from seed_guard import local_only  # DEV-719: local backends only
+from seed_guard import local_only  # DEV-762: local backends only
 
 local_only(BASE)
 name = sys.argv[1] if len(sys.argv) > 1 else "Demo Clinics"

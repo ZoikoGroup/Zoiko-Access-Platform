@@ -83,7 +83,7 @@ def chase_critical_all() -> int:
 
 
 def escalate_critical_all() -> int:
-    """The second chase (DEV-714): CRITICAL results still unreviewed CRITICAL_ESCALATE_MINUTES after
+    """The second chase (DEV-757): CRITICAL results still unreviewed CRITICAL_ESCALATE_MINUTES after
     the first chase go to the clinic's doctors on duty for that partner and its administrators. A
     failed alert is logged by class only and never undoes the mark."""
     import logging

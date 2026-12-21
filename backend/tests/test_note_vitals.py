@@ -1,4 +1,4 @@
-"""The visit's check-in on the doctor's note (DEV-690): temperature, blood pressure, pulse,
+"""The visit's check-in on the doctor's note (DEV-733): temperature, blood pressure, pulse,
 breathing rate, oxygen, weight and the main complaint. Changed only while a draft,
 signed with the note, stored encrypted, carried into a correction,
 shown to the patient with the note."""

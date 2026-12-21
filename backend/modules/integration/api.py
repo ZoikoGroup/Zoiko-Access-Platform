@@ -63,7 +63,7 @@ __all__ = [
     "offboard",                                                          # DEV-594
     "hold_workflow_message",
     "workflow_message",
-    "partner_keys_among",                                                # DEV-712
+    "partner_keys_among",                                                # DEV-755
     "parse_payload",
     "partner_slo",
     "subprocessors",

@@ -1,4 +1,4 @@
-"""Record who approved a new or changed event (GHE-13 T-02, DEV-715).
+"""Record who approved a new or changed event (GHE-13 T-02, DEV-758).
 
     python manage.py approve_event booking.confirmed.v1 --lead "A. Lead" --safety "B. Officer"
 

@@ -44,6 +44,17 @@ us-east-1 holds only what AWS requires to be there: the CloudFront certificate a
    docker build -f Dockerfile.production -t <image_repository>:<image_tag> .
    docker push <image_repository>:<image_tag>
    ```
+
+   **Then run the release gate** on what you are about to deploy (DEV-633). Take the digest `docker push` printed (`sha256:...`), download the `sbom` and `image-sbom` artifacts of the CI run for the same commit, and run, from the repository root:
+
+   ```
+   python scripts/release_gate.py --sbom sbom --image-sbom image-sbom/image.cdx.json \
+     --image <image_repository>@sha256:<digest> --registry <registry host> --require-credentials
+   ```
+
+   It stops the release if a part has no software bill of materials, if the image is named by a tag or comes from another registry, or if a deploy credential in `deploy/deploy_credentials.json` has run out. Record the credential you deploy with there (its name, owner and last day, never the secret) before the first release. Deploy the digest, not the tag. If it fails, see `docs/runbooks/10-release-gate-failed.md`.
+
+   CI already runs the infrastructure policy (`scripts/check_iac.py`), scans and builds the image, and checks the bills of materials on every push. The `drift` workflow plans weekly against the real account and fails when it differs from these files; it needs `AWS_DRIFT_ROLE_ARN` (a read-only role) set in the repository's variables and the state in S3.
 4. **Create the application login.** The app connects as `zoiko_app`. That login must not own the tables and must not bypass row-level security (DEV-083).
    - Run `deploy/create_db_roles.sql` once, from a one-off task in the private subnets, connecting as `zoiko_owner`. The owner password is in the secret `<name>/db-owner-password`. Use `<name>/db-app-password` as the app password.
    - On RDS the "superuser" rules differ from a plain server. Afterwards, check that `zoiko_app` has `rolbypassrls = false` and owns nothing. The app refuses to start otherwise.

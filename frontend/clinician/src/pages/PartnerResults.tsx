@@ -29,7 +29,7 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
   }
   const [error, setError] = useState("");
   const [handing, setHanding] = useState(false);
-  const [message, setMessage] = useState("");           // DEV-696: plain words for the patient
+  const [message, setMessage] = useState("");           // DEV-739: plain words for the patient
   const loadHandoffs = useCallback(() => getResultHandoffs(r.id), [r.id]);
   const offerHandoff = useCallback((b: { to: string; fallback: string; note: string }) => handOnResult(r.id, b), [r.id]);
   async function review() {

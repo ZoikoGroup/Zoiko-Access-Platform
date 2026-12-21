@@ -10,7 +10,7 @@
 # run every minute by Cloud Scheduler; an uptime check with an e-mail alert.
 
 terraform {
-  required_version = ">= 1.6"
+  required_version = ">= 1.9" # a variable check may read another variable (release_ref)
   required_providers {
     google = { source = "hashicorp/google", version = "~> 6.0" }
     random = { source = "hashicorp/random", version = "~> 3.6" }
@@ -23,6 +23,13 @@ provider "google" {
 }
 
 locals {
+  # The migration job runs the readiness check first and stops there if the register does not
+  # approve this release, this build and this cell (GHE-18 F-05, F-08, H-08, H-10; DEV-634).
+  release_gate = join(" ", compact([
+    "python manage.py release_gate --release '${var.release_ref}' --build \"$ZOIKO_BUILD\"",
+    var.release_country == "" ? "" : "--country ${var.release_country}",
+    var.first_run ? "--first-run" : "",
+  ]))
   name   = "zoiko-${lower(var.cell_id)}"
   labels = { app = "zoiko-access", cell = lower(var.cell_id) }
   # Plain settings every container gets. Secrets are added separately, from Secret Manager.

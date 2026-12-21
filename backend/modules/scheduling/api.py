@@ -18,6 +18,7 @@ from .services import (
     future_bookings_of,
     get_booking,
     get_slot,
+    in_flight_counts,
     keep,
     list_bookings,
     list_bookings_for_provider,
@@ -47,7 +48,8 @@ __all__ = [
     "future_bookings_of",
     "keep",                                       # DEV-390
     "book", "booking_counts", "booking_history", "cancel", "confirm", "confirm_from_provider",
-    "follow_up_booking",                          # DEV-703
+    "follow_up_booking",                          # DEV-746
+    "in_flight_counts",
     "create_slots", "decline_from_provider",
     "forecast_week", "get_booking", "get_slot",
     "list_bookings", "list_bookings_for_provider", "list_open_slots",

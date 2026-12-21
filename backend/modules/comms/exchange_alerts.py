@@ -23,7 +23,7 @@ from .push import push_to_login
 CRITICAL_KIND = "critical_result"
 DUTY_KIND = "critical_result_duty"
 REMINDER_KIND = "critical_result_reminder"      # T-59: the chase's own wording (DEV-606)
-ESCALATED_KIND = "critical_result_escalated"    # the second chase, to others (DEV-714)
+ESCALATED_KIND = "critical_result_escalated"    # the second chase, to others (DEV-757)
 ESCALATION_KIND = "hold_escalation"
 ESCALATION_EVERY_SECONDS = 3600.0
 ADMIN_ROLE = "R13"
@@ -47,7 +47,7 @@ def alert_duty_doctors(partner_ref: str, orderer_ref: str) -> int:
 
 
 def alert_critical_escalation(orderer_ref: str, partner_ref: str, request_ref: str = "") -> int:
-    """The second chase (DEV-714): a critical result still unreviewed after the first chase goes to
+    """The second chase (DEV-757): a critical result still unreviewed after the first chase goes to
     the clinic's doctors on duty for that partner and to its administrators, not to the person who
     ordered it, who has been told twice. Runs with the CLINIC's tenant bound. Returns how many
     people it went to. No patient and no result in it: only that one is waiting, and a link."""
@@ -71,8 +71,11 @@ def alert_critical_result(orderer_ref: str, request_ref: str = "", reminder: boo
     """Tell the person who placed an order that its result came back critical. Runs with the
     CLINIC's tenant bound, inside a transaction. Returns 1 if an email was queued. When no channel
     can reach them, the clinic's staff are told to reach the doctor another way (DEV-381)."""
-    if _has_left(orderer_ref):
-        # Nothing goes to somebody who no longer works here (DEV-588): the clinic is told instead.
+    if _has_left(orderer_ref) or _registration_lapsed(orderer_ref):
+        # Nothing goes to somebody who no longer works here (DEV-588), or to a doctor who may no
+        # longer review it because their registration has run out or been withdrawn (GHE-06
+        # AT-37, DEV-690): the clinic is told instead, so a critical result is not left with
+        # someone who cannot act on it.
         _urgent_route_unavailable(orderer_ref, request_ref)
         return 0
     texted = text_critical(orderer_ref)  # DEV-334: a text too, if they asked and proved the number
@@ -99,6 +102,18 @@ def _has_left(actor_ref: str) -> bool:
         return not trust.active_roles(actor_ref)
     except ZoikoError:
         return False
+
+
+def _registration_lapsed(actor_ref: str) -> bool:
+    """A doctor whose registration is not in force at the clinic, where the clinic checks
+    registrations ("Doctors' privileges", DEV-366). Anyone else, and any clinic that does not
+    check, is never held back."""
+    try:
+        doctor_at = [org for role, org in trust.active_roles(actor_ref) if role == "R03"]
+    except ZoikoError:
+        return False
+    return bool(doctor_at) and not any(trust.credentials_allow(actor_ref, org)
+                                       for org in doctor_at)
 
 
 def _urgent_route_unavailable(orderer_ref: str, request_ref: str, email_ref: str = "") -> None:

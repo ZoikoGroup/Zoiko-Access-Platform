@@ -313,19 +313,23 @@ class RateWindow(models.Model):
 
 
 class JourneyRun(models.Model):
-    """One run of one journey by the scheduled pretend user, cell-wide (GHE-20 E-04, DEV-708): the
-    journey's name, whether it got through, and the step that stopped it. No address, account or
-    person. Kept 35 days, then deleted by the worker, like the request counts."""
+    """One run of the synthetic journey (DEV-686, GHE-18 E-04): did a pretend person get through
+    readiness, the public lists and sign-in. Counts only: the step that failed, never a response,
+    person or address. Kept 35 days, then deleted by the worker.
+
+    `journey` is empty for the whole walk (DEV-686's indicator counts only those rows) and names one
+    agreed journey (find_care, sign_in) for the per-journey rows the 99% release hold reads
+    (DEV-751, DEV-753: foundation/journeys.py)."""
 
     id = models.BigAutoField(primary_key=True)
-    ran_at = models.DateTimeField(db_index=True)
-    journey = models.CharField(max_length=32)
+    at = models.DateTimeField(db_index=True)
+    journey = models.CharField(max_length=32, blank=True, default="")
     ok = models.BooleanField()
     failed_step = models.CharField(max_length=32, blank=True, default="")
 
     def __str__(self) -> str:
         outcome = "ok" if self.ok else self.failed_step
-        return f"{self.ran_at:%Y-%m-%d %H:%M} {self.journey} {outcome}"
+        return f"{self.at:%Y-%m-%d %H:%M} {self.journey or 'whole'} {outcome}"
 
 
 class SloMinute(models.Model):

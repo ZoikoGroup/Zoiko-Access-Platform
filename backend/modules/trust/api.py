@@ -17,6 +17,7 @@ from .auth import (
     revoke_sessions,
     set_password,
 )
+from .clinic_oncall import add_clinic_shift, clinic_people, clinic_rota
 from .death import death_dates, death_of, record_death, withdraw_death
 from .dev_auth import Authenticated, authenticate
 from .directory import actor_labels, counts, inactive_actors, patient_registry, staff_directory
@@ -140,12 +141,13 @@ from .people import (
     start_care_relationship,
     verified_login_email_of_person,
 )
-from .profile import get_person_profiles, profile_summary_for, set_person_profile
+from .profile import get_person_profiles, patient_age, profile_summary_for, set_person_profile
 from .qualifications import (
     add_qualification,
     credentials_allow,
     decide_qualification,
     grant_privilege,
+    holds_specialty,
     privilege_allows,
     privileges_enforced,
     privileges_for,
@@ -181,6 +183,7 @@ from .services import (
     assign_role,
     booking_system_of,
     business_hours_of,
+    clinic_quiet_hours_of,
     clinicians_at,
     confirm_urgent_contact,
     context_for,
@@ -202,6 +205,7 @@ from .services import (
     set_actor_status,
     set_booking_system,
     set_business_hours,
+    set_clinic_quiet_hours,
     set_nation,
     set_region,
     set_response_target,
@@ -261,6 +265,7 @@ __all__ = [
     "actors_with_role",
     "acknowledge_notice", "list_received_notices", "list_reporting_limits", "list_sent_notices",
     "mark_reported", "send_notice", "set_incident_country", "set_reporting_limit",
+    "add_clinic_shift", "clinic_people", "clinic_rota",                  # TC45
     "acknowledge_incident", "assign_incident", "incident_timeline", "on_call_staff",
     "add_on_call_shift", "check_handoff", "end_on_call_shift", "flag_safety", "on_call_rota",
     "add_member_role", "end_member_role", "roles_allowed_here",
@@ -295,7 +300,8 @@ __all__ = [
     "overview", "own_person_of", "patient_registry", "person_exists", "profile_summary_for",
     "link_person_to_site", "people_at_site", "person_at_site", "end_care_links",
     "MAX_RESPONSE_TARGET_HOURS", "response_target_hours", "set_response_target",
-    "business_hours_of", "set_business_hours", "guardian_email_targets",
+    "business_hours_of", "set_business_hours", "clinic_quiet_hours_of",
+    "set_clinic_quiet_hours", "guardian_email_targets",
     "booking_system_of", "set_booking_system",
     "canonical_person_ref", "merge_of", "merge_people", "unmerge_people",
     "records_checked", "repairs_of",
@@ -320,7 +326,8 @@ __all__ = [
     "display_name_of", "display_names", "NAME_CHECK_BASES", "verified_providers", "verify_name",
     "withdraw_check", "name_check_states",
     "add_qualification", "decide_qualification", "grant_privilege", "privileges_for",
-    "withdraw_privilege", "qualifications_for", "patient_qualifications",
+    "withdraw_privilege", "holds_specialty", "patient_age", "qualifications_for",
+    "patient_qualifications",
     "privilege_allows",
     "privileges_enforced", "set_privileges_enforced", "region_of", "set_region",
     "nation_of", "set_nation", "Nation",

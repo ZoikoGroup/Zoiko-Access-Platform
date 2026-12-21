@@ -1,4 +1,4 @@
-"""The doctor's follow-up on a note (DEV-693): "come back in N days", optionally for one of the
+"""The doctor's follow-up on a note (DEV-736): "come back in N days", optionally for one of the
 clinic's own bookable services, with a short reason. Changed only while a draft, signed with the
 note, stored encrypted, carried into a correction, shown to the patient with a date and the
 service so they can book it."""
@@ -109,7 +109,7 @@ def test_the_follow_up_is_stored_only_as_ciphertext(clinic):
     assert stored and "leg" not in stored and "in_days" not in stored
 
 
-# ------------------------------------------------------------- the desk's list (DEV-694)
+# ------------------------------------------------------------- the desk's list (DEV-737)
 def desk(clinic, subject="ops"):
     return clinic.get("staff/follow-ups", subject=subject)
 
@@ -158,7 +158,7 @@ def test_the_desk_closes_a_follow_up_with_a_reason_once(clinic):
     assert clinic.post(close, {"reason": "not_needed"}, subject="ops").status_code == 409
 
 
-# ------------------------------------------------------------- the patient's reminder (DEV-695)
+# ------------------------------------------------------------- the patient's reminder (DEV-738)
 def remind():
     return follow_up_reminders_all_tenants()
 
@@ -213,7 +213,7 @@ def test_a_missed_follow_up_visit_puts_the_patient_back_on_the_desk_list_and_rem
     assert remind() == 1
 
 
-# ------------------------------------------------------ booking the follow-up itself (DEV-697)
+# ------------------------------------------------------ booking the follow-up itself (DEV-740)
 def book_follow_up(clinic, note, slot=None):
     from tests.test_api import new_key
 
@@ -266,7 +266,7 @@ def test_a_booking_cannot_claim_a_follow_up_that_is_closed_missing_or_absent(cli
         assert r.status_code == 422 and "follow_up_note" in r.content.decode(), bad
 
 
-# ------------------------------------------------------ the follow-up visit's own note (DEV-698)
+# ------------------------------------------------------ the follow-up visit's own note (DEV-741)
 def follow_up_note(clinic, earlier, ago=0, **extra):
     day = (dt.date.today() - dt.timedelta(days=ago)).isoformat()
     return clinic.post("clinician/notes", {"patient": clinic.person, "note_date": day,
@@ -305,7 +305,7 @@ def test_a_note_can_follow_up_only_an_earlier_signed_visit_of_the_same_patient(c
         assert r.status_code == 422 and "follows_up" in r.content.decode(), bad
 
 
-# ------------------------------------------- the patient's episode view needs the link (DEV-700)
+# ------------------------------------------- the patient's episode view needs the link (DEV-743)
 def test_the_patient_list_carries_the_link_but_a_guardian_never_learns_of_a_kept_note(clinic):
     from tests.test_clinical_notes import G, _child_of_guardian, _years_ago, mine
 

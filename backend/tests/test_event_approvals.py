@@ -1,4 +1,4 @@
-"""DEV-715 (T-02, the lead's answer to DEV-600): every new or changed event needs the integration
+"""DEV-758 (T-02, the lead's answer to DEV-600): every new or changed event needs the integration
 lead's approval, and the clinical safety officer's too when it is about a person. The record is
 foundation/event_approvals.json; this test fails on any event without the approvals it needs."""
 from __future__ import annotations
@@ -22,7 +22,7 @@ def test_every_event_in_the_catalogue_has_the_approvals_it_needs():
 
 
 def test_the_record_names_the_lead_decision():
-    assert event_approvals.load()["agreed_in"] == "DEV-715"
+    assert event_approvals.load()["agreed_in"] == "DEV-758"
 
 
 def test_a_new_event_about_a_person_needs_both_approvals(monkeypatch):

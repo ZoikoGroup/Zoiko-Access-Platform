@@ -35,7 +35,7 @@ class CountryPack(CellScopedModel):
     # Set when the pack is signed; checked on every read (DEV-210). Empty means "not signed".
     signature = models.CharField(max_length=100, blank=True, default="")    # base64 Ed25519
     signing_key_id = models.CharField(max_length=16, blank=True, default="")
-    # F-02 (DEV-687): exactly what was signed, so content changed afterwards can be put back.
+    # F-02 (DEV-730): exactly what was signed, so content changed afterwards can be put back.
     signed_copy = models.JSONField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
@@ -52,6 +52,31 @@ class CountryPack(CellScopedModel):
             models.Index(fields=["cell_id", "tenant_id"], name="jurisdiction_scope_idx"),
             models.Index(fields=["country", "status"], name="jurisdiction_country_idx"),
         ]
+
+
+class SignedPackCopy(CellScopedModel):
+    """The approved content of one signed revision, kept as it was signed (GHE-18 F-02, DEV-726).
+
+    The signature covers the content, so a copy carries everything needed to check it again later.
+    If the live pack is changed after signing, platform staff can put this copy back, but only while
+    its own signature still checks out. Nothing here is ever edited.
+    """
+
+    pack_ref = models.CharField(max_length=64)
+    revision = models.PositiveIntegerField()
+    country = models.CharField(max_length=2)
+    service = models.CharField(max_length=40)
+    manifest = models.JSONField(default=dict)
+    signature = models.CharField(max_length=100)
+    signing_key_id = models.CharField(max_length=16)
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["tenant_id", "pack_ref", "revision"],
+                                    name="jurisdiction_one_copy_per_revision"),
+        ]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"],
+                                name="jurisdiction_copy_scope_idx")]
 
 
 class PackApproval(CellScopedModel):

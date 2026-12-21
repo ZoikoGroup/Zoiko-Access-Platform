@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { emergencySearch, openEmergencyAccess } from "../api";
+import { emergencySearch, openEmergencyAccess, endEmergencyAccess } from "../api";
 import { Card, Pill } from "../ui";
 import { t, formatClock } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
@@ -16,7 +16,7 @@ export function Emergency({ onOpen }: { onOpen: (person: string) => void }) {
   const [find, setFind] = useState({ name: "", birth_date: "" });
   const [match, setMatch] = useState<{ person: string; initials: string } | null | undefined>(undefined);
   const [form, setForm] = useState({ reason: "unconscious", note: "", password: "" });
-  const [opened, setOpened] = useState<{ person: string; expires_at: string } | null>(null);
+  const [opened, setOpened] = useState<{ id: string; person: string; expires_at: string; ended?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function search(e: React.FormEvent) {
@@ -24,7 +24,8 @@ export function Emergency({ onOpen }: { onOpen: (person: string) => void }) {
     try { setMatch((await emergencySearch(find.name, find.birth_date)).match); }
     catch (err) {
       const code = (err as { code?: string }).code;
-      setError(code === "JURISDICTION_INACTIVE" ? t("clin.emerg.notOn") : err instanceof Error ? err.message : t("clin.emerg.couldNotSearch"));
+      const fields = (err as { fields?: string[] }).fields ?? [];
+      setError(code === "JURISDICTION_INACTIVE" ? t("clin.emerg.notOn") : fields.includes("credentials") ? t("clin.emerg.noRegistration") : err instanceof Error ? err.message : t("clin.emerg.couldNotSearch"));
     } finally { setBusy(false); }
   }
   async function open(e: React.FormEvent) {
@@ -33,11 +34,18 @@ export function Emergency({ onOpen }: { onOpen: (person: string) => void }) {
     setBusy(true); setError("");
     try {
       const done = await openEmergencyAccess({ person: match.person, ...form });
-      setOpened({ person: match.person, expires_at: done.access.expires_at }); setForm({ ...form, password: "" });
+      setOpened({ id: done.access.id, person: match.person, expires_at: done.access.expires_at }); setForm({ ...form, password: "" });
     } catch (err) {
       const fields = (err as { fields?: string[] }).fields ?? [];
-      setError(fields.includes("password") ? t("clin.emerg.wrongPassword") : fields.includes("note") ? t("clin.emerg.noteLength") : err instanceof Error ? err.message : t("clin.emerg.couldNotOpen"));
+      setError(fields.includes("credentials") ? t("clin.emerg.noRegistration") : fields.includes("password") ? t("clin.emerg.wrongPassword") : fields.includes("note") ? t("clin.emerg.noteLength") : err instanceof Error ? err.message : t("clin.emerg.couldNotOpen"));
     } finally { setBusy(false); }
+  }
+  async function endNow() {
+    if (!opened) return;
+    setBusy(true); setError("");
+    try { await endEmergencyAccess(opened.id); setOpened({ ...opened, ended: true }); }
+    catch (err) { setError(err instanceof Error ? err.message : t("clin.emerg.couldNotEnd")); }
+    finally { setBusy(false); }
   }
   return (
     <>
@@ -72,8 +80,15 @@ export function Emergency({ onOpen }: { onOpen: (person: string) => void }) {
         )}
         {opened && (
           <Card title={t("clin.emerg.accessOpen")}>
-            <p><Pill kind="warn">{t("clin.emerg.until", { time: formatClock(opened.expires_at) })}</Pill> {t("clin.emerg.canOpen")}</p>
-            <button className="btn" onClick={() => onOpen(opened.person)}>{t("clin.emerg.openPatient")}</button>
+            {opened.ended
+              ? <p><Pill kind="ok">{t("clin.emerg.endedPill")}</Pill> {t("clin.emerg.endedNote")}</p>
+              : <>
+                <p><Pill kind="warn">{t("clin.emerg.until", { time: formatClock(opened.expires_at) })}</Pill> {t("clin.emerg.canOpen")}</p>
+                <div className="row">
+                  <button className="btn" onClick={() => onOpen(opened.person)}>{t("clin.emerg.openPatient")}</button>
+                  <button className="btn ghost" disabled={busy} onClick={() => void endNow()}>{t("clin.emerg.endNow")}</button>
+                </div>
+              </>}
           </Card>
         )}
       </div>

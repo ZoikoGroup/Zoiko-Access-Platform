@@ -21,7 +21,7 @@
 # us-east-1 (it holds no data).
 
 terraform {
-  required_version = ">= 1.6"
+  required_version = ">= 1.9" # a variable check may read another variable (release_ref)
   required_providers {
     aws    = { source = "hashicorp/aws", version = "~> 5.0" }
     random = { source = "hashicorp/random", version = "~> 3.6" }

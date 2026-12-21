@@ -28,7 +28,7 @@ from typing import Any
 
 from django.conf import settings
 
-from foundation import journeys, paging
+from foundation import error_budget, journeys, paging
 from modules.trust import api as trust
 
 log = logging.getLogger("zoiko.synthetic")
@@ -44,7 +44,7 @@ Fetch = Callable[[str, str, dict[str, Any] | None, dict[str, str]], tuple[int, A
 _state = {"failed_runs": 0}
 
 # The steps `run()` takes, in order, and those that only show the service is up (GHE-20 E-04,
-# DEV-705: a journey made only of these measures uptime, not a person's journey).
+# DEV-748: a journey made only of these measures uptime, not a person's journey).
 STEPS = ("readiness", "capabilities", "clinics", "sign_in", "me")
 UPTIME_STEPS = frozenset({"readiness"})
 
@@ -118,7 +118,7 @@ def run(fetch: Fetch | None = None) -> dict[str, Any]:
 
 
 def journey_results(result: dict[str, Any]) -> dict[str, tuple[bool, str]]:
-    """Each agreed journey's result in this run (GHE-20 E-04, DEV-708): good when every one of its
+    """Each agreed journey's result in this run (GHE-20 E-04, DEV-751): good when every one of its
     steps was taken and passed; failed at the first of its steps that failed. A journey whose steps
     were not all taken, with none failed (no synthetic login set), was not measured this time."""
     from .sli_definition import JOURNEYS
@@ -147,7 +147,8 @@ def check(fetch: Fetch | None = None) -> int:
     if not base_url():
         return 0                                    # not configured (development)
     result = run(fetch)
-    keep_journeys(result)
+    error_budget.record_journey(result["ok"], result["failed_step"])   # E-04: the whole walk
+    keep_journeys(result)                     # ... and each agreed journey on its own (DEV-751)
     if result["ok"]:
         if _state["failed_runs"] >= FAIL_RUNS:
             paging.resolve(PAGE_KEY)

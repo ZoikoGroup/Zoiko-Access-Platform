@@ -30,7 +30,7 @@ from modules.safety import api as safety
 
 from . import signing
 from .manifest import check_identity, fingerprint, normalize, ready_to_sign
-from .models import CountryPack, PackApproval, PackStatus
+from .models import CountryPack, PackApproval, PackStatus, SignedPackCopy
 
 WRITE = "write:platform"
 ATTEST = "attest:platform"
@@ -50,17 +50,28 @@ def _own(ref: str) -> CountryPack:
     return found
 
 
+def end_of(pack: CountryPack) -> tuple[dt.date, str] | None:
+    """The day a pack stops counting, and what ends it: its review date, or the earliest day one
+    kind of its evidence stops being good (GHE-04 AT-28, DEV-643). None when it has no end."""
+    validity = pack.manifest.get("validity") or {}
+    ends = [(dt.date.fromisoformat(str(day)), f"evidence.{kind}")
+            for kind, day in (validity.get("evidence_until") or {}).items()]
+    if validity.get("expires_on"):
+        ends.append((dt.date.fromisoformat(str(validity["expires_on"])), "review"))
+    return min(ends) if ends else None
+
+
 def _expired(pack: CountryPack, today: dt.date) -> bool:
-    expires = (pack.manifest.get("validity") or {}).get("expires_on")
-    return bool(expires) and dt.date.fromisoformat(str(expires)) < today
+    end = end_of(pack)
+    return end is not None and end[0] < today
 
 
 def days_left(pack: CountryPack, today: dt.date) -> int | None:
     """Whole days until a signed pack's review date (negative once passed); None if not signed."""
-    expires = (pack.manifest.get("validity") or {}).get("expires_on")
-    if pack.status != PackStatus.SIGNED or not expires:
+    end = end_of(pack)
+    if pack.status != PackStatus.SIGNED or end is None:
         return None
-    return (dt.date.fromisoformat(str(expires)) - today).days
+    return (end[0] - today).days
 
 
 def _in_force(pack: CountryPack, today: dt.date) -> bool:
@@ -172,6 +183,49 @@ def edit_pack(
         return pack_dict(row)
 
 
+def keep_copy(row: CountryPack) -> None:
+    """Keep the content as signed, so a later change to the live pack can be undone (F-02)."""
+    SignedPackCopy.objects.update_or_create(
+        pack_ref=row.pack_ref, revision=row.revision, **_scope(),
+        defaults={"country": row.country, "service": row.service, "manifest": row.manifest,
+                  "signature": row.signature, "signing_key_id": row.signing_key_id})
+
+
+def restore_approved(
+    *, pack_ref: str, actor_public_id: str, decision: policy.Decision, organization_ref: str | None,
+) -> dict[str, Any]:
+    """Put back the approved content of a signed pack that no longer matches its signature (GHE-18
+    F-02, DEV-726). Support or a safety officer may do it. It works only from the copy kept when
+    the pack was signed, and only while that copy's own signature checks out under the key in use:
+    nothing is ever signed again, so nobody can use it to approve new content."""
+    _check(decision, actor_public_id, ATTEST if decision.role_code == "R12" else WRITE,
+           organization_ref)
+    if decision.role_code not in ("R11", "R12"):
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    with transaction.atomic():
+        row = _own(pack_ref)
+        if row.status != PackStatus.SIGNED or signing.is_valid(row):
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)      # nothing has drifted
+        kept = SignedPackCopy.objects.filter(
+            pack_ref=row.pack_ref, revision=row.revision, **_scope()).first()
+        if kept is None:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["no_approved_copy"])
+        proof = CountryPack(
+            pack_ref=kept.pack_ref, country=kept.country, service=kept.service,
+            revision=kept.revision, manifest=kept.manifest, signature=kept.signature,
+            signing_key_id=kept.signing_key_id, **_scope())
+        if not signing.is_valid(proof):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["approved_copy_not_valid"])
+        row.manifest, row.country, row.service = kept.manifest, kept.country, kept.service
+        row.signature, row.signing_key_id = kept.signature, kept.signing_key_id
+        _rehash(row)
+        row.entity_version += 1
+        row.save(update_fields=["manifest", "country", "service", "content_hash", "signature",
+                                "signing_key_id", "entity_version", "updated_at"])
+        _audit(actor_public_id, "restored_approved_version", row)
+        return pack_dict(row)
+
+
 def _move(row: CountryPack, status: str, actor: str, action: str, note: str = "") -> None:
     before = enabled_capabilities(row.country)
     row.status = status
@@ -179,7 +233,8 @@ def _move(row: CountryPack, status: str, actor: str, action: str, note: str = ""
         row.note = note
     if status == PackStatus.SIGNED:
         signing.sign(row)
-        row.signed_copy = signing.copy_of(row)    # what was signed, for a rollback (DEV-687)
+        row.signed_copy = signing.copy_of(row)    # what was signed, for a rollback (DEV-730)
+        keep_copy(row)                            # ... and support's restore (DEV-726)
     else:          # a pack that is no longer signed carries no signature to be flipped back to
         row.signature = row.signing_key_id = ""
         row.signed_copy = None
@@ -382,6 +437,39 @@ def data_request_days(country: str, clock: Clock | None = None) -> tuple[int, st
         if p.manifest["settings"]["data_request_days"] and _in_force(p, today)
     ]
     return min(found) if found else None
+
+
+def quiet_hours(country: str, clock: Clock | None = None) -> dict[str, str] | None:
+    """The hours a SIGNED, unexpired pack asks routine reminders to stay quiet in this country, as
+    {"start", "end", "zone"} (GHE-16 TC30, DEV-642), or None. If several packs state different
+    hours nothing is guessed. Call with the PLATFORM tenant bound."""
+    if not country:
+        return None
+    today = utc_now(clock).date()
+    stated = {
+        (p.manifest["settings"]["quiet_hours"]["start"],
+         p.manifest["settings"]["quiet_hours"]["end"], p.manifest["settings"]["time_zone"])
+        for p in CountryPack.objects.filter(country=country, status=PackStatus.SIGNED, **_scope())
+        if p.manifest["settings"].get("quiet_hours") and _in_force(p, today)}
+    if len(stated) != 1:
+        return None
+    start, end, zone = next(iter(stated))
+    return {"start": start, "end": end, "zone": zone}
+
+
+def customer_quiet_hours(tenant_id: Any, clock: Clock | None = None) -> dict[str, str] | None:
+    """`quiet_hours` for this customer's recorded country, read in the platform's space where the
+    packs live (as `customer_capabilities` does)."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    country = trust.tenant_country(tenant_id)
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if not country or platform is None:
+        return None
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return quiet_hours(country, clock)
 
 
 def min_group(country: str, clock: Clock | None = None) -> tuple[int, str] | None:
@@ -619,6 +707,34 @@ def users_allowed(capability: str) -> frozenset[str]:
         return frozenset()
     with tenant_transaction(trust.context_for(platform["public_id"])):
         return safety.users_of(capability)
+
+
+def specialties_required(capability: str) -> frozenset[str]:
+    """The specialties a doctor must hold to use a capability, by its approved statement (GHE-08
+    AT07, DEV-701). Empty: no limit. Read in the platform's space, like `users_allowed`."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if platform is None:
+        return frozenset()
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return safety.specialties_of(capability)
+
+
+def age_limits(capability: str) -> tuple[int | None, int | None]:
+    """The lowest and highest patient age a capability's approved statement allows (GHE-08 AT07,
+    DEV-702); (None, None) for no limit. Read in the platform's space, like `users_allowed`."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if platform is None:
+        return (None, None)
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return safety.age_limits_of(capability)
 
 
 def customer_capabilities(tenant_id: Any, clock: Clock | None = None) -> frozenset[str]:

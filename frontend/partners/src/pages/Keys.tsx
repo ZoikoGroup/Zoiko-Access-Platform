@@ -7,7 +7,7 @@ import type { MessageKey } from "@shared/locales/en";
 import { Gate, useLoad } from "../useLoad";
 
 const STATE: Record<string, MessageKey> = { pending: "part.key.pending", active: "part.hook.active", suspended: "part.team.suspended", revoked: "part.hook.revoked" };
-const CHECK_NAME: Record<"identity" | "legal" | "security", MessageKey> = { identity: "part.key.identity", legal: "part.key.legal", security: "part.key.security" };
+const CHECK_NAME: Record<"identity" | "legal" | "security" | "licence", MessageKey> = { identity: "part.key.identity", legal: "part.key.legal", security: "part.key.security", licence: "part.key.licence" };
 
 function Row({ k, onChanged }: { k: PartnerKey; onChanged: (secret?: string) => void }) {
   const [busy, setBusy] = useState(false);
@@ -25,7 +25,7 @@ function Row({ k, onChanged }: { k: PartnerKey; onChanged: (secret?: string) => 
       <div className="info">
         <b>{k.label} <Pill kind={k.state === "active" ? "ok" : "warn"}>{STATE[k.state] ? t(STATE[k.state]) : k.state}</Pill></b>
         {k.state === "pending" && (
-          <small data-testid="checks">{t("part.key.threeChecks")} {(Object.keys(CHECK_NAME) as (keyof typeof CHECK_NAME)[]).map((c) => `${t(CHECK_NAME[c])} ${k.checks[c] ? t("part.key.done") : t("part.hook.waiting")}`).join(", ")}.</small>
+          <small data-testid="checks">{t("part.key.threeChecks")} {(Object.keys(CHECK_NAME) as (keyof typeof CHECK_NAME)[]).filter((c) => c !== "licence" || "licence" in k.checks).map((c) => `${t(CHECK_NAME[c])} ${k.checks[c] ? t("part.key.done") : t("part.hook.waiting")}`).join(", ")}.</small>
         )}
         <small>{k.environment === "sandbox" ? t("part.key.sandboxKey") : t("part.key.liveKey")} · {t("part.key.may", { what: (k.scopes ?? ["events:send"]).map((x) => x === "catalog:read" ? t("part.key.readServices") : t("part.key.sendEvents")).join(t("part.key.and")) })}</small>
         <small>{t("part.key.idLine", { id: k.key_id, types: k.allowed_types.join(", ") || t("part.key.nothing"), rate: k.rate_per_minute })}{k.last_used_at ? ` · ${t("part.key.lastUsed", { when: k.last_used_at.slice(0, 16).replace("T", " ") })}` : ` · ${t("part.key.neverUsed")}`}</small>
@@ -33,7 +33,7 @@ function Row({ k, onChanged }: { k: PartnerKey; onChanged: (secret?: string) => 
       </div>
       {k.state === "pending" && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button className="btn" disabled={busy || !k.checks.identity || !k.checks.legal || !k.checks.security || !k.checks.sandbox_test} onClick={() => void run("issue-secret")}>{t("part.key.getSecret")}</button>
+          <button className="btn" disabled={busy || !k.checks.identity || !k.checks.legal || !k.checks.security || !k.checks.sandbox_test || ("licence" in k.checks && !k.checks.licence)} onClick={() => void run("issue-secret")}>{t("part.key.getSecret")}</button>
           <button className="btn ghost" disabled={busy} onClick={() => void run("revoke")}>{t("part.code.revoke")}</button>
         </div>
       )}

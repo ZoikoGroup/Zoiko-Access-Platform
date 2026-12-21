@@ -4,7 +4,7 @@ import type { MessageKey } from "@shared/locales/en";
 import { episodeChain } from "@shared/episode";
 import { getMyNotesPage, getMyRequests, type MyNote } from "../api";
 
-/** DEV-700: the patient's whole story of one problem, in plain words: their visits linked by
+/** DEV-743: the patient's whole story of one problem, in plain words: their visits linked by
  *  "this visit follows up", and their tests and medicines from the first visit until the last (or
  *  today, while a follow-up is still to come). Only what they can already see elsewhere. */
 

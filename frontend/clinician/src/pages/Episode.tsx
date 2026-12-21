@@ -5,8 +5,8 @@ import { getNotes, getPatientRequests, getPrescriptions, type Prescription } fro
 import type { Note } from "../types";
 import { Pill, type PillKind } from "../ui";
 
-/** DEV-699: one problem's whole story for the doctor. The visits are those linked by "this visit
- *  follows up" (DEV-698); tests and prescriptions are this patient's from the first visit until
+/** DEV-742: one problem's whole story for the doctor. The visits are those linked by "this visit
+ *  follows up" (DEV-741); tests and prescriptions are this patient's from the first visit until
  *  the last one (or today, while a follow-up is still to come). They are not linked to a visit,
  *  and the panel says so. Built from lists the doctor may already read: nothing new is opened. */
 

@@ -26,7 +26,7 @@ class FoundationConfig(AppConfig):
 
         periodic.register("foundation.slo_minutes", 86400.0, forget_old_minutes)
 
-        # Daily: forget the pretend user's journey runs older than 35 days (DEV-708).
+        # Daily: forget the pretend user's journey runs older than 35 days (DEV-751).
         from .journeys import forget_old as forget_old_runs
 
         periodic.register("foundation.journey_runs", 86400.0, forget_old_runs)
