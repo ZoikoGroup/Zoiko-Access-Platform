@@ -500,8 +500,8 @@
   "req_id": "G-03",
   "group": "G",
   "title": "PSP callback state unknown -> No duplicate capture, separate Finance reconciliation.",
-  "status": "partly",
-  "evidence": "An unknown payment answer leaves the bill open and asking again uses the same key, so nothing is charged twice (test_payments.py). There is no separate finance reconciliation."
+  "status": "met",
+  "evidence": "An unknown payment answer leaves the bill open and asking again uses the same key, so nothing is charged twice (test_payments.py). An unclear payment is never treated as paid or failed. The worker asks the provider again every 5 minutes with the same reference or the same idempotency key, so it is never charged twice. One still unclear after 24 hours is listed for finance to settle by hand (`staff/billing/payments-to-reconcile`, Billing page), and the bill stays open. Money that arrives for a bill paid another way meanwhile is held in the ledger, not applied twice (DEV-728, test_payment_reconciliation.py)."
  },
  {
   "source": "GHE-18",
