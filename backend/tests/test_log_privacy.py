@@ -1,4 +1,4 @@
-"""Clinical payload in a log line is scrubbed and raised as privacy (GHE-20 E-05, DEV-747)."""
+"""Clinical payload in a log line is scrubbed and raised as privacy (GHE-20 E-05, DEV-819)."""
 import pytest
 
 from foundation import log_redaction

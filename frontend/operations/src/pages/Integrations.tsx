@@ -20,7 +20,7 @@ const RECEIVERS: [ReceiverKind, MessageKey][] = [
   ["clinic_system", "ops.integ.receiverOwn"], ["employer", "ops.integ.receiverEmployer"],
   ["payer", "ops.integ.receiverPayer"], ["partner", "ops.integ.receiverPartner"],
 ];
-const PARTNER_TOPICS = ["partner_workflow."];      // DEV-755: all a partner's address may take
+const PARTNER_TOPICS = ["partner_workflow."];      // DEV-827: all a partner's address may take
 const NOT_ABOUT_A_PERSON = ["professional.", "slot."];
 const ENDPOINT_STATE: Record<WebhookEndpoint["state"], { textKey: MessageKey; kind: PillKind }> = {
   pending_verification: { textKey: "ops.integ.epPending", kind: "warn" },

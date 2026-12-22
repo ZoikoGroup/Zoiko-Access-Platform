@@ -1,5 +1,5 @@
 """A partner is told by signed webhook when a workflow it acted on is cancelled (GHE-12 WF-T27,
-DEV-755, decided 21 December 2026). The address is tied to the partner's key, and only news of
+DEV-827, decided 21 December 2026). The address is tied to the partner's key, and only news of
 that key's own workflows, by reference, is ever sent there."""
 import json
 

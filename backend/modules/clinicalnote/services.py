@@ -105,7 +105,7 @@ def meta_dict(n: ClinicalNote) -> dict[str, Any]:
         "has_medications": bool(n.medications_enc),
         "has_vitals": bool(n.vitals_enc),
         "has_follow_up": bool(n.follow_up_enc),
-        "follows_up": n.follows_up_ref or None,                              # DEV-741
+        "follows_up": n.follows_up_ref or None,                              # DEV-813
         "follows_up_date": _note_day(n.follows_up_ref),
         "has_attachments": NoteAttachment.objects.filter(note=n, **_scope()).exists(),
     }
@@ -223,7 +223,7 @@ def _open_medications(note: ClinicalNote) -> list[dict[str, str]]:
     return found if isinstance(found, list) else []
 
 
-# The check-in (DEV-733): each reading is optional, a number inside a range no living patient is
+# The check-in (DEV-805): each reading is optional, a number inside a range no living patient is
 # outside of (so a typing slip such as 370 for 37.0 is refused); the main complaint is short text.
 VITAL_RANGES: dict[str, tuple[float, float]] = {
     "temperature_c": (30.0, 45.0),
@@ -353,14 +353,14 @@ CLOSE_REASONS = ("booked_elsewhere", "not_needed", "patient_declined", "could_no
 
 
 def _followed_up_refs() -> Any:
-    """Notes a signed later visit follows up (DEV-741): their follow-up has happened."""
+    """Notes a signed later visit follows up (DEV-813): their follow-up has happened."""
     return ClinicalNote.objects.filter(state=NoteState.SIGNED, **_scope()).exclude(
         follows_up_ref="").values("follows_up_ref")
 
 
 def follow_ups_open(*, organization_ref: str, today: dt.date) -> list[dict[str, Any]]:
     """The clinic's signed notes whose follow-up is due within a week or overdue (up to 90 days)
-    and that the desk has not closed, soonest first (DEV-737). Without the reason, which is
+    and that the desk has not closed, soonest first (DEV-809). Without the reason, which is
     clinical: the desk needs only who, when and for which service. The caller authorized the
     clinic and takes out those already booked."""
     oldest = today - dt.timedelta(days=FOLLOW_UP_LOOK_BACK_DAYS + MAX_FOLLOW_UP_DAYS)
@@ -413,7 +413,7 @@ def follow_up_reminders_due(
     *, today: dt.date, clock: Clock | None = None, limit: int = 200
 ) -> list[dict[str, Any]]:
     """Signed notes whose follow-up is due within 3 days (or passed up to a week ago), not closed
-    by the desk, not reminded yet, and already visible to the patient (DEV-738). The caller takes
+    by the desk, not reminded yet, and already visible to the patient (DEV-810). The caller takes
     out those already booked and calls `remind_follow_up` for the rest."""
     now = utc_now(clock)
     oldest = today - dt.timedelta(days=REMIND_DAYS_AFTER + MAX_FOLLOW_UP_DAYS)
@@ -458,7 +458,7 @@ def remind_follow_up(note_ref: str, clock: Clock | None = None) -> bool:
 
 def latest_reminded_follow_up(person_ref: str, organization_ref: str) -> dict[str, Any] | None:
     """The follow-up this patient was last reminded of at this clinic, as `follow_up_summary`
-    gives it (DEV-738): what the reminder event is about."""
+    gives it (DEV-810): what the reminder event is about."""
     n = ClinicalNote.objects.filter(
         person_ref=person_ref, organization_ref=organization_ref,
         follow_up_reminded_at__isnull=False, **_scope(),
@@ -799,7 +799,7 @@ def get(note_ref: str) -> dict[str, Any]:
         "organization": found.organization_ref,
         "author": found.author_ref,
         "state": found.state,
-        "note_date": found.note_date.isoformat(),          # DEV-740: no text, only the day
+        "note_date": found.note_date.isoformat(),          # DEV-812: no text, only the day
     }
 
 
@@ -1307,7 +1307,7 @@ def erase_expired(
 
 
 def _note_day(note_ref: str) -> str | None:
-    """The visit date of a note, or None (DEV-741: what a follow-up note points back to)."""
+    """The visit date of a note, or None (DEV-813: what a follow-up note points back to)."""
     if not note_ref:
         return None
     day = ClinicalNote.objects.filter(public_id=note_ref, **_scope()).values_list(
@@ -1318,7 +1318,7 @@ def _note_day(note_ref: str) -> str | None:
 def _followed_up_by(
     n: ClinicalNote, now: dt.datetime | None = None, as_guardian: bool = False
 ) -> list[dict[str, str]]:
-    """The signed later visits that follow this one up, oldest first (DEV-741). With `now`, only
+    """The signed later visits that follow this one up, oldest first (DEV-813). With `now`, only
     those the patient (or, with `as_guardian`, their guardian) may already see."""
     rows = ClinicalNote.objects.filter(
         follows_up_ref=n.public_id, state=NoteState.SIGNED, **_scope()).order_by("note_date")
@@ -1342,7 +1342,7 @@ def _clean_follows_up(value: Any, person_ref: str, organization_ref: str, day: d
 
 
 def _earlier_for_patient(n: ClinicalNote, as_guardian: bool) -> str:
-    """The earlier visit this note follows up, as the patient may know it (DEV-743): nothing for
+    """The earlier visit this note follows up, as the patient may know it (DEV-815): nothing for
     a guardian when that note is kept from guardians (DEV-324)."""
     if not n.follows_up_ref:
         return ""
@@ -1357,9 +1357,9 @@ def _patient_meta(n: ClinicalNote, as_guardian: bool = False) -> dict[str, Any]:
     return {
         "id": n.public_id,
         "note_date": n.note_date.isoformat(),
-        "follows_up": earlier or None,                                      # DEV-743
+        "follows_up": earlier or None,                                      # DEV-815
         "has_follow_up": bool(n.follow_up_enc),
-        "follows_up_date": _note_day(earlier),                              # DEV-741
+        "follows_up_date": _note_day(earlier),                              # DEV-813
         "version": n.version,
         "corrected": n.state == NoteState.SUPERSEDED,
         "amend_reason": n.amend_reason or None,

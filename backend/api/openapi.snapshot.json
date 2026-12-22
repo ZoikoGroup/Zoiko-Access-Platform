@@ -3422,7 +3422,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Reception chooses or changes the doctor of a booking that has not started (DEV-731): body     {\"doctor\": <a doctor's public id>}. The booking moves to that doctor's schedule."
+    "summary": "Reception chooses or changes the doctor of a booking that has not started (DEV-803): body     {\"doctor\": <a doctor's public id>}. The booking moves to that doctor's schedule."
    }
   },
   "/bookings/{booking_id}/history": {
@@ -11843,7 +11843,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GHE-16 TC53 (DEV-750): a conversation taken out as evidence, as a JSON file. Only the     clinic administrator, with a recent second step and a reason from the fixed list (`?reason=`);     a request w"
+    "summary": "GHE-16 TC53 (DEV-822): a conversation taken out as evidence, as a JSON file. Only the     clinic administrator, with a recent second step and a reason from the fixed list (`?reason=`);     a request w"
    }
   },
   "/messages/threads/{thread_id}/reply": {
@@ -29322,7 +29322,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "For finance: online payments still pending or unknown a day after they started, to settle     with the provider by hand (G-03, DEV-728). The bill stays open meanwhile."
+    "summary": "For finance: online payments still pending or unknown a day after they started, to settle     with the provider by hand (G-03, DEV-800). The bill stays open meanwhile."
    }
   },
   "/staff/booking-system": {
@@ -32716,7 +32716,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "DEV-737: follow-ups the clinic's doctors asked for that are due within a week or overdue,     and not yet booked at this clinic (for the service named, else any) after the visit, nor closed     by the"
+    "summary": "DEV-809: follow-ups the clinic's doctors asked for that are due within a week or overdue,     and not yet booked at this clinic (for the service named, else any) after the visit, nor closed     by the"
    }
   },
   "/staff/follow-ups/{note_id}/close": {
@@ -32805,7 +32805,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "DEV-737: {reason}: the desk closes a follow-up that will not be booked here. Staff only."
+    "summary": "DEV-809: {reason}: the desk closes a follow-up that will not be booked here. Staff only."
    }
   },
   "/staff/forecast": {

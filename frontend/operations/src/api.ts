@@ -168,7 +168,7 @@ const post = <T,>(path: string, body: unknown = {}) =>
 
 export const listBookings = async () => (await v1<{ bookings: BookingRow[] }>("bookings")).bookings;
 export const confirmBooking = (id: string) => post(`bookings/${encodeURIComponent(id)}/confirm`);
-/** Reception chooses or changes the doctor of a booking that has not started (DEV-731). */
+/** Reception chooses or changes the doctor of a booking that has not started (DEV-803). */
 export const assignDoctor = (id: string, doctor: string) => post(`bookings/${encodeURIComponent(id)}/doctor`, { doctor });
 export const cancelBooking = (id: string, reason = "") =>
   post(`bookings/${encodeURIComponent(id)}/cancel`, reason ? { reason } : {});
@@ -249,7 +249,7 @@ export async function downloadClosureExport(id: string): Promise<void> {
   link.click();
   URL.revokeObjectURL(url);
 }
-/** GHE-16 TC53 (DEV-750): one conversation as evidence, with a reason from the fixed list. Clinic
+/** GHE-16 TC53 (DEV-822): one conversation as evidence, with a reason from the fixed list. Clinic
  *  administrator only; the server audits every download and every refusal. Saved as a file. */
 export const EVIDENCE_REASONS = ["complaint", "legal_claim", "regulator_request", "safety_investigation", "patient_request"] as const;
 export type EvidenceReason = (typeof EVIDENCE_REASONS)[number];
@@ -449,7 +449,7 @@ export interface PaymentAttempt {
 }
 export const getPaymentAttempts = async () =>
   (await v1<{ payments: PaymentAttempt[] }>("staff/billing/payments")).payments;
-/** Online payments still unclear a day after they started, for finance to settle by hand (G-03, DEV-728). */
+/** Online payments still unclear a day after they started, for finance to settle by hand (G-03, DEV-800). */
 export const getPaymentsToReconcile = () =>
   v1<{ payments: PaymentAttempt[]; after_hours: number }>("staff/billing/payments-to-reconcile");
 
@@ -570,7 +570,7 @@ export const addPartner = async (label: string, allowed_types: string[], speaks_
   (await post<{ client: PartnerClient }>("staff/integrations/partners", { label, allowed_types, speaks_for })).client;
 export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors", body: Record<string, unknown> = {}) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`, body)).client;
-/** DEV-754: name the partner an existing results sender speaks for (changeable, never cleared). */
+/** DEV-826: name the partner an existing results sender speaks for (changeable, never cleared). */
 export const setPartnerSource = async (id: string, speaks_for: string) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/speaks-for`, { speaks_for })).client;
 export const setPartnerAuthority = async (id: string, authority: string) =>
@@ -969,11 +969,11 @@ export interface PartnerOperations {
   can_act: boolean; attention: PartnerOperation[]; waiting: PartnerOperation[]; recent: PartnerOperation[];
 }
 export const getBookingSystem = () => v1<BookingSystem>("staff/booking-system");
-/** DEV-737: follow-ups due or overdue and not booked yet; the desk may close one with a reason. */
+/** DEV-809: follow-ups due or overdue and not booked yet; the desk may close one with a reason. */
 export interface FollowUpRow {
   note: string; person: string; patient_name?: string | null; due_date: string; note_date: string;
   in_days: number; service: string | null; service_name: string | null; doctor_name: string; overdue: boolean;
-  missed_visit?: boolean;   // DEV-745: the follow-up was booked, then the patient did not come
+  missed_visit?: boolean;   // DEV-817: the follow-up was booked, then the patient did not come
 }
 export const getFollowUps = () => v1<{ follow_ups: FollowUpRow[]; today: string; reasons: string[] }>("staff/follow-ups");
 export const closeFollowUp = (note: string, reason: string) =>

@@ -25,7 +25,7 @@ def platform_error_budget(request: HttpRequest, auth: trust.Authenticated) -> Ht
     return JsonResponse({
         **error_budget.summary(),
         "rate_limits": ratelimit.throttled_summary(),
-        "journeys": journeys.summary(),                  # GHE-20 E-04 (DEV-751)
+        "journeys": journeys.summary(),                  # GHE-20 E-04 (DEV-823)
         "runbooks": sorted(set(error_budget.RUNBOOKS.values()) | set(OTHER_RUNBOOKS)),
     })
 

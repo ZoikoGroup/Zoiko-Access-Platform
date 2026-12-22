@@ -141,7 +141,7 @@
   "group": "Acceptance",
   "title": "Unsigned reviewer attestation rejected.",
   "status": "met",
-  "evidence": "Zoiko signs each clinical review's attestation for the signed-in reviewer with a key kept outside the database; a caller cannot send a signature, and a review step without a valid one freezes the workflow and raises the safety incident (DEV-749, test_review_signature.py)."
+  "evidence": "Zoiko signs each clinical review's attestation for the signed-in reviewer with a key kept outside the database; a caller cannot send a signature, and a review step without a valid one freezes the workflow and raises the safety incident (DEV-821, test_review_signature.py)."
  },
  {
   "source": "GHE-08",

@@ -1,5 +1,5 @@
 """One notice from a clinic to many patients, with one recipient who is not approved (GHE-16 TC16,
-DEV-760): the unapproved one is held back with a reason, the rest still get it, and nothing reaches
+DEV-832): the unapproved one is held back with a reason, the rest still get it, and nothing reaches
 anyone who should not have it."""
 import json
 

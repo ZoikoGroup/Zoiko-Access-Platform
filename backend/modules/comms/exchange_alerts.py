@@ -23,7 +23,7 @@ from .push import push_to_login
 CRITICAL_KIND = "critical_result"
 DUTY_KIND = "critical_result_duty"
 REMINDER_KIND = "critical_result_reminder"      # T-59: the chase's own wording (DEV-606)
-ESCALATED_KIND = "critical_result_escalated"    # the second chase, to others (DEV-757)
+ESCALATED_KIND = "critical_result_escalated"    # the second chase, to others (DEV-829)
 ESCALATION_KIND = "hold_escalation"
 ESCALATION_EVERY_SECONDS = 3600.0
 ADMIN_ROLE = "R13"
@@ -47,7 +47,7 @@ def alert_duty_doctors(partner_ref: str, orderer_ref: str) -> int:
 
 
 def alert_critical_escalation(orderer_ref: str, partner_ref: str, request_ref: str = "") -> int:
-    """The second chase (DEV-757): a critical result still unreviewed after the first chase goes to
+    """The second chase (DEV-829): a critical result still unreviewed after the first chase goes to
     the clinic's doctors on duty for that partner and to its administrators, not to the person who
     ordered it, who has been told twice. Runs with the CLINIC's tenant bound. Returns how many
     people it went to. No patient and no result in it: only that one is waiting, and a link."""

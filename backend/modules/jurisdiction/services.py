@@ -233,7 +233,7 @@ def _move(row: CountryPack, status: str, actor: str, action: str, note: str = ""
         row.note = note
     if status == PackStatus.SIGNED:
         signing.sign(row)
-        row.signed_copy = signing.copy_of(row)    # what was signed, for a rollback (DEV-730)
+        row.signed_copy = signing.copy_of(row)    # what was signed, for a rollback (DEV-802)
         keep_copy(row)                            # ... and support's restore (DEV-726)
     else:          # a pack that is no longer signed carries no signature to be flipped back to
         row.signature = row.signing_key_id = ""

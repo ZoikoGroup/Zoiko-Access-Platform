@@ -319,7 +319,7 @@ class JourneyRun(models.Model):
 
     `journey` is empty for the whole walk (DEV-686's indicator counts only those rows) and names one
     agreed journey (find_care, sign_in) for the per-journey rows the 99% release hold reads
-    (DEV-751, DEV-753: foundation/journeys.py)."""
+    (DEV-823, DEV-825: foundation/journeys.py)."""
 
     id = models.BigAutoField(primary_key=True)
     at = models.DateTimeField(db_index=True)

@@ -9,7 +9,7 @@ const REASON_TEXT: Record<string, MessageKey> = {
   patient_declined: "ops.fu.r.declined", could_not_reach: "ops.fu.r.couldNotReach",
 };
 
-/** DEV-737: follow-ups the clinic's doctors asked for, due within a week or overdue and not yet
+/** DEV-809: follow-ups the clinic's doctors asked for, due within a week or overdue and not yet
  *  booked here, so reception can phone the patient. The doctor's reason is never shown here. */
 export function FollowUps() {
   const [rows, setRows] = useState<FollowUpRow[] | null>(null);

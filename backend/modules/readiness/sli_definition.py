@@ -17,7 +17,7 @@ AGREED one with the decision that agreed it. They must be equal:
 To change the definition: agree it, record it in REGISTER.md, then update the JSON (its
 `agreed_in` names that entry).
 
-GHE-20 E-04 (DEV-748): "SLO set only for pod uptime -> Rejected; journey-level SLI required." The
+GHE-20 E-04 (DEV-820): "SLO set only for pod uptime -> Rejected; journey-level SLI required." The
 definition also names the JOURNEYS a person takes, each measured by the scheduled pretend user
 (synthetic.py, DEV-469) over the steps it lists. `shape_problems()` refuses a definition with no
 journey, a journey made only of uptime steps, a step the pretend user never takes, or a journey
@@ -93,7 +93,7 @@ def current() -> dict[str, Any]:
         "partner_min_deliveries": slo.MIN_DELIVERIES,
         "partner_failures": sorted(state.value for state in slo.FAILING_STATES),
         "journeys": journeys(),
-        "journey_target": journey_runs.TARGET,            # DEV-753
+        "journey_target": journey_runs.TARGET,            # DEV-825
         "journey_min_runs": journey_runs.MIN_RUNS,
     }
 

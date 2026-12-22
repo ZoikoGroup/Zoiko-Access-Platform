@@ -72,9 +72,9 @@ _EMAIL_HEADLINE = {
     "exchange_reviewed": "Your doctor reviewed a result.",
     "exchange_consent": "A request is waiting for your agreement.",
     "claim_consent": "A claim is waiting for your agreement.",
-    "clinic_notice": "Your clinic has posted a notice for you.",       # TC16, DEV-760
+    "clinic_notice": "Your clinic has posted a notice for you.",       # TC16, DEV-832
     "partner_notice": "A service handling one of your requests has a message for you.",  # TC57
-    "follow_up_reminder": "Your doctor asked you to book a visit.",                      # DEV-738
+    "follow_up_reminder": "Your doctor asked you to book a visit.",                      # DEV-810
 }
 
 
@@ -347,7 +347,7 @@ FOLLOW_UP_CONSUMER = "comms.follow_up_notifier"
 
 
 def on_note_event(event: PublishedEvent) -> None:
-    """DEV-738: remind the patient to book the follow-up their doctor asked for. It says the date,
+    """DEV-810: remind the patient to book the follow-up their doctor asked for. It says the date,
     the service and the clinic, never the doctor's reason. Like an appointment reminder it needs
     the patient's yes to reminders and waits out their quiet hours."""
     if event.event_type != "note.follow_up_due.v1":
@@ -478,7 +478,7 @@ def register_subscribers() -> None:
     if not any(s.consumer == CLAIM_CONSUMER for s in subscriptions()):
         subscribe(CLAIM_CONSUMER, "claim.", on_claim_event)
     if not any(s.consumer == FOLLOW_UP_CONSUMER for s in subscriptions()):
-        subscribe(FOLLOW_UP_CONSUMER, "note.", on_note_event)                 # DEV-738
+        subscribe(FOLLOW_UP_CONSUMER, "note.", on_note_event)                 # DEV-810
     if not any(s.consumer == ERASE_CONSUMER for s in subscriptions()):
         subscribe(ERASE_CONSUMER, "reference.", on_reference_event)
 

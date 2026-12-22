@@ -8,7 +8,7 @@ One table: every version we have ever served, with its state.
               version and never a redirect that could repeat a request.
 A version not in the table gets 404 with the versions we serve. Nothing from the request is echoed.
 
-Partners get at least NOTICE_MONTHS between deprecation and sunset (DEV-756): a table that switches
+Partners get at least NOTICE_MONTHS between deprecation and sunset (DEV-828): a table that switches
 a version off sooner fails the check.
 """
 from __future__ import annotations
@@ -40,7 +40,7 @@ VERSIONS: tuple[ApiVersion, ...] = (
 )
 
 STATES = ("current", "deprecated", "retired")
-NOTICE_MONTHS = 6    # least notice between deprecation and sunset (T-05, DEV-756)
+NOTICE_MONTHS = 6    # least notice between deprecation and sunset (T-05, DEV-828)
 
 
 def earliest_sunset(deprecated_on: dt.date, months: int = NOTICE_MONTHS) -> dt.date:

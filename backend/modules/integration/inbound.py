@@ -143,7 +143,7 @@ def _secret_context(public_id: str) -> str:
     return f"integration:{public_id}:client-secret"
 
 
-# Senders of results (T-27, DEV-604/DEV-754): these must name the partner they speak for.
+# Senders of results (T-27, DEV-604/DEV-826): these must name the partner they speak for.
 RESULT_TYPES = ("partner.lab.", "partner.imaging.")
 
 
@@ -158,7 +158,7 @@ def client_dict(c: PartnerClient) -> dict[str, Any]:
         "rate_per_minute": c.rate_per_minute, "created_at": c.created_at.isoformat(),
         "scopes": scopes_of(c), "environment": c.environment,
         "speaks_for": c.speaks_for,
-        # DEV-754: a results sender registered before the link was required, still without it.
+        # DEV-826: a results sender registered before the link was required, still without it.
         "needs_partner_link": (sends_results(c.allowed_types) and not c.speaks_for
                                and c.state != ClientState.REVOKED),
         "patient_id_authority": c.patient_id_authority,
@@ -243,7 +243,7 @@ def create_client(
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["speaks_for"])
     if (not source and environment == "live" and sends_results(chosen)
             and getattr(settings, "PARTNER_RESULTS_NEED_SOURCE", True)):
-        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["speaks_for"])   # DEV-754
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["speaks_for"])   # DEV-826
     ctx = require_context()
     tenant_public = trust.tenant_public_id(ctx.tenant_id)
     with transaction.atomic():
@@ -317,7 +317,7 @@ def set_speaks_for(
     *, client_ref: str, speaks_for: Any, actor_public_id: str, decision: policy.Decision,
     organization_ref: str | None,
 ) -> dict[str, Any]:
-    """DEV-754: name the partner organisation an existing sender speaks for (T-27). It can be
+    """DEV-826: name the partner organisation an existing sender speaks for (T-27). It can be
     changed but never cleared: from then on a result for an order sent elsewhere is held."""
     _managed(decision, actor_public_id, organization_ref)
     if not (isinstance(speaks_for, str) and PUBLIC_ID.match(speaks_for)):
@@ -450,7 +450,7 @@ def issue_client_secret(
             not t.startswith(live) for t in (row.allowed_types or [])
         ):
             raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["partner_kind"])
-        # DEV-752: live workflow updates only for a laboratory or home-care key.
+        # DEV-824: live workflow updates only for a laboratory or home-care key.
         types = row.allowed_types or []
         carriers = tuple(getattr(settings, "PARTNER_WORKFLOW_LIVE_WITH", ()))
         if (row.environment == "live" and any(t.startswith("partner.workflow.") for t in types)

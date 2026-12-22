@@ -200,7 +200,7 @@ def ready_other(p):
     return walk(p, started(p, subject="subject-0002"), PATH, upto="validated")
 
 
-# ------------------------------------------------------- DEV-752: live for lab and home care only
+# ------------------------------------------------------- DEV-824: live for lab and home care only
 @pytest.mark.parametrize(("types", "ok"), [
     (("partner.lab.", "partner.workflow."), True),
     (("partner.homecare.", "partner.workflow."), True),

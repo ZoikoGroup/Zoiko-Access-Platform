@@ -45,7 +45,7 @@ GATED: dict[str, str] = {
     "bookings/<str:booking_id>/ask-provider": BOOKING,
     "bookings/<str:booking_id>/keep": BOOKING,
     "bookings/<str:booking_id>/confirm": BOOKING,
-    "bookings/<str:booking_id>/doctor": BOOKING,                    # DEV-731
+    "bookings/<str:booking_id>/doctor": BOOKING,                    # DEV-803
     "bookings/<str:booking_id>/provider-stage": BOOKING,
     "bookings/<str:booking_id>/reschedule": BOOKING,
     "services/<str:service_id>/slots": BOOKING,
@@ -53,12 +53,12 @@ GATED: dict[str, str] = {
     "slots/<str:slot_id>/withdraw": BOOKING,
     "clinician/schedule": BOOKING,
     "staff/booking-system": BOOKING,
-    "staff/follow-ups": BOOKING,                                     # DEV-737
+    "staff/follow-ups": BOOKING,                                     # DEV-809
     "staff/follow-ups/<str:note_id>/close": BOOKING,
     # messaging: message threads between patients and the clinic
     "messages/threads/<str:thread_id>/reply": MESSAGING,
     "messages/threads/<str:thread_id>/draft-reply": MESSAGING,      # DEV-399
-    "staff/clinic-notices": MESSAGING,                               # TC16, DEV-760
+    "staff/clinic-notices": MESSAGING,                               # TC16, DEV-832
     # referrals
     # waiting list
     "waitlist": WAITING_LIST,
@@ -120,7 +120,7 @@ UNGATED: dict[str, str] = {
         "messages/threads/<str:thread_id>", "messages/threads/<str:thread_id>/close",
         "messages/attachments/<str:attachment_id>", "clinician/messages",
         "staff/clinic-notices/<str:batch_id>/recall",
-        "messages/threads/<str:thread_id>/evidence",   # TC53 (DEV-750): reading, for a complaint
+        "messages/threads/<str:thread_id>/evidence",   # TC53 (DEV-822): reading, for a complaint
         "referrals", "clinician/referrals",      # listing is never off; sending is in the view
         "referrals/incoming", "referrals/<str:referral_id>/stages",
         "referrals/<str:referral_id>/acknowledge", "referrals/<str:referral_id>/decide",

@@ -145,7 +145,7 @@ def test_a_pack_refuses_a_step_its_state_does_not_allow(platform, state, action)
 # ====================================================================== 2. bookings
 # The clinic's own steps (desk staff). "started" is a confirmed appointment whose time has come.
 # "keep" (DEV-390) takes back a patient's cancel request: none of these states has one waiting.
-# "doctor" (DEV-731) chooses or changes the doctor, only before the visit has started.
+# "doctor" (DEV-803) chooses or changes the doctor, only before the visit has started.
 BOOKING_ACTIONS = ("confirm", "cancel", "reschedule", "attendance", "ask-provider", "keep",
                    "doctor")
 BOOKING_ALLOWED: dict[str, set[str]] = {
@@ -162,7 +162,7 @@ BOOKING_PAIRS = forbidden(BOOKING_ALLOWED, BOOKING_ACTIONS)
 
 
 class ClinicWeb(Web):
-    doctor = ""                       # a doctor at the clinic, for the "doctor" step (DEV-731)
+    doctor = ""                       # a doctor at the clinic, for the "doctor" step (DEV-803)
 
 
 @pytest.fixture

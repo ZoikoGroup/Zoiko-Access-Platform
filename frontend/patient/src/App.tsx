@@ -102,8 +102,8 @@ export default function App() {
   const setPage = useCallback((id: PageId) => go(id), [go]);
   const [findQuery, setFindQuery] = useState("");        // set by the top-bar search
   const [findService, setFindService] = useState("");    // a service to open straight away (DEV-357)
-  const [findFrom, setFindFrom] = useState("");          // a follow-up date to list its times from (DEV-736)
-  const [findNote, setFindNote] = useState("");          // the note whose follow-up is being booked (DEV-740)
+  const [findFrom, setFindFrom] = useState("");          // a follow-up date to list its times from (DEV-808)
+  const [findNote, setFindNote] = useState("");          // the note whose follow-up is being booked (DEV-812)
   const openPage = (id: PageId) => { setFindQuery(""); setFindService(""); setFindFrom(""); setFindNote(""); setPage(id); };
   const bookAgain = (serviceId: string, from = "", note = "") => { setFindQuery(""); setFindService(serviceId); setFindFrom(from); setFindNote(note); setPage("find"); };
   const [error, setError] = useState("");

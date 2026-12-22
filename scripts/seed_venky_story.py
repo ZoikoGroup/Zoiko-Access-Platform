@@ -38,7 +38,7 @@ import uuid
 API = os.environ.get("ZOIKO_API", "http://127.0.0.1:8000/api/v1/")
 DEV = os.environ.get("ZOIKO_DEV_API", "http://127.0.0.1:8000/dev/api/")
 
-from seed_guard import local_only  # DEV-762: local backends only
+from seed_guard import local_only  # DEV-834: local backends only
 
 local_only(API, DEV)
 CLINIC, LAB, PHARMACY, PASSWORD = "Demo Clinic", "Demo Lab", "Demo Pharmacy", "demo@123"
@@ -205,7 +205,7 @@ orders = (blood, xray)
 if "--reviewed" in sys.argv or SHOW_NOW:
     mine_orders = send("GET", "exchange/requests", kavya)
     rows = mine_orders.get("requests", mine_orders) if isinstance(mine_orders, dict) else mine_orders
-    # Dr Kavya's plain words for Venky (DEV-739): he sees them a day after her review.
+    # Dr Kavya's plain words for Venky (DEV-811): he sees them a day after her review.
     words = {
         blood: ("Your blood count shows signs of an infection, which fits your fever. Take the "
                 "paracetamol and rest. Contact the clinic if the fever lasts 3 more days."),

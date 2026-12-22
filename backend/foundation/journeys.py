@@ -1,13 +1,13 @@
-"""How often each journey got through over 30 days (GHE-20 E-04, DEV-751).
+"""How often each journey got through over 30 days (GHE-20 E-04, DEV-823).
 
 The pretend user (modules/readiness/synthetic.py, DEV-469) walks the journeys named in the agreed
-service-level definition (DEV-748) every five minutes. Each journey's result is kept here, one row
+service-level definition (DEV-820) every five minutes. Each journey's result is kept here, one row
 per run, so its share of good runs over the same 30-day window as the error budget survives
 restarts and can be shown next to the request indicators. Names and steps only. They share
 the JourneyRun table with DEV-686's whole-walk rows, which have no journey name and are not
 counted here.
 
-TARGET (DEV-753, decided 21 Dec 2026): 99% of a journey's runs must get through. With at least
+TARGET (DEV-825, decided 21 Dec 2026): 99% of a journey's runs must get through. With at least
 MIN_RUNS runs in the window (one day of runs) a journey below it is "below_target", and the
 error-budget release hold (modules/readiness/services.py) holds every release, with the same
 safety officer's override. Fewer runs are "not_enough_runs", never below target.

@@ -1,7 +1,7 @@
 import { t } from "./i18n";
 import type { MessageKey } from "./locales/en";
 
-/** A visit's check-in (DEV-733): readings taken at the start of the visit and the main complaint,
+/** A visit's check-in (DEV-805): readings taken at the start of the visit and the main complaint,
  *  signed with the doctor's note. Every part is optional. */
 export interface Vitals {
   temperature_c?: number; systolic?: number; diastolic?: number; pulse?: number;

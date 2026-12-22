@@ -34,7 +34,7 @@ FOLLOW_UP_EVERY_SECONDS = 3600.0
 
 
 def follow_up_reminders_all_tenants() -> int:
-    """DEV-738: remind patients of a follow-up their doctor asked for and they have not booked."""
+    """DEV-810: remind patients of a follow-up their doctor asked for and they have not booked."""
     import datetime as dt
 
     from foundation.timeutil import utc_now
@@ -53,7 +53,7 @@ def follow_up_reminders_all_tenants() -> int:
                 after = dt.date.fromisoformat(row["note_date"]) + dt.timedelta(days=1)
                 visits = scheduling.visits_since(row["organization"], [row["person"]], after)
                 if any(not v["missed"] and (not row["service"] or v["service"] == row["service"])
-                       for v in visits):                # a missed visit is not booked (DEV-745)
+                       for v in visits):                # a missed visit is not booked (DEV-817)
                     continue                     # booked already: nothing to remind
                 total += remind_follow_up(row["note"])
     return total

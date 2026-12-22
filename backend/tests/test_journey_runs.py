@@ -1,5 +1,5 @@
 """Each journey's runs are kept, so its share of good runs over 30 days shows (GHE-20 E-04,
-DEV-751)."""
+DEV-823)."""
 import datetime as dt
 import json
 
@@ -72,7 +72,7 @@ def test_the_platform_error_budget_shows_the_journeys(world):
     assert data["journeys"]["find_care"]["runs"] == 1
 
 
-# ------------------------------------------------------------------ the 99% target (DEV-753)
+# ------------------------------------------------------------------ the 99% target (DEV-825)
 def runs(good, bad, journey="find_care"):
     now = utc_now()
     JourneyRun.objects.bulk_create(
@@ -108,5 +108,5 @@ def test_a_journey_below_target_holds_every_release_until_overridden(world):
 def test_the_target_is_part_of_the_agreed_definition():
     from modules.readiness import sli_definition
     agreed = sli_definition.pinned()
-    assert agreed["agreed_in"] == "DEV-753"
+    assert agreed["agreed_in"] == "DEV-825"
     assert agreed["definition"]["journey_target"] == 0.99

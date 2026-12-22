@@ -19,7 +19,7 @@ export interface Appointment {
   local_zone: string;
   attendance: "attended" | "no_show" | null;   // set by the clinic after the visit time
   patient_name?: string | null;
-  follow_up_note?: string | null; follow_up_of?: string | null;   // DEV-740: follow-up of that visit
+  follow_up_note?: string | null; follow_up_of?: string | null;   // DEV-812: follow-up of that visit
 }
 
 export interface Note {
@@ -32,7 +32,7 @@ export interface Note {
   medications?: Medication[]; has_medications?: boolean;
   vitals?: Vitals; has_vitals?: boolean;
   follow_up?: FollowUp; has_follow_up?: boolean;
-  follows_up?: string | null; follows_up_date?: string | null;     // DEV-741
+  follows_up?: string | null; follows_up_date?: string | null;     // DEV-813
   followed_up_by?: { id: string; note_date: string }[];
   organization?: string;
   attachments?: NoteAttachment[]; has_attachments?: boolean;
@@ -119,7 +119,7 @@ export interface ResultSummary {
   id: string; flag: string; summary: string; result_ref: string; delivered_at: string | null;
   version?: number; correction?: string | null; earlier?: ResultVersion[]; values?: ResultValue[];
   preliminary?: boolean;
-  patient_message?: string | null; patient_message_version?: number | null;   // DEV-739
+  patient_message?: string | null; patient_message_version?: number | null;   // DEV-811
 }
 
 /** A coded diagnosis on a visit note (DEV-344): a SNOMED CT concept, its words and a status. */

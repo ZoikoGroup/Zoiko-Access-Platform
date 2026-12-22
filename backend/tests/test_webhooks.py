@@ -593,7 +593,7 @@ def test_the_rule_reads_one_table():
     assert not services.may_receive("employer", "booking.confirmed.v1")
     assert not services.may_receive("unknown", "slot.opened.v1")
     for kind, fams in services.RECEIVER_FAMILIES.items():
-        # DEV-755: partner news goes only to a partner's own address, clinic families never do
+        # DEV-827: partner news goes only to a partner's own address, clinic families never do
         allowed = services.PARTNER_FAMILIES if kind == "partner" else services.FAMILIES
         assert all(f in allowed for f in fams), kind
 

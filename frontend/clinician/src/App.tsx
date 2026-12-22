@@ -67,7 +67,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
     getDisplayName().then(setShownName).catch(() => setShownName(""));
   }, [page, session.token]);                            // re-read after visiting another page
   const [patientQuery, setPatientQuery] = useState("");      // set by the top-bar search
-  const [noteStart, setNoteStart] = useState<NoteStart | undefined>();  // DEV-744: a note from a booking
+  const [noteStart, setNoteStart] = useState<NoteStart | undefined>();  // DEV-816: a note from a booking
   const [health, setHealth] = useState<{ api: Health; database: Health }>({ api: "checking", database: "checking" });
   const me = useLoad(getMe, 120_000);
   const threads = useLoad(getThreads, 60_000);

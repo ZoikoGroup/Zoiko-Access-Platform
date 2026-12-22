@@ -12,7 +12,7 @@ only (never the secret, the line or where it came from). `report_caught()` hands
 reporter a module registered (trust opens one security incident) and is called after every web
 request and by a worker job each minute. A reporter that fails gets the counts back next time.
 
-Clinical payload is scrubbed the same way (GHE-20 E-05, DEV-747): the value after a field that
+Clinical payload is scrubbed the same way (GHE-20 E-05, DEV-819): the value after a field that
 names clinical or identifying content (a diagnosis, a complaint, symptoms, a note's text, a date of
 birth, an NHS number...) and an NHS number written with its context or in its 3-3-4 form with a
 valid check digit. Those kinds are in PRIVACY_KINDS, and the reporter raises them as a privacy

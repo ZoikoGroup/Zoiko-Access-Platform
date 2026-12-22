@@ -853,10 +853,10 @@ export interface ErrorBudget {
   journey?: Budget & { runs: number; failed_by_step: Record<string, number>; last_run: { at: string; ok: boolean; failed_step: string } | null };
   alerts: { alert: string; runbook: string }[]; exhausted: boolean; recording: boolean; runbooks: string[];
   rate_limits?: RateLimitSummary;
-  /** GHE-20 E-04 (DEV-751): each journey the pretend user walks, over the same window. */
+  /** GHE-20 E-04 (DEV-823): each journey the pretend user walks, over the same window. */
   journeys?: Record<string, {
     runs: number; good: number; share: number | null; last_failed_step: string;
-    target: number; state: "healthy" | "below_target" | "not_enough_runs";      // DEV-753
+    target: number; state: "healthy" | "below_target" | "not_enough_runs";      // DEV-825
   }>;
 }
 export const getErrorBudget = () => v1<ErrorBudget>("platform/error-budget");

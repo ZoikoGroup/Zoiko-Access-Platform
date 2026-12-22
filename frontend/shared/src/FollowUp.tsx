@@ -1,10 +1,10 @@
 import { t } from "./i18n";
 
-/** The doctor's follow-up on a note (DEV-736): come back in `in_days` days, around `due_date`,
+/** The doctor's follow-up on a note (DEV-808): come back in `in_days` days, around `due_date`,
  *  optionally for one of the clinic's services (`service`, left out once nobody can book it). */
 export interface FollowUp {
   in_days?: number; due_date?: string; service?: string; service_name?: string; reason?: string;
-  /** DEV-746: the visit already booked for this follow-up, if any; then no second booking. */
+  /** DEV-818: the visit already booked for this follow-up, if any; then no second booking. */
   booked?: { id: string; status: string; local_start: string } | null;
 }
 

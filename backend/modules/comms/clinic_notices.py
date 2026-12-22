@@ -1,4 +1,4 @@
-"""One notice from a clinic to many of its patients at once (GHE-16 TC16, DEV-760).
+"""One notice from a clinic to many of its patients at once (GHE-16 TC16, DEV-832).
 
 Every recipient is checked on its own before anything is sent. One that is not approved (not a
 patient of this clinic, no longer an active record, or recorded as having died) is held back with

@@ -192,7 +192,7 @@ export const getMyCredentials = () =>
 export const addQualification = (q: NewQualification) =>
   v1<unknown>("clinician/qualifications", { method: "POST", body: JSON.stringify(q) });
 export const getPartnerRequests = async () => (await v1<{ requests: PartnerRequest[] }>("exchange/requests")).requests;
-/** One patient's requests, for the episode view (DEV-742). */
+/** One patient's requests, for the episode view (DEV-814). */
 export const getPatientRequests = async (person: string) =>
   (await v1<{ requests: PartnerRequest[] }>(`exchange/requests?patient=${encodeURIComponent(person)}`)).requests;
 export const getPartnerRequestsPage = (cursor?: string | null) =>

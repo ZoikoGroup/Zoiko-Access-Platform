@@ -220,7 +220,7 @@ urlpatterns = [
     path("referrals/<str:referral_id>/stages", views.referral_stages),
     path("clinician/referral-inbox", views.clinician_referral_inbox),
     path("staff/referral-inbox", views.staff_referral_inbox),
-    path("staff/follow-ups", views.staff_follow_ups),                       # DEV-737
+    path("staff/follow-ups", views.staff_follow_ups),                       # DEV-809
     path("staff/follow-ups/<str:note_id>/close", views.staff_follow_up_close),
     path("rights", views.rights_requests),
     path("rights/<str:case_id>/withdraw", views.rights_withdraw),

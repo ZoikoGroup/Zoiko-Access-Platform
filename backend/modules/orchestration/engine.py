@@ -86,7 +86,7 @@ REFUSED_KINDS = frozenset({
     "transport_ack", "email_sent", "tcp_ok", "read_receipt", "viewed", "download",
     "elapsed_time", "payment_received", "partner_silent", "notification_delivered"})
 MAX_EVIDENCE = 8
-# GHE-08 AT18 (DEV-749): a clinical review's attestation is signed by Zoiko for the signed-in
+# GHE-08 AT18 (DEV-821): a clinical review's attestation is signed by Zoiko for the signed-in
 # reviewer, with a key kept outside the database, over the reviewer, the workflow, the time and
 # every piece of evidence given with it. A caller can never send a signature (check_evidence
 # refuses the keys), and a review step without a valid one fails replay: the workflow is frozen,
@@ -197,7 +197,7 @@ def review_signed(row: Transition) -> bool:
 
 
 def _tell_partners_cancelled(inst: WorkflowInstance) -> None:
-    """GHE-12 WF-T27 (DEV-755, decided 21 Dec 2026): a cancelled workflow is announced to every
+    """GHE-12 WF-T27 (DEV-827, decided 21 Dec 2026): a cancelled workflow is announced to every
     partner key that acted on it (moved it or marked its outcome unknown), one event each, by
     reference. The webhook sender gives it only to that partner's own addresses."""
     actors = set(Transition.objects.filter(instance=inst, **_scope())
@@ -267,7 +267,7 @@ def replay(inst: WorkflowInstance) -> dict[str, Any]:
             problems.append("version")
         if any(r.kind == "transition" and r.to_state == "clinical_reviewed"
                and not review_signed(r) for r in rows):
-            problems.append("unsigned_review")                # AT18 (DEV-749)
+            problems.append("unsigned_review")                # AT18 (DEV-821)
     else:
         problems.append("history")
     return {"ok": not problems, "problems": problems, "first_bad_step": bad, "steps": len(rows)}
@@ -652,7 +652,7 @@ def move_on_record(
         if target not in TERMINAL:
             _start_timers(inst, now)
         if target == "cancelled":
-            _tell_partners_cancelled(inst)                # WF-T27 (DEV-755)
+            _tell_partners_cancelled(inst)                # WF-T27 (DEV-827)
         record(actor_ref=actor, action=f"orchestration.{target}_automatically",
                object_type="workflow_instance", object_ref=inst.public_id,
                outcome=AuditOutcome.ALLOWED, source_ref=_audit_ref(evidence_ref))
@@ -831,7 +831,7 @@ def advance(
         if to_state not in TERMINAL and to_state != "blocked":
             _start_timers(inst, now)
         if to_state == "cancelled":
-            _tell_partners_cancelled(inst)                # WF-T27 (DEV-755)
+            _tell_partners_cancelled(inst)                # WF-T27 (DEV-827)
         record(actor_ref=actor_public_id, action=f"orchestration.{to_state}",
                object_type="workflow_instance", object_ref=inst.public_id,
                outcome=AuditOutcome.ALLOWED,

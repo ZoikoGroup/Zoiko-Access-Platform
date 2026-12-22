@@ -81,7 +81,7 @@ SIGNED_FIELDS = ("pack_ref", "country", "service", "revision", "manifest")
 
 
 def copy_of(pack: CountryPack) -> dict[str, Any]:
-    """The fields a signature covers, as they are now (F-02, DEV-730)."""
+    """The fields a signature covers, as they are now (F-02, DEV-802)."""
     return {name: getattr(pack, name) for name in SIGNED_FIELDS}
 
 

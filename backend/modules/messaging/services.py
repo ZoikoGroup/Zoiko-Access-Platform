@@ -244,7 +244,7 @@ def read_messages(thread_ref: str) -> list[dict[str, Any]]:
     return [_message_dict(m, None, attached) for m in rows]
 
 
-# GHE-16 TC53 (DEV-750): taking a conversation out as evidence needs a stated reason from this list,
+# GHE-16 TC53 (DEV-822): taking a conversation out as evidence needs a stated reason from this list,
 # and only the clinic administrator may. Refusals are audited like exports.
 EVIDENCE_REASONS = ("complaint", "legal_claim", "regulator_request", "safety_investigation",
                     "patient_request")
@@ -255,7 +255,7 @@ def message_evidence(
     thread_ref: str, *, actor_public_id: str, reason: str, roles: frozenset[str] | set[str],
     clock: Clock | None = None,
 ) -> dict[str, Any]:
-    """GHE-16 TC53 (DEV-750): one conversation as evidence (for a complaint, a legal claim, a
+    """GHE-16 TC53 (DEV-822): one conversation as evidence (for a complaint, a legal claim, a
     regulator, a safety investigation or the patient's own request): every message with who wrote
     it, when, when the other side first opened it, its attachments, and a fingerprint of the whole.
     Nothing is marked read. Every export is audited with its reason; a refused one is audited too,

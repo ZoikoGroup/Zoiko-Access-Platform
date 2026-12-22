@@ -167,7 +167,7 @@ class ContactProblem(CellScopedModel):
 
 class NoticeBatch(CellScopedModel):
     """One notice sent by a clinic to many patients at once (GHE-16 TC16), and its recall if it
-    was sent by mistake (TC24, DEV-761). Counts only: who was held back is in the audit. A recall
+    was sent by mistake (TC24, DEV-833). Counts only: who was held back is in the audit. A recall
     removes the in-app notices and stops what has not left yet; what already left is counted, not
     hidden, because a sent email, text or push cannot be taken back."""
 

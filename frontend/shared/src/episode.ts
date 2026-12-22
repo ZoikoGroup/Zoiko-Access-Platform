@@ -1,4 +1,4 @@
-/** DEV-742/700: the visits of one episode, linked by "this visit follows up" (DEV-741). From any
+/** DEV-814/815: the visits of one episode, linked by "this visit follows up" (DEV-813). From any
  *  visit, walk back to the first, then collect every visit that follows one already in the chain.
  *  Pass only current versions (no replaced notes). Oldest first. */
 export interface EpisodeVisit { id: string; note_date: string; follows_up?: string | null }

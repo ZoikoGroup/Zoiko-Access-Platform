@@ -125,7 +125,7 @@
   "group": "Acceptance",
   "title": "Mass send with one unapproved recipient in batch",
   "status": "met",
-  "evidence": "test_clinic_notices.py: each recipient is checked on its own; one who is not approved is held back with a reason and the rest still get the notice (DEV-760)."
+  "evidence": "test_clinic_notices.py: each recipient is checked on its own; one who is not approved is held back with a reason and the rest still get the notice (DEV-832)."
  },
  {
   "source": "GHE-16",
@@ -421,7 +421,7 @@
   "group": "Acceptance",
   "title": "Staff requests message evidence without purpose",
   "status": "met",
-  "evidence": "A conversation is taken out as evidence only by the clinic administrator, with a second sign-in step and a reason from a fixed list; without one it is refused, and every export and refusal is audited with its reason (DEV-750, test_message_evidence.py)."
+  "evidence": "A conversation is taken out as evidence only by the clinic administrator, with a second sign-in step and a reason from a fixed list; without one it is refused, and every export and refusal is audited with its reason (DEV-822, test_message_evidence.py)."
  },
  {
   "source": "GHE-16",

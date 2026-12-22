@@ -14,7 +14,7 @@ const noteKey = (n: MyNote) => n.id;
 export function MyNotes({ onBook }: { onBook?: (serviceId: string, from?: string, note?: string) => void } = {}) {
   const { rows, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(getMyNotesPage, getNoteRows, noteKey);
   const [open, setOpen] = useState<MyNote | null>(null);
-  const [story, setStory] = useState(false);          // DEV-743: the whole story of this problem
+  const [story, setStory] = useState(false);          // DEV-815: the whole story of this problem
   const [error, setError] = useState("");
   const [off, setOff] = useState(false);
   useEffect(() => {

@@ -54,7 +54,7 @@ export function Appointments({ staff, windDown = false }: { staff: Staff | null;
   }, [staff]);
   const handConfirm = !partner || partnerDown;
 
-  // DEV-731: the clinic's doctors, so reception can choose or change a booking's doctor.
+  // DEV-803: the clinic's doctors, so reception can choose or change a booking's doctor.
   const [doctors, setDoctors] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
     if (!staff) return;

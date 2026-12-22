@@ -35,7 +35,7 @@ def test_a_change_holds_releases_and_names_what_changed(settings):
     settings.PARTNER_DELIVERY_TARGET = 0.9
     state = _sli_definition_state()
     assert state["status"] == "missing" and state["gate"] == "G3"
-    assert "partner_target" in state["reference"] and "DEV-753" in state["reference"]
+    assert "partner_target" in state["reference"] and "DEV-825" in state["reference"]
 
 
 # ------------------------------------------------------------------ journeys, not uptime (E-04)

@@ -40,7 +40,7 @@ def test_every_run_of_the_pretend_user_is_counted_whether_it_passed_or_not():
     synthetic.check(lambda m, u, b, h: GOOD[u.removeprefix("https://zoiko.example")])
     broken = dict(GOOD, **{"/api/v1/public/clinics": (502, None)})
     synthetic.check(lambda m, u, b, h: broken[u.removeprefix("https://zoiko.example")])
-    whole = JourneyRun.objects.filter(journey="")       # the whole walk (named rows: DEV-751)
+    whole = JourneyRun.objects.filter(journey="")       # the whole walk (named rows: DEV-823)
     got = list(whole.order_by("id").values_list("ok", "failed_step"))
     assert got == [(True, ""), (False, "clinics")]
     assert JourneyRun.objects.exclude(journey="").filter(ok=False, failed_step="clinics").exists()

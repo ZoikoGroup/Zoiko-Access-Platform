@@ -40,7 +40,7 @@ function Authority({ c, onDone }: { c: PartnerClient; onDone: () => Promise<void
   );
 }
 
-/** DEV-754: an older results sender with no partner named; the administrator names it here. */
+/** DEV-826: an older results sender with no partner named; the administrator names it here. */
 function LinkSource({ c, onDone, partners }: { c: PartnerClient; onDone: () => Promise<void>; partners: { id: string; name: string }[] }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);

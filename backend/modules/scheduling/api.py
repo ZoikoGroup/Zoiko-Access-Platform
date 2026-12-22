@@ -48,7 +48,7 @@ __all__ = [
     "future_bookings_of",
     "keep",                                       # DEV-390
     "book", "booking_counts", "booking_history", "cancel", "confirm", "confirm_from_provider",
-    "follow_up_booking",                          # DEV-746
+    "follow_up_booking",                          # DEV-818
     "in_flight_counts",
     "create_slots", "decline_from_provider",
     "forecast_week", "get_booking", "get_slot",

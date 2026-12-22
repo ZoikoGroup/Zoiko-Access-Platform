@@ -1,5 +1,5 @@
 """Reception chooses or changes the doctor of a booking, and it moves to that doctor's schedule
-(DEV-731)."""
+(DEV-803)."""
 # ruff: noqa: F811
 import pytest
 
@@ -89,7 +89,7 @@ def test_a_cancelled_booking_cannot_be_given_a_doctor(practice):
 
 # ------------------------------------------------------------------ the list shows what is current
 def test_a_long_list_shows_current_bookings_before_old_ones(practice):
-    """DEV-732: the list was the oldest bookings first, so after 100 old ones a clinic could no
+    """DEV-804: the list was the oldest bookings first, so after 100 old ones a clinic could no
     longer see today's requests to confirm them."""
     import datetime as dt
 

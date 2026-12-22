@@ -1,4 +1,4 @@
-"""The worker's billing pass (G-03, DEV-728): ask the payment provider again about payments whose
+"""The worker's billing pass (G-03, DEV-800): ask the payment provider again about payments whose
 answer never came or could not be read, customer by customer. See foundation/periodic.py."""
 from __future__ import annotations
 

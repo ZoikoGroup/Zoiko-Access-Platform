@@ -86,7 +86,7 @@ def test_a_result_still_in_progress_shows_how_far_it_has_got(world):
 
 
 def test_a_report_without_values_says_so_and_never_shows_the_report(world):
-    """An X-ray or scan report has no measured values (DEV-734): the patient is told that, instead
+    """An X-ray or scan report has no measured values (DEV-806): the patient is told that, instead
     of being told to wait for values that will never come. The summary stays clinicians' only."""
     _, clinic, lab = world
     xray = accepted(clinic, lab)
@@ -101,7 +101,7 @@ def test_a_report_without_values_says_so_and_never_shows_the_report(world):
     assert body(detail(clinic, with_values))["result"]["has_values"] is True
 
 
-# ------------------------------------------------- the doctor's message for the patient (DEV-739)
+# ------------------------------------------------- the doctor's message for the patient (DEV-811)
 MESSAGE = "Your X-ray shows a small crack in the shin bone.\nIt heals with rest and the cast."
 
 
@@ -170,7 +170,7 @@ def test_the_message_is_stored_only_as_ciphertext(world):
     assert stored and "crack" not in stored
 
 
-# ------------------------------------------- one patient's requests, for the episode view (DEV-742)
+# ------------------------------------------- one patient's requests, for the episode view (DEV-814)
 def test_the_request_list_can_be_narrowed_to_one_patient(world):
     _, clinic, lab = world
     request_id = made(clinic, lab)

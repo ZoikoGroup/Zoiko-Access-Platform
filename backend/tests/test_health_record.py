@@ -69,7 +69,7 @@ world = exchange.world
 
 def test_a_dispensed_prescription_is_not_listed_as_a_result_waiting_for_a_doctor(world):
     """A pharmacy's answer belongs under "My medicines"; listed as a result it waited for a doctor's
-    review that never comes (DEV-735). A lab result next to it is still listed."""
+    review that never comes (DEV-807). A lab result next to it is still listed."""
     _, clinic, lab = world
     rx = exchange.Partner("R06", "rx1")
     medicine = exchange.made(clinic, rx, kind="pharmacy_request", token="RX-0001",

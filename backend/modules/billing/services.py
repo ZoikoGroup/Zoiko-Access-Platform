@@ -789,7 +789,7 @@ def refresh_by_provider_ref(provider_ref: str, clock: Clock | None = None) -> bo
     return True
 
 
-# G-03 (DEV-728): a provider's answer that never came, or that we could not read, is asked again by
+# G-03 (DEV-800): a provider's answer that never came, or that we could not read, is asked again by
 # the worker, never guessed. Asking again uses the same reference or the same idempotency key, so a
 # second charge cannot happen. What is still open a day later goes to finance to settle with the
 # provider by hand: the bill stays open until then, and money that turns up for a bill paid another

@@ -339,7 +339,7 @@ INAPP_TEMPLATES: dict[str, InAppTemplate] = _inapp(
      "Your clinic has changed something about its services. Sign in to see what is new.", {}),
     ("clinic_notice_clinic_news", SERVICE, "News and offers from your clinic",
      "Your clinic has shared news and offers. Sign in to see them.", {}),
-    # DEV-738: the follow-up visit the doctor asked for is near and not booked.
+    # DEV-810: the follow-up visit the doctor asked for is near and not booked.
     ("follow_up_reminder", SERVICE, "Book your follow-up visit",
      "Your doctor at {org} asked you to come back around {when} for {service}. "
      "Open My Notes to book it, or contact the clinic.", _BOOKING),
