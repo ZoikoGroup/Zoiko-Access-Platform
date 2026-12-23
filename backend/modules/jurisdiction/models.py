@@ -109,3 +109,32 @@ class PackApproval(CellScopedModel):
         ]
         indexes = [models.Index(fields=["cell_id", "tenant_id"],
                                 name="jurisdiction_appr_scope_idx")]
+
+
+class CorridorState(models.TextChoices):
+    REQUESTED = "requested", "Waiting for approvals"
+    APPROVED = "approved", "Approved by both countries"
+    REFUSED = "refused", "Refused"
+    REVOKED = "revoked", "Ended"
+
+
+class TransferCorridor(CellScopedModel):
+    source_country = models.CharField(max_length=2)
+    receiving_country = models.CharField(max_length=2)
+    purpose = models.CharField(max_length=20)
+    state = models.CharField(max_length=10, choices=CorridorState.choices,
+                             default=CorridorState.REQUESTED)
+    requested_by_ref = models.CharField(max_length=22)
+    reason = models.CharField(max_length=300, blank=True, default="")   # why asked, or why ended
+    source_approved_by_ref = models.CharField(max_length=22, blank=True, default="")
+    source_approved_at = models.DateTimeField(null=True, blank=True)
+    receiving_approved_by_ref = models.CharField(max_length=22, blank=True, default="")
+    receiving_approved_at = models.DateTimeField(null=True, blank=True)
+    ended_by_ref = models.CharField(max_length=22, blank=True, default="")
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [models.UniqueConstraint(
+            fields=["tenant_id", "source_country", "receiving_country", "purpose"],
+            condition=models.Q(state__in=["requested", "approved"]),
+            name="jurisdiction_one_live_corridor")]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="corridor_scope_idx")]
