@@ -7134,3 +7134,21 @@ These entries were written on the maruthi branch while main used the same number
 - **Choice made:** the cell a pack counts in is the deployment's own `ZOIKO_CELL_ID`. Refusing at the door (rather than only ignoring it) is what "wrong cell mapping rejected" asks for; ignoring it when read is the second line. No migration.
 - **Matrix:** ghe04 AT-09 moves from partly to met.
 - **Checked:** `test_pack_cells.py` (12), pack, regional-pack and capability-gate suites unchanged and passing; ruff and mypy clean; browser robot 94 (stubbed server, axe, 320 px).
+
+### DEV-744: each step towards live is signed (T-47)
+
+- **What was found:** a partner went sandbox, certified, live by three different officers and every step was audited, but each step was only a database row: anyone able to write to the database could mark a partner live, widen what it was certified for, or name another approver.
+- **What:** enrolling, certifying and putting live each sign the certification (Ed25519, the platform key) over its identity, what it covers (countries, use cases, contract), the step and who took it. A partner counts as live only when every step is signed, the signatures are good for the row as it is now and the signers are the people the row names. A row edited in the database fails the check and the partner is not live (fail closed). Going live is refused when an earlier signature no longer holds. The Partner systems page lists the signed steps and shows "Signature broken" when one does not hold.
+- **Choice made:** the key is the one that signs country packs (own derivation label when none is set), so there is no new setting to manage; a key per approver is the next step and is open. The enrolling signature does not cover the scope (it is set afterwards, in the sandbox); certifying and going live do. Support and safety officers still stand in for the real approvers.
+- **Needs attention:** one migration (`connector/0013`, a new `approvals` field). A partner that was live before it has no signatures, so it is not live until certified and put live again.
+- **Matrix:** ghe13 T-47 moves from partly to met.
+- **Checked:** `test_signed_approvals.py` (6) with the certification, scope, recertification and contract-speed suites (31 passed); browser robot 95 (axe, 320 px).
+
+### DEV-745: stored files that differ from their hash after a restore are marked and not opened (D-06)
+
+- **What was found:** the audit and workflow histories were checked after a restore, but the files themselves (note attachments, claim documents, lab reports) were not: each keeps the SHA-256 of what was uploaded, and nothing compared it again.
+- **What:** `manage.py check_evidence_hashes`, run after a restore next to `check_workflow_history`, re-reads every stored file of every active customer and compares it with its recorded hash. A file that differs, or cannot be read, is marked an integrity exception (a new `IntegrityException` record: kind, record, reason, never the content), the marking is audited, opening it is refused (409 for the clinician, claim and lab sides, 404 for the patient), and one platform incident marked as touching patient safety is raised with counts only. The command exits with an error so the runbook stops. The recovery drill fails when the restored copy has any such file.
+- **Choice made:** nothing is repaired or deleted, a person looks first, as with workflows. The check is run by hand after a restore and by the drill, not hourly, because it decrypts every file. There is no screen: it is a runbook command and the incident appears on the existing incident pages. Clearing an exception is not built: the file is replaced by attaching it again.
+- **Needs attention:** one migration (`evidence/0007`, a new table). Nothing is marked until the check is run.
+- **Matrix:** ghe18 D-06 moves from partly to met.
+- **Checked:** `test_evidence_hashes.py` (4) with the clinical-note, claim and workflow-integrity suites.

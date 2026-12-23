@@ -372,8 +372,8 @@
   "req_id": "T-47",
   "group": "Sandbox and certification",
   "title": "Only signed authorized approvers can progress SANDBOX to CERTIFIED and LIVE.",
-  "status": "partly",
-  "evidence": "A partner's interface goes sandbox, certified, live: a support officer enrols it, a safety officer who did not enrol it certifies it, and a support officer who did neither puts it live; either may suspend it with a reason; every step is audited, and no clinic can use a partner that is not live (test_connector_certification.py, DEV-230). Support and safety officers stand in for the real approvers, and a step is an approval on record, not a cryptographic signature."
+  "status": "met",
+  "evidence": "A partner's interface goes sandbox, certified, live: a support officer enrols it, a safety officer who did not enrol it certifies it, and a support officer who did neither puts it live; either may suspend it with a reason; every step is audited, and no clinic can use a partner that is not live (test_connector_certification.py, DEV-230). Each step is also signed (Ed25519, the platform key) over the certification, its scope, the step and who took it; a row edited in the database (stage, scope or approver) fails the check and the partner counts as not live, and the Partner systems page says so (test_signed_approvals.py, DEV-744). Support and safety officers stand in for the real approvers."
  },
  {
   "source": "GHE-13",

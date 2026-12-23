@@ -284,8 +284,8 @@
   "req_id": "D-06",
   "group": "Backups, DR and lawful failover",
   "title": "Critical evidence hash differs after restore -> Case/record marked integrity exception.",
-  "status": "partly",
-  "evidence": "The audit and history chains detect a changed or missing step (test_orchestration.py). There is no restore to compare against."
+  "status": "met",
+  "evidence": "The audit and history chains detect a changed or missing step (test_orchestration.py). Every stored file (a note's, a claim's, a lab report) keeps the SHA-256 of what was uploaded; after a restore `manage.py check_evidence_hashes` re-reads each one: a file whose hash differs, or that cannot be read, is marked an integrity exception, is no longer opened, is audited, and raises one platform safety incident with counts only, and the command exits with an error so the restore runbook stops. The recovery drill fails on any such file in the restored copy (test_evidence_hashes.py, DEV-745)."
  },
  {
   "source": "GHE-18",
