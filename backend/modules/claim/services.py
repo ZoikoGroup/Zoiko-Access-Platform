@@ -20,7 +20,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from foundation.identifiers import contains_nhs_number
 from foundation.outbox import emit
 from foundation.timeutil import Clock, utc_now
-from modules.evidence.api import AuditOutcome, record
+from modules.evidence.api import AuditOutcome, flag_integrity, integrity_flagged, record
 
 from .models import (
     MAX_AMOUNT_MINOR,
@@ -330,6 +330,8 @@ def open_attachment(
         if a.scan_state == ClaimScanState.INFECTED:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED)
         raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+    if integrity_flagged("claim_attachment", a.public_id):       # D-06: not opened until looked at
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
 
     try:
         data = base64.b64decode(
@@ -343,6 +345,30 @@ def open_attachment(
         raise ZoikoError(ErrorCode.NOT_FOUND) from None
     _audit(actor_ref, "claim.attachment_opened", claim)
     return a.filename, a.content_type, data
+
+
+def check_attachment_hashes() -> tuple[int, int]:
+    """D-06 (DEV-745): compare every stored claim file of the bound customer with the hash kept
+    when it was uploaded; one that differs or cannot be read is marked an integrity exception.
+    Returns (files checked, files that failed)."""
+    import base64
+    import hashlib
+
+    checked = failed = 0
+    for a in (ClaimAttachment.objects.select_related("claim").filter(**_scope())
+              .exclude(content_enc="").order_by("created_at").iterator()):
+        checked += 1
+        try:
+            data = base64.b64decode(decrypt(
+                a.content_enc, tenant_id=require_context().tenant_id,
+                context=f"claim:{a.claim.public_id}:attachment:{a.public_id}"))
+            reason = "" if hashlib.sha256(data).hexdigest() == a.sha256 else "hash_differs"
+        except (CryptoError, ValueError):
+            reason = "unreadable"
+        if reason:
+            failed += 1
+            flag_integrity("claim_attachment", a.public_id, reason)
+    return checked, failed
 
 
 def scan_pending_attachments(limit: int = 20, clock: Clock | None = None) -> int:

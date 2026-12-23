@@ -22,7 +22,7 @@ from foundation.crypto import CryptoError, decrypt, encrypt
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.outbox import emit
 from foundation.timeutil import Clock, utc_now
-from modules.evidence.api import AuditOutcome, record
+from modules.evidence.api import AuditOutcome, flag_integrity, integrity_flagged, record
 from modules.policy import api as policy
 from modules.trust import api as trust
 
@@ -667,7 +667,7 @@ def open_attachment(
     ).first()
     if a is None:
         raise ZoikoError(ErrorCode.NOT_FOUND)
-    if a.scan_state != ScanState.CLEAN:
+    if a.scan_state != ScanState.CLEAN or integrity_flagged("note_attachment", a.public_id):
         raise ZoikoError(ErrorCode.CONFLICT_VERSION)
     try:
         data = base64.b64decode(
@@ -712,7 +712,8 @@ def patient_open_attachment(
     a = NoteAttachment.objects.filter(
         public_id=attachment_ref, note=note, **_scope()
     ).first()
-    if a is None or a.scan_state != ScanState.CLEAN:
+    if (a is None or a.scan_state != ScanState.CLEAN
+            or integrity_flagged("note_attachment", a.public_id)):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     try:
         data = base64.b64decode(
@@ -730,6 +731,29 @@ def patient_open_attachment(
         note,
     )
     return a.filename, a.content_type, data
+
+
+def check_attachment_hashes() -> tuple[int, int]:
+    """D-06 (DEV-745): re-read every stored file of the bound customer and compare it with the hash
+    kept when it was uploaded. One that differs or cannot be read is marked an integrity exception
+    and is no longer opened. Returns (files checked, files that failed)."""
+    import base64
+    import hashlib
+
+    checked = failed = 0
+    for a in (NoteAttachment.objects.select_related("note").filter(**_scope())
+              .exclude(content_enc="").order_by("created_at").iterator()):
+        checked += 1
+        try:
+            data = base64.b64decode(decrypt(a.content_enc, tenant_id=require_context().tenant_id,
+                                            context=_attach_context(a.note, a)))
+            reason = "" if hashlib.sha256(data).hexdigest() == a.sha256 else "hash_differs"
+        except (CryptoError, ValueError):
+            reason = "unreadable"
+        if reason:
+            failed += 1
+            flag_integrity("note_attachment", a.public_id, reason)
+    return checked, failed
 
 
 def scan_pending_attachments(limit: int = 20, clock: Clock | None = None) -> int:

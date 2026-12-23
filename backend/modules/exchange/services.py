@@ -26,7 +26,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from foundation.identifiers import contains_nhs_number
 from foundation.outbox import emit
 from foundation.timeutil import Clock, utc_now
-from modules.evidence.api import AuditOutcome, record
+from modules.evidence.api import AuditOutcome, flag_integrity, integrity_flagged, record
 
 from .models import (
     CONSENT_DAYS,
@@ -2075,8 +2075,8 @@ def open_attachment(
                  request__from_tenant_ref=tenant_ref, **_scope()).first())
     if a is None:
         raise ZoikoError(ErrorCode.NOT_FOUND)
-    if a.scan_state != ScanState.CLEAN:
-        raise ZoikoError(ErrorCode.CONFLICT_VERSION)  # not checked yet, or a virus was found
+    if a.scan_state != ScanState.CLEAN or integrity_flagged("result_attachment", a.public_id):
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)  # not checked yet, a virus, or D-06
     try:
         data = base64.b64decode(decrypt(a.content_enc, tenant_id=a.tenant_id,
                                         context=_attach_context(a.request)))
@@ -2084,6 +2084,29 @@ def open_attachment(
         raise ZoikoError(ErrorCode.NOT_FOUND) from None
     _audit(actor_ref, "exchange.attachment_opened", a.request)
     return a.filename, data
+
+
+def check_attachment_hashes() -> tuple[int, int]:
+    """D-06 (DEV-745): compare every stored lab report of the bound customer with the hash kept
+    when it arrived; one that differs or cannot be read is marked an integrity exception.
+    Returns (files checked, files that failed)."""
+    import base64
+    import hashlib
+
+    checked = failed = 0
+    for a in (ResultAttachment.objects.select_related("request").filter(**_scope())
+              .exclude(content_enc="").order_by("created_at").iterator()):
+        checked += 1
+        try:
+            data = base64.b64decode(decrypt(a.content_enc, tenant_id=a.tenant_id,
+                                            context=_attach_context(a.request)))
+            reason = "" if hashlib.sha256(data).hexdigest() == a.sha256 else "hash_differs"
+        except (CryptoError, ValueError):
+            reason = "unreadable"
+        if reason:
+            failed += 1
+            flag_integrity("result_attachment", a.public_id, reason)
+    return checked, failed
 
 
 def scan_pending_attachments(limit: int = 20, clock: Clock | None = None) -> int:
