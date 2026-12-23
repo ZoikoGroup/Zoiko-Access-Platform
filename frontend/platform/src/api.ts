@@ -675,6 +675,8 @@ export interface ConnectorCert {
   max_response_ms?: number | null; failures_to_open?: number | null;
   /** T-48 (DEV-612): how it authenticates, its compatibility check, and a carried-over version. */
   auth_scheme?: string; compatibility?: Compatibility; carried_from_version?: string | null;
+  /** T-47 (DEV-744): each approval step, signed; `signed` is false when a signature no longer holds. */
+  approvals?: { step: "enrolled" | "certified" | "live"; actor: string; at: string; valid: boolean }[]; signed?: boolean;
 }
 export interface Compatibility {
   ok: boolean; problems: string[]; risk: "new" | "low" | "high"; reasons: string[];
