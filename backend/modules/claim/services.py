@@ -106,6 +106,8 @@ def clinic_dict(c: Claim) -> dict[str, Any]:
         "payer_ref": c.to_tenant_ref,
         "patient": c.person_ref,
         "invoice_ref": c.invoice_ref,
+        "coverage_ref": c.coverage_ref,
+        "policy_checked": bool(c.coverage_ref),
         "member_tail": c.member_tail,
         "category": c.category,
         "label": c.label,
@@ -414,6 +416,7 @@ def send(
     authorization_ref: Any = "",
     organization_ref: str = "",
     invoice_ref: str = "",
+    coverage_ref: str = "",
 ) -> dict[str, Any]:
     if not isinstance(person_ref, str) or not _PERSON.match(person_ref):
         raise _bad("patient")
@@ -445,7 +448,7 @@ def send(
         problem = usable(auth_ref=str(authorization_ref), tenant_ref=from_tenant_ref,
                          to_tenant_ref=to_tenant_ref, category=category, on=day)
         if problem:
-            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[f"authorization:{problem}"])
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[f"authorization_{problem}"])
     with transaction.atomic():
         base = Claim.objects.filter(from_tenant_ref=from_tenant_ref, **_scope())
         if (
@@ -465,6 +468,7 @@ def send(
             to_name=to_name,
             organization_ref=organization_ref,
             invoice_ref=invoice_ref,
+            coverage_ref=coverage_ref,
             person_ref=person_ref,
             member_enc="",
             member_tail=member_id[-4:],

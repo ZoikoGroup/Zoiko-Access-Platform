@@ -203,6 +203,57 @@ def list_coverage(
     return [coverage_dict(c, today) for c in pagination.apply(rows, page)]
 
 
+def _same_name(a: str, b: str) -> bool:
+    def key(s: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", (s or "").lower())
+
+    return bool(key(a)) and key(a) == key(b)
+
+
+def claim_policy(
+    *, person_ref: str, coverage_ref: str, payer_name: str, service_date: Any,
+    member_id: str | None, clock: Clock | None = None,
+) -> dict[str, str]:
+    """A claim is tied to the patient's own policy (DEV-749). Returns {member_id, coverage_ref}.
+
+    With a policy named, it must be this patient's, in force on the service date, with the same
+    insurer as the payer, and the patient must have shared insurance details with staff; the member
+    id then comes from the policy (a member id typed in as well must match it). With none named,
+    the claim is refused when the patient has a policy in force with this payer (say which one), and
+    otherwise the clinic's typed member id is accepted and the claim is marked as not checked
+    against a policy on file. The reason is named in `fields`, like the authorization check."""
+    try:
+        day = dt.date.fromisoformat(service_date)
+    except (TypeError, ValueError):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["service_date"]) from None
+    today = utc_now(clock).date()
+    mine = Coverage.objects.filter(person_ref=person_ref, status=CoverageStatus.ACTIVE, **_scope())
+
+    def in_force(c: Coverage) -> bool:
+        return ((c.valid_from is None or c.valid_from <= day)
+                and (c.valid_until is None or day <= c.valid_until)
+                and day <= today + dt.timedelta(1))
+
+    if not coverage_ref:
+        if any(_same_name(c.insurer_name, payer_name) and in_force(c) for c in mine):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["coverage"])
+        return {"member_id": member_id or "", "coverage_ref": ""}
+    row = mine.filter(public_id=coverage_ref).first()
+    if row is None:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["coverage"])
+    if not _same_name(row.insurer_name, payer_name):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["coverage_payer"])
+    if not in_force(row):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["coverage_not_in_force"])
+    if not shared_with_staff([person_ref]).get(person_ref):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["coverage_not_shared"])
+    member = decrypt(row.member_ref_enc, tenant_id=require_context().tenant_id,
+                     context=f"coverage:{row.public_id}:member_ref")
+    if member_id and member_id.strip() != member:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["member_id"])
+    return {"member_id": member, "coverage_ref": row.public_id}
+
+
 def shared_with_staff(person_refs: list[str]) -> dict[str, bool]:
     """person ref -> whether this patient shares insurance details with clinic staff.
     A patient with no choice has NOT shared (the cautious default). A choice made through the
