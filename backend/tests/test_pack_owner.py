@@ -9,8 +9,7 @@ from foundation.cell_context import tenant_transaction
 from modules.evidence.models import AuditEvent
 from modules.jurisdiction.api import drift
 from modules.jurisdiction.models import PackOwner
-from tests.test_pack_drift import incidents, world  # noqa: F401 - a fixture
-from tests.test_pack_restore import tamper
+from tests.test_pack_drift import incidents, tamper, world  # noqa: F401 - a fixture
 from tests.test_packs import packs, signed, step
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
@@ -54,7 +53,7 @@ def test_the_owner_must_be_a_known_active_login(world):
 
 def test_the_drift_incident_names_the_owner_or_says_there_is_none(world):
     pack = signed(world)
-    tamper(world, pack)
+    tamper(world, pack, keep_copy=False)      # with its kept copy the worker would put it back
     assert drift.check() == 1
     assert "owner none named" in incidents(world)[0]["details"]
 
@@ -63,7 +62,7 @@ def test_the_drift_incident_carries_the_owners_name(world):
     pack = signed(world)
     owen = world.staff("owen", "R11")
     assert step(world, pack, "owner", "sam", owner=owen).status_code == 200
-    tamper(world, pack)
+    tamper(world, pack, keep_copy=False)      # with its kept copy the worker would put it back
     with tenant_transaction(world.ctx):
         found = drift.drifted()
     assert found[0]["owner"] == owen

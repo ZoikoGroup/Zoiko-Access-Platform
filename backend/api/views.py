@@ -2906,6 +2906,62 @@ _PACK_STEPS = (
 )
 
 
+@endpoint("GET", "POST")
+def platform_transfers(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Corridors for moving patient data between two countries (GHE-04 AT-23, DEV-751)."""
+    org = _platform_only(auth)
+    if request.method == "POST":
+        body = json_body(request)
+        decision = _authorize(auth, "write:platform", organization_public_id=org)
+        with tenant_transaction():
+            made = jurisdiction.transfers.request(
+                source=body.get("source"), receiving=body.get("receiving"),
+                purpose=body.get("purpose"), reason=body.get("reason"),
+                actor_public_id=auth.actor_public_id, decision=decision, organization_ref=org)
+            labels = trust.actor_labels()
+        return JsonResponse({"corridor": _corridor_json(made, labels)}, status=201)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    with tenant_transaction():
+        rows = jurisdiction.transfers.listing()
+        labels = trust.actor_labels()
+    return JsonResponse({
+        "corridors": [_corridor_json(r, labels) for r in rows],
+        "purposes": list(jurisdiction.transfers.PURPOSES),
+        "can_write": "R11" in auth.roles, "can_attest": "R12" in auth.roles})
+
+
+def _corridor_json(row: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
+    def name(ref: Any) -> str | None:
+        return labels.get(ref, "someone") if ref else None
+    return {**row, "requested_by": name(row["requested_by"]),
+            "source_approved_by": name(row["source_approved_by"]),
+            "receiving_approved_by": name(row["receiving_approved_by"])}
+
+
+@endpoint("POST")
+def platform_transfer_step(
+    request: HttpRequest, auth: trust.Authenticated, corridor_id: str, step: str
+) -> HttpResponse:
+    org = _platform_only(auth)
+    if step not in ("approve-source", "approve-receiving", "end"):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    body = json_body(request)
+    decision = _authorize(
+        auth, "attest:platform" if "R12" in auth.roles and "R11" not in auth.roles
+        else "write:platform", organization_public_id=org)
+    with tenant_transaction():
+        if step == "end":
+            done = jurisdiction.transfers.end(
+                corridor_ref=corridor_id, reason=body.get("reason"),
+                actor_public_id=auth.actor_public_id, decision=decision, organization_ref=org)
+        else:
+            done = jurisdiction.transfers.approve(
+                corridor_ref=corridor_id, side=step.split("-")[1],
+                actor_public_id=auth.actor_public_id, decision=decision, organization_ref=org)
+        labels = trust.actor_labels()
+    return JsonResponse({"corridor": _corridor_json(done, labels)})
+
+
 @endpoint("GET")
 def platform_pack_preflight(
     request: HttpRequest, auth: trust.Authenticated, pack_id: str
@@ -2944,7 +3000,8 @@ def platform_pack_step(
             )
         elif step == "owner":
             done = jurisdiction.set_owner(
-                pack_ref=pack_id, owner_public_id=text(body, "owner"), actor_public_id=me,
+                pack_ref=pack_id, owner_public_id=text(body, "owner", required=False),
+                actor_public_id=me,
                 decision=decision, organization_ref=org)
         elif step == "reject":
             done = jurisdiction.reject(
@@ -5959,6 +6016,11 @@ def claims_sent(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
         )
         if target is None:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["payer"])
+        with tenant_transaction():                  # DEV-749: tied to the patient's own policy
+            policy_used = coverage.claim_policy(
+                person_ref=person, coverage_ref=text(body, "coverage", required=False),
+                payer_name=target["name"], service_date=body.get("service_date"),
+                member_id=body.get("member_id") if isinstance(body.get("member_id"), str) else None)
         with tenant_transaction(_platform_context()):
             made = claim.send(
                 from_tenant_ref=mine,
@@ -5966,7 +6028,9 @@ def claims_sent(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
                 to_tenant_ref=target["public_id"],
                 to_name=target["name"],
                 person_ref=person,
-                member_id=body.get("member_id"),
+                coverage_ref=policy_used["coverage_ref"],
+                member_id=(policy_used["member_id"] if policy_used["coverage_ref"]
+                           else body.get("member_id")),
                 category=body.get("category"),
                 label=body.get("label"),
                 amount_minor=body.get("amount"),
@@ -8570,7 +8634,8 @@ def _waitlist_json(
                         "name": orgs.get(e["organization_ref"], ""),
                     },
                     **(
-                        {"priority": e["priority"], "priority_reason": e["priority_reason"]}
+                        {"priority": e["priority"], "priority_reason": e["priority_reason"],
+                         "from_referral": bool(e.get("referral_ref"))}
                         if staff
                         else {}
                     ),
@@ -8748,6 +8813,7 @@ def _referral_json(
         },
         "service": {"id": service["public_id"], "name": service["name"]},
         "organization": {"id": dest, "name": orgs.get(dest, "")},
+        "on_waiting_list": bool(r.get("waitlist_ref")),
     }
 
 
