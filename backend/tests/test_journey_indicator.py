@@ -40,8 +40,10 @@ def test_every_run_of_the_pretend_user_is_counted_whether_it_passed_or_not():
     synthetic.check(lambda m, u, b, h: GOOD[u.removeprefix("https://zoiko.example")])
     broken = dict(GOOD, **{"/api/v1/public/clinics": (502, None)})
     synthetic.check(lambda m, u, b, h: broken[u.removeprefix("https://zoiko.example")])
-    got = list(JourneyRun.objects.order_by("id").values_list("ok", "failed_step"))
+    whole = JourneyRun.objects.filter(journey="")       # the whole walk (named rows: DEV-823)
+    got = list(whole.order_by("id").values_list("ok", "failed_step"))
     assert got == [(True, ""), (False, "clinics")]
+    assert JourneyRun.objects.exclude(journey="").filter(ok=False, failed_step="clinics").exists()
 
 
 def test_with_too_few_runs_there_is_no_verdict():
@@ -69,7 +71,8 @@ def test_a_failing_journey_does_not_hold_a_release_by_itself():
 
 def test_the_indicator_holds_no_response_person_or_address():
     runs(ok=0, failed=1, step="sign_in")
-    assert {f.name for f in JourneyRun._meta.get_fields()} == {"id", "at", "ok", "failed_step"}
+    assert {f.name for f in JourneyRun._meta.get_fields()} == {
+        "id", "at", "journey", "ok", "failed_step"}
 
 
 def test_old_runs_are_forgotten_after_35_days():

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatWhen, t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
-import { addWebhook, offboardIntegrations, fhirQuarantineStep, listFhirQuarantine, listPartnerNotices, listWebhookDeliveries, listWebhooks, redriveDelivery, webhookStep } from "../api";
-import type { FhirQuarantineItem, FhirQuarantineState, WebhookDelivery, WebhookEndpoint } from "../types";
+import { addWebhook, listPartners, offboardIntegrations, fhirQuarantineStep, listFhirQuarantine, listPartnerNotices, listWebhookDeliveries, listWebhooks, redriveDelivery, webhookStep } from "../api";
+import type { FhirQuarantineItem, FhirQuarantineState, PartnerClient, WebhookDelivery, WebhookEndpoint } from "../types";
 import type { OffboardReason, OffboardResult, PartnerNotice } from "../api";
 import { Card, Pill, Table, type PillKind } from "../ui";
 import { Partners } from "./Partners";
@@ -18,8 +18,9 @@ const TOPICS: [string, MessageKey][] = [
 type ReceiverKind = NonNullable<WebhookEndpoint["receiver_kind"]>;
 const RECEIVERS: [ReceiverKind, MessageKey][] = [
   ["clinic_system", "ops.integ.receiverOwn"], ["employer", "ops.integ.receiverEmployer"],
-  ["payer", "ops.integ.receiverPayer"],
+  ["payer", "ops.integ.receiverPayer"], ["partner", "ops.integ.receiverPartner"],
 ];
+const PARTNER_TOPICS = ["partner_workflow."];      // DEV-827: all a partner's address may take
 const NOT_ABOUT_A_PERSON = ["professional.", "slot."];
 const ENDPOINT_STATE: Record<WebhookEndpoint["state"], { textKey: MessageKey; kind: PillKind }> = {
   pending_verification: { textKey: "ops.integ.epPending", kind: "warn" },
@@ -321,7 +322,7 @@ function EndpointRow({ e, onDone }: { e: WebhookEndpoint; onDone: () => Promise<
         <b>{e.label} <Pill kind={ENDPOINT_STATE[e.state].kind}>{t(ENDPOINT_STATE[e.state].textKey)}</Pill></b>
         <small>{e.url}</small>
         {e.receiver_kind && e.receiver_kind !== "clinic_system" && (
-          <small><Pill kind="info">{t(e.receiver_kind === "employer" ? "ops.integ.receiverEmployer" : "ops.integ.receiverPayer")}</Pill>{t("ops.integ.receiverNote")}</small>
+          <small><Pill kind="info">{t(e.receiver_kind === "employer" ? "ops.integ.receiverEmployer" : e.receiver_kind === "partner" ? "ops.integ.receiverPartner" : "ops.integ.receiverPayer")}</Pill>{t(e.receiver_kind === "partner" ? "ops.integ.partnerNote" : "ops.integ.receiverNote")}</small>
         )}
         {e.address_permit && e.address_permit !== "approved" && (
           <small><Pill kind={e.address_permit === "proposed" ? "warn" : "bad"}>
@@ -351,7 +352,14 @@ function NewEndpoint({ onDone }: { onDone: () => Promise<void> }) {
   const [url, setUrl] = useState("");
   const [topics, setTopics] = useState<string[]>(["booking."]);
   const [receiver, setReceiver] = useState<ReceiverKind>("clinic_system");
-  const allowed = receiver === "clinic_system" ? TOPICS : TOPICS.filter(([code]) => NOT_ABOUT_A_PERSON.includes(code));
+  const allowed = receiver === "partner" ? [] : receiver === "clinic_system" ? TOPICS : TOPICS.filter(([code]) => NOT_ABOUT_A_PERSON.includes(code));
+  const [keys, setKeys] = useState<PartnerClient[]>([]);
+  const [partnerKey, setPartnerKey] = useState("");
+  useEffect(() => {
+    if (receiver !== "partner") return;
+    listPartners().then((all) => setKeys(all.filter((c) => c.state !== "revoked"
+      && c.allowed_types.some((type) => type.startsWith("partner.workflow."))))).catch(() => setKeys([]));
+  }, [receiver]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [secret, setSecret] = useState("");
@@ -359,7 +367,7 @@ function NewEndpoint({ onDone }: { onDone: () => Promise<void> }) {
     ev.preventDefault();
     setBusy(true); setError(""); setSecret("");
     try {
-      const made = await addWebhook(label, url, topics, receiver);
+      const made = await addWebhook(label, url, receiver === "partner" ? PARTNER_TOPICS : topics, receiver, receiver === "partner" ? partnerKey : "");
       setSecret(made.secret ?? ""); setLabel(""); setUrl("");
       await onDone();
     } catch (err) { setError(err instanceof Error ? err.message : t("common.didNotWork")); }
@@ -375,12 +383,24 @@ function NewEndpoint({ onDone }: { onDone: () => Promise<void> }) {
             const next = ev.target.value as ReceiverKind;
             setReceiver(next);
             if (next !== "clinic_system") setTopics(topics.filter((topic) => NOT_ABOUT_A_PERSON.includes(topic)));
+            if (next !== "partner") setPartnerKey("");
           }}>
             {RECEIVERS.map(([code, key]) => <option key={code} value={code}>{t(key)}</option>)}
           </select>
         </label>
-        {receiver !== "clinic_system" && <small>{t("ops.integ.receiverNote")}</small>}
-        <fieldset>
+        {receiver !== "clinic_system" && receiver !== "partner" && <small>{t("ops.integ.receiverNote")}</small>}
+        {receiver === "partner" && (
+          <>
+            <label>{t("ops.integ.partnerKey")}
+              <select value={partnerKey} onChange={(ev) => setPartnerKey(ev.target.value)} required>
+                <option value="">-</option>
+                {keys.map((c) => <option key={c.public_id} value={c.public_id}>{c.label}</option>)}
+              </select>
+            </label>
+            <small>{t("ops.integ.partnerNote")}</small>
+          </>
+        )}
+        {receiver !== "partner" && <fieldset>
           <legend>{t("ops.integ.whatToSend")}</legend>
           {allowed.map(([code, key]) => (
             <label key={code} className="check">
@@ -388,10 +408,10 @@ function NewEndpoint({ onDone }: { onDone: () => Promise<void> }) {
                 onChange={(ev) => setTopics(ev.target.checked ? [...topics, code] : topics.filter((topic) => topic !== code))} /> {t(key)}
             </label>
           ))}
-        </fieldset>
+        </fieldset>}
         {error && <div className="error" role="alert">{error}</div>}
         {secret && <div className="success" role="status">{t("ops.integ.addedSigningSecretBefore")}<b>{secret}</b>{t("ops.integ.addedSigningSecretAfter")}</div>}
-        <div><button className="btn" type="submit" disabled={busy || topics.length === 0}>{busy ? t("ops.integ.addingBtn") : t("ops.integ.addAddressBtn")}</button></div>
+        <div><button className="btn" type="submit" disabled={busy || (receiver === "partner" ? !partnerKey : topics.length === 0)}>{busy ? t("ops.integ.addingBtn") : t("ops.integ.addAddressBtn")}</button></div>
       </form>
     </Card>
   );

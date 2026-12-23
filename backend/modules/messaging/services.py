@@ -13,6 +13,8 @@ A person is limited to 30 messages an hour, so a stuck script cannot flood a cli
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import json
 from typing import Any
 
 from django.db import transaction
@@ -240,6 +242,60 @@ def read_messages(thread_ref: str) -> list[dict[str, Any]]:
     rows = list(Message.objects.filter(thread=thread, **_scope()).order_by("created_at"))
     attached = files.for_messages([m.pk for m in rows])
     return [_message_dict(m, None, attached) for m in rows]
+
+
+# GHE-16 TC53 (DEV-822): taking a conversation out as evidence needs a stated reason from this list,
+# and only the clinic administrator may. Refusals are audited like exports.
+EVIDENCE_REASONS = ("complaint", "legal_claim", "regulator_request", "safety_investigation",
+                    "patient_request")
+EVIDENCE_ROLES = frozenset({"R13"})
+
+
+def message_evidence(
+    thread_ref: str, *, actor_public_id: str, reason: str, roles: frozenset[str] | set[str],
+    clock: Clock | None = None,
+) -> dict[str, Any]:
+    """GHE-16 TC53 (DEV-822): one conversation as evidence (for a complaint, a legal claim, a
+    regulator, a safety investigation or the patient's own request): every message with who wrote
+    it, when, when the other side first opened it, its attachments, and a fingerprint of the whole.
+    Nothing is marked read. Every export is audited with its reason; a refused one is audited too,
+    so it returns {"refused": field} rather than raising (raising would roll the audit back). The
+    caller has been allowed to read this thread."""
+    with transaction.atomic():
+        thread = _own(thread_ref)
+        if reason not in EVIDENCE_REASONS:
+            record(actor_ref=actor_public_id, action="messages.evidence_refused",
+                   object_type="message_thread", object_ref=thread.public_id,
+                   outcome=AuditOutcome.DENIED, reason_code="no_purpose")
+            return {"refused": "reason"}
+        if not set(roles) & EVIDENCE_ROLES:
+            record(actor_ref=actor_public_id, action="messages.evidence_refused",
+                   object_type="message_thread", object_ref=thread.public_id,
+                   outcome=AuditOutcome.DENIED, reason_code="role")
+            return {"refused": "exporter"}
+        rows = list(Message.objects.filter(thread=thread, **_scope()).order_by("created_at"))
+        side_of = {m.pk: m.side for m in rows}
+        first_seen: dict[Any, dt.datetime] = {}
+        for view in MessageView.objects.filter(message__thread=thread, **_scope()):
+            if view.side != side_of.get(view.message_id):
+                current = first_seen.get(view.message_id)
+                if current is None or view.created_at < current:
+                    first_seen[view.message_id] = view.created_at
+        attached = files.for_messages([m.pk for m in rows])
+        messages = [_message_dict(m, first_seen.get(m.pk), attached) for m in rows]
+        digest = hashlib.sha256(json.dumps(
+            [{k: m[k] for k in ("public_id", "side", "author_ref", "body", "at")}
+             for m in messages], sort_keys=True).encode()).hexdigest()
+        record(actor_ref=actor_public_id, action="messages.evidence_exported",
+               object_type="message_thread", object_ref=thread.public_id,
+               outcome=AuditOutcome.ALLOWED, reason_code=reason)
+        whole = thread_dict(thread)
+        return {
+            "thread": {k: whole[k] for k in ("public_id", "status", "subject", "erased",
+                                            "created_at", "last_message_at")},
+            "messages": messages, "reason": reason, "digest": digest,
+            "exported_at": utc_now(clock).isoformat(), "exported_by": actor_public_id,
+        }
 
 
 def close_thread(

@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { VitalsList } from "@shared/Vitals";
+import { FollowUpBox } from "@shared/FollowUp";
+import { MyEpisode } from "./MyEpisode";
 import { t } from "@shared/i18n";
 import { OlderButton, usePagedList } from "@shared/paging";
 import { ApiError, downloadMyNoteAttachment, getMyNote, getMyNotesPage, type MyNote } from "../api";
@@ -8,9 +11,10 @@ const getNoteRows = (p: { notes: MyNote[] }) => p.notes;
 const noteKey = (n: MyNote) => n.id;
 
 // Clinical wording: a translation of these entries needs an approved medical translator (DEV-402).
-export function MyNotes() {
+export function MyNotes({ onBook }: { onBook?: (serviceId: string, from?: string, note?: string) => void } = {}) {
   const { rows, applyFirst, loadOlder, hasMore, busy, error: moreError } = usePagedList(getMyNotesPage, getNoteRows, noteKey);
   const [open, setOpen] = useState<MyNote | null>(null);
+  const [story, setStory] = useState(false);          // DEV-815: the whole story of this problem
   const [error, setError] = useState("");
   const [off, setOff] = useState(false);
   useEffect(() => {
@@ -59,6 +63,17 @@ export function MyNotes() {
         {open && (
           <Card title={t("notes.visitOn", { date: open.note_date })}>
             <pre style={{ whiteSpace: "pre-wrap", margin: 0, fontFamily: "inherit" }} aria-label={t("notes.textLabel")}>{open.erased ? t("notes.erased") : open.body}</pre>
+            {open.follows_up_date && <p className="muted" style={{ margin: "6px 0 0" }}>{t("notes.followsUp", { date: open.follows_up_date })}</p>}
+            <VitalsList vitals={open.vitals} />
+            <FollowUpBox followUp={open.follow_up}
+              onBook={onBook && !open.followed_up_by?.length ? ((s, d) => onBook(s, d, open.id)) : undefined} />
+            <div style={{ marginTop: 6 }}>
+              <button className="btn ghost" aria-expanded={story} onClick={() => setStory(!story)}>{t(story ? "ep.hide" : "ep.show")}</button>
+            </div>
+            {story && <MyEpisode key={open.id} noteId={open.id} onOpen={(id) => { setStory(false); void show(id); }} />}
+            {!!open.followed_up_by?.length && (
+              <p style={{ margin: "6px 0 0" }}>{t("notes.followedUpOn", { dates: open.followed_up_by.map((x) => x.note_date).join(", ") })}</p>
+            )}
             {open.diagnoses && open.diagnoses.length > 0 && (
               <div role="region" aria-label={t("notes.diagnoses")} style={{ marginTop: 8 }}>
                 <b>{t("notes.recorded")}</b>

@@ -18,7 +18,7 @@ import { Notes } from "./pages/Notes";
 import { PartnerResults } from "./pages/PartnerResults";
 import { Referrals } from "./pages/Referrals";
 import { clearLink, LinkPage, readLinkAction } from "./pages/LinkActions";
-import { Schedule } from "./pages/Schedule";
+import { Schedule, type NoteStart } from "./pages/Schedule";
 import { FreeTimes } from "./pages/FreeTimes";
 import { SignIn } from "./pages/SignIn";
 import { Sidebar, Topbar } from "./Shell";
@@ -68,6 +68,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
     getDisplayName().then(setShownName).catch(() => setShownName(""));
   }, [page, session.token]);                            // re-read after visiting another page
   const [patientQuery, setPatientQuery] = useState("");      // set by the top-bar search
+  const [noteStart, setNoteStart] = useState<NoteStart | undefined>();  // DEV-816: a note from a booking
   const [health, setHealth] = useState<{ api: Health; database: Health }>({ api: "checking", database: "checking" });
   const me = useLoad(getMe, 120_000);
   const threads = useLoad(getThreads, 60_000);
@@ -105,7 +106,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (page === "patients") body = <Patients key={patientQuery} initialSearch={patientQuery} />;
   else if (page === "referrals" && !(item.capability && off.includes(item.capability))) body = <Referrals />;
   else if (page === "times" && !(item.capability && off.includes(item.capability))) body = <FreeTimes />;
-  else if (page === "notes") body = <Notes />;
+  else if (page === "notes") body = <Notes key={noteStart ? `${noteStart.person}-${noteStart.day}` : "notes"} start={noteStart} />;
   else if (page === "messages" && !(item.capability && off.includes(item.capability))) body = <Messages />;
   else if (page === "results") body = <PartnerResults />;
   else if (page === "credentials") body = <Credentials />;
@@ -113,7 +114,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (page === "medicines") body = <Medicines />;
   else if (page === "careplans") body = <CarePlans />;
   else if (page === "emergency") body = <Emergency onOpen={(id) => { setPatientQuery(id); setPage("patients"); }} />;
-  else if (!(item.capability && off.includes(item.capability)) && page !== "account") body = <Schedule />;
+  else if (!(item.capability && off.includes(item.capability)) && page !== "account") body = <Schedule onWriteNote={(s) => { setNoteStart(s); setPage("notes"); }} />;
 
   return (
     <div className="shell">
@@ -121,7 +122,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
       <Topbar displayName={shownName} tenantName={session.tenantName} login={session.login}
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut}
         onGo={(p, query) => { setPatientQuery(query ?? ""); setPage(p); }} off={off} />
-      <Sidebar page={page} onPage={(p) => { setPatientQuery(""); setPage(p); }} cell={me.data?.cell ?? ""} api={health.api} database={health.database} badges={badges} off={off} />
+      <Sidebar page={page} onPage={(p) => { setPatientQuery(""); setNoteStart(undefined); setPage(p); }} cell={me.data?.cell ?? ""} api={health.api} database={health.database} badges={badges} off={off} />
       <main className="content" id="main" tabIndex={0}><ReadOnlyBanner /><LostLinkNotice />
         <div className="notice" role="group" aria-label={t("clin.whyWorking")} style={{ marginBottom: 12 }}>
           <label>{t("clin.whyOpening")}{" "}

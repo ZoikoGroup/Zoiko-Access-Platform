@@ -7,6 +7,9 @@ One table: every version we have ever served, with its state.
   retired     no longer served; a call gets 410 with the same guidance, never a guess at another
               version and never a redirect that could repeat a request.
 A version not in the table gets 404 with the versions we serve. Nothing from the request is echoed.
+
+Partners get at least NOTICE_MONTHS between deprecation and sunset (DEV-828): a table that switches
+a version off sooner fails the check.
 """
 from __future__ import annotations
 
@@ -37,6 +40,15 @@ VERSIONS: tuple[ApiVersion, ...] = (
 )
 
 STATES = ("current", "deprecated", "retired")
+NOTICE_MONTHS = 6    # least notice between deprecation and sunset (T-05, DEV-828)
+
+
+def earliest_sunset(deprecated_on: dt.date, months: int = NOTICE_MONTHS) -> dt.date:
+    """The first day a version deprecated on this day may be switched off."""
+    month = deprecated_on.month - 1 + months
+    year, month = deprecated_on.year + month // 12, month % 12 + 1
+    last = (dt.date(year + (month == 12), month % 12 + 1, 1) - dt.timedelta(days=1)).day
+    return dt.date(year, month, min(deprecated_on.day, last))
 
 
 def find(family: str, name: str) -> ApiVersion | None:
@@ -103,6 +115,9 @@ def problems() -> list[str]:
                 out.append(f"{v.family}/{v.name}: needs deprecated_on, sunset and successor")
             elif v.sunset <= v.deprecated_on:
                 out.append(f"{v.family}/{v.name}: sunset must come after deprecation")
+            elif v.sunset < earliest_sunset(v.deprecated_on):
+                out.append(f"{v.family}/{v.name}: sunset gives less than {NOTICE_MONTHS} months' "
+                           f"notice (earliest {earliest_sunset(v.deprecated_on).isoformat()})")
             succ = find(v.family, v.successor) if v.successor else None
             if v.successor and (succ is None or succ.state == "retired"):
                 out.append(f"{v.family}/{v.name}: successor must exist and still be served")

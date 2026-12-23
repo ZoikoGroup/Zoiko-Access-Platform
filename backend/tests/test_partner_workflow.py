@@ -26,8 +26,6 @@ def wired(settings):
     settings.DEBUG = True
     settings.DEV_AUTH_STUB = True
     settings.WORKFLOW_CLINICAL_ENABLED = False
-    # Workflow updates are not a live partner kind until the business says so (DEV-401, DEV-499).
-    settings.PARTNER_LIVE_KINDS = ("partner.lab.", "partner.workflow.")
     subscribers.register_subscribers()
 
 
@@ -36,7 +34,7 @@ def deliver():
         relay_once(dispatch.dispatch)
 
 
-def lab(p, types=("partner.workflow.",)):
+def lab(p, types=("partner.lab.", "partner.workflow.")):
     return partner(p, label="Imaging partner", types=types)
 
 
@@ -200,3 +198,26 @@ def test_when_the_partner_is_stopped_its_patients_are_handed_to_the_owner_once(p
 
 def ready_other(p):
     return walk(p, started(p, subject="subject-0002"), PATH, upto="validated")
+
+
+# ------------------------------------------------------- DEV-824: live for lab and home care only
+@pytest.mark.parametrize(("types", "ok"), [
+    (("partner.lab.", "partner.workflow."), True),
+    (("partner.homecare.", "partner.workflow."), True),
+    (("partner.workflow.",), False),
+    (("partner.pharmacy.", "partner.workflow."), False),
+])
+def test_live_workflow_updates_only_on_a_lab_or_home_care_key(p, types, ok):
+    from tests.partner_support import record_all_checks
+    from tests.test_partner_events import add
+    r = add(p, label="Live partner", types=types)
+    assert r.status_code == 201, r.content
+    made = json.loads(r.content)["client"]
+    record_all_checks(p, made["public_id"])
+    issued = p.post(f"staff/integrations/partners/{made['public_id']}/issue-secret", {},
+                    subject="boss")
+    if ok:
+        assert issued.status_code == 200, issued.content
+    else:
+        assert issued.status_code == 403
+        assert json.loads(issued.content)["fields"] == ["partner_kind"]

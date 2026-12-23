@@ -171,6 +171,7 @@ def _booking_json(
         "local_zone": slot["local_zone"],
         "provider": _provider_json(slot, labels, verified),
         "rescheduled_from": booking.get("rescheduled_from_ref") or None,
+        "follow_up_note": booking.get("follow_up_note_ref") or None,          # DEV-812
         "attendance": booking.get("attendance") or None,
         "cancel_reason": booking.get("cancel_reason") or None,
         "pending_change": booking.get("pending_change") or None,
@@ -725,6 +726,10 @@ def _create_booking(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
         auth, "write:booking", organization_public_id=slot["organization_ref"], subject_ref=person
     )
     require_patient_age("booking", person)          # AT07: the patient's age (DEV-704)
+    follow_up_note = text(body, "follow_up_note", required=False)
+    if follow_up_note:
+        with tenant_transaction():
+            _check_follow_up_booking(follow_up_note, person, slot)
     with tenant_transaction():
         outcome = run_once(
             scope=f"actor:{auth.actor_public_id} POST /bookings",
@@ -737,6 +742,7 @@ def _create_booking(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
                     person_ref=person,
                     actor_public_id=auth.actor_public_id,
                     decision=decision,
+                    follow_up_note_ref=follow_up_note,
                 )["public_id"]
             },
         )
@@ -746,6 +752,22 @@ def _create_booking(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     response = JsonResponse({"booking": out}, status=200 if outcome.replayed else 201)
     response["Idempotent-Replayed"] = "true" if outcome.replayed else "false"
     return response
+
+
+def _check_follow_up_booking(note_ref: str, person: str, slot: dict[str, Any]) -> None:
+    """DEV-812: a booking may say it is the follow-up of a note only when that note asks this
+    patient to come back to this clinic, is still open (signed, not closed), and names this
+    service or none."""
+    from modules.clinicalnote import api as clinicalnote
+
+    found = clinicalnote.follow_up_summary(note_ref) if clinicalnote.enabled() else None
+    if found is not None and scheduling.follow_up_booking(note_ref) is not None:
+        # One follow-up, one booking (DEV-818): move the booked visit instead of booking again.
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["follow_up_note"])
+    if (found is None or found["person"] != person
+            or found["organization"] != slot["organization_ref"]
+            or (found["service"] and found["service"] != slot["service_ref"])):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["follow_up_note"])
 
 
 def _act_on_booking(
@@ -793,6 +815,25 @@ def booking_cancel(
 
 
 @endpoint("POST")
+def booking_doctor(
+    request: HttpRequest, auth: trust.Authenticated, booking_id: str
+) -> HttpResponse:
+    """Reception chooses or changes the doctor of a booking that has not started (DEV-803): body
+    {"doctor": <a doctor's public id>}. The booking moves to that doctor's schedule."""
+    with tenant_transaction():
+        booking = scheduling.get_booking(booking_id)
+    decision = _authorize(auth, "write:booking",
+                          organization_public_id=booking["slot"]["organization_ref"],
+                          subject_ref=booking["person_ref"])
+    doctor = text(json_body(request), "doctor")
+    with tenant_transaction():
+        done = scheduling.assign_doctor(booking_ref=booking_id, provider_ref=doctor,
+                                        actor_public_id=auth.actor_public_id, decision=decision)
+        out = _booking_json(done, {}, {}, trust.organization_names())
+    return JsonResponse({"booking": out})
+
+
+@endpoint("POST")
 def booking_keep(
     request: HttpRequest, auth: trust.Authenticated, booking_id: str
 ) -> HttpResponse:
@@ -823,6 +864,7 @@ _EVENT_WORDS = {  # what the step is called, the same for everyone
     "cancel_requested": "Cancellation asked for: waiting for the clinic",
     "change_requested": "New time asked for: waiting for the clinic",
     "change_withdrawn": "Change not made: this appointment stays",
+    "doctor_assigned": "Doctor chosen by the clinic",
 }
 
 
@@ -4506,6 +4548,13 @@ def exchange_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                 auth, "read:referral", organization_public_id=org, subject_ref=p
             )
         ]
+    only = request.GET.get("patient") or ""
+    if only:            # DEV-814: one patient's requests (the doctor's episode view)
+        if persons is None:
+            _authorize(auth, "read:referral", organization_public_id=org, subject_ref=only)
+            persons = [only]
+        else:
+            persons = [p for p in persons if p == only]
     paged = "limit" in request.GET or "cursor" in request.GET
     next_cursor: str | None = None
     with tenant_transaction(_platform_context()):
@@ -4582,6 +4631,7 @@ def exchange_request_step(
         subject_ref=person,
     )
     version: int | None = None
+    message = ""
     if step == "review":
         # Never reviewed while it may belong to the other record of a duplicate pair (DEV-385).
         refuse_if_identity_held(person)
@@ -4590,6 +4640,7 @@ def exchange_request_step(
         if isinstance(sent, bool) or not isinstance(sent, int) or sent < 1:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["version"])
         version = sent
+        message = exchange.clean_patient_message(json_body(request).get("message"))  # DEV-811
     with tenant_transaction(_platform_context()):
         if step == "followup":
             refuse_if_identity_held(person)
@@ -4598,7 +4649,7 @@ def exchange_request_step(
         else:
             done = exchange.clinic_step(
                 request_ref=request_id, tenant_ref=mine, step=step,
-                actor_ref=auth.actor_public_id, version=version,
+                actor_ref=auth.actor_public_id, version=version, message=message,
             )
     changed = done.pop("changed", False)
     with tenant_transaction():
@@ -6867,6 +6918,7 @@ def clinician_schedule(request: HttpRequest, auth: trust.Authenticated) -> HttpR
             for r in rows
             if r["person_ref"] in allowed
         ]
+        _add_follow_up_dates(out)
     return JsonResponse({"appointments": _add_names(auth, out)})
 
 
@@ -6958,6 +7010,20 @@ def clinician_time_withdraw(request: HttpRequest, auth: trust.Authenticated,
     return JsonResponse({"withdrawn": True})
 
 
+def _add_follow_up_dates(rows: list[dict[str, Any]]) -> None:
+    """DEV-812: for the doctor, the date of the visit a follow-up booking came from."""
+    from modules.clinicalnote import api as clinicalnote
+
+    if not clinicalnote.enabled():
+        return
+    for row in rows:
+        if row.get("follow_up_note"):
+            try:
+                row["follow_up_of"] = clinicalnote.get(row["follow_up_note"])["note_date"]
+            except ZoikoError:
+                row["follow_up_of"] = None
+
+
 @endpoint("GET")
 def clinician_patients(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     """The doctor's patients: people they hold an active care relationship with."""
@@ -7016,7 +7082,10 @@ def my_health(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
 
     requests_answer = _section(exchange_mine, request, auth, "requests")
     results = [r for r in (requests_answer if isinstance(requests_answer, list) else [])
-               if r.get("state") in ("result_available", "reviewed")]
+               if r.get("state") in ("result_available", "reviewed")
+               # a dispensed prescription is under "My medicines", not a result a doctor
+               # reviews: listed here it waited for a review forever (DEV-807)
+               and r.get("kind") != "pharmacy_request"]
     references = _section(my_references, request, auth, "references")
     held = references if isinstance(references, list) else []
     return JsonResponse({
@@ -7768,6 +7837,31 @@ def message_thread(request: HttpRequest, auth: trust.Authenticated, thread_id: s
         for m in opened["messages"]
     ]
     return JsonResponse({"thread": out})
+
+
+@endpoint("GET")
+def message_evidence(
+    request: HttpRequest, auth: trust.Authenticated, thread_id: str
+) -> HttpResponse:
+    """GHE-16 TC53 (DEV-822): a conversation taken out as evidence, as a JSON file. Only the
+    clinic administrator, with a recent second step and a reason from the fixed list (`?reason=`);
+    a request without one is refused. Audited either way, the reason included."""
+    if not _clinic_side(auth):
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _thread_access(auth, thread_id, "read:comms")
+    require_recent_second_step(auth)
+    with tenant_transaction():
+        done = messaging.message_evidence(
+            thread_id, actor_public_id=auth.actor_public_id,
+            reason=request.GET.get("reason", ""), roles=set(auth.roles))
+    if done.get("refused") == "reason":            # audited and committed first, then refused
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["reason"])
+    if done.get("refused"):
+        raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["exporter"])
+    response = JsonResponse(done)
+    response["Content-Disposition"] = f'attachment; filename="messages-{thread_id}.json"'
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @endpoint("GET")
@@ -9344,6 +9438,7 @@ def staff_webhooks(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
                 actor_public_id=auth.actor_public_id,
                 decision=decision,
                 receiver_kind=body.get("receiver_kind", "clinic_system"),
+                partner_client=body.get("partner_client", ""),          # DEV-827
             )
         return JsonResponse({"endpoint": made}, status=201)
     _authorize(auth, "read:integration", organization_public_id=org)
@@ -9451,10 +9546,11 @@ def staff_partner_step(
     request: HttpRequest, auth: trust.Authenticated, client_id: str, step: str
 ) -> HttpResponse:
     """suspend | resume | revoke | rotate-secret | issue-secret (after Zoiko's three checks) |
-    patient-authority {authority}: who issues the patient numbers it sends."""
+    patient-authority {authority}: who issues the patient numbers it sends |
+    speaks-for {speaks_for}: the partner whose results it sends (DEV-826)."""
     org = _manager(auth)
     if step not in ("suspend", "resume", "revoke", "rotate-secret", "issue-secret",
-                    "patient-authority", "approve-subprocessors"):
+                    "patient-authority", "approve-subprocessors", "speaks-for"):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     decision = _authorize(auth, "write:integration", organization_public_id=org)
     me = auth.actor_public_id
@@ -9473,6 +9569,10 @@ def staff_partner_step(
                 client_ref=client_id, authority=json_body(request).get("authority"),
                 actor_public_id=me, decision=decision, organization_ref=org
             )
+        elif step == "speaks-for":                            # DEV-826
+            done = integration.set_speaks_for(
+                client_ref=client_id, speaks_for=json_body(request).get("speaks_for"),
+                actor_public_id=me, decision=decision, organization_ref=org)
         elif step == "approve-subprocessors":                 # TC56 (DEV-459)
             done = integration.subprocessors.approve(
                 client_ref=client_id, actor_public_id=me, decision=decision,
@@ -10557,6 +10657,42 @@ def _notes_on() -> Any:
     return clinicalnote
 
 
+def _bookable_service(ref: str, org: str | None = None) -> dict[str, Any] | None:
+    """The service if patients can book it now (switched on and published), and when `org` is
+    given only if it is that clinic's own."""
+    try:
+        svc = catalog.get_service(ref)
+    except ZoikoError:
+        return None
+    if svc["status"] != "active" or svc["listing_state"] != "published":
+        return None
+    return None if org is not None and svc["organization_ref"] != org else svc
+
+
+def _check_follow_up(notes: Any, value: Any, org: str) -> None:
+    """DEV-808: a follow-up may name only one of this clinic's own bookable services."""
+    ref = notes.follow_up_service(value)
+    if ref and _bookable_service(ref, org) is None:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["follow_up"])
+
+
+def _name_follow_up(note: dict[str, Any]) -> None:
+    """Add the follow-up service's name. A service no longer bookable is left out, so the patient
+    is never offered a button that cannot work; the date and reason stay."""
+    fu = note.get("follow_up") or {}
+    booked = scheduling.follow_up_booking(str(note["id"])) if fu and note.get("id") else None
+    if booked:
+        fu["booked"] = booked                                   # DEV-818: booked once, shown
+    ref = fu.get("service")
+    if not ref:
+        return
+    svc = _bookable_service(ref)
+    if svc is None:
+        fu.pop("service", None)
+    else:
+        fu["service_name"] = svc["name"]
+
+
 def _note_json(note: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
     out = dict(note)
     out["author_name"] = names.get(str(note.get("author", "")), "")
@@ -10580,6 +10716,7 @@ def clinician_notes(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
             auth, notes.WRITE, organization_public_id=org, subject_ref=person
         )
         with tenant_transaction():
+            _check_follow_up(notes, body.get("follow_up"), org)
             made = notes.create_draft(
                 person_ref=person,
                 organization_ref=org,
@@ -10589,6 +10726,9 @@ def clinician_notes(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
                 decision=decision,
                 diagnoses=body.get("diagnoses"),
                 medications=body.get("medications"),
+                vitals=body.get("vitals"),
+                follow_up=body.get("follow_up"),
+                follows_up=body.get("follows_up"),
             )
             names = trust.actor_labels()
         out = _note_json(made, names)
@@ -10650,6 +10790,7 @@ def clinician_note(request: HttpRequest, auth: trust.Authenticated, note_id: str
     )
     with tenant_transaction():
         got = notes.read(note_ref=note_id, by=auth.actor_public_id, decision=decision)
+        _name_follow_up(got)
         names = trust.actor_labels()
     out = _note_json(got, names)
     out["mine"] = got["author"] == auth.actor_public_id
@@ -10678,10 +10819,13 @@ def clinician_note_step(
         refuse_if_identity_held(found["person"])  # DEV-385: held during duplicate check
     with tenant_transaction():
         if step == "edit":
+            _check_follow_up(notes, body.get("follow_up"), found["organization"])
             done = notes.edit_draft(
                 note_ref=note_id, body=body.get("body"), by=auth.actor_public_id,
                 decision=decision, diagnoses=body.get("diagnoses"),
                 medications=body.get("medications"),
+                vitals=body.get("vitals"),
+                follow_up=body.get("follow_up"),
             )
         elif step == "addendum":
             done = notes.add_addendum(
@@ -10843,10 +10987,75 @@ def my_note(request: HttpRequest, auth: trust.Authenticated, note_id: str) -> Ht
             note_ref=note_id, person_ref=found["person"], by=auth.actor_public_id,
             decision=decision, as_guardian=people[found["person"]],
         )
+        _name_follow_up(got)
         names = trust.actor_labels()
     got["author_name"] = names.get(str(got["author"]), "")
     got.pop("author", None)
     return JsonResponse({"note": got})
+
+
+@endpoint("GET")
+def staff_follow_ups(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """DEV-809: follow-ups the clinic's doctors asked for that are due within a week or overdue,
+    and not yet booked at this clinic (for the service named, else any) after the visit, nor closed
+    by the desk. For reception to phone the patient. Never the doctor's reason. Staff only."""
+    notes = _notes_on()
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "read:booking", organization_public_id=org)
+    with tenant_transaction():
+        zone = catalog.organization_zone(org)["zone"]
+        today = utc_now().astimezone(get_zone(zone)).date()
+        due = notes.follow_ups_open(organization_ref=org, today=today)
+        first = min((dt.date.fromisoformat(r["note_date"]) for r in due), default=today)
+        visits = scheduling.visits_since(org, sorted({r["person"] for r in due}),
+                                         first + dt.timedelta(days=1))
+        labels = trust.actor_labels()
+        services: dict[str, str] = {}
+        for r in due:
+            if r["service"] and r["service"] not in services:
+                svc = _bookable_service(r["service"])
+                services[r["service"]] = svc["name"] if svc else ""
+    rows: list[dict[str, Any]] = []
+    for r in due:
+        after = (dt.date.fromisoformat(r["note_date"]) + dt.timedelta(days=1)).isoformat()
+        mine = [v for v in visits if v["person"] == r["person"] and v["starts_at"][:10] >= after
+                and (not r["service"] or v["service"] == r["service"])]
+        if any(not v["missed"] for v in mine):
+            continue
+        missed = any(v["missed"] for v in mine)       # booked, then not attended (DEV-817)
+        rows.append({"note": r["note"], "person": r["person"], "due_date": r["due_date"],
+                     "note_date": r["note_date"], "in_days": r["in_days"],
+                     "service": r["service"] or None,
+                     "service_name": services.get(r["service"]) or None,
+                     "doctor_name": labels.get(r["author"], ""),
+                     "overdue": r["due_date"] < today.isoformat(), "missed_visit": missed})
+    names = _names(auth, {r["person"] for r in rows})
+    for row in rows:
+        row["patient_name"] = names.get(row["person"])
+    return JsonResponse({"follow_ups": rows, "today": today.isoformat(),
+                         "reasons": list(notes.CLOSE_REASONS)})
+
+
+@endpoint("POST")
+def staff_follow_up_close(
+    request: HttpRequest, auth: trust.Authenticated, note_id: str
+) -> HttpResponse:
+    """DEV-809: {reason}: the desk closes a follow-up that will not be booked here. Staff only."""
+    notes = _notes_on()
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    with tenant_transaction():
+        found = notes.get(note_id)
+    if found["organization"] != org:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    _authorize(auth, "write:booking", organization_public_id=org, subject_ref=found["person"])
+    with tenant_transaction():
+        notes.close_follow_up(note_ref=note_id, organization_ref=org,
+                              reason=json_body(request).get("reason"), by=auth.actor_public_id)
+    return JsonResponse({"closed": True})
 
 
 @endpoint("GET")
@@ -10990,6 +11199,21 @@ def staff_payment_check(
     done = billing.check_payment(
         payment_ref=payment_id, organization_ref=org, actor_public_id=auth.actor_public_id)
     return JsonResponse({"payment": done})
+
+
+@endpoint("GET")
+def staff_billing_payments_to_reconcile(
+    request: HttpRequest, auth: trust.Authenticated
+) -> HttpResponse:
+    """For finance: online payments still pending or unknown a day after they started, to settle
+    with the provider by hand (G-03, DEV-800). The bill stays open meanwhile."""
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "read:billing", organization_public_id=org)
+    with tenant_transaction():
+        rows = billing.payments_to_reconcile(org)
+    return JsonResponse({"payments": rows, "after_hours": billing.RECONCILE_AFTER_HOURS})
 
 
 # --------------------------------------------------------------------------- circuits (DEV-221)

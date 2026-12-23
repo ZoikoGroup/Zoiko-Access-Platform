@@ -23,6 +23,7 @@ from modules.referral.models import Referral, ReferralState
 from modules.referral.services import DECISIONS
 from modules.rights.models import CaseState, RightsCase
 from modules.scheduling.models import Booking, BookingStatus, Slot
+from modules.trust import api as trust
 from modules.waitlist import services as waitlist
 from modules.waitlist.models import WaitEntry, WaitState
 from modules.workflow import services as work
@@ -145,10 +146,12 @@ def test_a_pack_refuses_a_step_its_state_does_not_allow(platform, state, action)
 # ====================================================================== 2. bookings
 # The clinic's own steps (desk staff). "started" is a confirmed appointment whose time has come.
 # "keep" (DEV-390) takes back a patient's cancel request: none of these states has one waiting.
-BOOKING_ACTIONS = ("confirm", "cancel", "reschedule", "attendance", "ask-provider", "keep")
+# "doctor" (DEV-803) chooses or changes the doctor, only before the visit has started.
+BOOKING_ACTIONS = ("confirm", "cancel", "reschedule", "attendance", "ask-provider", "keep",
+                   "doctor")
 BOOKING_ALLOWED: dict[str, set[str]] = {
-    "requested": {"confirm", "cancel", "reschedule", "ask-provider"},
-    "confirmed": {"confirm", "cancel", "reschedule"},     # confirming again is harmless
+    "requested": {"confirm", "cancel", "reschedule", "ask-provider", "doctor"},
+    "confirmed": {"confirm", "cancel", "reschedule", "doctor"},  # confirming again is harmless
     "requested_past": {"confirm", "cancel", "ask-provider"},
     "started": {"confirm", "cancel", "attendance"},
     "attended": {"confirm", "attendance"},     # DEV-215: a visit on record cannot be cancelled
@@ -159,11 +162,16 @@ BOOKING_STATUS = {"requested": "requested", "confirmed": "confirmed", "requested
 BOOKING_PAIRS = forbidden(BOOKING_ALLOWED, BOOKING_ACTIONS)
 
 
+class ClinicWeb(Web):
+    doctor = ""                       # a doctor at the clinic, for the "doctor" step (DEV-803)
+
+
 @pytest.fixture
 def clinic():
-    w = Web()
+    w = ClinicWeb()
     w.patient("pat")
     w.staff("desk")
+    w.doctor = w.login("doc", trust.ActorType.CLINICIAN, "R03")   # for the "doctor" step
     return w
 
 
@@ -187,7 +195,8 @@ def booking_in(w, state):
 
 def booking_try(w, booking, action):
     body = {"reschedule": {"slot": w.slots[2]["public_id"]},
-            "attendance": {"outcome": "attended"}}.get(action, {})
+            "attendance": {"outcome": "attended"},
+            "doctor": {"doctor": w.doctor}}.get(action, {})
     return w.post(f"bookings/{booking}/{action}", body, subject="desk")
 
 

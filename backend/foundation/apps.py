@@ -26,6 +26,11 @@ class FoundationConfig(AppConfig):
 
         periodic.register("foundation.slo_minutes", 86400.0, forget_old_minutes)
 
+        # Daily: forget the pretend user's journey runs older than 35 days (DEV-823).
+        from .journeys import forget_old as forget_old_runs
+
+        periodic.register("foundation.journey_runs", 86400.0, forget_old_runs)
+
         # Every minute: page the on-call person for an error-budget alert (DEV-400, PagerDuty).
         from .paging import page_budget_alerts
 

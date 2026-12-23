@@ -125,6 +125,7 @@ export interface BookingRow {
   local_start: string;
   local_zone: string;
   rescheduled_from: string | null;
+  follow_up_note?: string | null;           // DEV-812: booked as a doctor's follow-up
   attendance: "attended" | "no_show" | null;
   cancel_reason?: string | null;
   pending_change?: "cancel" | "rebook" | null;   // a change the patient asked for, not yet answered
@@ -132,6 +133,8 @@ export interface BookingRow {
   patient_name?: string | null;
   /** Where the booking stands with the clinic's booking system (null: the clinic confirms by hand). */
   provider_stage?: { stage: string; operation: string } | null;
+  /** The doctor the time belongs to, if any; reception can choose or change it (DEV-803). */
+  provider?: { id: string; name: string; verified: boolean } | null;
   /** The patient needs an interpreter (spoken or sign language) to be arranged (TC39, DEV-620). */
   interpreter?: { needs: string[]; language: string };
 }
@@ -492,6 +495,7 @@ export interface PartnerClient {
   label: string;
   /** The partner organisation whose results it sends; "" when not checked (DEV-604). */
   speaks_for?: string;
+  needs_partner_link?: boolean;       // DEV-826: a results sender with no partner named yet
   key_id: string;
   allowed_types: string[];
   state: "pending" | "active" | "suspended" | "revoked";
@@ -533,7 +537,8 @@ export interface WebhookEndpoint {
   verified_at: string | null;
   failure_streak: number;
   /** Who receives it (DEV-592): an employer or payer is only sent events about no one in particular. */
-  receiver_kind?: "clinic_system" | "employer" | "payer";
+  receiver_kind?: "clinic_system" | "employer" | "payer" | "partner";
+  partner_client?: string | null;     // DEV-827: the partner key a "partner" address belongs to
   /** Zoiko's approval of the address (DEV-384): nothing is sent until it is "approved". */
   address_permit?: "none" | "proposed" | "approved" | "refused" | "revoked";
   secret?: string;                  // only in the answer to "add" and "new secret"

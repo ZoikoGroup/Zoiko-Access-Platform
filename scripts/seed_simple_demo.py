@@ -14,6 +14,10 @@ import json
 import urllib.request
 
 BASE = "http://127.0.0.1:8000/dev/api/"
+
+from seed_guard import local_only  # DEV-834: local backends only
+
+local_only(BASE)
 ORG = "Demo Clinic"
 PASSWORD = "demo@123"
 

@@ -4,6 +4,9 @@ DEVELOPMENT ONLY. They call the dev console API (http://127.0.0.1:8000/dev/api/,
 while DEBUG and DEV_AUTH_STUB are on) and use the demo password `Demo-Pass-2026!`. Never point them at
 anything real. They need only Python (no packages), and the backend running (`docker compose up -d`).
 
+Each seed script refuses any backend that is not on this machine or the Docker Compose `backend`
+(`seed_guard.py`, DEV-834), even if `ZOIKO_API` or `ZOIKO_DEV_API` points elsewhere.
+
 | Script | What it does |
 |---|---|
 | `seed_demo_tenant.py "Alpha Clinics"` | A customer with 2 clinics, 6 demo logins (patient, guardian, clinic ops, support, clinician, employer), a catalog and open times. Prints the tenant id. |

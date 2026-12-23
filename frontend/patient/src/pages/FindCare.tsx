@@ -19,8 +19,10 @@ const WITHIN_KM = [5, 10, 25, 50];   // the distance limits a patient can pick
 
 const kmLabel = (km: number) => t("find.km", { km: km < 10 ? km.toFixed(1) : String(Math.round(km)) });
 
-export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery = "", initialService = "" }: {
+export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery = "", initialService = "", initialFrom = "", followUpNote = "" }: {
   initialQuery?: string; initialService?: string;
+  initialFrom?: string;            // a follow-up's date (YYYY-MM-DD): list times from that day first
+  followUpNote?: string;           // DEV-812: a booking of the opened service is that note's follow-up
   me: Me; waiting: WaitEntry[]; profiles: ProfileRow[]; onBooked: () => Promise<void>; goTo: (p: PageId) => void;
 }) {
   const [query, setQuery] = useState(initialQuery);
@@ -39,6 +41,7 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
   const [error, setError] = useState("");
   const [done, setDone] = useState<Booking | null>(null);
   const [days, setDays] = useState(FIRST_DAYS);
+  const [from, setFrom] = useState(initialFrom);
   const confirmRef = useRef<HTMLDivElement | null>(null);
   const openedRef = useRef(false);
 
@@ -113,6 +116,7 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
 
   async function choose(s: Service) {
     setService(s); setSlot(null); setSlots(null); setDone(null); setError(""); setDays(FIRST_DAYS);
+    if (s.id !== initialService) setFrom("");        // the follow-up date is for that service only
     try { setSlots(await getSlots(s.id, near)); }
     catch (e) { setError(e instanceof Error ? e.message : t("appts.couldNotLoadTimes")); }
   }
@@ -130,7 +134,8 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
     if (!slot || !service) return;
     setBusy(true); setError("");
     try {
-      const booking = await createBooking(slot.id, person || undefined);
+      const booking = await createBooking(slot.id, person || undefined,
+        followUpNote && service.id === initialService ? followUpNote : undefined);
       setDone(booking); setSlot(null);
       await onBooked();
       setSlots(await getSlots(service.id, near));
@@ -149,6 +154,11 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
 
   const byDay = new Map<string, Slot[]>();
   for (const s of slots ?? []) byDay.set(dayKey(s.local_start), [...(byDay.get(dayKey(s.local_start)) ?? []), s]);
+  // From a follow-up (DEV-808): start at the day the doctor asked for, earlier times one click away.
+  const allDays = [...byDay.entries()];
+  const fromDays = from ? allDays.filter(([day]) => day >= from) : allDays;
+  const shownDays = fromDays.length ? fromDays : allDays;
+  const earlier = allDays.length - shownDays.length;
 
   return (
     <>
@@ -257,7 +267,14 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
             {slots === null ? <div className="empty">{t("find.loadingTimes")}</div> : slots.length === 0 ? (
               <div className="empty">{t("find.noFreeNow")}</div>
             ) : (
-              [...byDay.entries()].slice(0, days).map(([day, list]) => (
+              <>
+              {earlier > 0 && (
+                <div className="notice" role="status">
+                  {t("find.fromFollowUp", { date: from })}{" "}
+                  <button className="btn ghost" onClick={() => { setFrom(""); setDays(FIRST_DAYS); }}>{t("find.showEarlier", { n: earlier })}</button>
+                </div>
+              )}
+              {shownDays.slice(0, days).map(([day, list]) => (
                 <div key={day}>
                   <div className="slot-day">{dayLabel(list[0].local_start)} - {list[0].location}{list[0].distance_km != null ? ` (${kmLabel(list[0].distance_km)})` : ""} ({list[0].local_zone})</div>
                   <div className="slots" role="group" aria-label={t("find.freeTimesOn", { day: dayLabel(list[0].local_start) })}>
@@ -270,12 +287,13 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
                     ))}
                   </div>
                 </div>
-              ))
+              ))}
+              </>
             )}
 
-            {slots && byDay.size > days && (
+            {slots && shownDays.length > days && (
               <button className="btn ghost" onClick={() => setDays(days + FIRST_DAYS)}>
-                {t("find.moreDays", { n: byDay.size - days })}
+                {t("find.moreDays", { n: shownDays.length - days })}
               </button>
             )}
 

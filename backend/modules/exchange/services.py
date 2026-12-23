@@ -30,6 +30,7 @@ from modules.evidence.api import AuditOutcome, record
 
 from .models import (
     CONSENT_DAYS,
+    CRITICAL_ESCALATE_MINUTES,
     CRITICAL_REMIND_MINUTES,
     HOLD_ESCALATE_DAYS,
     KIND_ROLE,
@@ -187,6 +188,30 @@ def _seal_values(row: ExchangeRequest, values: list[dict[str, Any]]) -> str:
                    context=f"exchange:{row.public_id}:values")
 
 
+MAX_PATIENT_MESSAGE = 500
+
+
+def clean_patient_message(value: Any) -> str:
+    """The doctor's message for the patient: optional plain text, up to 500 characters, line
+    breaks allowed, no other control characters (DEV-811)."""
+    if value in (None, ""):
+        return ""
+    if not isinstance(value, str) or len(value.strip()) > MAX_PATIENT_MESSAGE or any(
+            ord(ch) < 32 and ch != "\n" for ch in value):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["message"])
+    return value.strip()
+
+
+def _open_patient_message(row: ExchangeRequest) -> str:
+    if not row.patient_message_enc:
+        return ""
+    try:
+        return decrypt(row.patient_message_enc, tenant_id=row.tenant_id,
+                       context=f"exchange:{row.public_id}:patient_message")
+    except CryptoError:
+        return ""
+
+
 def _open_values(row: ExchangeRequest, sealed: str) -> list[dict[str, Any]]:
     if not sealed:
         return []
@@ -329,6 +354,9 @@ def patient_dict(r: ExchangeRequest) -> dict[str, Any]:
         "result_at": r.result_at.isoformat() if r.result_at else None,
         "reviewed_at": r.reviewed_at.isoformat() if r.reviewed_at else None,
         "values_ready": _patient_may_see_values(r, utc_now()),
+        # Whether the result has measured values at all (DEV-806): a scan or X-ray report has none,
+        # so the patient is not told to wait for values that will never come. Never the values.
+        "has_values": bool(r.result_values_enc),
         # Held from the patient (DEV-385): "dispute" while their dispute is open, "not_theirs"
         # once the clinic agreed it is not theirs. (The API adds "identity_check" too.)
         "held": {"open": "dispute", "not_theirs": "not_theirs"}.get(r.dispute_state),
@@ -353,6 +381,22 @@ def reviewed_final(r: ExchangeRequest) -> bool:
         and not bool(getattr(r, "needs_rereview", False))
         and r.reviewed_version is not None
         and r.reviewed_version == r.result_version
+    )
+
+
+def _patient_may_see_message(r: ExchangeRequest, now: dt.datetime) -> bool:
+    """The doctor's message (DEV-811): under the same rules as values, but also for a report with
+    no values (an X-ray), and only while it is about the version on file."""
+    return (
+        bool(r.patient_message_enc)
+        and r.patient_message_version is not None
+        and r.patient_message_version == r.result_version
+        and r.state == State.REVIEWED
+        and r.dispute_state not in ("open", "not_theirs")
+        and not getattr(r, "result_preliminary", False)
+        and not isinstance(r.withdrawn_at, dt.datetime)
+        and r.reviewed_at is not None
+        and r.reviewed_at + dt.timedelta(hours=PATIENT_VALUES_DELAY_HOURS) <= now
     )
 
 
@@ -409,6 +453,7 @@ def patient_result_detail(
     if row is None:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     shown = _patient_may_see_values(row, utc_now(clock))
+    told = _patient_may_see_message(row, utc_now(clock))
     earlier = ExchangeResultVersion.objects.filter(request=row, **_scope()).order_by("version")
     versions = [{"version": v.version, "received_at": v.delivered_at.isoformat()
                  if v.delivered_at else None, "correction": v.correction or None,
@@ -420,6 +465,8 @@ def patient_result_detail(
                          "preliminary": bool(row.result_preliminary), "current": True})
     if shown:
         _audit(actor_ref, "exchange.values_read_by_patient", row)
+    if told:
+        _audit(actor_ref, "exchange.message_read_by_patient", row)
     return {
         **patient_dict(row),
         "ordered_by": row.from_name,
@@ -431,6 +478,7 @@ def patient_result_detail(
         "reviewed_by_ref": row.reviewed_by_ref,
         "versions": versions,
         "values": _open_values(row, row.result_values_enc) if shown else None,
+        "doctor_message": _open_patient_message(row) if told else None,       # DEV-811
     }
 
 
@@ -634,9 +682,12 @@ def clinic_step(
     actor_ref: str,
     clock: Clock | None = None,
     version: int | None = None,
+    message: str = "",
 ) -> dict[str, Any]:
     """`version`, for a review: the version of the result the doctor read (DEV-373). A review of
-    any other version is refused, so nobody can review a correction they have not seen."""
+    any other version is refused, so nobody can review a correction they have not seen.
+    `message`, for a review: the doctor's plain words for the patient (DEV-811), already cleaned
+    by `clean_patient_message`; an empty one leaves none."""
     if step not in CLINIC_STEPS:
         raise ZoikoError(ErrorCode.NOT_FOUND)
     allowed_from, target = CLINIC_STEPS[step]
@@ -670,6 +721,10 @@ def clinic_step(
             row.reviewed_by_ref, row.reviewed_at = actor_ref, utc_now(clock)
             row.reviewed_version = row.result_version
             row.needs_rereview = False
+            row.patient_message_enc = encrypt(
+                message, tenant_id=require_context().tenant_id,
+                context=f"exchange:{row.public_id}:patient_message") if message else ""
+            row.patient_message_version = row.result_version if message else None
         row.entity_version += 1
         row.save()
         if target == State.CANCELLED:
@@ -1214,6 +1269,39 @@ def chase_unreviewed_critical(clock: Clock | None = None) -> list[dict[str, str]
     return chased
 
 
+def escalate_unreviewed_critical(clock: Clock | None = None) -> list[dict[str, str]]:
+    """The second chase (DEV-829): CRITICAL results still unreviewed CRITICAL_ESCALATE_MINUTES
+    after the first chase. Each is marked once per version, recorded and audited, and returned as
+    {request, clinic, orderer, partner} so the caller can tell the clinic's doctors on duty for
+    that partner and its administrators. Call with the platform tenant bound."""
+    cutoff = utc_now(clock) - timedelta(minutes=CRITICAL_ESCALATE_MINUTES)
+    ids = list(
+        ExchangeRequest.objects.filter(
+            result_flag=ResultFlag.CRITICAL,
+            state=State.RESULT_AVAILABLE,
+            critical_reminded_at__lte=cutoff,
+            critical_escalated_at__isnull=True,
+            on_hold_at__isnull=True,
+            withdrawn_at__isnull=True,
+            **_scope(),
+        ).exclude(dispute_state="open").values_list("id", flat=True)
+    )
+    escalated: list[dict[str, str]] = []
+    for row_id in ids:
+        with transaction.atomic():
+            row = ExchangeRequest.objects.select_for_update().get(id=row_id)
+            if row.critical_escalated_at is not None or row.state != State.RESULT_AVAILABLE:
+                continue                                   # reviewed or escalated meanwhile
+            row.critical_escalated_at = utc_now(clock)
+            row.entity_version += 1
+            row.save(update_fields=["critical_escalated_at", "entity_version", "updated_at"])
+            _event(row, "critical_escalated", "platform", "system")
+            _audit("system", "exchange.critical_escalated", row)
+            escalated.append({"request": row.public_id, "clinic": row.from_tenant_ref,
+                              "orderer": row.created_by_ref, "partner": row.to_tenant_ref})
+    return escalated
+
+
 def _mismatch(row: ExchangeRequest, order_ref: Any, birth_date: Any) -> str:
     """Does what the partner says about the order or the patient disagree with the request? Only
     what the partner states is compared; saying nothing is not a mismatch."""
@@ -1451,6 +1539,9 @@ def read_result(*, request_ref: str, tenant_ref: str, actor_ref: str) -> dict[st
         "result_ref": row.result_ref,
         "delivered_at": row.result_at.isoformat() if row.result_at else None,
         "values": _open_values(row, row.result_values_enc),
+        # The reviewing doctor's message for the patient, and the version it is about (DEV-811).
+        "patient_message": _open_patient_message(row) or None,
+        "patient_message_version": row.patient_message_version,
         "version": row.result_version,
         "correction": row.result_correction or None,
         "preliminary": row.result_preliminary,         # not final: cannot be reviewed (DEV-370)
@@ -1645,6 +1736,7 @@ def correct_result(
         row.withdrawn_at, row.withdrawn_reason = None, ""
         row.reviewed_by_ref, row.reviewed_at, row.reviewed_version = "", None, None
         row.critical_reminded_at = None         # a new version starts its own clock (DEV-606)
+        row.critical_escalated_at = None        # ... and its own second chase (DEV-829)
         row.responded_by_ref = actor_ref
         row.entity_version += 1
         row.save()

@@ -153,6 +153,13 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         + "\n\nOpen the doctor app: {doctor_app_url}\n(or the staff app: {staff_app_url})\n",
         {"doctor_app_url": _URL, "staff_app_url": _URL}),
     EmailTemplate(
+        "critical_result_escalated", CLINICAL_ALERT, "staff",
+        "A critical result has waited two hours unreviewed",
+        "A critical result at your clinic has not been reviewed, two hours after it arrived and "
+        "after the doctor who ordered it was reminded. Please make sure someone reviews it now."
+        + "\n\nOpen the doctor app: {doctor_app_url}\n(or the staff app: {staff_app_url})\n",
+        {"doctor_app_url": _URL, "staff_app_url": _URL}),
+    EmailTemplate(
         "critical_result_duty", CLINICAL_ALERT, "staff",
         "A critical result is waiting and you are on duty",
         "A result has come back rated critical, and you are on duty for it.\n\n"
@@ -332,6 +339,10 @@ INAPP_TEMPLATES: dict[str, InAppTemplate] = _inapp(
      "Your clinic has changed something about its services. Sign in to see what is new.", {}),
     ("clinic_notice_clinic_news", SERVICE, "News and offers from your clinic",
      "Your clinic has shared news and offers. Sign in to see them.", {}),
+    # DEV-810: the follow-up visit the doctor asked for is near and not booked.
+    ("follow_up_reminder", SERVICE, "Book your follow-up visit",
+     "Your doctor at {org} asked you to come back around {when} for {service}. "
+     "Open My Notes to book it, or contact the clinic.", _BOOKING),
 )
 
 

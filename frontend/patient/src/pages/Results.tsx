@@ -41,8 +41,13 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
             {r.withdrawn && <li><Pill kind="bad">{t("res.withdrawn")}</Pill></li>}
           </ol>
         </Card>
+        {r.doctor_message && (
+          <Card title={t("res.doctorMessage")}>
+            <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{r.doctor_message}</p>
+          </Card>
+        )}
         <Card title={t("rec.measuredValues")}>
-          {r.values === null ? <div className="empty">{r.state === "reviewed" ? t("rec.valuesAfterReview") : t("rec.valuesWhenReviewed")}</div>
+          {r.values === null ? <div className="empty">{r.result_at && r.has_values === false ? t("rec.reportOnly") : r.state === "reviewed" ? t("rec.valuesAfterReview") : t("rec.valuesWhenReviewed")}</div>
             : r.values.length === 0 ? <div className="empty">{t("rec.noValues")}</div> : (
               <div className="table-wrap" tabIndex={0} role="region" aria-label={t("rec.measuredValues")}>
                 <table>

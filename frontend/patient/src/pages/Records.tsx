@@ -92,7 +92,7 @@ export function Records({ goTo }: { goTo: (page: "notes" | "requests") => void }
                   <div className="info">
                     <b>{r.label} <Pill kind={r.state === "reviewed" ? "ok" : "warn"}>{r.state === "reviewed" ? t("rec.reviewed") : t("rec.waitingDoctor")}</Pill></b>
                     <small>{REQUEST[r.kind] ? t(REQUEST[r.kind]) : r.kind} · {r.partner}{r.result_at ? ` · ${t("rec.resultOn", { date: new Date(r.result_at).toLocaleDateString() })}` : ""}</small>
-                    {r.values_ready ? <Values id={r.id} /> : <small>{r.state === "reviewed" ? t("rec.valuesAfterReview") : t("rec.valuesWhenReviewed")}</small>}
+                    {r.values_ready ? <Values id={r.id} /> : <small>{r.result_at && r.has_values === false ? t("rec.reportOnly") : r.state === "reviewed" ? t("rec.valuesAfterReview") : t("rec.valuesWhenReviewed")}</small>}
                   </div>
                 </div>
               ))}

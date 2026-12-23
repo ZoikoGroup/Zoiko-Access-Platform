@@ -88,6 +88,9 @@ jobs:
       - name: Cost tags carry no patient data (DEV-462)
         working-directory: .
         run: python scripts/check_cost_tags.py
+      - name: Outbound internet rules are approved in writing (DEV-801)
+        working-directory: .
+        run: python scripts/check_egress.py
       - name: Demo and robot data names no real person (DEV-627)
         working-directory: .
         run: python scripts/check_synthetic_data.py
@@ -162,9 +165,11 @@ jobs:
           exit 1
       - name: Seed the test customers
         run: |
-          python scripts/seed_simple_demo.py
-          python scripts/seed_admins.py
           python scripts/seed_platform_tenant.py
+          # The demo people the launcher page lists (robot 11, scripts/dev_links.py). It makes
+          # "Demo Clinic" itself, so seed_simple_demo.py (the same name) is not run here.
+          python scripts/seed_venky_demo.py
+          python scripts/seed_admins.py
           python scripts/seed_e2e.py
           python scripts/seed_partners.py
       - name: Start the five apps

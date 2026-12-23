@@ -83,3 +83,99 @@ def test_a_result_still_in_progress_shows_how_far_it_has_got(world):
     step(lab, request_id, "start")
     got = body(detail(clinic, request_id))["result"]
     assert got["state"] == "in_progress" and got["source"] == lab.tenant_name
+
+
+def test_a_report_without_values_says_so_and_never_shows_the_report(world):
+    """An X-ray or scan report has no measured values (DEV-806): the patient is told that, instead
+    of being told to wait for values that will never come. The summary stays clinicians' only."""
+    _, clinic, lab = world
+    xray = accepted(clinic, lab)
+    assert body(detail(clinic, xray))["result"]["has_values"] is False      # nothing back yet
+    step(lab, xray, "deliver", result_ref="RES-XR01", flag="abnormal",
+         summary="Clinician-only fracture wording.")
+    r = detail(clinic, xray)
+    got = body(r)["result"]
+    assert got["has_values"] is False and got["values"] is None and got["result_at"]
+    assert "fracture" not in r.content.decode()
+    with_values = _reviewed_with_values(clinic, lab, hours_ago=2)
+    assert body(detail(clinic, with_values))["result"]["has_values"] is True
+
+
+# ------------------------------------------------- the doctor's message for the patient (DEV-811)
+MESSAGE = "Your X-ray shows a small crack in the shin bone.\nIt heals with rest and the cast."
+
+
+def backdate_review(request_id, hours):
+    from datetime import timedelta
+
+    from modules.exchange.models import ExchangeRequest
+    from modules.trust import api as trust_api
+
+    platform = next(t for t in trust_api.list_tenants() if t["type"] == "platform")
+    with tenant_transaction(trust_api.context_for(platform["public_id"])):
+        row = ExchangeRequest.objects.get(public_id=request_id)
+        assert row.reviewed_at is not None                 # only a reviewed request is moved back
+        row.reviewed_at = row.reviewed_at - timedelta(hours=hours)
+        row.save(update_fields=["reviewed_at"])
+
+
+def reviewed_report(clinic, lab, **extra):
+    xray = accepted(clinic, lab)
+    assert step(lab, xray, "deliver", result_ref="RES-XR02", flag="abnormal",
+                summary="Clinician-only wording.").status_code == 200
+    r = clinic.post(f"exchange/requests/{xray}/review", {"version": 1, **extra}, subject="doc")
+    return xray, r
+
+
+def test_the_doctors_message_reaches_the_patient_a_day_after_review_even_without_values(world):
+    _, clinic, lab = world
+    xray, r = reviewed_report(clinic, lab, message=MESSAGE)
+    assert r.status_code == 200, r.content
+    seen = body(clinic.get(f"exchange/requests/{xray}/result", subject="doc"))["result"]
+    assert seen["patient_message"] == MESSAGE                    # the doctor sees what they wrote
+    assert body(detail(clinic, xray))["result"]["doctor_message"] is None   # not within the day
+    backdate_review(xray, 25)
+    got = body(detail(clinic, xray))["result"]
+    assert got["doctor_message"] == MESSAGE and got["values"] is None
+    assert "Clinician-only" not in str(got)
+
+
+def test_no_message_is_none_and_a_correction_hides_the_old_one(world):
+    _, clinic, lab = world
+    xray, _ = reviewed_report(clinic, lab)
+    backdate_review(xray, 25)
+    assert body(detail(clinic, xray))["result"]["doctor_message"] is None
+    told, _ = reviewed_report(clinic, lab, message=MESSAGE)
+    backdate_review(told, 25)
+    correct(lab, told, summary="A corrected report.")
+    assert body(detail(clinic, told))["result"]["doctor_message"] is None   # about version 1
+
+
+@pytest.mark.parametrize("bad", ["x" * 501, "bad\x00text", 42, ["a"]])
+def test_a_bad_message_is_refused_and_nothing_is_reviewed(world, bad):
+    _, clinic, lab = world
+    xray, r = reviewed_report(clinic, lab, message=bad)
+    assert r.status_code == 422 and "message" in r.content.decode()
+    assert body(detail(clinic, xray))["result"]["state"] != "reviewed"
+
+
+def test_the_message_is_stored_only_as_ciphertext(world):
+    from django.db import connection
+
+    _, clinic, lab = world
+    reviewed_report(clinic, lab, message=MESSAGE)
+    with connection.cursor() as cur:
+        cur.execute("select patient_message_enc from exchange_exchangerequest")
+        stored = " ".join(row[0] for row in cur.fetchall())
+    assert stored and "crack" not in stored
+
+
+# ------------------------------------------- one patient's requests, for the episode view (DEV-814)
+def test_the_request_list_can_be_narrowed_to_one_patient(world):
+    _, clinic, lab = world
+    request_id = made(clinic, lab)
+    for who in ("doc", "ops"):
+        mine = body(clinic.get(f"exchange/requests?patient={clinic.person}", subject=who))
+        assert [r["id"] for r in mine["requests"]] == [request_id], who
+    other = body(clinic.get("exchange/requests?patient=NoSuchPerson0000000000", subject="doc"))
+    assert other["requests"] == []                     # a doctor only ever sees their patients

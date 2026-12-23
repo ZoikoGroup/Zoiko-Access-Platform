@@ -18,6 +18,10 @@ import os
 import urllib.request
 
 BASE = os.environ.get("ZOIKO_DEV_API", "http://127.0.0.1:8000/dev/api/")
+
+from seed_guard import local_only  # DEV-834: local backends only
+
+local_only(BASE)
 PASSWORD = "E2e-Pass-2026!"
 CUSTOMERS = [  # name, tenant type, login kind, role, login
     ("E2E Lab", "partner", "facility_user", "R05", "e2e.lab@example.org"),

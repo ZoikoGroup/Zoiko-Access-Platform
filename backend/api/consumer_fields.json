@@ -169,6 +169,10 @@
   "GET /staff/billing/payments": [
    "payments"
   ],
+  "GET /staff/billing/payments-to-reconcile": [
+   "after_hours",
+   "payments"
+  ],
   "GET /staff/billing/payments/to-check": [
    "after_minutes",
    "payments"
@@ -250,6 +254,11 @@
   ],
   "GET /staff/fhir/quarantine": [
    "items"
+  ],
+  "GET /staff/follow-ups": [
+   "follow_ups",
+   "reasons",
+   "today"
   ],
   "GET /staff/forecast": [
    "ahead",

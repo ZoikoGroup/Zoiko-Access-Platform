@@ -16,6 +16,13 @@ AGREED one with the decision that agreed it. They must be equal:
     the release's other changes.
 To change the definition: agree it, record it in REGISTER.md, then update the JSON (its
 `agreed_in` names that entry).
+
+GHE-20 E-04 (DEV-820): "SLO set only for pod uptime -> Rejected; journey-level SLI required." The
+definition also names the JOURNEYS a person takes, each measured by the scheduled pretend user
+(synthetic.py, DEV-469) over the steps it lists. `shape_problems()` refuses a definition with no
+journey, a journey made only of uptime steps, a step the pretend user never takes, or a journey
+with no failed-run threshold; the readiness requirement holds every release while any is found,
+even if the JSON was changed to match.
 """
 from __future__ import annotations
 
@@ -25,9 +32,47 @@ from pathlib import Path
 from typing import Any
 
 from foundation import error_budget, metrics
+from foundation import journeys as journey_runs
 from modules.integration import api as integration
 
+from . import synthetic
+
 PINNED = Path(__file__).with_name("sli_definition.json")
+
+# The journeys a person takes, by the pretend user's steps (synthetic.STEPS).
+JOURNEYS: dict[str, list[str]] = {
+    "find_care": ["readiness", "capabilities", "clinics"],
+    "sign_in": ["readiness", "sign_in", "me"],
+}
+
+
+def journeys() -> dict[str, dict[str, Any]]:
+    return {name: {"steps": list(steps), "every_seconds": synthetic.CHECK_EVERY_SECONDS,
+                   "alert_after_failed_runs": synthetic.FAIL_RUNS}
+            for name, steps in JOURNEYS.items()}
+
+
+def shape_problems(definition: dict[str, Any]) -> list[str]:
+    """Why this definition is not acceptable whatever was agreed (empty when it is)."""
+    found = definition.get("journeys")
+    if not isinstance(found, dict) or not found:
+        return ["no journey-level indicator: a definition that measures only uptime is refused"]
+    problems = []
+    for name, journey in sorted(found.items()):
+        steps = journey.get("steps") if isinstance(journey, dict) else None
+        if not isinstance(steps, list) or not steps:
+            problems.append(f"journey {name} has no steps")
+            continue
+        unknown = [s for s in steps if s not in synthetic.STEPS]
+        if unknown:
+            problems.append(f"journey {name} names steps the pretend user never takes: "
+                            f"{', '.join(map(str, unknown))}")
+        elif set(steps) <= synthetic.UPTIME_STEPS:
+            problems.append(f"journey {name} measures only uptime")
+        threshold = journey.get("alert_after_failed_runs")
+        if not isinstance(threshold, int) or isinstance(threshold, bool) or threshold < 1:
+            problems.append(f"journey {name} has no failed-run threshold")
+    return problems
 
 
 def current() -> dict[str, Any]:
@@ -47,6 +92,9 @@ def current() -> dict[str, Any]:
         "partner_window_hours": slo.WINDOW.total_seconds() / 3600,
         "partner_min_deliveries": slo.MIN_DELIVERIES,
         "partner_failures": sorted(state.value for state in slo.FAILING_STATES),
+        "journeys": journeys(),
+        "journey_target": journey_runs.TARGET,            # DEV-825
+        "journey_min_runs": journey_runs.MIN_RUNS,
     }
 
 

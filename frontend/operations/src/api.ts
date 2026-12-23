@@ -168,6 +168,8 @@ const post = <T,>(path: string, body: unknown = {}) =>
 
 export const listBookings = async () => (await v1<{ bookings: BookingRow[] }>("bookings")).bookings;
 export const confirmBooking = (id: string) => post(`bookings/${encodeURIComponent(id)}/confirm`);
+/** Reception chooses or changes the doctor of a booking that has not started (DEV-803). */
+export const assignDoctor = (id: string, doctor: string) => post(`bookings/${encodeURIComponent(id)}/doctor`, { doctor });
 export const cancelBooking = (id: string, reason = "") =>
   post(`bookings/${encodeURIComponent(id)}/cancel`, reason ? { reason } : {});
 export const markAttendance = (id: string, outcome: "attended" | "no_show") =>
@@ -244,6 +246,19 @@ export async function downloadClosureExport(id: string): Promise<void> {
   const link = document.createElement("a");
   link.href = url;
   link.download = `closure-${id}.json`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+/** GHE-16 TC53 (DEV-822): one conversation as evidence, with a reason from the fixed list. Clinic
+ *  administrator only; the server audits every download and every refusal. Saved as a file. */
+export const EVIDENCE_REASONS = ["complaint", "legal_claim", "regulator_request", "safety_investigation", "patient_request"] as const;
+export type EvidenceReason = (typeof EVIDENCE_REASONS)[number];
+export async function downloadMessageEvidence(id: string, reason: EvidenceReason): Promise<void> {
+  const body = await v1<Record<string, unknown>>(`messages/threads/${encodeURIComponent(id)}/evidence?reason=${encodeURIComponent(reason)}`);
+  const url = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `messages-${id}.json`;
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -443,6 +458,9 @@ export const checkPayment = (id: string) =>
   post<{ payment: PaymentAttempt }>(`staff/billing/payments/${encodeURIComponent(id)}/check`, {});
 export const getPaymentAttempts = async () =>
   (await v1<{ payments: PaymentAttempt[] }>("staff/billing/payments")).payments;
+/** Online payments still unclear a day after they started, for finance to settle by hand (G-03, DEV-800). */
+export const getPaymentsToReconcile = () =>
+  v1<{ payments: PaymentAttempt[]; after_hours: number }>("staff/billing/payments-to-reconcile");
 
 // ---- the ledger behind the bills (DEV-572) ---------------------------------------------------
 export interface LedgerLine { account: string; name: string; person_ref: string; debit_minor: number; credit_minor: number }
@@ -562,6 +580,9 @@ export const addPartner = async (label: string, allowed_types: string[], speaks_
   (await post<{ client: PartnerClient }>("staff/integrations/partners", { label, allowed_types, speaks_for })).client;
 export const partnerStep = async (id: string, step: "suspend" | "resume" | "revoke" | "rotate-secret" | "issue-secret" | "approve-subprocessors", body: Record<string, unknown> = {}) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/${step}`, body)).client;
+/** DEV-826: name the partner an existing results sender speaks for (changeable, never cleared). */
+export const setPartnerSource = async (id: string, speaks_for: string) =>
+  (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/speaks-for`, { speaks_for })).client;
 export const setPartnerAuthority = async (id: string, authority: string) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/patient-authority`, { authority })).client;
 export interface CriticalCover {
@@ -593,8 +614,9 @@ export const offboardIntegrations = async (reason: OffboardReason, confirm: stri
 export const listWebhooks = async () =>
   (await v1<{ endpoints: WebhookEndpoint[] }>("staff/integrations/webhooks")).endpoints;
 export const addWebhook = async (label: string, url: string, topics: string[],
-  receiver_kind: NonNullable<WebhookEndpoint["receiver_kind"]> = "clinic_system") =>
-  (await post<{ endpoint: WebhookEndpoint }>("staff/integrations/webhooks", { label, url, topics, receiver_kind })).endpoint;
+  receiver_kind: NonNullable<WebhookEndpoint["receiver_kind"]> = "clinic_system", partner_client = "") =>
+  (await post<{ endpoint: WebhookEndpoint }>("staff/integrations/webhooks",
+    { label, url, topics, receiver_kind, ...(partner_client ? { partner_client } : {}) })).endpoint;
 export const webhookStep = async (id: string, step: "verify" | "pause" | "resume" | "revoke" | "rotate-secret") =>
   (await post<{ endpoint: WebhookEndpoint }>(`staff/integrations/webhooks/${encodeURIComponent(id)}/${step}`)).endpoint;
 // One page of deliveries, newest first (DEV-337); the cursor from the last page gives older ones.
@@ -957,6 +979,15 @@ export interface PartnerOperations {
   can_act: boolean; attention: PartnerOperation[]; waiting: PartnerOperation[]; recent: PartnerOperation[];
 }
 export const getBookingSystem = () => v1<BookingSystem>("staff/booking-system");
+/** DEV-809: follow-ups due or overdue and not booked yet; the desk may close one with a reason. */
+export interface FollowUpRow {
+  note: string; person: string; patient_name?: string | null; due_date: string; note_date: string;
+  in_days: number; service: string | null; service_name: string | null; doctor_name: string; overdue: boolean;
+  missed_visit?: boolean;   // DEV-817: the follow-up was booked, then the patient did not come
+}
+export const getFollowUps = () => v1<{ follow_ups: FollowUpRow[]; today: string; reasons: string[] }>("staff/follow-ups");
+export const closeFollowUp = (note: string, reason: string) =>
+  post(`staff/follow-ups/${encodeURIComponent(note)}/close`, { reason });
 export const setBookingSystem = (system: string) => post<BookingSystem>("staff/booking-system", { system });
 export const getPartnerOperations = () => v1<PartnerOperations>("staff/connector");
 export const redriveOperation = (id: string) =>

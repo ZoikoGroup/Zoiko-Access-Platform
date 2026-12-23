@@ -30,6 +30,7 @@ from .inbound import (
     rotate_client_secret,
     set_client_state,
     set_patient_id_authority,
+    set_speaks_for,
     workflow_message,
 )
 from .jobs_retry import retry_all_tenants
@@ -46,6 +47,7 @@ from .services import (
     gave_up_count,
     list_deliveries,
     list_endpoints,
+    partner_keys_among,
     redrive,
     rotate_secret,
     set_state,
@@ -61,6 +63,7 @@ __all__ = [
     "offboard",                                                          # DEV-594
     "hold_workflow_message",
     "workflow_message",
+    "partner_keys_among",                                                # DEV-827
     "parse_payload",
     "partner_slo",
     "subprocessors",
@@ -93,7 +96,7 @@ __all__ = [
     "rotate_client_secret",
     "rotate_secret",
     "set_client_state",
-    "set_patient_id_authority",
+    "set_patient_id_authority", "set_speaks_for",
     "set_state",
     "verify_endpoint",
 ]

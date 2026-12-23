@@ -7,9 +7,13 @@ content was changed after signing, or a server holding a different signing key f
 signed it, already switches the pack's features off: that is the denial.
 
 What was missing is that nobody was told. `drifted()` names each such pack and why, and the worker
-job opens one platform incident while any exists. The way back is the normal one: put the approved
-content back, or have the pack reviewed and signed again by two people; nothing here re-signs or
-restores anything by itself.
+job opens one platform incident while any exists.
+
+Rollback (DEV-802): a pack keeps a copy of exactly what was signed (`signed_copy`). When its content
+was changed after signing, the worker puts that copy back, but only when the copy still checks out
+against the signature, so nothing unsigned can ever be restored. It is recorded in the audit and
+needs no incident. Nothing is ever re-signed here. A pack signed with another key cannot be fixed
+by restoring content: that one still opens the incident.
 """
 from __future__ import annotations
 
@@ -17,6 +21,7 @@ from typing import Any
 
 from foundation.cell_context import tenant_transaction
 from foundation.timeutil import Clock, utc_now
+from modules.evidence.api import AuditOutcome, record
 
 from . import signing
 from .models import CountryPack, PackStatus, SignedPackCopy
@@ -49,6 +54,40 @@ def drifted(clock: Clock | None = None) -> list[dict[str, Any]]:
     return found
 
 
+def roll_back(clock: Clock | None = None) -> list[str]:
+    """Put back the signed content of each signed, unexpired pack changed after signing, where the
+    kept copy still checks out against its signature. Also keeps a copy for a pack that is valid
+    now and has none (one signed before DEV-802). Call with the platform tenant bound. Returns the
+    packs restored."""
+    today = utc_now(clock).date()
+    here = signing.key_id()
+    restored = []
+    for pack in CountryPack.objects.select_for_update().filter(
+            status=PackStatus.SIGNED, **_scope()).order_by("country", "pack_ref"):
+        if _expired(pack, today):
+            continue
+        if signing.is_valid(pack):
+            if pack.signed_copy is None:
+                pack.signed_copy = signing.copy_of(pack)
+                pack.save(update_fields=["signed_copy"])
+            continue
+        if pack.signing_key_id != here or not pack.signed_copy:
+            continue                          # another key, or no copy: left for a person
+        changed = signing.copy_of(pack)
+        signing.restore(pack, pack.signed_copy)
+        if not signing.is_valid(pack):        # the copy does not match the signature either
+            continue
+        pack.entity_version += 1
+        pack.save(update_fields=[*signing.SIGNED_FIELDS, "content_hash", "entity_version",
+                                 "updated_at"])
+        fields = sorted(k for k in changed if changed[k] != pack.signed_copy[k])
+        record(actor_ref="system", action="jurisdiction.rolled_back", object_type="country_pack",
+               object_ref=pack.public_id, outcome=AuditOutcome.ALLOWED,
+               reason_code=CHANGED, details={"fields": ",".join(fields)})
+        restored.append(f"{pack.pack_ref}@{pack.revision}")
+    return restored
+
+
 def check(clock: Clock | None = None) -> int:
     """The worker job: one platform incident while any signed pack has drifted. Returns how many."""
     from modules.trust import api as trust
@@ -58,6 +97,7 @@ def check(clock: Clock | None = None) -> int:
     if platform is None:
         return 0
     with tenant_transaction(trust.context_for(platform["public_id"])):
+        roll_back(clock)                      # what can be put back is put back first
         found = drifted(clock)
     if found:
         with tenant_transaction(trust.context_for(platform["public_id"])):

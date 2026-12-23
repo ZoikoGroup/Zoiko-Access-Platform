@@ -29,16 +29,18 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
   }
   const [error, setError] = useState("");
   const [handing, setHanding] = useState(false);
+  const [message, setMessage] = useState("");           // DEV-811: plain words for the patient
   const loadHandoffs = useCallback(() => getResultHandoffs(r.id), [r.id]);
   const offerHandoff = useCallback((b: { to: string; fallback: string; note: string }) => handOnResult(r.id, b), [r.id]);
   async function review() {
     setBusy(true); setError("");
     // The version on screen: the one the doctor opened, else the one the list shows (DEV-373).
-    try { await reviewPartnerResult(r.id, summary?.version ?? Math.max(r.result_version ?? 1, 1)); onChanged(); }
+    try { await reviewPartnerResult(r.id, summary?.version ?? Math.max(r.result_version ?? 1, 1), message); onChanged(); }
     catch (err) {
       const code = (err as { code?: string }).code;
       setError(code === "POLICY_DENIED" ? t("clin.res.onlyTreating")
         : code === "CONFLICT_VERSION" ? t("clin.res.cannotReview")
+        : code === "VALIDATION_FAILED" ? t("clin.res.messageBad")
         : err instanceof Error ? err.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
@@ -66,6 +68,10 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
             <b>{t("clin.res.labSummary", { flag: flagWords(summary.flag) })}{(summary.version ?? 0) > 1 ? t("clin.res.versionOf", { n: summary.version ?? 0, what: summary.correction ?? "" }) : ""}:</b>
             {summary.summary && <pre style={{ whiteSpace: "pre-wrap", margin: "4px 0 0", fontFamily: "inherit" }}>{summary.summary}</pre>}
             <Values values={summary.values} requestId={r.id} />
+            {summary.patient_message && summary.patient_message_version === summary.version && (
+              <div style={{ marginTop: 6 }}><b>{t("clin.res.yourMessage")}</b>
+                <pre style={{ whiteSpace: "pre-wrap", margin: "2px 0 0", fontFamily: "inherit" }}>{summary.patient_message}</pre></div>
+            )}
             <ReportFiles requestId={r.id} />
             {(summary.earlier ?? []).map((v) => (
               <details key={v.version} style={{ marginTop: 6 }}>
@@ -115,6 +121,10 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
       )}
       {r.state === "result_available" && !r.result_preliminary && !r.withdrawn && (
         <div>
+          <label style={{ display: "block", marginBottom: 6 }}>{t("clin.res.messageLabel")}
+            <textarea className="field" rows={3} maxLength={500} placeholder={t("clin.res.messagePh")} value={message}
+              onChange={(e) => setMessage(e.target.value)} style={{ width: "100%" }} />
+          </label>
           <button className="btn" disabled={busy} onClick={() => void review()}>{t("clin.res.reviewedResult")}</button>
           <small style={{ display: "block", marginTop: 4 }}>{t("clin.res.reviewNote")}</small>
         </div>

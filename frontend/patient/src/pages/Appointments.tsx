@@ -64,7 +64,7 @@ function Row({ b, onChanged, earlierStays, onBookAgain, windDown = false }: {
     <div className="appt">
       <div className="date"><small>{block.month}</small><b>{block.day}</b><small>{block.weekday}</small></div>
       <div className="info">
-        <b>{b.service.name}</b>
+        <b>{b.service.name}</b>{b.follow_up_note && <> <Pill kind="info">{t("appts.followUp")}</Pill></>}
         <small>{b.organization.name}, {b.location.name}{b.location.address ? ` - ${b.location.address}` : ""}</small>
         <small>{timeLabel(b.local_start)} ({b.local_zone}) - {b.service.mode === "video" ? t("appts.video") : t("appts.inPerson")}{b.provider ? t("appts.withProvider", { name: b.provider.name }) : ""}{b.provider && <VerifiedMark on={b.provider.verified} />}</small>
         {b.rescheduled_from && (b.status === "requested" && earlierStays
