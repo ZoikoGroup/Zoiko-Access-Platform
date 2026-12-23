@@ -31,6 +31,7 @@ def good(**over):
         "FIELD_KEYS": "k1:3q2+7w==realkeymaterialnotaplaceholder0123456789abcdef",
         "ALLOW_ENV_KEYS": True,         # knowingly keeps its keys in the environment
         "ALLOWED_HOSTS": ["care.example.org"], "ZOIKO_CELL_ID": "EU-WEST-01",
+        "ZOIKO_CELL_LOCATION": "GB", "ZOIKO_APPROVED_CELLS": "EU-WEST-01=GB",     # A-02, DEV-742
         "EMAIL_HOST": "smtp.example.org", "EMAIL_PORT": 587, "ZOIKO_BUILD": "2026.11.07-a1b2c3d",
         "PACK_SIGNING_KEY": "pK3vR8mQ2xN7wT4yL9sB6hD1fJ5cA0eU3oG8iV2nZ7k=",
         "FIELD_KEY_SOURCE": "aws_kms",                   # DEV-396
@@ -132,7 +133,7 @@ def test_every_problem_is_listed_together_not_just_the_first():
     bad = good(DEBUG=True, DEV_AUTH_STUB=True, PASSWORD_MIN_LENGTH=8, SECRET_KEY="dev-only",
                DATABASES={"default": {"PASSWORD": "change-me"}}, FIELD_KEYS="REPLACE-with-x",
                ALLOWED_HOSTS=["*"], ZOIKO_CELL_ID="DEV-01", EMAIL_HOST="mail")
-    assert len(release_problems(bad)) == 9
+    assert len(release_problems(bad)) == 10
 
 
 def test_a_missing_country_pack_signing_key_is_caught():
@@ -318,3 +319,34 @@ def test_a_pretend_partner_or_payment_provider_never_reaches_a_real_server(over,
 def test_the_master_key_must_be_held_by_the_key_service(source):
     """DEV-396 (decided 27 Nov 2026): never a plain key in a real server's environment."""
     assert any("ZOIKO_KEY_SOURCE" in p for p in one(FIELD_KEY_SOURCE=source))
+
+
+# ------------------------------------------------------------------ approved cell locations (A-02)
+def test_a_cell_in_its_approved_place_is_fine():
+    assert one(ZOIKO_CELL_LOCATION="gb", ZOIKO_APPROVED_CELLS="X-01=DE, eu-west-01 = gb") == []
+
+
+def test_a_cell_with_no_stated_location_is_refused_and_says_so():
+    (problem,) = one(ZOIKO_CELL_LOCATION="")
+    assert "location is not stated" in problem and "ZOIKO_CELL_LOCATION" in problem
+
+
+@pytest.mark.parametrize("approvals", ["", "OTHER-01=GB", "EU-WEST-01", "EU-WEST-01=GBR", "=GB"])
+def test_a_cell_with_no_approval_is_refused_and_says_the_approval_is_missing(approvals):
+    (problem,) = one(ZOIKO_APPROVED_CELLS=approvals)
+    assert "no approval is recorded for cell EU-WEST-01" in problem
+
+
+def test_a_cell_asked_for_in_another_place_is_refused_and_says_why():
+    (problem,) = one(ZOIKO_CELL_LOCATION="DE", ZOIKO_DATA_COUNTRIES="GB,DE")
+    assert "approved for GB but is asked for in DE" in problem
+
+
+def test_an_approved_place_patient_data_may_not_be_held_in_is_refused_too():
+    (problem,) = one(ZOIKO_CELL_LOCATION="DE", ZOIKO_APPROVED_CELLS="EU-WEST-01=DE")
+    assert "DE is not a country patient data may be held in" in problem
+
+
+def test_the_approval_list_ignores_anything_that_is_not_a_pair():
+    assert release_check.approved_cells("A-01=gb, junk ,B-02=DEU,C-03=fr,") == {
+        "A-01": "GB", "C-03": "FR"}
