@@ -74,10 +74,21 @@ def days_left(pack: CountryPack, today: dt.date) -> int | None:
     return (end[0] - today).days
 
 
+def for_this_cell(manifest: dict[str, Any]) -> bool:
+    """GHE-04 AT-09 (DEV-743): a pack that names cells is for those cells only. One that names none
+    is for any cell, as packs signed before this were."""
+    from django.conf import settings
+
+    cells = (manifest.get("settings") or {}).get("cells") or []
+    return not cells or str(settings.ZOIKO_CELL_ID).upper() in cells
+
+
 def _in_force(pack: CountryPack, today: dt.date) -> bool:
     """A SIGNED pack counts only while unexpired AND its signature checks out against the exact row
-    (DEV-210). A row edited or marked signed in the database by hand counts for nothing."""
-    return not _expired(pack, today) and signing.is_valid(pack)
+    (DEV-210) AND it is for this cell. A row edited or marked signed in the database by hand counts
+    for nothing."""
+    return (not _expired(pack, today) and for_this_cell(pack.manifest)
+            and signing.is_valid(pack))
 
 
 def _asked(pack: CountryPack) -> list[str]:
@@ -181,6 +192,7 @@ def create_pack(
     if not allowed(country):                     # DEV-418: no pack for a market we do not serve
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["country_not_allowed"])
     clean = normalize(manifest or {})
+    _check_cells(clean)
     with transaction.atomic():
         if CountryPack.objects.filter(pack_ref=pack_ref, **_scope()).exists():
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
@@ -200,6 +212,12 @@ def _check_region(country: str, manifest: Any) -> None:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["settings.region"])
 
 
+def _check_cells(manifest: dict[str, Any]) -> None:
+    """AT-09 (DEV-743): a manifest whose cell mapping leaves out this cell is refused."""
+    if not for_this_cell(manifest):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["settings.cells"])
+
+
 def edit_pack(
     *, pack_ref: str, manifest: Any, actor_public_id: str, decision: policy.Decision,
     organization_ref: str | None,
@@ -209,6 +227,7 @@ def edit_pack(
     if decision.role_code != "R11":
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     clean = normalize(manifest or {})
+    _check_cells(clean)
     with transaction.atomic():
         row = _own(pack_ref)
         _check_region(row.country, clean)
@@ -299,6 +318,8 @@ def validate(
         if row.status != PackStatus.DRAFT:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         missing = ready_to_sign(row.manifest)
+        if not for_this_cell(row.manifest):
+            missing.append("settings.cells")
         if missing:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=missing)
         _move(row, PackStatus.VALIDATED, actor_public_id, "validated")

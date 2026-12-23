@@ -115,6 +115,14 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
         </select>
         <small>{t("plat.packs.appliesToHelp")}</small>
       </label>
+      <label>{t("plat.packs.cells")}
+        <input value={(m.settings.cells ?? []).join(", ")} placeholder="UK-01" maxLength={200} onChange={(e) => {
+          const { cells: _gone, ...rest } = m.settings;
+          const cells = e.target.value.split(",").map((c) => c.trim()).filter(Boolean);
+          onChange({ ...m, settings: cells.length ? { ...rest, cells } : rest });
+        }} />
+        <small>{t("plat.packs.cellsHelp")}</small>
+      </label>
       <label>{t("plat.packs.daysAllowedToAnswer")}<input type="number" min={1} max={365} value={m.settings.data_request_days ?? ""} onChange={(e) => set({ data_request_days: e.target.value ? Number(e.target.value) : null })} />
       </label>
       <label>{t("plat.packs.minGroup")}<input type="number" min={2} max={1000} value={m.settings.min_group ?? ""} onChange={(e) => set({ min_group: e.target.value ? Number(e.target.value) : undefined })} />
@@ -198,7 +206,7 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
       <div className="info">
         <b>{p.country} · {p.pack_ref} (revision {p.revision}) <Pill kind={STATUS[p.status].kind}>{STATUS[p.status].text}</Pill>{p.expired && <> <Pill kind="bad">{t("plat.packs.reviewDatePassed")}</Pill></>}{p.days_left !== null && p.days_left >= 0 && p.days_left <= 30 && <> <Pill kind="warn">{t("plat.packs.reviewDueIn", { days: p.days_left })}</Pill></>}{p.signature && !p.signature.valid && <> <Pill kind="bad">{t("plat.packs.signatureDoesNotMatch")}</Pill></>}</b>
         <small>Written by {p.author}. Fingerprint {p.content_hash.slice(0, 12)}.{p.signature?.valid && t("plat.packs.signedWithKeyKey", { key_id: p.signature.key_id })}</small>
-        <small>{p.manifest.settings.region && <>{t("plat.packs.onlyFor", { region: REGIONS.find(([c]) => c === p.manifest.settings.region)?.[1] ?? p.manifest.settings.region })} </>}Data requests: {p.manifest.settings.data_request_days ? `${p.manifest.settings.data_request_days} days` : t("plat.packs.noDeadlineSet")}. Emergency number: {p.manifest.settings.emergency_number || t("ops.services.noMap")}. Review by {p.manifest.validity.expires_on ?? t("ops.services.noMap")}.{p.manifest.validity.evidence_until && Object.keys(p.manifest.validity.evidence_until).length > 0 && <> {t("plat.packs.evidenceGoodUntil", { list: Object.entries(p.manifest.validity.evidence_until).map(([k, d]) => `${k} ${d}`).join(", ") })}</>}</small>
+        <small>{p.manifest.settings.cells && p.manifest.settings.cells.length > 0 && <>{t("plat.packs.forCells", { cells: p.manifest.settings.cells.join(", ") })} </>}{p.manifest.settings.region && <>{t("plat.packs.onlyFor", { region: REGIONS.find(([c]) => c === p.manifest.settings.region)?.[1] ?? p.manifest.settings.region })} </>}Data requests: {p.manifest.settings.data_request_days ? `${p.manifest.settings.data_request_days} days` : t("plat.packs.noDeadlineSet")}. Emergency number: {p.manifest.settings.emergency_number || t("ops.services.noMap")}. Review by {p.manifest.validity.expires_on ?? t("ops.services.noMap")}.{p.manifest.validity.evidence_until && Object.keys(p.manifest.validity.evidence_until).length > 0 && <> {t("plat.packs.evidenceGoodUntil", { list: Object.entries(p.manifest.validity.evidence_until).map(([k, d]) => `${k} ${d}`).join(", ") })}</>}</small>
         <small>{t("plat.packs.wordingLanguages", { list: Object.keys(p.manifest.settings.emergency_text ?? {}).join(", ") || t("plat.packs.englishOnly") })}</small>
         {!!p.manifest.settings.emergency_alternatives?.length && <small style={{ overflowWrap: "anywhere" }}>{t("plat.packs.alternativeList", { list: p.manifest.settings.emergency_alternatives.map((x) => `${x.name} ${x.phone}`).join(", ") })}</small>}
         {p.missing.length > 0 && <small>{t("plat.packs.stillMissing", { list: p.missing.join(", ") })}</small>}
