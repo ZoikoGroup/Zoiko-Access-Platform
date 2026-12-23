@@ -60,6 +60,8 @@ class WaitEntry(CellScopedModel):
     priority_reason = models.CharField(
         max_length=20, choices=PriorityReason.choices, blank=True, default="")
     prioritized_by_ref = models.CharField(max_length=22, blank=True, default="")
+    # DEV-750: the accepted referral that put this patient here ("" when they joined themselves).
+    referral_ref = models.CharField(max_length=22, blank=True, default="", db_default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [

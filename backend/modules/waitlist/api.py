@@ -5,6 +5,7 @@ Everything else (models, services, domain rules) is private. Enforced by import-
 """
 from .models import PriorityReason, WaitPriority
 from .services import (
+    add_for_referral,
     close_for_death,
     get_entry,
     join,
@@ -25,6 +26,7 @@ __all__ = [
     "offer_hours_for",
     "set_offer_hours",
     "set_priority",
+    "add_for_referral",
     "close_for_death",
     "get_entry",
     "join",
