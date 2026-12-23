@@ -68,8 +68,8 @@
   "req_id": "AT-09",
   "group": "Verification",
   "title": "Manifest with expired dates or wrong cell mapping rejected.",
-  "status": "partly",
-  "evidence": "An expired pack gives nothing (test_packs.py, test_country_deadline.py). There is no cell mapping."
+  "status": "met",
+  "evidence": "An expired pack gives nothing, and one whose evidence is out of date cannot be validated (test_packs.py, test_country_deadline.py). A pack can name the cells it is for; one that leaves out this cell is refused when it is made or edited, cannot be validated if the cell changed, and counts for nothing in any other cell (test_pack_cells.py, DEV-743). A pack that names no cell is for any cell, as before."
  },
  {
   "source": "GHE-04",

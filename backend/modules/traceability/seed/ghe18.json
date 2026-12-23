@@ -12,8 +12,8 @@
   "req_id": "A-02",
   "group": "Isolation, jurisdiction and IaC",
   "title": "Cell requested in unapproved geographic location -> Fail closed; policy reason and approval missing are explicit.",
-  "status": "not_built",
-  "evidence": "A release is refused for any cell other than the one it was signed for, and a development or test cell id is refused in production (test_named_roles.py, test_release_check.py). There is no list of approved places for a cell, so a cell asked for in an unapproved location is not refused for that reason."
+  "status": "met",
+  "evidence": "A release is refused for any cell other than the one it was signed for, and a development or test cell id is refused in production (test_named_roles.py, test_release_check.py). A real server also refuses to start unless its location is stated and an approval is recorded for its cell in the list of approved places (ZOIKO_APPROVED_CELLS); it names which: location not stated, no approval for the cell, the cell approved for another country, or a country patient data may not be held in (test_release_check.py, DEV-742). The deploy files carry the location and the approvals."
  },
  {
   "source": "GHE-18",

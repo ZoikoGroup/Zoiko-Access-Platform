@@ -7118,3 +7118,19 @@ These entries were written on the maruthi branch while main used the same number
 - **Backend:** new table `safety_escalationprotocol` (migration `safety/0012`, row-level security on) and a new work-item kind (`workflow/0011`, choices only); `GET`/`POST platform/escalation-protocols`, `POST platform/escalation-protocols/<id>/approve|reject`.
 - **Matrix:** ghe18 E-10 moves from partly to met.
 - **Checked:** `test_escalation_protocol.py` (19); the handoff, work-queue and policy suites unchanged and passing; ruff, mypy, import-linter and the migration check clean; browser robot 92 (stubbed server, axe, 320 px).
+
+### DEV-742: a cell asked for in an unapproved place does not start (A-02)
+
+- **What was found:** a release was already refused for any cell other than the one it was signed for, and a development or test cell id was refused in production, but nothing said where a cell was allowed to run, so a cell started in an unapproved country would not be refused for that.
+- **What:** two settings. `ZOIKO_CELL_LOCATION` is the country the cell runs in. `ZOIKO_APPROVED_CELLS` lists the approved places as `CELL=CC` pairs. A real server (the release check at start-up and `check --deploy`) refuses to start, with the reason, when the location is not stated, when no approval is recorded for its cell, when the cell is approved for another country, or when the country is not one patient data may be held in (`ZOIKO_DATA_COUNTRIES`). The two settings are carried by the AWS and GCP deploy files (variables `cell_location`, default GB, and `approved_cells`, default `UK-01=GB`) and described in `docs/DEPLOYMENT.md`.
+- **Choice made:** the approval list is a setting, not a database table, because it must be checked before the database is used and must fail closed; a cell with no entry has no approval. The default in the deploy files matches the existing default cell so a deployment made as before still starts. Development and tests are not checked (as with the rest of the release check). No migration, no screen: this is start-up and deploy checking.
+- **Matrix:** ghe18 A-02 moves from not built to met.
+- **Checked:** `test_release_check.py` (the baseline plus 11 new cases), `test_named_roles.py`, `test_capability_gate.py`, `test_cover_check.py` and `test_egress.py` (they reuse its settings) all passing.
+
+### DEV-743: a country pack names the cells it is for (AT-09)
+
+- **What was found:** an expired pack already gave nothing, but a pack carried no cell, so one written for another cell could be signed and counted here.
+- **What:** a pack may list the cells it is for (settings `cells`, upper case, at most 10). One that leaves out this deployment's cell is refused when it is made or edited, cannot be validated if the cell changed, and counts for nothing in any other cell, even if signed. A pack that names no cell is for any cell, so packs signed before keep their fingerprint. The Packs page has a **Cells this pack is for** field and says "For cells UK-01" on the pack.
+- **Choice made:** the cell a pack counts in is the deployment's own `ZOIKO_CELL_ID`. Refusing at the door (rather than only ignoring it) is what "wrong cell mapping rejected" asks for; ignoring it when read is the second line. No migration.
+- **Matrix:** ghe04 AT-09 moves from partly to met.
+- **Checked:** `test_pack_cells.py` (12), pack, regional-pack and capability-gate suites unchanged and passing; ruff and mypy clean; browser robot 94 (stubbed server, axe, 320 px).
