@@ -5326,6 +5326,9 @@
          "amount": {},
          "authorization": {},
          "category": {},
+         "coverage": {
+          "type": "string"
+         },
          "currency": {},
          "invoice": {
           "type": "string"
@@ -20711,14 +20714,11 @@
           "type": "string"
          }
         },
-        "required": [
-         "owner"
-        ],
         "type": "object"
        }
       }
      },
-     "required": true
+     "required": false
     },
     "responses": {
      "200": {

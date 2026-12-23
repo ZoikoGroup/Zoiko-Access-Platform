@@ -889,7 +889,7 @@ export const getClaimHistory = async (id: string) =>
   (await v1<{ history: Step[] }>(`claims/${encodeURIComponent(id)}/history`)).history;
 export const getExchangeHistory = async (id: string) =>
   (await v1<{ history: Step[] }>(`exchange/requests/${encodeURIComponent(id)}/history`)).history;
-export const sendClaim = async (body: { payer: string; patient: string; member_id: string; category: string; label: string; amount: number; currency: string; service_date: string; invoice?: string }) =>
+export const sendClaim = async (body: { payer: string; patient: string; member_id: string; category: string; label: string; amount: number; currency: string; service_date: string; invoice?: string; coverage?: string }) =>
   (await post<{ claim: Claim }>("claims/sent", body)).claim;
 export const withdrawClaim = async (id: string) =>
   (await post<{ claim: Claim }>(`claims/sent/${encodeURIComponent(id)}/withdraw`)).claim;
@@ -1113,6 +1113,7 @@ export const setSsoDomains = (domains: string[]) => post<SsoRule>("staff/sso-rul
 
 // ------------------------------------------------------------------ short-term support access (DEV-381)
 export interface SupportAccessRow {
+  working_from?: string;
   id: string; requester: string; ticket: string; reason: string; scopes: string[]; minutes: number;
   state: "requested" | "lapsed" | "active" | "expired" | "refused" | "ended";
   asked_at: string; decided_by: string; decided_at: string | null; ends_at: string | null;
