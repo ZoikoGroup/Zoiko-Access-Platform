@@ -45,17 +45,22 @@ GATED: dict[str, str] = {
     "bookings/<str:booking_id>/ask-provider": BOOKING,
     "bookings/<str:booking_id>/keep": BOOKING,
     "bookings/<str:booking_id>/confirm": BOOKING,
+    "bookings/<str:booking_id>/doctor": BOOKING,                    # DEV-803
     "bookings/<str:booking_id>/provider-stage": BOOKING,
     "bookings/<str:booking_id>/reschedule": BOOKING,
     "services/<str:service_id>/slots": BOOKING,
     "services/<str:service_id>/slots/withdraw": BOOKING,
     "slots/<str:slot_id>/withdraw": BOOKING,
     "clinician/schedule": BOOKING,
+    "clinician/times": BOOKING,                                       # DEV-736
+    "clinician/times/<str:slot_id>/withdraw": BOOKING,
     "staff/booking-system": BOOKING,
+    "staff/follow-ups": BOOKING,                                     # DEV-809
+    "staff/follow-ups/<str:note_id>/close": BOOKING,
     # messaging: message threads between patients and the clinic
     "messages/threads/<str:thread_id>/reply": MESSAGING,
     "messages/threads/<str:thread_id>/draft-reply": MESSAGING,      # DEV-399
-    "staff/clinic-notices": MESSAGING,                               # TC16, DEV-433
+    "staff/clinic-notices": MESSAGING,                               # TC16, DEV-832
     # referrals
     # waiting list
     "waitlist": WAITING_LIST,
@@ -117,6 +122,7 @@ UNGATED: dict[str, str] = {
         "messages/threads/<str:thread_id>", "messages/threads/<str:thread_id>/close",
         "messages/attachments/<str:attachment_id>", "clinician/messages",
         "staff/clinic-notices/<str:batch_id>/recall",
+        "messages/threads/<str:thread_id>/evidence",   # TC53 (DEV-822): reading, for a complaint
         "referrals", "clinician/referrals",      # listing is never off; sending is in the view
         "referrals/incoming", "referrals/<str:referral_id>/stages",
         "referrals/<str:referral_id>/acknowledge", "referrals/<str:referral_id>/decide",
@@ -230,6 +236,9 @@ UNGATED: dict[str, str] = {
         "coverage/sharing", "staff/billing/fees", "staff/billing/invoices",
         "staff/billing/invoices/<str:invoice_id>",
         "staff/billing/invoices/<str:invoice_id>/<str:action>", "staff/billing/payments",
+        "staff/billing/payments-to-reconcile",
+        "staff/billing/payments/to-check",                              # DEV-737
+        "staff/billing/payments/<str:payment_id>/check",
         "programme/activity", "programme/benefits", "programme/codes",
         "programme/handoffs", "programme/handoffs/<str:handoff_id>/<str:step>",
         "programme/mine/<str:link_id>/occupational-health/<str:step>",
