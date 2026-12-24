@@ -196,3 +196,91 @@ resource "aws_ecs_task_definition" "migrate" {
 def test_an_image_check_without_a_registry_says_so_instead_of_blaming_the_image():
     out = checks.image_problems(f"registry.example/zoiko-app@{DIGEST}", "")
     assert len(out) == 1 and "--registry" in out[0]
+
+
+# ------------------------------------------------------------------ B-03 (DEV-747): attestation
+def attested_release(tmp_path):
+    """A full set of bills, an image bill, and a key pair; returns what the gate is given."""
+    import base64
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    for name in checks.APPS:
+        bill(tmp_path, name)
+    (tmp_path / "image.cdx.json").write_text(json.dumps(
+        {"bomFormat": "CycloneDX", "specVersion": "1.5", "components": [{"name": "x"}]}))
+    key = Ed25519PrivateKey.generate()
+    seed = base64.b64encode(key.private_bytes(
+        serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
+        serialization.NoEncryption())).decode()
+    public = base64.b64encode(key.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
+    image = f"registry.example/zoiko@{DIGEST}"
+    file = tmp_path / "attestation.json"
+    file.write_text(json.dumps(checks.make_attestation(
+        seed, image, tmp_path, tmp_path / "image.cdx.json")))
+    return file, public, image, seed
+
+
+def gate(tmp_path, file, public, image):
+    return checks.attestation_problems(file, public, image, tmp_path, tmp_path / "image.cdx.json")
+
+
+def test_a_release_with_the_signed_attestation_passes(tmp_path):
+    file, public, image, _ = attested_release(tmp_path)
+    assert gate(tmp_path, file, public, image) == []
+
+
+def test_a_release_with_no_attestation_is_blocked(tmp_path):
+    _, public, image, _ = attested_release(tmp_path)
+    assert "no signed attestation" in gate(tmp_path, None, public, image)[0]
+    assert "no signed attestation" in gate(tmp_path, tmp_path / "missing.json", public, image)[0]
+    assert "no release public key" in gate(tmp_path, tmp_path / "attestation.json", "", image)[0]
+
+
+def test_an_attestation_signed_by_another_key_is_blocked(tmp_path):
+    import base64
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    file, _, image, _ = attested_release(tmp_path)
+    other = base64.b64encode(Ed25519PrivateKey.generate().public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
+    assert "not valid" in gate(tmp_path, file, other, image)[0]
+
+
+def test_an_attestation_for_another_image_or_a_changed_bill_is_blocked(tmp_path):
+    file, public, image, _ = attested_release(tmp_path)
+    other = f"registry.example/zoiko@sha256:{'b' * 64}"
+    assert "another image" in gate(tmp_path, file, public, other)[0]
+    bill(tmp_path, "patient", parts=2)                           # changed after it was signed
+    assert gate(tmp_path, file, public, image) == [
+        "patient.cdx.json: changed since it was attested"]
+
+
+def test_an_edited_or_unreadable_attestation_is_blocked(tmp_path):
+    file, public, image, _ = attested_release(tmp_path)
+    data = json.loads(file.read_text())
+    data["image"] = f"registry.example/zoiko@sha256:{'c' * 64}"          # edited after signing
+    file.write_text(json.dumps(data))
+    assert "not valid" in gate(tmp_path, file, public, image)[0]
+    file.write_text("{not json")
+    assert "cannot be read" in gate(tmp_path, file, public, image)[0]
+
+
+def test_the_gate_script_requires_the_attestation_when_an_image_is_given(tmp_path):
+    import subprocess
+    import sys
+
+    file, public, image, _ = attested_release(tmp_path)
+    root = Path(__file__).resolve().parents[2]
+    base = [sys.executable, str(root / "scripts" / "release_gate.py"), "--sbom", str(tmp_path),
+            "--image-sbom", str(tmp_path / "image.cdx.json"), "--image", image,
+            "--registry", "registry.example", "--credentials", str(tmp_path / "none.json")]
+    without = subprocess.run(base, capture_output=True, text=True)  # noqa: S603
+    assert "no signed attestation" in without.stdout and without.returncode == 1
+    args = base + ["--attestation", str(file), "--release-public-key", public]
+    full = subprocess.run(args, capture_output=True, text=True)  # noqa: S603
+    assert "attestation" not in full.stdout.replace("problem: there is no register", "")
