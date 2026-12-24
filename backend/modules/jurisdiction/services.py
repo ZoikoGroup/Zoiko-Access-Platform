@@ -753,6 +753,19 @@ def list_packs(clock: Clock | None = None) -> list[dict[str, Any]]:
     return [pack_dict(r, clock) for r in rows]
 
 
+def signed_fingerprint() -> str:
+    """One short value standing for every pack that has been signed (signed, suspended or retired
+    later), by name, revision, state and content hash. After a restore it must be the same as
+    before: an older copy would bring back an older revision or state (GHE-04 AT-32, DEV-756).
+    Call with the platform tenant bound."""
+    import hashlib
+
+    rows = CountryPack.objects.filter(**_scope()).exclude(
+        status__in=[PackStatus.DRAFT, PackStatus.VALIDATED, PackStatus.EXPERT_REVIEW])
+    lines = sorted(f"{p.pack_ref}@{p.revision}:{p.status}:{p.content_hash}" for p in rows)
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
 def get_pack(ref: str) -> dict[str, Any]:
     found = CountryPack.objects.filter(public_id=ref, **_scope()).first()
     if found is None:

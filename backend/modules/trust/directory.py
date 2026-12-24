@@ -52,6 +52,21 @@ def inactive_actors() -> set[str]:
                .values_list("public_id", flat=True))
 
 
+def permission_counts() -> dict[str, int]:
+    """How many role grants and logins are in force and how many were withdrawn, for the bound
+    tenant. Counts only. A restore compares these with the live system (GHE-04 AT-32, DEV-756):
+    a withdrawn grant or a suspended login that is in force again came back from an old copy."""
+    scope = _scope()
+    grants = RoleAssignment.objects.filter(**scope)
+    logins = Actor.objects.filter(**scope)
+    return {
+        "grants_in_force": grants.filter(status=Status.ACTIVE).count(),
+        "grants_withdrawn": grants.exclude(status=Status.ACTIVE).count(),
+        "logins_active": logins.filter(status=Status.ACTIVE).count(),
+        "logins_stopped": logins.exclude(status=Status.ACTIVE).count(),
+    }
+
+
 def staff_directory() -> dict[str, Any]:
     """Organizations and STAFF logins with the roles they hold."""
     scope = _scope()
