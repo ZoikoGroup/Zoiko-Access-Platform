@@ -13,7 +13,7 @@ from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 
 from .history import log_event
-from .models import ItemEventType, Kind, Status, WorkItem
+from .models import Handoff, HandoffState, ItemEventType, Kind, Status, WorkItem
 
 
 def _scope() -> dict[str, Any]:
@@ -86,6 +86,12 @@ def open_count() -> int:
     """How much open work every clinic of the bound customer has. The restore drill checks that a
     restored copy kept all of it (GHE-15 D-09, DEV-478)."""
     return WorkItem.objects.filter(status=Status.OPEN, **_scope()).count()
+
+
+def handoffs_waiting_count() -> int:
+    """Care handed to a named person that nobody has answered yet, for the bound customer. A
+    restored copy must still have every one, with its deadline (GHE-12 WF-T58, DEV-748)."""
+    return Handoff.objects.filter(state=HandoffState.OFFERED, **_scope()).count()
 
 
 MAX_CLOSED_DAYS = 30

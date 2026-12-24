@@ -20,7 +20,13 @@ from foundation.timeutil import Clock
 from modules.trust import api as trust
 
 from .engine import TERMINAL, _scope, replay
-from .models import WorkflowInstance
+from .models import (
+    Escalation,
+    EscalationStatus,
+    TimerStatus,
+    WorkflowInstance,
+    WorkflowTimer,
+)
 
 CHECK_EVERY_SECONDS = 60 * 60
 MAX_PER_CUSTOMER = 2000
@@ -39,6 +45,19 @@ def broken_here() -> Counter[str]:
             for problem in result["problems"]:
                 found[problem] += 1
     return found
+
+
+def waiting_here() -> dict[str, int]:
+    """In the CURRENT customer: the timers running and the escalations nobody has taken (GHE-12
+    WF-T58, DEV-748). A restored copy must have the same, each with its original due time, so the
+    next sweep still fires what was overdue instead of forgetting it."""
+    scope = _scope()
+    return {
+        "timers_running": WorkflowTimer.objects.filter(
+            status=TimerStatus.PENDING, **scope).count(),
+        "escalations_open": Escalation.objects.filter(
+            status=EscalationStatus.OPEN, **scope).count(),
+    }
 
 
 def check(clock: Clock | None = None) -> int:
