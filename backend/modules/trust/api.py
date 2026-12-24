@@ -18,6 +18,9 @@ from .auth import (
     set_password,
 )
 from .clinic_oncall import add_clinic_shift, clinic_people, clinic_rota
+from .code_sign_in import choose_account as choose_code_account
+from .code_sign_in import request_code as request_sign_in_code
+from .code_sign_in import verify_code as verify_sign_in_code
 from .death import death_dates, death_of, record_death, withdraw_death
 from .dev_auth import Authenticated, authenticate
 from .directory import actor_labels, counts, inactive_actors, patient_registry, staff_directory
@@ -262,6 +265,7 @@ from .two_step import status as two_step_status
 from .two_step import switch_off as switch_off_two_step
 
 __all__ = [
+    "choose_code_account", "request_sign_in_code", "verify_sign_in_code",     # DEV-896
     "actors_with_role",
     "acknowledge_notice", "list_received_notices", "list_reporting_limits", "list_sent_notices",
     "mark_reported", "send_notice", "set_incident_country", "set_reporting_limit",
@@ -285,7 +289,7 @@ __all__ = [
     "incidents_at_once",                                                     # G-04, DEV-479
     "recent_restorations", "record_followup", "followup_summary",
     "record_requalification", "record_requalification_followup", "list_requalifications",
-    "failed_requalifications",                                              # AT54, DEV-619
+    "failed_requalifications",                                              # AT54, DEV-866
     "record_handoff", "set_affected",
     "record_system_incident", "resolve_incident", "serious_incident_summary", "still_owed",
     "cancel_change", "change_target", "decide_change", "list_changes", "request_change",

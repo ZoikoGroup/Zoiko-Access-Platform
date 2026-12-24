@@ -343,7 +343,7 @@ def login(
             from .sso_rule import refuses_password  # noqa: PLC0415 - sso imports this module
 
             if usable and refuses_password(tenant, actor):
-                # The customer requires outside sign-in for staff (DEV-614). Said only once the
+                # The customer requires outside sign-in for staff (DEV-861). Said only once the
                 # password is right; the failure counter is not touched.
                 sso_required = True
                 _audit(actor.public_id, "auth.login", AuditOutcome.DENIED, "sso_required")

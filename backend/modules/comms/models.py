@@ -199,7 +199,7 @@ class ContactNeeds(CellScopedModel):
     needs = models.JSONField(default=list)                 # fixed codes, see contact_needs.NEEDS
     note = models.CharField(max_length=200, blank=True, default="")
     # The language an interpreter must speak (or the sign language), as the patient or clinic wrote
-    # it, e.g. "Polish" or "BSL" (DEV-620). Kept only while an interpreter need is recorded.
+    # it, e.g. "Polish" or "BSL" (DEV-867). Kept only while an interpreter need is recorded.
     language = models.CharField(max_length=40, blank=True, default="")
     recorded_by_ref = models.CharField(max_length=22)
 

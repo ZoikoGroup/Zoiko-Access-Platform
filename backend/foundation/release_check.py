@@ -52,10 +52,16 @@ def release_problems(conf: Any = settings) -> list[str]:
         problems.append("the database password is still a placeholder (POSTGRES_PASSWORD)")
     if _placeholder(conf.FIELD_KEYS):
         problems.append("the field encryption keys are still a placeholder (ZOIKO_FIELD_KEYS)")
-    # DEV-396: the master key lives in AWS KMS, never as a plain value in the environment.
-    if str(getattr(conf, "FIELD_KEY_SOURCE", "env")).strip().lower() != "aws_kms":
+    # DEV-396, DEV-894: the master key lives in a key service (Google Cloud KMS, or AWS KMS), never
+    # as a plain value in the environment.
+    source = str(getattr(conf, "FIELD_KEY_SOURCE", "env")).strip().lower()
+    if source not in ("gcp_kms", "aws_kms"):
         problems.append("the field encryption keys are not held by the key service "
-                        "(ZOIKO_KEY_SOURCE must be aws_kms)")
+                        "(ZOIKO_KEY_SOURCE must be gcp_kms or aws_kms)")
+    elif source == "gcp_kms":
+        from .gcp import KEY_NAME
+        if not KEY_NAME.match(str(getattr(conf, "GCP_KMS_KEY", "") or "").strip()):
+            problems.append("the Google Cloud KMS key is not named (ZOIKO_GCP_KMS_KEY)")
     if _placeholder(getattr(conf, "PACK_SIGNING_KEY", "")):
         problems.append("the country-pack signing key is not set (ZOIKO_PACK_SIGNING_KEY)")
     hosts = [h.lower() for h in conf.ALLOWED_HOSTS]
@@ -96,7 +102,7 @@ def release_problems(conf: Any = settings) -> list[str]:
     # DEV-387: one caller cannot flood the API.
     if str(getattr(conf, "ZOIKO_RATE_LIMITING", "enforce")).strip().lower() != "enforce":
         problems.append("rate limits are not enforced (ZOIKO_RATE_LIMITING must be enforce)")
-    # DEV-595 (API T-10): a partner's signature must name this region's door as its audience.
+    # DEV-845 (API T-10): a partner's signature must name this region's door as its audience.
     if str(getattr(conf, "ZOIKO_PARTNER_AUDIENCE", "required")).strip().lower() != "required":
         problems.append("partner messages may omit their audience (ZOIKO_PARTNER_AUDIENCE must "
                         "be required)")

@@ -1,7 +1,7 @@
 from django.db import migrations, models
 
 
-# GHE-18 C-08 (DEV-644): the contract's speed terms, part of a certification's scope. Existing
+# GHE-18 C-08 (DEV-887): the contract's speed terms, part of a certification's scope. Existing
 # certifications have none, so their circuits keep the developer's numbers.
 class Migration(migrations.Migration):
 

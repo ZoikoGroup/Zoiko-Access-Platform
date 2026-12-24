@@ -62,7 +62,7 @@ def _this(key: str) -> dict[str, str]:
     return {"connector_key": key, "profile_version": profile_of(key), "auth_scheme": auth_of(key)}
 
 
-# T-48 (DEV-612): the ways a partner may authenticate, and the automated compatibility check.
+# T-48 (DEV-859): the ways a partner may authenticate, and the automated compatibility check.
 AUTH_SCHEMES = ("", "hmac_sha256", "oauth2_client_credentials", "mtls", "api_key")
 
 
@@ -72,7 +72,7 @@ def _major(version: str) -> str:
 
 def compatibility(key: str, clock: Any = None) -> dict[str, Any]:
     """Check the adapter this deployment has against the rules and against the partner's last
-    LIVE certification (T-48, DEV-612). Problems block certification. The risk of the change
+    LIVE certification (T-48, DEV-859). Problems block certification. The risk of the change
     decides the path: `new` (never certified) and `high` (another way of authenticating, another
     major version, or no longer honouring our key) start again in the sandbox; `low` (a minor
     version, same authentication, same idempotence) may be carried over by a safety officer.
@@ -128,7 +128,7 @@ def cert_dict(row: ConnectorCertification) -> dict[str, Any]:
             "carried_from_version": row.carried_from_version or None}
 
 
-# T-44 (DEV-611): what a certification may cover.
+# T-44 (DEV-858): what a certification may cover.
 USE_CASES = ("booking", "lab_order", "pharmacy_request", "homecare_referral")
 _REGION = re.compile(r"^[A-Z]{2}$")
 _CONTRACT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{2,39}$")
@@ -153,7 +153,7 @@ def _clean_scope(
 
 
 def _clean_terms(max_response_ms: Any, failures_to_open: Any) -> tuple[int | None, int | None]:
-    """The contract's speed terms (DEV-644): an answer within 100 ms to 2 minutes, and 1 to 20
+    """The contract's speed terms (DEV-887): an answer within 100 ms to 2 minutes, and 1 to 20
     bad calls in a row before the circuit opens. Either may be left out (None)."""
     def whole(value: Any, low: int, high: int, field: str) -> int | None:
         if value is None:
@@ -170,7 +170,7 @@ def set_scope(*, key: str, regions: Any, use_cases: Any, contract_ref: Any,
               organization_ref: str | None, max_response_ms: Any = None,
               failures_to_open: Any = None) -> dict[str, Any]:
     """Support says what the certification covers, while it is still in the sandbox (T-44,
-    DEV-611): the safety officer then certifies exactly that. After certification it cannot
+    DEV-858): the safety officer then certifies exactly that. After certification it cannot
     change: a wider use needs a new certification (a new profile version, or suspend and enrol)."""
     _check(decision, actor_public_id, "write:platform", organization_ref, frozenset({"R11"}))
     clean = _clean_scope(regions, use_cases, contract_ref)
@@ -212,7 +212,7 @@ def _current(key: str) -> ConnectorCertification:
 def enrol(*, key: str, actor_public_id: str, decision: policy.Decision,
           organization_ref: str | None, scope: dict[str, Any] | None = None) -> dict[str, Any]:
     """Start the adapter's current profile version in the sandbox (support only). Its scope
-    (regions, use cases, contract) may be given now or later with set_scope (T-44, DEV-611)."""
+    (regions, use cases, contract) may be given now or later with set_scope (T-44, DEV-858)."""
     _check(decision, actor_public_id, "write:platform", organization_ref, frozenset({"R11"}))
     if adapters.is_simulated(key):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["key"])   # needs no certificate
@@ -274,7 +274,7 @@ def go_live(*, key: str, actor_public_id: str, decision: policy.Decision,
 
 
 def _requalified(row: ConnectorCertification, actor_public_id: str) -> None:
-    """AT54 (DEV-619): a partner that was live before under another version or way of
+    """AT54 (DEV-866): a partner that was live before under another version or way of
     authenticating has now been recertified and put live again. That is a requalification, and
     it starts the post-market follow-up a safety officer must record. A partner's first go-live
     is not one."""
@@ -298,7 +298,7 @@ def _requalified(row: ConnectorCertification, actor_public_id: str) -> None:
 
 def carry_over(*, key: str, actor_public_id: str, decision: policy.Decision,
                organization_ref: str | None) -> dict[str, Any]:
-    """A LOW-risk change (T-48, DEV-612): a minor version that authenticates the same way and
+    """A LOW-risk change (T-48, DEV-859): a minor version that authenticates the same way and
     still honours our key, and passes the compatibility check, is certified by a safety officer
     on the strength of the live version before it, keeping that version's scope. It is not live
     until a support officer who is not the safety officer puts it live. Any other change starts
@@ -390,7 +390,7 @@ def _certifications(key: str) -> list[tuple[str, str, str, str]]:
 def is_live(key: str, *, region: str | None = None, use_case: str | None = None) -> bool:
     """May a clinic use this partner now? The pretend partner always; a real one only when the
     version it speaks today is LIVE and, when asked about a country or a use case, its
-    certification covers that one (T-44, DEV-611): a partner certified for lab orders in GB is not
+    certification covers that one (T-44, DEV-858): a partner certified for lab orders in GB is not
     live for bookings, nor in another country. An unknown country is never covered. Read in the
     platform's space; safe inside a customer's transaction (the customer's binding is put back
     after)."""
@@ -437,7 +437,7 @@ def changed_since_live(key: str) -> bool:
 
 def contract_terms(key: str) -> dict[str, int | None]:
     """The speed terms of the contract for the version this partner speaks today (GHE-18 C-08,
-    DEV-644): {max_response_ms, failures_to_open}, each None when the contract does not say (or
+    DEV-887): {max_response_ms, failures_to_open}, each None when the contract does not say (or
     for the pretend partner). Read in the platform's space, like is_live; a suspended version's
     terms do not count."""
     none: dict[str, int | None] = {"max_response_ms": None, "failures_to_open": None}

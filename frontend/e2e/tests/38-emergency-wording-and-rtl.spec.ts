@@ -83,7 +83,7 @@ test("a country pack can be given wording for a language", async ({ page }) => {
   await page.screenshot({ path: "test-results/wording-pack-320.png" });
 });
 
-// TC35 (DEV-628): a language choice on every sign-in page, and a font for the script when written
+// TC35 (DEV-873): a language choice on every sign-in page, and a font for the script when written
 // right to left. Only English is approved today (DEV-402), so the list has one entry.
 for (const app of ["patient", "staff", "doctor", "partners", "platform"] as const) {
   test(`the ${app} sign-in page offers a language and right-to-left uses a font for the script`, async ({ page }) => {

@@ -79,7 +79,8 @@ function fromLocation<P extends string>(table: PathTable<P>, known: (p: string) 
   const asked = new URLSearchParams(window.location.search).get("page") ?? "";
   if (asked && known(asked) && (!byPath || byPath.page === table.home)) return { page: asked, id: "" };
   const path = clean(window.location.pathname);
-  if ((!byPath && path !== "/") || (asked && !known(asked))) lostAddress = true;
+  // The sign-in addresses are not lost links: the app is still on /login for a moment after signing in.
+  if ((!byPath && path !== "/" && !isAuthAddress(path)) || (asked && !known(asked))) lostAddress = true;
   return byPath ?? { page: table.home, id: "" };
 }
 

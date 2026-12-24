@@ -46,7 +46,7 @@ ZOIKO_SLO_RECORDING = False
 PARTNER_RESULTS_NEED_SOURCE = False
 # Report measures are not approved in tests: show, and log (DEV-389); their tests enforce.
 ZOIKO_MEASURE_GATING = "report"
-ZOIKO_PARTNER_AUDIENCE = "optional"   # DEV-595: most tests sign the older way
+ZOIKO_PARTNER_AUDIENCE = "optional"   # DEV-845: most tests sign the older way
 
 # Every published event value is checked against the catalogue's types (DEV-600).
 ZOIKO_STRICT_EVENTS = True

@@ -52,7 +52,9 @@ function Row({ r, onChanged }: { r: PartnerRequest; onChanged: () => void }) {
       setError(code === "POLICY_DENIED" ? t("clin.res.onlyTreating") : err instanceof Error ? err.message : t("common.didNotWork"));
     } finally { setBusy(false); }
   }
-  const state = STATE[r.state];
+  // DEV-900: in the partner's list but not yet accepted ("delivered" is not "accepted").
+  const state = r.state === "requested" && r.received_at
+    ? { text: "clin.res.received" as const, kind: "info" as const } : STATE[r.state];
   return (
     <div className="appt" style={{ flexDirection: "column", alignItems: "stretch" }}>
       <div className="info">

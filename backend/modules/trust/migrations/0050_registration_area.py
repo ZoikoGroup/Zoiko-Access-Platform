@@ -1,4 +1,4 @@
-"""A registration may be limited to one area (DEV-634, GHE-18 AT-05)."""
+"""A registration may be limited to one area (DEV-877, GHE-18 AT-05)."""
 from django.db import migrations, models
 
 

@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
-"""GHE-18 C-06 (DEV-638): a replayed critical result, or a replayed event, never alerts twice.
+"""GHE-18 C-06 (DEV-881): a replayed critical result, or a replayed event, never alerts twice.
 
 Two kinds of replay: the lab sends the same critical delivery again (its retry after a lost
 answer), and the outbox hands the same event to its subscribers again (a relay that died before

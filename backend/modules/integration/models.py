@@ -40,7 +40,7 @@ class WebhookEndpoint(CellScopedModel):
     created_by_ref = models.CharField(max_length=22)
     verified_at = models.DateTimeField(null=True, blank=True)
     failure_streak = models.PositiveSmallIntegerField(default=0)   # dead letters in a row
-    # Who receives what is sent here (API trace T-61, DEV-592): the customer's own system, an
+    # Who receives what is sent here (API trace T-61, DEV-843): the customer's own system, an
     # employer or a payer. An employer or payer is sent only events that never concern a person.
     receiver_kind = models.CharField(max_length=16, default="clinic_system")
     # DEV-827 (WF-T27): a "partner" address belongs to ONE partner key (PartnerClient.public_id)
@@ -115,7 +115,7 @@ class PartnerClient(CellScopedModel):
     scopes = models.JSONField(default=list, blank=True)
     environment = models.CharField(max_length=8, default="live")
     created_by_ref = models.CharField(max_length=22)
-    # GHE-13 T-27 (DEV-604): the partner organisation this sender speaks for. When set, a result it
+    # GHE-13 T-27 (DEV-851): the partner organisation this sender speaks for. When set, a result it
     # sends answers only an order that went to that organisation: a colliding or mistaken order
     # reference from another source is held, never filed. Blank: a sender registered before this.
     speaks_for = models.CharField(max_length=22, blank=True, default="")

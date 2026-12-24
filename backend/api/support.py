@@ -146,7 +146,7 @@ def endpoint(
 
 def _rate_limit(request: HttpRequest, auth: trust.Authenticated) -> None:
     """Per signed-in login (reading and changing apart), per customer and per region (DEV-387,
-    DEV-591). Safety-critical routes have their own budget and never count towards the customer
+    DEV-842). Safety-critical routes have their own budget and never count towards the customer
     or region caps. foundation/ratelimit.py."""
     from foundation.ratelimit import RateLimited, check, kinds_for
 

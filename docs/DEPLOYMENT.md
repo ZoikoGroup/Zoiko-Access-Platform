@@ -56,7 +56,7 @@ before starting anything:
 
    It keeps the result of every test named by a verified hazard control and prints any that did not pass. The release check below refuses the release until each one passed in a run for this exact build.
 
-3. **Record the build's accessibility scans** (DEV-626), from the `robot-report` the CI robots job keeps:
+3. **Record the build's accessibility scans** (DEV-871), from the `robot-report` the CI robots job keeps:
 
    ```
    python manage.py record_accessibility --release <release name> --build "$ZOIKO_BUILD" --report junit.xml

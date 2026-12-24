@@ -181,7 +181,7 @@ class Escalation(CellScopedModel):
     status = models.CharField(max_length=8, choices=EscalationStatus.choices,
                               default=EscalationStatus.OPEN)
     attempts = models.PositiveSmallIntegerField(default=0)    # tries that did not reach anyone
-    # GHE-18 C-04 (DEV-647): when the person it went to was last emailed that it is overdue
+    # GHE-18 C-04 (DEV-890): when the person it went to was last emailed that it is overdue
     # (null: they have no verified address, so only the staff app shows it).
     alerted_at = models.DateTimeField(null=True, blank=True)
     alerted_ref = models.CharField(max_length=22, blank=True, default="")

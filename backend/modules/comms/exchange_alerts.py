@@ -22,7 +22,7 @@ from .push import push_to_login
 
 CRITICAL_KIND = "critical_result"
 DUTY_KIND = "critical_result_duty"
-REMINDER_KIND = "critical_result_reminder"      # T-59: the chase's own wording (DEV-606)
+REMINDER_KIND = "critical_result_reminder"      # T-59: the chase's own wording (DEV-853)
 ESCALATED_KIND = "critical_result_escalated"    # the second chase, to others (DEV-829)
 ESCALATION_KIND = "hold_escalation"
 ESCALATION_EVERY_SECONDS = 3600.0

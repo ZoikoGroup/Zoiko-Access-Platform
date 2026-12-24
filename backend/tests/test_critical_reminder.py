@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
-"""T-59 (DEV-606, with DEV-598 merged in): a CRITICAL result nobody has reviewed is chased, through
+"""T-59 (DEV-853, with DEV-598 merged in): a CRITICAL result nobody has reviewed is chased, through
 our own channels.
 
 An hour after it arrived, the person who ordered it is alerted again (once per version), the

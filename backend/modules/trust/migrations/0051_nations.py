@@ -1,6 +1,6 @@
-"""A site's UK nation, and registrations limited to a nation from the same fixed list (DEV-641).
+"""A site's UK nation, and registrations limited to a nation from the same fixed list (DEV-884).
 
-A registration already limited to an area in free text (DEV-634) keeps its limit only when the
+A registration already limited to an area in free text (DEV-877) keeps its limit only when the
 words name a nation ("England", "scotland", "GB-WLS", ...). Anything else is cleared, so it then
 counts everywhere it did not before: the migration says how many, and nothing else about them."""
 from django.db import migrations, models

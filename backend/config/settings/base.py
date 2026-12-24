@@ -63,13 +63,13 @@ ZOIKO_TEMPLATE_GATING = env("ZOIKO_TEMPLATE_GATING", "enforce")
 # How often one caller may call the API (DEV-387): enforce (429 with Retry-After), report (allow,
 # and log) or off. Production must enforce. Per minute; see foundation/ratelimit.py.
 ZOIKO_RATE_LIMITING = env("ZOIKO_RATE_LIMITING", "enforce")
-# Partner messages (API trace T-10, DEV-595): "required" refuses a signature that does not name
+# Partner messages (API trace T-10, DEV-845): "required" refuses a signature that does not name
 # this region's partner door as its audience (the v2 signature); "optional" also accepts the older
 # v1 signature, which names none. A v2 signature naming another audience is refused either way.
 # A real server must require it (release check).
 ZOIKO_PARTNER_AUDIENCE = env("ZOIKO_PARTNER_AUDIENCE", "required")
 RATE_LIMITS = {"ip": 600, "ip_auth": 20, "actor_read": 300, "actor_write": 60, "tenant": 3000,
-               "cell": 30000, "actor_safety": 300}                      # DEV-591
+               "cell": 30000, "actor_safety": 300}                      # DEV-842
 # Count every request per minute for the 30-day error budget (DEV-388). Never off in production.
 ZOIKO_SLO_RECORDING = True
 # Report numbers (DEV-389, GHE-10): a part whose measure version is not approved is withheld
@@ -158,7 +158,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "foundation.middleware.RequestIdMiddleware",        # first: every request gets an id
     "foundation.middleware.MetricsMiddleware",          # second: times everything after it
-    "foundation.middleware.ApiVersionMiddleware",       # deprecation headers (T-05, DEV-601)
+    "foundation.middleware.ApiVersionMiddleware",       # deprecation headers (T-05, DEV-848)
     "foundation.middleware.RateLimitMiddleware",        # per network address (DEV-387)
     "foundation.middleware.ReadOnlyMiddleware",         # a read-only database (C-07, DEV-467)
     "django.middleware.security.SecurityMiddleware",
@@ -246,10 +246,14 @@ if MAIL_PROVIDER == "ses":
 # the first listed); the others stay valid for reading while keys are rotated.
 FIELD_KEYS = env("ZOIKO_FIELD_KEYS", required=True)
 FIELD_KEY_ID = env("ZOIKO_FIELD_KEY_ID", "")
-# Where the master keys come from (DEV-396): "env" (development) or "aws_kms" (production: the
-# entries above are KMS-encrypted and unwrapped by KMS; AWS credentials and region come from the
-# server's environment). The release check requires aws_kms.
+# Where the master keys come from (DEV-396, DEV-894): "env" (development), "gcp_kms" (production on
+# Google Cloud, decided 23 Dec 2026: the entries above are encrypted by Cloud KMS and unwrapped by
+# it, as the Cloud Run service's own identity) or "aws_kms" (the same with AWS KMS). The release
+# check requires one of the two key services.
 FIELD_KEY_SOURCE = env("ZOIKO_KEY_SOURCE", "env")
+# The Cloud KMS key that wraps the field keys:
+# projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>.
+GCP_KMS_KEY = env("ZOIKO_GCP_KMS_KEY", "")
 
 # The age at which a child comes of age, so a parent's or guardian's access to their record stops
 # until they decide (modules/trust/age_review.py). It is a legal fact per country, so each
@@ -325,7 +329,7 @@ PARTNER_LIVE_KINDS = ("partner.lab.", "partner.pharmacy.", "partner.booking.", "
 # also a laboratory's or a home-care provider's key: the partners whose work moves a workflow.
 PARTNER_WORKFLOW_LIVE_WITH = ("partner.lab.", "partner.homecare.")
 # DEV-826 (decided 21 Dec 2026): a NEW live sender of results must name the partner it speaks for
-# (T-27, DEV-604). Existing unlinked senders keep working and are flagged for the administrator.
+# (T-27, DEV-851). Existing unlinked senders keep working and are flagged for the administrator.
 PARTNER_RESULTS_NEED_SOURCE = True
 # DEV-400: who is paged when an error budget burns or a serious incident is not acknowledged:
 # "pagerduty" (with PAGERDUTY_ROUTING_KEY) or "" (development: logged only, nobody is paged).

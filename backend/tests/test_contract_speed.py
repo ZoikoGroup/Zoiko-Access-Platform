@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (pytest fixtures imported from other test files are named as arguments)
-"""GHE-18 C-08 (DEV-644): partner latency beyond the contract opens the circuit.
+"""GHE-18 C-08 (DEV-887): partner latency beyond the contract opens the circuit.
 
 The certification's scope may carry the contract's speed terms: how fast the partner must answer,
 and how many bad calls in a row open the circuit. An answer slower than agreed is still used (the

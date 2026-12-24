@@ -1,4 +1,4 @@
-"""The customer's rule that every staff login signs in with an outside provider (DEV-614).
+"""The customer's rule that every staff login signs in with an outside provider (DEV-861).
 
 Mostly what must be refused: a staff password once the rule is on, an administrator turning it on
 who would lock themselves out, unlinking the last way in. And what must keep working: patients'

@@ -986,7 +986,7 @@ def fire_due_timers(*, clock: Clock | None = None, limit: int = 100) -> dict[str
 
 def _alert_owner(esc: Escalation, inst: WorkflowInstance, overdue_since: dt.datetime,
                  now: dt.datetime, kind: str = "workflow_overdue") -> bool:
-    """GHE-18 C-04 (DEV-647): tell the named owner that the step is overdue, by an approved email
+    """GHE-18 C-04 (DEV-890): tell the named owner that the step is overdue, by an approved email
     to their verified address, in the same transaction. Fixed wording: the clinic and the date,
     never the patient or the step. The escalation stays open: an email is not a person reached
     (WF-08). Without a verified address only the staff app shows it, and the audit says so."""
@@ -1035,7 +1035,7 @@ def _someone_present(owner_ref: str, inst: WorkflowInstance, *, clinical: bool =
 
 
 def reroute_orphaned_escalations(*, clock: Clock | None = None, limit: int = 100) -> int:
-    """GHE-12 WF-T42 (DEV-648): in the CURRENT customer, an open escalation whose owner has since
+    """GHE-12 WF-T42 (DEV-891): in the CURRENT customer, an open escalation whose owner has since
     been suspended or has left is moved to someone present (the same rule as when a timer fires:
     the administrator who published the journey), who is emailed (C-04). If nobody is present it
     stays where it was, and the hourly check on untaken escalations raises an incident (DEV-486).
@@ -1335,7 +1335,7 @@ def record_escalation(
         esc.entity_version += 1
         esc.save()
         if not reached and fallback_owner_ref and esc.alerted_ref != fallback_owner_ref:
-            # C-04 (DEV-647): the fallback person is told too, once
+            # C-04 (DEV-890): the fallback person is told too, once
             _alert_owner(esc, esc.instance, esc.created_at, now)
         if not reached and esc.attempts >= RAISE_AFTER_TRIES and esc.raised_at is None:
             _raise_to_admins(esc, now)                                       # TC29

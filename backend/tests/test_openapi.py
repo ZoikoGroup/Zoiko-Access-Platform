@@ -47,8 +47,9 @@ def test_login_requirements_are_stated_and_the_open_routes_are_few():
     # 24: the 18 of main, plus outside sign-in start and finish (they are signing in), plus the
     # public website's form, its list of clinics open to sign-up (DEV-451) and the capabilities it
     # may claim (DEV-456), plus the link that undoes an email change (DEV-647: the person holding
-    # it is signed out, like a reset link)
-    assert sum(1 for i in spec["paths"].values() for o in i.values() if not o["security"]) <= 24
+    # it is signed out, like a reset link). 27: plus the three steps of signing in with a code
+    # (DEV-896: ask for it, type it back, choose the account), which are signing in too.
+    assert sum(1 for i in spec["paths"].values() for o in i.values() if not o["security"]) <= 27
 
 
 def test_the_error_shape_lists_every_error_code():

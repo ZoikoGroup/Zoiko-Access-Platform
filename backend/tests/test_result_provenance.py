@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
-"""A correction supersedes with provenance; the original stays traceable (GHE-13 T-30, DEV-605).
+"""A correction supersedes with provenance; the original stays traceable (GHE-13 T-30, DEV-852).
 
 Every version of a result keeps where it came from: how (FHIR, HL7 v2, the partner app), who sent
 it, the message's delivery id and the SHA-256 of the exact bytes received. A correction moves the

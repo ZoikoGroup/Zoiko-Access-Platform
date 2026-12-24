@@ -16,10 +16,10 @@ Limits (`RATE_LIMITS` in settings, per minute):
                result
   cell         every request in one region (cell, all its customers together), again EXCEPT
                safety-critical routes: one customer's flood cannot take the region down, and the
-               region's cap never blocks safety work (API trace T-51, DEV-591)
+               region's cap never blocks safety work (API trace T-51, DEV-842)
   actor_safety a safety-critical route by one signed-in login: its OWN budget, governed apart
                from actor_read and actor_write, so a login's other traffic never uses it up and a
-               safety route never uses up the others (DEV-591)
+               safety route never uses up the others (DEV-842)
 
 Keys are keyed fingerprints (HMAC under SECRET_KEY): no network address or login is stored.
 
@@ -61,7 +61,7 @@ SAFETY_ROUTES = frozenset({
     "clinician/notes/<str:note_id>/<str:step>",
     "clinician/patients", "clinician/schedule",
     "people/<str:person_id>/death",
-    # DEV-591: moving a clinical pathway and handling a safety incident are safety work too.
+    # DEV-842: moving a clinical pathway and handling a safety incident are safety work too.
     "staff/workflows/<str:instance_id>/<str:step>",
     "platform/incidents/<str:incident_id>/acknowledge",
     "platform/incidents/<str:incident_id>/assess",
@@ -74,7 +74,7 @@ SAFETY_ROUTES = frozenset({
 
 def kinds_for(route: str, method: str, actor: str, tenant: str, cell: str
               ) -> list[tuple[str, str]]:
-    """Which limits one signed-in request counts against (DEV-387, DEV-591). A safety route
+    """Which limits one signed-in request counts against (DEV-387, DEV-842). A safety route
     counts only against the login's own safety budget; anything else against the login's reading
     or changing budget, the customer's and the region's."""
     if route in SAFETY_ROUTES:

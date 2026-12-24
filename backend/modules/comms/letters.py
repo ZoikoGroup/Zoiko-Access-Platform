@@ -1,4 +1,4 @@
-"""A printed letter for "contact this patient another way" (GHE-16 TC39, DEV-620).
+"""A printed letter for "contact this patient another way" (GHE-16 TC39, DEV-867).
 
 When an important update cannot reach a patient digitally, or they asked for a letter, staff can
 print one from the work item. The wording is Zoiko's own and fixed for each kind of update: it says

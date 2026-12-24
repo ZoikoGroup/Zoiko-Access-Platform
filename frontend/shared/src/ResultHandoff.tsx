@@ -3,7 +3,7 @@ import { formatWhen, t } from "./i18n";
 import type { MessageKey } from "./locales/en";
 import { Pill } from "./ui";
 
-/** Where a reviewed result's follow-up is (GHE-13 T-57, DEV-615), as the request lists carry it. */
+/** Where a reviewed result's follow-up is (GHE-13 T-57, DEV-862), as the request lists carry it. */
 export interface HandoffSummary {
   id: string; state: "offered" | "accepted" | "declined" | "timed_out" | "cancelled";
   holder_name: string; to_name: string; decided_at: string | null; due_at: string; escalated: boolean;
@@ -34,7 +34,7 @@ export function HandoffPill({ h }: { h: HandoffSummary | null | undefined }) {
   return <Pill kind={s.kind}>{t(s.text, { name: h.holder_name || h.to_name || t("sh.rh.aColleague") })}</Pill>;
 }
 
-/** Hand on the follow-up of a reviewed result to a named colleague, who accepts it (DEV-615).
+/** Hand on the follow-up of a reviewed result to a named colleague, who accepts it (DEV-862).
  *  A doctor uses it on the result; the clinic administrator uses it from the work queue when nobody
  *  accepted in time. The app supplies the two server calls. */
 export function ResultHandoffPanel({ load, offer, onDone }: {

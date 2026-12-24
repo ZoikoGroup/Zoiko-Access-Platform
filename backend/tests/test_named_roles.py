@@ -315,7 +315,7 @@ def test_when_the_key_service_fails_nothing_is_readable_and_nothing_leaks(settin
 
 # ------------------------------------------------------------------ cell and digest binding
 def test_the_deploy_gate_refuses_a_release_for_another_cell(world):
-    """GHE-18 F-08 (DEV-633): a release signed for another cell is refused here, even with every
+    """GHE-18 F-08 (DEV-876): a release signed for another cell is refused here, even with every
     signature in place."""
     rel = release(world, cell="OTHER-01")
     sign_g3(world, rel)

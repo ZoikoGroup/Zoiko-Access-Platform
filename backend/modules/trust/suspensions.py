@@ -5,7 +5,7 @@ APPROVES it; the person who asked can only cancel their own request. A suspended
 sign in and its open sessions stop working (the sign-in and token checks already require an active
 customer). The platform's own tenant can never be suspended.
 
-Ending the contract (H-05, DEV-620) is permanent: the customer becomes `ended` and no request can
+Ending the contract (H-05, DEV-867) is permanent: the customer becomes `ended` and no request can
 bring it back. It works from active or suspended, needs the same continuity plan as a suspension
 when patients are still in the middle of something, and cannot be APPROVED while any referral or
 partner request is still open: the plan has to have been carried out first.

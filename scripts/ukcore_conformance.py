@@ -8,7 +8,7 @@ holds the rules we are sure of; this is the proof that what it lets through is r
 The examples come from backend/foundation/synthetic.py (made-up patients, never real data). Each
 is checked against its UK Core profile; a Bundle against base FHIR R4. Exit 1 if the validator
 reports any error, or if it accepts any of the broken examples (each breaks one profile rule, and
-Zoiko's checker holds every one: the two must agree, DEV-602). Terminology is not checked by
+Zoiko's checker holds every one: the two must agree, DEV-849). Terminology is not checked by
 default (`--tx n/a`): SNOMED CT UK codes need the NHS terminology server, which CI cannot reach.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ FHIR_VERSION = "4.0.1"
 
 def write(folder: Path, broken: bool = False) -> dict[str | None, list[Path]]:
     """Write each example to its own file, grouped by the profile it is checked against. With
-    `broken`, the examples that each break one profile rule (DEV-602) instead."""
+    `broken`, the examples that each break one profile rule (DEV-849) instead."""
     folder.mkdir(parents=True, exist_ok=True)
     groups: dict[str | None, list[Path]] = {}
     samples = ([(n, r) for n, r, _ in synthetic.nonconformance_samples()] if broken
@@ -96,7 +96,7 @@ def check(groups: dict[str | None, list[Path]], jar: str, java: str, tx: str,
 
 def check_broken(folder: Path, jar: str, java: str, tx: str) -> int:
     """Every broken example must get at least one error from the official validator too: else
-    Zoiko holds a message the published profile accepts, and the example is wrong (DEV-602)."""
+    Zoiko holds a message the published profile accepts, and the example is wrong (DEV-849)."""
     groups = write(folder, broken=True)
     per_file: dict[str, int] = {}
     check(groups, jar, java, tx, per_file)

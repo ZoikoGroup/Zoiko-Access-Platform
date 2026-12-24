@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
-"""Units of measured values and a priority that cannot be read (DEV-622).
+"""Units of measured values and a priority that cannot be read (DEV-868).
 
 GHE-08 AT44: each test's values are filed in the unit two Zoiko people approved; a value in another
 unit is converted only by an approved factor, keeping what the lab sent beside it; a missing,
@@ -211,7 +211,7 @@ def test_a_test_with_no_approved_unit_is_listed_and_held_only_when_strict(world,
     platform, *_ = world
     clinic, sender, request_id = order(world)
     r = _send_hl7(sender, undated(placer=request_id, obx=obx(flag="N")), "unit-open-001")
-    assert r.json()["quarantined"] is False, r.content       # as before DEV-622, but listed
+    assert r.json()["quarantined"] is False, r.content       # as before DEV-868, but listed
     with tenant_transaction(platform.ctx):
         assert [(u["unit"], u["state"]) for u in codemap.list_units()] == [("mmol/L", "unmapped")]
     settings.ZOIKO_UNITS_STRICT = True

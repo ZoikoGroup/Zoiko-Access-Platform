@@ -59,7 +59,7 @@ class ResultFlag(models.TextChoices):
     ABNORMAL = "abnormal", "Abnormal"
     CRITICAL = "critical", "Critical"
     UNRATED = "unrated", "Not rated by the lab"     # said nothing: never shown as normal
-    # The lab rated it in a way this system cannot read (GHE-08 AT23, DEV-622): no priority is
+    # The lab rated it in a way this system cannot read (GHE-08 AT23, DEV-868): no priority is
     # worked out from the content; it goes by the order's own urgency, for a person to read.
     UNREADABLE = "unreadable", "Priority could not be read: needs a person"
 
@@ -67,7 +67,7 @@ class ResultFlag(models.TextChoices):
 MAX_SUMMARY = 2000
 CONSENT_DAYS = 30  # how long one agreement lasts
 HOLD_ESCALATE_DAYS = 3  # a held request waits this long before the administrator is told
-# A CRITICAL result still unreviewed this long after it arrived is chased (T-59, DEV-606): the
+# A CRITICAL result still unreviewed this long after it arrived is chased (T-59, DEV-853): the
 # person who ordered it is alerted again and the clinic's staff see it as overdue.
 CRITICAL_REMIND_MINUTES = 60
 # Still unreviewed this long after that chase, it goes to the clinic's doctors on duty for the
@@ -97,17 +97,19 @@ class ExchangeRequest(CellScopedModel):
     reviewed_by_ref = models.CharField(max_length=22, blank=True, default="")
     decision_note = models.CharField(max_length=200, blank=True, default="")  # why declined
     result_ref = models.CharField(max_length=40, blank=True, default="")  # partner's own ref
+    # DEV-900: when the partner's own list first showed it ("received", not yet accepted).
+    partner_seen_at = models.DateTimeField(null=True, blank=True)
     accepted_at = models.DateTimeField(null=True, blank=True)
     result_at = models.DateTimeField(null=True, blank=True)
     # When the filed result reached Zoiko: for a released message, when it first arrived (DEV-585).
     result_received_at = models.DateTimeField(null=True, blank=True)
-    # GHE-13 T-37 (DEV-588): when the SOURCE issued the version on file (FHIR `issued`), so an
+    # GHE-13 T-37 (DEV-839): when the SOURCE issued the version on file (FHIR `issued`), so an
     # older version arriving late never replaces a newer one. None when the source did not say.
     result_issued_at = models.DateTimeField(null=True, blank=True)
-    # GHE-13 T-30 (DEV-605): where the version on file came from: {"via": fhir | hl7v2 |
+    # GHE-13 T-30 (DEV-852): where the version on file came from: {"via": fhir | hl7v2 |
     # partner_app, "sender": who sent it, "delivery_id": the message's delivery id, "digest":
     # SHA-256 of the exact bytes received}. Moved to ExchangeResultVersion when a correction
-    # replaces it, so every version stays traceable to its source message. {} before DEV-605.
+    # replaces it, so every version stays traceable to its source message. {} before DEV-852.
     result_source = models.JSONField(default=dict, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
     # Set when the other customer was suspended while this was still open (DEV-169): the request
@@ -130,7 +132,7 @@ class ExchangeRequest(CellScopedModel):
         max_length=10, choices=ResultFlag.choices, blank=True, default=""
     )
     on_hold_escalated_at = models.DateTimeField(null=True, blank=True)
-    # When an unreviewed CRITICAL result was chased (T-59, DEV-606); cleared by a new version.
+    # When an unreviewed CRITICAL result was chased (T-59, DEV-853); cleared by a new version.
     critical_reminded_at = models.DateTimeField(null=True, blank=True)
     # When it went on to the duty doctors and administrators (DEV-829); cleared by a new version.
     critical_escalated_at = models.DateTimeField(null=True, blank=True)
@@ -211,8 +213,8 @@ class ExchangeResultVersion(CellScopedModel):
     reviewed_at = models.DateTimeField(null=True, blank=True)
     replaced_by_ref = models.CharField(max_length=22)  # who sent the correction
     issued_at = models.DateTimeField(null=True, blank=True)    # when its source issued it
-    received_at = models.DateTimeField(null=True, blank=True)  # when it reached Zoiko (DEV-605)
-    source = models.JSONField(default=dict, blank=True)         # its result_source (DEV-605)
+    received_at = models.DateTimeField(null=True, blank=True)  # when it reached Zoiko (DEV-852)
+    source = models.JSONField(default=dict, blank=True)         # its result_source (DEV-852)
 
     class Meta(CellScopedModel.Meta):
         constraints = [
@@ -294,7 +296,7 @@ class HeldResult(CellScopedModel):
 
 
 class ExchangeDisconnection(CellScopedModel):
-    """A clinic stopped working with one partner (T-39, DEV-610): new requests to it are refused,
+    """A clinic stopped working with one partner (T-39, DEV-857): new requests to it are refused,
     and every request still open between the two is put on hold for the person who sent it to
     decide (cancel, or wait), escalated to the administrator after HOLD_ESCALATE_DAYS. Lives in the
     platform space with the requests. Reconnecting ends it; the row stays as the record."""

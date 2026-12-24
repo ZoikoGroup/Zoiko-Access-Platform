@@ -117,7 +117,7 @@
   "group": "Keys, access and release supply chain",
   "title": "Secret embedded in CI output or logging -> Redacted/rejected and security incident raised.",
   "status": "met",
-  "evidence": "Every application log line and exception text passes a filter that replaces partner and webhook secrets, bearer tokens, signatures, sealed field values and `password=`-style values with `[redacted]`, and never drops a line or raises (DEV-186, test_log_redaction.py). Each catch is counted by kind and opens one platform security incident (after the web request, or within a minute in the worker), carrying the kinds and counts but never the secret or the line (DEV-625, test_leaked_secrets.py). CI holds no stored secrets (its keys are generated for the run), and gitleaks rejects a secret committed anywhere in the history. A secret of a shape the filter does not know would still pass."
+  "evidence": "Every application log line and exception text passes a filter that replaces partner and webhook secrets, bearer tokens, signatures, sealed field values and `password=`-style values with `[redacted]`, and never drops a line or raises (DEV-186, test_log_redaction.py). Each catch is counted by kind and opens one platform security incident (after the web request, or within a minute in the worker), carrying the kinds and counts but never the secret or the line (DEV-870, test_leaked_secrets.py). CI holds no stored secrets (its keys are generated for the run), and gitleaks rejects a secret committed anywhere in the history. A secret of a shape the filter does not know would still pass."
  },
  {
   "source": "GHE-18",
@@ -165,7 +165,7 @@
   "group": "Durable operations and clinical integrity",
   "title": "Worker restarts after write before response -> Exactly one downstream effect; persisted idempotent receipt.",
   "status": "met",
-  "evidence": "Repeating a request with the same key gives one effect (test_orchestration.py, test_partner_events.py). A process killed after the booking commits and before its answer is sent leaves the booking and its saved receipt; the retry from a restarted server gets the same booking back (200, replayed) and nothing is booked twice. Killed before the commit, the booking and the receipt roll back together and the retry books once (DEV-637, test_restart_after_write.py). (updated 2026-12-14)"
+  "evidence": "Repeating a request with the same key gives one effect (test_orchestration.py, test_partner_events.py). A process killed after the booking commits and before its answer is sent leaves the booking and its saved receipt; the retry from a restarted server gets the same booking back (200, replayed) and nothing is booked twice. Killed before the commit, the booking and the receipt roll back together and the retry books once (DEV-880, test_restart_after_write.py). (updated 2026-12-14)"
  },
  {
   "source": "GHE-18",
@@ -173,7 +173,7 @@
   "group": "Durable operations and clinical integrity",
   "title": "Queue broker stops for one partner -> Other partner queues continue; affected backlog visible.",
   "status": "met",
-  "evidence": "Each partner connector and each webhook receiver now gets its own share of every send pass: a stopped or halted partner's backlog waits without holding back the others, a partner on trial takes one slot, and a receiver that is down is tried once a pass while the others still get their events. Staff see the work waiting per partner, with the oldest, next to the circuits (DEV-639, test_partner_fairness.py; test_webhooks.py). No broker exists: the queue is the database. (updated 2026-12-15)"
+  "evidence": "Each partner connector and each webhook receiver now gets its own share of every send pass: a stopped or halted partner's backlog waits without holding back the others, a partner on trial takes one slot, and a receiver that is down is tried once a pass while the others still get their events. Staff see the work waiting per partner, with the oldest, next to the circuits (DEV-882, test_partner_fairness.py; test_webhooks.py). No broker exists: the queue is the database. (updated 2026-12-15)"
  },
  {
   "source": "GHE-18",
@@ -189,7 +189,7 @@
   "group": "Durable operations and clinical integrity",
   "title": "Workflow timer overdue in regional cell -> SLO/safety sentinel alerts named owner per protocol.",
   "status": "met",
-  "evidence": "When a workflow timer runs out it marks the workflow at risk, opens an escalation for the named owner and emails that owner at once (DEV-647): approved wording naming only the clinic and the date, never the patient or the step. A fallback person named after a failed try is emailed too, once. The email never closes the escalation; only a person recording that someone was reached does. Without a confirmed address nothing is sent and the audit says so; the staff app shows when the owner was emailed (test_overdue_alert.py, test_orchestration.py)."
+  "evidence": "When a workflow timer runs out it marks the workflow at risk, opens an escalation for the named owner and emails that owner at once (DEV-890): approved wording naming only the clinic and the date, never the patient or the step. A fallback person named after a failed try is emailed too, once. The email never closes the escalation; only a person recording that someone was reached does. Without a confirmed address nothing is sent and the audit says so; the staff app shows when the owner was emailed (test_overdue_alert.py, test_orchestration.py)."
  },
  {
   "source": "GHE-18",
@@ -205,7 +205,7 @@
   "group": "Durable operations and clinical integrity",
   "title": "Event replay duplicates critical notification -> Idempotency suppresses unsafe duplicate actions.",
   "status": "met",
-  "evidence": "A critical delivery the lab sends three times alerts the orderer once (one email, one text, one push) and each duty doctor once; a changed critical result is new information and alerts again. An event the outbox hands out again after a relay died before marking it published reaches the patient once: the inbox records each event once per consumer (DEV-638, test_critical_replay.py). (updated 2026-12-14)"
+  "evidence": "A critical delivery the lab sends three times alerts the orderer once (one email, one text, one push) and each duty doctor once; a changed critical result is new information and alerts again. An event the outbox hands out again after a relay died before marking it published reaches the patient once: the inbox records each event once per consumer (DEV-881, test_critical_replay.py). (updated 2026-12-14)"
  },
  {
   "source": "GHE-18",
@@ -221,7 +221,7 @@
   "group": "Durable operations and clinical integrity",
   "title": "Partner latency exceeds contract -> Circuit open, local pending state and defined alternate path.",
   "status": "met",
-  "evidence": "Each partner connector has a circuit: after a run of failed, timed-out or too-slow calls it opens, nothing is sent or asked, and operations wait in their own local state; after a cool-down one trial call decides. The partner's certified contract may set how fast it must answer and how many bad calls open the circuit: a slower answer is still used but counts as a failed call (DEV-644, test_contract_speed.py). While a clinic's booking system is paused or stopped, staff may confirm by hand (the alternate path), and the staff app shows it (test_connector_circuit.py, DEV-221). Without contract terms the developer's numbers apply. (updated 2026-12-15)"
+  "evidence": "Each partner connector has a circuit: after a run of failed, timed-out or too-slow calls it opens, nothing is sent or asked, and operations wait in their own local state; after a cool-down one trial call decides. The partner's certified contract may set how fast it must answer and how many bad calls open the circuit: a slower answer is still used but counts as a failed call (DEV-887, test_contract_speed.py). While a clinic's booking system is paused or stopped, staff may confirm by hand (the alternate path), and the staff app shows it (test_connector_circuit.py, DEV-221). Without contract terms the developer's numbers apply. (updated 2026-12-15)"
  },
  {
   "source": "GHE-18",
@@ -237,7 +237,7 @@
   "group": "Durable operations and clinical integrity",
   "title": "Unsafe service resumed without CSO clearance -> Feature activation rejected.",
   "status": "met",
-  "evidence": "A clinic can withdraw a service for safety, with the reason. It cannot be listed again until Zoiko's clinical safety officer (R12) clears it on the platform app, saying what was checked; support can see the list but not clear it, and the clinic's restart is refused until then. A cleared service is reviewed and published again before anyone can book it, and a new safety problem needs a new clearance (DEV-643, test_safety_hold.py). Release sign-off still needs the safety officer (test_readiness.py). (updated 2026-12-15)"
+  "evidence": "A clinic can withdraw a service for safety, with the reason. It cannot be listed again until Zoiko's clinical safety officer (R12) clears it on the platform app, saying what was checked; support can see the list but not clear it, and the clinic's restart is refused until then. A cleared service is reviewed and published again before anyone can book it, and a new safety problem needs a new clearance (DEV-886, test_safety_hold.py). Release sign-off still needs the safety officer (test_readiness.py). (updated 2026-12-15)"
  },
  {
   "source": "GHE-18",
@@ -445,7 +445,7 @@
   "group": "F",
   "title": "Code rollback would delete required data -> Destructive rollback prohibited; restore compatibility instead.",
   "status": "met",
-  "evidence": "Migrations may only add (test_contracts.py), so rolling the code back never needs a data-losing step, and `migrate` now refuses to undo any migration unless `--allow-backwards` is given on purpose, then names what it undoes (test_no_backward_migrate.py, DEV-638). Someone with direct database access can still run SQL by hand."
+  "evidence": "Migrations may only add (test_contracts.py), so rolling the code back never needs a data-losing step, and `migrate` now refuses to undo any migration unless `--allow-backwards` is given on purpose, then names what it undoes (test_migrate_guard.py, DEV-638). Someone with direct database access can still run SQL by hand."
  },
  {
   "source": "GHE-18",
@@ -461,7 +461,7 @@
   "group": "F",
   "title": "Signed artifact deployed to wrong cell -> Digest/pack binding mismatch blocks.",
   "status": "met",
-  "evidence": "The deploy step's gate refuses a release signed for another cell, a release record whose stored digest no longer matches its own release, build, cell, country and capabilities, and a --digest that is not the signed one (DEV-633, test_named_roles.py). (updated 2026-12-14)"
+  "evidence": "The deploy step's gate refuses a release signed for another cell, a release record whose stored digest no longer matches its own release, build, cell, country and capabilities, and a --digest that is not the signed one (DEV-876, test_named_roles.py). (updated 2026-12-14)"
  },
  {
   "source": "GHE-18",
@@ -541,7 +541,7 @@
   "group": "G",
   "title": "Incident closure with unresolved safety item -> Close denied until handoff/fallback evidence resolved.",
   "status": "met",
-  "evidence": "An incident touching patient safety cannot be closed until a safety officer records the hand-off or fallback that covers it, resting on a verified risk control of the hazard register, and a second person checks it is in place (DEV-191, DEV-590, DEV-645). The control is checked when the hand-off is recorded and again at closing: if it was withdrawn since, the close is refused until the hand-off is recorded again on a control that stands, and checked again (test_incident_cover.py, test_incidents.py). While open it also holds a release back (test_readiness.py). (updated 2026-12-15)"
+  "evidence": "An incident touching patient safety cannot be closed until a safety officer records the hand-off or fallback that covers it, resting on a verified risk control of the hazard register, and a second person checks it is in place (DEV-191, DEV-841, DEV-888). The control is checked when the hand-off is recorded and again at closing: if it was withdrawn since, the close is refused until the hand-off is recorded again on a control that stands, and checked again (test_incident_cover.py, test_incidents.py). While open it also holds a release back (test_readiness.py). (updated 2026-12-15)"
  },
  {
   "source": "GHE-18",
@@ -557,7 +557,7 @@
   "group": "G",
   "title": "Restoration notification omitted -> Support/public status and affected partners informed per policy.",
   "status": "met",
-  "evidence": "When a SEV-0 or SEV-1 incident closes, Zoiko emails the administrators of every customer and partner it affected that the service is restored (DEV-646). Support must first say which ones it affected (one, several, or everyone); the close is refused until they do. The email is approved fixed wording with dates only, goes only to confirmed addresses, and the incident keeps how many organisations and addresses were told (test_restoration_notice.py). There is no public status page; customers are told by email."
+  "evidence": "When a SEV-0 or SEV-1 incident closes, Zoiko emails the administrators of every customer and partner it affected that the service is restored (DEV-889). Support must first say which ones it affected (one, several, or everyone); the close is refused until they do. The email is approved fixed wording with dates only, goes only to confirmed addresses, and the incident keeps how many organisations and addresses were told (test_restoration_notice.py). There is no public status page; customers are told by email."
  },
  {
   "source": "GHE-18",
@@ -597,7 +597,7 @@
   "group": "H",
   "title": "Tenant cancels contract with active patient referral -> Continuity and ownership plan required before shutdown.",
   "status": "met",
-  "evidence": "A customer is stopped by suspension, which can be reversed, or by ending the contract, which cannot (DEV-623). Both take two different support people. Asking for either while the customer still has open referrals or open partner requests needs a written continuity plan (who looks after those patients), recorded with the count of open items and shown to the second person (DEV-193). The end of a contract cannot be approved while anything is still open: the plan has to be carried out first, and the request keeps waiting until then. A waiting request and a suspension still in force show how much is open now next to what was open when it was asked (test_suspensions.py)."
+  "evidence": "A customer is stopped by suspension, which can be reversed, or by ending the contract, which cannot (DEV-869). Both take two different support people. Asking for either while the customer still has open referrals or open partner requests needs a written continuity plan (who looks after those patients), recorded with the count of open items and shown to the second person (DEV-193). The end of a contract cannot be approved while anything is still open: the plan has to be carried out first, and the request keeps waiting until then. A waiting request and a suspension still in force show how much is open now next to what was open when it was asked (test_suspensions.py)."
  },
  {
   "source": "GHE-18",

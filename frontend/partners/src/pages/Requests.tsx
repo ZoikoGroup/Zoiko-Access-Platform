@@ -146,19 +146,19 @@ function Row({ r, onChanged }: { r: Incoming; onChanged: () => void }) {
   );
 }
 
-export function Requests() {
+export function Requests({ tasks = false }: { tasks?: boolean }) {
   const [n, setN] = useState(0);              // changing the key loads everything again
-  return <RequestsInner key={n} onChanged={() => setN(n + 1)} />;
+  return <RequestsInner key={n} tasks={tasks} onChanged={() => setN(n + 1)} />;
 }
 
-function RequestsInner({ onChanged }: { onChanged: () => void }) {
+function RequestsInner({ tasks, onChanged }: { tasks: boolean; onChanged: () => void }) {
   const first = useLoad(() => getIncomingPage(), 30_000);
   const list = usePagedLoad(first, (c) => getIncomingPage(c), (p) => p.requests, (r) => r.id);
   return (
     <>
       <div className="hero"><div>
-        <h1>{t("part.nav.requests")}</h1>
-        <p>{t("part.req.lead")}</p>
+        <h1>{t(tasks ? "part.nav.tasks" : "part.nav.requests")}</h1>
+        <p>{t(tasks ? "part.tasks.lead" : "part.req.lead")}</p>
       </div></div>
       <OrderSystemCard />
       <div className="grid">

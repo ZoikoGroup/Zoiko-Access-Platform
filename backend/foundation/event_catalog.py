@@ -53,6 +53,7 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "booking.cancelled.v1": _BOOKING,
     "booking.rescheduled.v1": _BOOKING,
     "booking.reminder.v1": _BOOKING,
+    "booking.delayed.v1": _BOOKING,                 # DEV-902: the doctor is running behind
     "booking.attendance.v1": ("booking", ("booking_ref", "status", "attendance"), ()),
     "slot.opened.v1": ("service", ("service_ref",), ()),
     "waitlist.offered.v1": ("waitlist", ("entry_ref", "state"), ()),
@@ -107,8 +108,8 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "connector.operation.accepted.v1": _OPERATION,
     "connector.operation.unknown.v1": _OPERATION,
     "connector.operation.dead.v1": _OPERATION,
-    "connector.operation.held.v1": _OPERATION,    # T-55 (DEV-607): its partner was switched off
-    "connector.operation.cancelled.v1": _OPERATION,  # T-35 (DEV-609): withdrawn before sending
+    "connector.operation.held.v1": _OPERATION,    # T-55 (DEV-854): its partner was switched off
+    "connector.operation.cancelled.v1": _OPERATION,  # T-35 (DEV-856): withdrawn before sending
 }
 
 # Sent straight to a partner when it is being verified, not through the outbox: listed so a partner

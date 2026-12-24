@@ -43,12 +43,20 @@ locals {
     ZOIKO_CELL_ID          = var.cell_id
     ZOIKO_BUILD            = var.build
     ZOIKO_FIELD_KEY_ID     = "k1"
-    EMAIL_HOST             = var.email_host
-    EMAIL_PORT             = tostring(var.email_port)
-    EMAIL_HOST_USER        = var.email_user
-    EMAIL_USE_TLS          = "1"
-    EMAIL_FROM             = var.email_from
-    MAIL_PROVIDER          = "sendgrid" # DEV-350
+    # DEV-894: the field keys are stored wrapped by Cloud KMS and unwrapped by it, as this service's
+    # own identity; the release check refuses to start without a key service.
+    ZOIKO_KEY_SOURCE = "gcp_kms"
+    # The load balancer appends "<client>, <its own address>" to X-Forwarded-For, so the client is two
+    # entries from the right (DEV-412, DEV-894). Without this every visitor shares one rate limit.
+    # Confirm on the first deployment (docs/DEPLOYMENT-GCP.md, step 12).
+    ZOIKO_PROXY_HOPS  = "2"
+    ZOIKO_GCP_KMS_KEY = google_kms_crypto_key.field_keys.id
+    EMAIL_HOST        = var.email_host
+    EMAIL_PORT        = tostring(var.email_port)
+    EMAIL_HOST_USER   = var.email_user
+    EMAIL_USE_TLS     = "1"
+    EMAIL_FROM        = var.email_from
+    MAIL_PROVIDER     = "sendgrid" # DEV-350
     # SendGrid signs its delivery receipts; this is its PUBLIC key, from the SendGrid account (DEV-354).
     SENDGRID_WEBHOOK_PUBLIC_KEY = var.sendgrid_webhook_public_key
     ATTACHMENT_SCANNER          = "clamav" # DEV-345, DEV-351: files open only after this scan
@@ -60,14 +68,16 @@ locals {
     TWILIO_STATUS_URL           = "https://api.${var.domain}/api/v1/webhooks/twilio/status"
     PATIENT_APP_URL             = "https://${local.app_hosts["patient"]}"
   }
-  # Cloud Run will not start with a secret that has no value, so the two secrets a person fills in
-  # by hand are attached only once `manual_secrets_ready` is set to true.
+  # Cloud Run will not start with a secret that has no value, so the secrets a person fills in by
+  # hand are attached only once `manual_secrets_ready` is set to true. The field keys are among them
+  # (DEV-894): a person generates and wraps them with Cloud KMS (docs/DEPLOYMENT-GCP.md, step 8), so
+  # the plain key is never in this file, its variables or Terraform's state.
   secret_env = merge({
     DJANGO_SECRET_KEY   = google_secret_manager_secret.s["django-secret-key"].secret_id
-    ZOIKO_FIELD_KEYS    = google_secret_manager_secret.s["field-keys"].secret_id
     POSTGRES_PASSWORD   = google_secret_manager_secret.s["db-app-password"].secret_id
     ZOIKO_METRICS_TOKEN = google_secret_manager_secret.s["metrics-token"].secret_id
     }, var.manual_secrets_ready ? {
+    ZOIKO_FIELD_KEYS    = google_secret_manager_secret.s["field-keys"].secret_id
     EMAIL_HOST_PASSWORD = google_secret_manager_secret.s["email-password"].secret_id
     SENDGRID_API_KEY    = google_secret_manager_secret.s["sendgrid-api-key"].secret_id
     TWILIO_AUTH_TOKEN   = google_secret_manager_secret.s["twilio-auth-token"].secret_id
@@ -80,6 +90,7 @@ resource "google_project_service" "apis" {
     "run.googleapis.com", "sqladmin.googleapis.com", "secretmanager.googleapis.com",
     "artifactregistry.googleapis.com", "servicenetworking.googleapis.com",
     "cloudscheduler.googleapis.com", "monitoring.googleapis.com", "compute.googleapis.com",
+    "cloudkms.googleapis.com",
   ])
   service            = each.value
   disable_on_destroy = false
@@ -179,10 +190,6 @@ resource "random_password" "django" {
   special = false
 }
 
-resource "random_bytes" "field_key" {
-  length = 32
-}
-
 resource "google_secret_manager_secret" "s" {
   for_each = toset([
     "django-secret-key", "field-keys", "db-owner-password", "db-app-password", "metrics-token",
@@ -201,7 +208,6 @@ resource "google_secret_manager_secret" "s" {
 resource "google_secret_manager_secret_version" "generated" {
   for_each = {
     "django-secret-key" = random_password.django.result
-    "field-keys"        = "k1:${random_bytes.field_key.base64}"
     "db-owner-password" = random_password.db["db-owner-password"].result
     "db-app-password"   = random_password.db["db-app-password"].result
     "metrics-token"     = random_password.db["metrics-token"].result
@@ -209,8 +215,39 @@ resource "google_secret_manager_secret_version" "generated" {
   secret      = google_secret_manager_secret.s[each.key].id
   secret_data = each.value
 }
-# `email-password` and `twilio-auth-token` get their values from a person, never from this file:
-#   gcloud secrets versions add <name> --data-file=-
+# `field-keys`, `email-password`, `sendgrid-api-key` and `twilio-auth-token` get their values from a
+# person, never from this file: gcloud secrets versions add <name> --data-file=-
+
+# ------------------------------------------------------------------ the key service (DEV-894)
+# One key in London that wraps the field keys. Only the app's own identity may unwrap with it, and
+# only unwrap; people wrap a new field key with it during set-up and key rotation (the guide). A new
+# version every 90 days: older versions stay usable for unwrapping, so nothing has to be re-wrapped.
+resource "google_kms_key_ring" "main" {
+  name       = local.name
+  location   = var.region
+  depends_on = [google_project_service.apis]
+}
+
+resource "google_kms_crypto_key" "field_keys" {
+  name            = "field-keys"
+  key_ring        = google_kms_key_ring.main.id
+  purpose         = "ENCRYPT_DECRYPT"
+  rotation_period = "7776000s" # 90 days
+  labels          = local.labels
+  version_template {
+    algorithm        = "GOOGLE_SYMMETRIC_ENCRYPTION"
+    protection_level = var.kms_protection_level
+  }
+  lifecycle {
+    prevent_destroy = true # destroying it would make every encrypted note unreadable
+  }
+}
+
+resource "google_kms_crypto_key_iam_member" "app_unwraps" {
+  crypto_key_id = google_kms_crypto_key.field_keys.id
+  role          = "roles/cloudkms.cryptoKeyDecrypter"
+  member        = "serviceAccount:${google_service_account.app.email}"
+}
 
 # ------------------------------------------------------------------ images and identity
 resource "google_artifact_registry_repository" "images" {

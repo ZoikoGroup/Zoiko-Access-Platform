@@ -15,6 +15,7 @@ output "database_private_ip" {
 output "secrets_to_fill_by_hand" {
   description = "These secrets exist but have no value until a person adds one."
   value = [
+    google_secret_manager_secret.s["field-keys"].secret_id,
     google_secret_manager_secret.s["email-password"].secret_id,
     google_secret_manager_secret.s["twilio-auth-token"].secret_id,
     google_secret_manager_secret.s["sendgrid-api-key"].secret_id,
@@ -33,4 +34,9 @@ output "hosts" {
 output "app_buckets" {
   description = "Upload each app's built files (dist/) to its bucket."
   value       = { for key, bucket in google_storage_bucket.app : key => bucket.name }
+}
+
+output "field_key_kms_key" {
+  description = "Wrap each new field key with this Cloud KMS key (docs/DEPLOYMENT-GCP.md, step 8)."
+  value       = google_kms_crypto_key.field_keys.id
 }

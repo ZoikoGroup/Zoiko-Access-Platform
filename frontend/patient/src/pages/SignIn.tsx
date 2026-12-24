@@ -5,6 +5,7 @@ import { t, translated } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { SecondStepForm } from "@shared/TwoStep";
 import { AuthShell, PasswordField, RememberRow, SsoButtons } from "../AuthShell";
+import { CodeSignIn } from "./CodeSignIn";
 import { finishSecondStep, forgotPassword, listSignUpClinics, registerAccount, setSession, signIn, type LoginReply, type Session, type SignUpClinic } from "../api";
 
 // Where each kind of person belongs. Only the staff console exists besides this app.
@@ -41,7 +42,7 @@ const TABS = translated([
   { id: "signin", label: "clin.in.login" }, { id: "register", label: "common.register" }, { id: "forgot", label: "pat.in.tabReset" },
 ]);
 
-export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
+export function SignIn({ onSignedIn, note = "" }: { onSignedIn: (s: Session) => void; note?: string }) {
   // /auth/forgot-password opens the reset request; the other tabs live at /login (DEV-447).
   const [mode, setMode] = useState<"signin" | "register" | "forgot">(
     () => (window.location.pathname === "/auth/forgot-password" ? "forgot" : "signin"));
@@ -55,6 +56,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
   const [remember, setRemember] = useState(false);
   const [ticket, setTicket] = useState("");
   const [assist, setAssist] = useState(false);
+  // DEV-896: a code to the email or phone is the usual way in; the password form stays one tap away.
+  const [byCode, setByCode] = useState(true);
 
   const registering = mode === "register";
   // Clinics that take sign-ups here (DEV-475): undefined = not asked yet, null = could not be read.
@@ -176,6 +179,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
       <div className="auth-card">
         <h2>{registering ? t("pat.in.createTitle") : t("pat.in.welcome")}</h2>
         <p className="lead">{registering ? t("pat.in.createLead") : t("pat.in.signInLead")}</p>
+        {note && !registering && <div className="notice" role="status">{note}</div>}
 
         <SsoButtons organization={organization} onError={setError}
           onReply={(r) => {        // an outside sign-in may still owe the two-step code
@@ -184,6 +188,10 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
           }} />
         <div className="divider">{t("pat.in.orEmail")}</div>
 
+        {!registering && byCode ? (
+          <CodeSignIn onPassword={() => { setByCode(false); setError(""); }}
+            onReply={(reply) => { if (reply.second_step && reply.ticket) setTicket(reply.ticket); else finish(reply); }} />
+        ) : <>
         <form onSubmit={(e) => void submit(e)}>
           <label htmlFor="org">{t("common.organization")}</label>
           {pickClinic ? (
@@ -217,7 +225,9 @@ export function SignIn({ onSignedIn }: { onSignedIn: (s: Session) => void }) {
             disabled={busy || nobodySignsUp || !organization || !login || (!registering && !password)}>
             {busy ? t("pat.in.wait") : registering ? t("pat.in.create") : t("clin.in.logIn")}
           </button>
+          {!registering && <p className="switch"><button type="button" onClick={() => { setByCode(true); setError(""); }}>{t("pat.code.useCode")}</button></p>}
         </form>
+        </>}
 
         <p className="switch">
           {registering ? <>{t("auth.haveAccount")} <button onClick={() => switchTo("signin")}>{t("common.signIn")}</button></>

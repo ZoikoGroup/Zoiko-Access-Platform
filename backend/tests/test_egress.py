@@ -123,7 +123,7 @@ def test_revoking_stops_the_next_delivery_and_says_why(zoiko, p, receiver):
 
 
 def test_a_refused_send_is_audited_in_the_customers_own_record(zoiko, p, receiver):
-    """GHE-18 AT-22 (DEV-635): the refusal leaves a DENIED audit row with the endpoint, purpose
+    """GHE-18 AT-22 (DEV-878): the refusal leaves a DENIED audit row with the endpoint, purpose
     and host only."""
     from foundation.cell_context import tenant_transaction
     from modules.evidence.models import AuditEvent

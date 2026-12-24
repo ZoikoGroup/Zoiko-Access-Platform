@@ -1,4 +1,4 @@
-"""The clinical hand-off step after a partner result is reviewed (GHE-13 T-57, DEV-615).
+"""The clinical hand-off step after a partner result is reviewed (GHE-13 T-57, DEV-862).
 
 A doctor who reviewed a result may hand its follow-up to a named colleague, who accepts it. The
 clinic sees where it is; the patient sees "handoff accepted" only once someone has accepted it.

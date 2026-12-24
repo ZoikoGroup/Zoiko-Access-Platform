@@ -1,7 +1,7 @@
 from django.db import migrations, models
 
 
-# GHE-18 G-10 (DEV-646): who an incident affected, and the restoration email sent to them.
+# GHE-18 G-10 (DEV-889): who an incident affected, and the restoration email sent to them.
 class Migration(migrations.Migration):
 
     dependencies = [

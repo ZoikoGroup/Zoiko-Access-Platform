@@ -37,7 +37,7 @@ STATUS = {"F": "final", "C": "corrected", "A": "amended", "P": "preliminary", "X
 IMAGING_SECTIONS = {"RAD", "RX", "CT", "CUS", "NMR", "NMS", "RUS", "VUS", "OUS", "XRC", "MR",
                     "US", "NM", "MG"}
 _RANGE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*-\s*(-?\d+(?:\.\d+)?)\s*$")
-_BOUND = re.compile(r"^([<>])\s*(-?\d+(?:\.\d+)?)$")                 # "<5", "> 2" (DEV-622)
+_BOUND = re.compile(r"^([<>])\s*(-?\d+(?:\.\d+)?)$")                 # "<5", "> 2" (DEV-868)
 _ID = re.compile(r"[^A-Za-z0-9\-.]")
 
 
@@ -230,7 +230,7 @@ def to_fhir(text: str) -> dict[str, Any]:
         if number is not None:
             obs["valueQuantity"] = {"value": number, **({"unit": unit[:40]} if unit else {})}
         elif raw_value:
-            # A value the lab says is a number but is not one (GHE-08 AT23, DEV-622): kept as the
+            # A value the lab says is a number but is not one (GHE-08 AT23, DEV-868): kept as the
             # lab wrote it, with its unit so it is never shown bare, and marked so that no
             # priority is worked out from it.
             shown = raw_value
@@ -249,7 +249,7 @@ def to_fhir(text: str) -> dict[str, Any]:
             end = "high" if bound.group(1) == "<" else "low"
             obs["referenceRange"] = [{end: {"value": _number(bound.group(2))}}]
         elif span:
-            # A normal range in no form we read: not dropped silently, it is marked (DEV-622).
+            # A normal range in no form we read: not dropped silently, it is marked (DEV-868).
             codings.append((1, {"system": fhir.UNREAD_SYSTEM, "code": "range"}))
         for raw_flag in _field(obx, 8).split(enc[1]):
             sent = raw_flag.split(enc[0])[0].strip()
@@ -278,7 +278,7 @@ def to_fhir(text: str) -> dict[str, Any]:
     return fhir.collection(report, observations)
 
 
-# ------------------------------------------------- acknowledgements (T-26, DEV-603)
+# ------------------------------------------------- acknowledgements (T-26, DEV-850)
 # An HL7 v2 acknowledgement from Zoiko says the message ARRIVED and was stored (enhanced mode
 # "commit accept", CA), never that it was accepted clinically: that is a clinician's review, which
 # no transport answer can stand in for. So Zoiko never answers AA (application accept). CE: Zoiko

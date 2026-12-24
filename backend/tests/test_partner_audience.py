@@ -1,4 +1,4 @@
-"""A partner's signature names who the message is for (API trace T-10, DEV-595): the v2 signature
+"""A partner's signature names who the message is for (API trace T-10, DEV-845): the v2 signature
 signs its audience, this region's partner API ("zoiko:<cell>:partner"). A message for another
 region or service is refused like every other identity failure, and a real server refuses the
 older v1 signature, which names no audience."""

@@ -83,7 +83,7 @@ def test_the_contract_file_matches_the_apps_source():
     assert result.returncode == 0, "Refresh it: python scripts/consumer_contract.py"
 
 
-# ------------------------------------------------------------- response fields (DEV-598)
+# ------------------------------------------------------------- response fields (DEV-847)
 FIELDS = CONTRACT.parent / "consumer_fields.json"
 
 

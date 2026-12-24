@@ -33,7 +33,7 @@ from .exchange_alerts import (
 )
 from .letters import make_letter as make_contact_letter
 from .market import emails_allowed
-from .phone import confirm_code, phone_verified, send_code
+from .phone import confirm_code, logins_with_proven_phone, phone_verified, send_code
 from .report_email import send_weekly_reports
 from .restoration import tell_service_restored
 from .services import (
@@ -60,8 +60,8 @@ __all__ = [
     "alert_critical_escalation", "alert_critical_result", "alert_duty_doctors",
     "check_report", "list_contact_problems", "report_contact_problem",   # TC15, TC46
     "CONTACT_NEEDS", "CONTACT_OUTCOMES", "CONTACT_WAYS", "get_fallback", "needs_of",
-    "record_contact", "set_needs", "with_needs",                 # TC39, DEV-449, DEV-617
-    "interpreters_for", "make_contact_letter",                   # TC39, DEV-620
+    "record_contact", "set_needs", "with_needs",                 # TC39, DEV-449, DEV-864
+    "interpreters_for", "make_contact_letter",                   # TC39, DEV-867
     "CLINIC_NOTICES", "check_clinic_notice", "send_clinic_notice",      # TC16
     "list_notice_batches", "recall_notice_batch",                         # TC24
     "stop_marketing",                                                     # TC51
@@ -73,7 +73,7 @@ __all__ = [
     "get_notification",
     "list_for_persons",
     "mark_read",
-    "phone_verified",
+    "phone_verified", "logins_with_proven_phone",
     "quiet_hours_of",
     "register_subscribers",
     "send_code",

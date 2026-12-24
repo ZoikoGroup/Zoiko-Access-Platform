@@ -20,6 +20,7 @@ export interface Appointment {
   attendance: "attended" | "no_show" | null;   // set by the clinic after the visit time
   patient_name?: string | null;
   follow_up_note?: string | null; follow_up_of?: string | null;   // DEV-812: follow-up of that visit
+  clinic_delay?: { minutes: number; said_at: string } | null;      // DEV-902: running behind
 }
 
 export interface Note {
@@ -91,6 +92,7 @@ export interface PartnerRequest {
   partner: string; token: string; patient: string; patient_name?: string | null; label: string;
   urgency: "routine" | "urgent";
   state: "requested" | "accepted" | "declined" | "in_progress" | "result_available" | "reviewed" | "cancelled";
+  received_at?: string | null;     // DEV-900: when the partner's list first showed it
   decision_note: string; result_ref: string; result_flag?: "" | "normal" | "abnormal" | "critical" | "unrated" | "unreadable"; critical_overdue?: boolean; has_summary?: boolean;
   result_version?: number; result_correction?: string | null; has_values?: boolean;
   /** The lab says this result is not final yet: it cannot be marked reviewed (DEV-370). */
@@ -109,7 +111,7 @@ export interface PartnerRequest {
   /** maruthi DEV-377: a withdrawn report; a correction after review needs it again. */
   withdrawn?: boolean; withdrawn_reason?: string;
   needs_rereview?: boolean; held?: boolean; held_mismatch?: boolean; fulfilment?: string | null;
-  /** Where the follow-up of a reviewed result is (DEV-615), or null if nobody handed it on. */
+  /** Where the follow-up of a reviewed result is (DEV-862), or null if nobody handed it on. */
   handoff?: HandoffSummary | null;
 }
 

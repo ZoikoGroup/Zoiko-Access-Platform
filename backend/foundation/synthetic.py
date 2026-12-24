@@ -123,7 +123,7 @@ CONFORMANCE_PROFILES = {
     "DiagnosticReport": _UKCORE + "UKCore-DiagnosticReport-Lab",
     "Observation": _UKCORE + "UKCore-Observation-Lab",
     "Bundle": None,
-    "Provenance": None,       # Zoiko only sends these (DEV-605); checked against base FHIR R4
+    "Provenance": None,       # Zoiko only sends these (DEV-852); checked against base FHIR R4
 }
 # Kinds Zoiko builds for others and never takes in, so its intake checker does not accept them.
 SENT_ONLY = {"Provenance"}
@@ -166,7 +166,7 @@ def conformance_samples() -> list[tuple[str, dict[str, Any]]]:
               "result": [{"reference": f"Observation/{v['id']}"} for v in values]}
     out.append(("bundle-report-with-values",
                 {**fhir.collection(report, values), "id": "synthetic-001-bundle"}))
-    # A correction's provenance (DEV-605): version 2 of a report, from its source message, revising
+    # A correction's provenance (DEV-852): version 2 of a report, from its source message, revising
     # version 1. The delivery id and digest are made up.
     out.append(("provenance-correction", fhir.provenance(
         "synthetic-001-request", 2, recorded="2026-12-11T09:30:00+00:00",
@@ -179,7 +179,7 @@ def conformance_samples() -> list[tuple[str, dict[str, Any]]]:
 # value set, a fixed category, a Bundle entry's fullUrl). Zoiko's checker must hold every one
 # (tests/test_ukcore_conformance.py) and the official validator must report an error on every one
 # (scripts/ukcore_conformance.py), so the two are shown to agree on what a profile refuses
-# (GHE-13 T-25, DEV-602). (name, resource, the element that is wrong)
+# (GHE-13 T-25, DEV-849). (name, resource, the element that is wrong)
 def nonconformance_samples() -> list[tuple[str, dict[str, Any], str]]:
     good = dict(conformance_samples())
     order, report = good["order-normal"], good["report-normal"]

@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (pytest fixtures imported from test_console are named as arguments)
-"""T-63 (DEV-608): settling a partner operation by hand cannot fabricate an attestation or erase
+"""T-63 (DEV-855): settling a partner operation by hand cannot fabricate an attestation or erase
 the ambiguity it came from.
 
 A person must say how they checked; the note may not carry a patient identifier. The record keeps

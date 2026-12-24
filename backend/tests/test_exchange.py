@@ -1195,7 +1195,7 @@ def test_a_labs_fhir_report_really_delivers_the_result_and_a_correction_versions
     assert got["version"] == 2 and got["earlier"][0]["summary"] == "Haemoglobin 128 g/L."
 
 
-# ------------------------------------------------ late, older versions (GHE-13 T-37, DEV-588)
+# ------------------------------------------------ late, older versions (GHE-13 T-37, DEV-839)
 def _issued(raw, when):
     data = json.loads(raw)
     data["issued"] = when

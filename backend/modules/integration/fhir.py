@@ -228,7 +228,7 @@ def receive_fhir(
     now = utc_now(clock)
     if len(raw_body) > MAX_FHIR_BYTES:
         return _reply(413, error="body_too_large")
-    signed = read_signature(signature, delivery_id, now)                     # T-10 (DEV-595)
+    signed = read_signature(signature, delivery_id, now)                     # T-10 (DEV-845)
     key_id = signed.key_id
     try:
         ctx = trust.context_for(signed.customer)
@@ -320,7 +320,7 @@ def _accept_fhir(
     client.last_used_at = now
     client.save(update_fields=["last_used_at", "updated_at"])
 
-    # 0. An HL7 v2 acknowledgement from the partner (T-26, DEV-603) is a transport receipt and
+    # 0. An HL7 v2 acknowledgement from the partner (T-26, DEV-850) is a transport receipt and
     # nothing more: it is recorded, and no order, result or review changes, whatever its code.
     if fmt == "hl7v2":
         from .hl7 import is_ack
@@ -394,7 +394,7 @@ def _accept_fhir(
         )
 
     # 3. Route valid resource. A Bundle is a report with its measured values (DEV-330), each in
-    # the unit approved for its test, or converted by an approved factor (DEV-622).
+    # the unit approved for its test, or converted by an approved factor (DEV-868).
     if resource_type in ("DiagnosticReport", "Bundle"):
         values, unit_issues = _checked_units(data)
         if unit_issues:
@@ -539,13 +539,13 @@ def _handle_diagnostic_report(
     # Not final yet (DEV-370): shown labelled and alerted on if critical, never "reviewed".
     preliminary = status in ("registered", "partial", "preliminary")
     summary = str(data.get("conclusion") or "")
-    # GHE-08 AT23 (DEV-622): a rating nobody can read sets no priority from the content. It is
+    # GHE-08 AT23 (DEV-868): a rating nobody can read sets no priority from the content. It is
     # neither made routine nor guessed critical: the result goes to the doctor as the order's own
     # urgency has it, marked "priority could not be read", for a person to read.
     flag = fhir_validator.UNREADABLE if rating is None else rating
     agreed = client.patient_id_authority.strip().lower()
     result_ref = _clean_result_ref(data.get("id") or delivery_id)
-    issued_at = _issued(data.get("issued"))                    # T-37 (DEV-588)
+    issued_at = _issued(data.get("issued"))                    # T-37 (DEV-839)
 
     ctx = require_context()
     clinic_tenant_public = trust.tenant_public_id(ctx.tenant_id)
@@ -566,7 +566,7 @@ def _handle_diagnostic_report(
         problem = ("basedOn[0]", "not_found",
                    "referenced ServiceRequest not found for this clinic", "request_not_found")
     elif client.speaks_for and req["to_tenant_ref"] != client.speaks_for:
-        # T-27 (DEV-604): this sender speaks for one partner, and the order went to another. A
+        # T-27 (DEV-851): this sender speaks for one partner, and the order went to another. A
         # colliding or mistaken order reference from another source is never filed.
         problem = ("basedOn[0]", "business-rule",
                    "the order answered was sent to a different partner than this sender's",
@@ -605,7 +605,7 @@ def _handle_diagnostic_report(
             try:
                 source = {"via": "hl7v2" if raw_body.startswith(b"MSH") else "fhir",
                           "sender": client.public_id, "delivery_id": delivery_id,
-                          "digest": digest}                       # T-30 (DEV-605)
+                          "digest": digest}                       # T-30 (DEV-852)
                 done = _apply_report(req, request_public_id, client.public_id, result_ref,
                                      summary, flag, correction, clock, values or [],
                                      preliminary=preliminary, received_at=received_at,
@@ -616,7 +616,7 @@ def _handle_diagnostic_report(
                     reason_text = "referenced request not found"
                 problem = ("status", "conflict", reason_text, "exchange_conflict")
         if done.get("older") is True:
-            # T-37 (DEV-588): an older version, late. Nothing filed changes; a person sees it.
+            # T-37 (DEV-839): an older version, late. Nothing filed changes; a person sees it.
             problem = ("issued", "business-rule",
                        "issued before the version already filed: it does not replace it",
                        "older_version")
@@ -855,7 +855,7 @@ def _with_approved_mappings(data: Any) -> tuple[Any, list[dict[str, str]]]:
     return data, []
 
 
-# ------------------------------------------------------------ units of measured values (DEV-622)
+# ------------------------------------------------------------ units of measured values (DEV-868)
 def _significant(number: Decimal) -> float | int:
     """A converted value, to 6 significant figures (no more precise than the lab measured)."""
     out = float(f"{float(number):.6g}")
@@ -930,7 +930,7 @@ def _checked_units(
 # ------------------------------------------------------------ retrying held messages (DEV-338)
 def _code_held(issues: list[dict[str, Any]]) -> bool:
     """Was this message held over a code or a unit (one a newly approved mapping or unit rule
-    might now fix, DEV-622)?"""
+    might now fix, DEV-868)?"""
     return any(i.get("code") == "unit"
                or str(i.get("path", "")).split(".")[-1].startswith("code")
                or str(i.get("path", "")).endswith("code") for i in issues)

@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (pytest fixtures imported from test_exchange are named as arguments)
-"""T-35 / T-36 (DEV-609): a lab order sent to the lab's own system is never sent twice by
+"""T-35 / T-36 (DEV-856): a lab order sent to the lab's own system is never sent twice by
 accident, and one that is no longer wanted is never sent at all.
 
 A lost answer makes the order "unknown": the worker does not send it again, it asks the lab's

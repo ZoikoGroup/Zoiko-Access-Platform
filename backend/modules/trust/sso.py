@@ -89,7 +89,7 @@ class Provider:
     token_endpoint: str
     jwks_uri: str
     scopes: str = "openid email"
-    # DEV-632: refuse a sign-in the provider did not do with a second factor (its `amr` claim),
+    # DEV-875: refuse a sign-in the provider did not do with a second factor (its `amr` claim),
     # and ask it for one (`acr_values`, e.g. Entra/Okta policies) when set.
     require_mfa: bool = False
     acr_values: str = ""
@@ -417,7 +417,7 @@ SECOND_FACTORS = frozenset({"mfa", "otp", "hwk", "swk", "sms", "tel", "sc", "fpt
 
 
 def used_second_factor(claims: dict[str, Any]) -> bool:
-    """Did the provider say this sign-in used more than a password (DEV-632)? Read from `amr`
+    """Did the provider say this sign-in used more than a password (DEV-875)? Read from `amr`
     (RFC 8176): "mfa" itself, or a possession or biometric method. A provider that sends no `amr`
     has not said so, and is refused where MFA is required."""
     amr = claims.get("amr")

@@ -4,7 +4,7 @@ sort by, and limit by, distance from where the patient is (within their organiza
 import pytest
 
 from tests.conftest import publish_service
-from tests.test_api import Web
+from tests.test_api import API, Web
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
 
@@ -163,3 +163,55 @@ def test_free_times_show_how_far_their_site_is(web, town):
 def test_bad_nearby_searches_get_clean_errors(web, query, field):
     r = web.get(f"services?{query}")
     assert r.status_code == 422 and field in r.json()["fields"]
+
+
+# ------------------------------------------------------------------ "Care near you" (DEV-893)
+def test_care_near_you_lists_close_sites_with_the_services_that_have_times_there(web, town):
+    r = web.get(f"nearby?{NEAR}", subject="pat")
+    assert r.status_code == 200, r.content
+    assert r["Cache-Control"] == "no-store"
+    body = r.json()
+    assert body["within_km"] == 10.0                       # the default distance
+    # Main is 55.6 km away; Unmapped has no position.
+    assert [p["name"] for p in body["places"]] == ["Annex"]
+    annex = body["places"][0]
+    assert annex["distance_km"] == 3.3
+    assert (annex["latitude"], annex["longitude"]) == (0.0, 0.03)
+    # The video service has no site to be near; the physio times are at the unmapped site.
+    assert [s["id"] for s in annex["services"]] == [town["knee"]]
+    assert annex["services"][0]["next_slot_local"] == "2027-08-02T09:00:00"
+
+
+def test_care_near_you_goes_wider_and_stays_nearest_first(web, town):
+    places = web.get(f"nearby?{NEAR}&within_km=60", subject="pat").json()["places"]
+    assert [(p["name"], p["distance_km"]) for p in places] == [("Annex", 3.3), ("Main", 55.6)]
+    assert "Unmapped" not in [p["name"] for p in places]
+
+
+def test_care_near_you_shows_only_published_services(web, town):
+    annex = next(p for p in web.get(f"nearby?{NEAR}", subject="pat").json()["places"])
+    r = web.post("services", {"organization": web.clinic.org, "name": "Draft only",
+                              "category": "ortho", "duration_minutes": 20}, subject="staffer")
+    draft = r.json()["service"]["id"]
+    web.post(f"services/{draft}/slots", {"location": annex["id"], "count": 1,
+                                         "first_local": "2027-08-02T11:00:00"}, subject="staffer")
+    again = web.get(f"nearby?{NEAR}", subject="pat").json()["places"][0]
+    assert draft not in [s["id"] for s in again["services"]]
+
+
+@pytest.mark.parametrize(("query", "field"), [
+    ("", "near"),                                   # a position is required
+    ("near_lat=0", "near"),
+    ("near_lat=0&near_lng=0&within_km=0", "within_km"),
+    ("near_lat=0&near_lng=0&within_km=501", "within_km"),
+    ("near_lat=91&near_lng=0", "near"),
+])
+def test_care_near_you_refuses_a_bad_question(web, query, field):
+    r = web.get(f"nearby?{query}", subject="pat")
+    assert r.status_code == 422, r.content
+    assert field in r.json()["fields"]
+
+
+def test_care_near_you_is_read_only_and_needs_a_sign_in(web, town):
+    assert web.post("nearby", {}, subject="pat").status_code == 405
+    assert web.client.get(f"{API}nearby?{NEAR}").status_code == 401     # no token at all

@@ -1,5 +1,7 @@
 # Running Zoiko Access on AWS (London)
 
+> **Superseded (23 December 2026):** Google Cloud in London was chosen, with SendGrid, Twilio and Cloud KMS (DEV-894). Use [DEPLOYMENT-GCP.md](DEPLOYMENT-GCP.md) and `deploy/gcp/`. This guide and `deploy/aws/` are kept until someone decides to remove them.
+
 The providers were chosen on 27 November 2026: AWS in eu-west-2 (London), with SES for email, SNS for texts, KMS for the master key, Stripe for payments and PagerDuty for alerts (DEV-396, DEV-400, DEV-403). The Terraform is in `deploy/aws/`.
 
 **Validated, not applied.** `terraform validate` passes (Terraform 1.9.8, aws ~> 5.0). Nobody has run `terraform plan` against a real account yet. A second engineer must review the plan before anything is created.

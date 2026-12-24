@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
-"""Identifier collisions cannot cross-link two patients (GHE-13 T-27, DEV-604).
+"""Identifier collisions cannot cross-link two patients (GHE-13 T-27, DEV-851).
 
 A result is filed only by the order reference Zoiko issued, never by a source's own report id or
 patient number, so two sources (or one source) reusing the same ids file each result on its own

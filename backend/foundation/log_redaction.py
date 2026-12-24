@@ -7,7 +7,7 @@ message and any exception text before any handler sees it, replacing what looks 
 tokens, signatures, sealed field values) and the common `password=...` pattern. It cannot recognise
 a secret of a shape it has never seen, so it is a net and not a licence to log them.
 
-A catch is also a leak to look into (B-05, DEV-625): the filter counts what it replaced, by KIND
+A catch is also a leak to look into (B-05, DEV-870): the filter counts what it replaced, by KIND
 only (never the secret, the line or where it came from). `report_caught()` hands the counts to the
 reporter a module registered (trust opens one security incident) and is called after every web
 request and by a worker job each minute. A reporter that fails gets the counts back next time.

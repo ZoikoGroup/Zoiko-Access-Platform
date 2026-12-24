@@ -27,7 +27,7 @@ def server_error(request: HttpRequest) -> HttpResponse:
 def unsupported_version(request: HttpRequest, version: str, rest: str = "",
                         family: str = "api") -> HttpResponse:
     """A request under /api/<version>/ (or /api/public/<version>/) that no route answered (GHE-13
-    T-05, DEV-149, DEV-601). A retired version gets 410 with its sunset date, successor and the
+    T-05, DEV-149, DEV-848). A retired version gets 410 with its sunset date, successor and the
     deprecation link; a version that never existed gets 404 with the versions we serve. Never a
     crash, a guess at another version, or a redirect that could replay a request. A served version
     with an unknown path is an ordinary not-found. Nothing from the request is echoed back."""

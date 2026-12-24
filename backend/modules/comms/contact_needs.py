@@ -48,7 +48,7 @@ NEEDS = (
 IMPORTANT = frozenset({"booking_cancelled", "booking_rescheduled", "booking_no_show",
                        "referral_needs_info", "referral_declined"})
 OUTCOMES = ("reached", "message_left", "letter_sent", "not_reached")
-# Needs the app cannot meet by itself: a person must arrange them (DEV-620). No braille is ever
+# Needs the app cannot meet by itself: a person must arrange them (DEV-867). No braille is ever
 # produced by the app, and no interpreter is booked through it.
 NEEDS_A_PERSON = ("braille", "interpreter", "sign_language")
 LANGUAGE_NEEDS = frozenset({"interpreter", "sign_language"})
@@ -74,7 +74,7 @@ def to_arrange(needs: list[str]) -> list[str]:
 
 
 def interpreters_for(person_refs: list[str]) -> dict[str, dict[str, Any]]:
-    """For staff screens such as the appointment list (DEV-620): the patients among these who need
+    """For staff screens such as the appointment list (DEV-867): the patients among these who need
     an interpreter (spoken or sign language), with the language if one was recorded."""
     if not person_refs:
         return {}
@@ -98,9 +98,9 @@ def _language(raw: object) -> str | None:
 def with_needs(*, need: str | None = None, way: str | None = None, limit: int = 500,
                page: pagination.PageRequest | None = None) -> list[dict[str, Any]]:
     """The customer's patients who need contacting other than by the app and email, or have any
-    access need (TC39, DEV-617): for a clinic to plan letters, interpreters and calls. Filter
+    access need (TC39, DEV-864): for a clinic to plan letters, interpreters and calls. Filter
     by one need or one way. Without a page: newest change first, up to `limit`. With one
-    (DEV-620): that page, newest recorded first, and the next cursor on the page request.
+    (DEV-867): that page, newest recorded first, and the next cursor on the page request.
     References and fixed codes only."""
     if need is not None and need not in NEEDS:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["need"])
@@ -122,7 +122,7 @@ def with_needs(*, need: str | None = None, way: str | None = None, limit: int = 
 def set_needs(person_ref: str, *, preferred_way: object, needs: object, note: object,
               by: str, language: object = None) -> dict[str, Any]:
     """Replace this patient's contact needs. Refuses an unknown way or need, or a long note.
-    `language` (DEV-620) is the interpreter's language; None keeps the one recorded. It is kept
+    `language` (DEV-867) is the interpreter's language; None keeps the one recorded. It is kept
     only while an interpreter or sign-language need is recorded."""
     bad = []
     if preferred_way not in WAYS:

@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (pytest fixtures imported from other test files are named as arguments)
-"""GHE-18 C-02 (DEV-639): one partner's queue stopping never stops the others, and what it has
+"""GHE-18 C-02 (DEV-882): one partner's queue stopping never stops the others, and what it has
 waiting is shown to staff.
 
 Before this, a worker pass took the oldest due work first and only then left out a stopped

@@ -1,4 +1,4 @@
-"""Joins venky's 0022 (a result flag for an unreadable value, DEV-622) and main's 0022 (one
+"""Joins venky's 0022 (a result flag for an unreadable value, DEV-868) and main's 0022 (one
 critical-result reminder column) after merging main into venky (15 December 2026). No operations."""
 from django.db import migrations
 

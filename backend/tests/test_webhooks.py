@@ -532,7 +532,7 @@ def test_dead_letter_backlog_above_threshold_opens_one_platform_incident_without
     assert "dlq-cross" not in alerts[0]["details"]
 
 
-# ------------------------------------------------------------------ who receives it (T-61, DEV-592)
+# ------------------------------------------------------------------ who receives it (T-61, DEV-843)
 # An employer's or payer's address is never sent anything that concerns a person: it may only ask
 # for event families about clinicians and free times, and the fan-out checks again on every event.
 def add_for(p, kind, topics):

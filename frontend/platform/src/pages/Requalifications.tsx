@@ -6,7 +6,7 @@ import { t, formatWhen } from "@shared/i18n";
 
 const EMPTY = () => ({ subject_kind: "connector", subject: "", outcome: "passed", trigger: "change", incident: "", note: "" });
 
-/** AT54 (DEV-619): requalifications and the post-market follow-up a passed one starts. Shown under
+/** AT54 (DEV-866): requalifications and the post-market follow-up a passed one starts. Shown under
  * the incident log, where the incidents' own follow-ups are. */
 export function Requalifications({ canAssess, incidents }: { canAssess: boolean; incidents: IncidentRow[] }) {
   const [rows, setRows] = useState<RequalificationRow[] | null>(null);

@@ -58,7 +58,7 @@ export function WorkQueue({ staff, onGo }: { staff: Staff | null; onGo: (page: P
   const [historyFor, setHistoryFor] = useState("");            // the item whose steps are shown
   const loadHistory = useCallback(() => getWorkHistory(historyFor), [historyFor]);
   const [contactFor, setContactFor] = useState("");            // the contact task being recorded
-  const [followUpFor, setFollowUpFor] = useState("");          // a result follow-up to hand on (DEV-615)
+  const [followUpFor, setFollowUpFor] = useState("");          // a result follow-up to hand on (DEV-862)
   const loadFollowUp = useCallback(() => getResultHandoffs(followUpFor), [followUpFor]);
   const offerFollowUp = useCallback((b: { to: string; fallback: string; note: string }) => handOnResult(followUpFor, b), [followUpFor]);
   const [error, setError] = useState("");

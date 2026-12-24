@@ -25,6 +25,9 @@ PATIENT_SIDE_ROLES = frozenset({"R01", "R02"})          # patient or guardian
 EVENT_TYPES = frozenset({
     "requested", "confirmed", "cancelled", "moved_away", "moved_here", "attended", "no_show",
     "reminder_sent", "cancel_requested", "change_requested", "change_withdrawn", "doctor_assigned",
+    "running_late", "running_late_off",                  # DEV-895
+    "checked_in",                                        # DEV-901
+    "clinic_delay", "clinic_delay_off",                  # DEV-902
 })
 
 

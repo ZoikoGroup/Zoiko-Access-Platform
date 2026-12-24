@@ -3,7 +3,7 @@ import { LostLinkNotice } from "@shared/lostLink";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
 import { changePassword, clearDisplayName, getDisplayName, getNameCheck, saveDisplayName, checkHealth, getEmailStatus, resendVerification, setEmail, getMe, loadSession, setSession, signOutEverywhere, twoStepApi, type Session, securityCall } from "./api";
-import { navFor, type PageId } from "./nav";
+import { isHomeCareOnly, menuFor, type PageId } from "./nav";
 import { Account } from "./Account";
 import { Documents } from "./pages/Documents";
 import { Sandbox } from "./pages/Sandbox";
@@ -36,16 +36,17 @@ function workspaceRole(session: Session): string {
 }
 
 function pathsFor(session: Session): PathTable<PageId> {
+  const tasksHome = isHomeCareOnly(session.area, session.roles.map((r) => r.role));
   return {
     base: `/portal/${workspaceRole(session)}`,
-    home: "home",
+    home: tasksHome ? "requests" : "home",
     pages: {
       home: "", services: "services", requests: "worklist", programme: "reports", plans: "plans",
       claims: "claims", authorizations: "authorizations", keys: "credentials", webhooks: "events",
       documents: "documents", sandbox: "sandbox", certification: "certification", team: "team",
       account: "/account",
     },
-    extra: { "/": "home", "/account/profile": "account", "/account/security": "account" },
+    extra: { "/": tasksHome ? "requests" : "home", "/account/profile": "account", "/account/security": "account" },
   };
 }
 
@@ -65,7 +66,9 @@ export default function App() {
 }
 
 function Console({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
-  const items = navFor(session.area);
+  const roleCodes = session.roles.map((r) => r.role);
+  const items = menuFor(session.area, roleCodes);
+  const tasksHome = isHomeCareOnly(session.area, roleCodes);
   const paths = useMemo(() => pathsFor(session), [session]);
   const isPage = useCallback((p: string): p is PageId => items.some((n) => n.id === p), [items]);
   const { page, go } = usePathPage(paths, isPage);
@@ -92,7 +95,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
     email={{ load: getEmailStatus, onSave: setEmail, onResend: resendVerification }} twoStep={twoStepApi} />;
   else if (item.id === "services") body = <Services />;
   else if (item.id === "team") body = <Team />;
-  else if (item.id === "requests") body = <Requests />;
+  else if (item.id === "requests") body = <Requests tasks={tasksHome} />;
   else if (item.id === "claims") body = <Claims />;
   else if (item.id === "authorizations") body = <Authorizations />;
   else if (item.id === "keys") body = <Keys />;

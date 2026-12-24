@@ -61,7 +61,7 @@ const UNIT_REASONS: [string, string][] = translated([
   ["no_equivalent", "plat.units.cannotConvert"], ["wrong_match", "plat.units.wrongFactor"], ["other", "part.claim.rOther"],
 ]);
 
-/** One unit a lab sent for a test (DEV-622): support proposes the unit the test is filed in and the
+/** One unit a lab sent for a test (DEV-868): support proposes the unit the test is filed in and the
  * factor; a different person, the clinical safety officer, approves. Until then values in it are held. */
 function UnitRow({ u, me, canPropose, canDecide, onDone }: { u: UnitRule; me: string; canPropose: boolean; canDecide: boolean; onDone: (released?: number) => Promise<void> }) {
   const [target, setTarget] = useState(u.unit);

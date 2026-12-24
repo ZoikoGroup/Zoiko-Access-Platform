@@ -112,10 +112,10 @@ def _clean_summary(value: Any) -> str:
 
 
 MAX_VALUES = 50
-# "unreadable": the lab flagged it in a way this system cannot read (GHE-08 AT23, DEV-622).
+# "unreadable": the lab flagged it in a way this system cannot read (GHE-08 AT23, DEV-868).
 VALUE_FLAGS = ("", "normal", "abnormal", "high", "low", "critical", "unreadable")
 # sent_value and sent_unit: what the lab sent, kept beside a value converted by an approved unit
-# rule (GHE-08 AT44, DEV-622).
+# rule (GHE-08 AT44, DEV-868).
 _VALUE_KEYS = {"name", "code", "value", "unit", "low", "high", "flag", "sent_value", "sent_unit"}
 
 
@@ -268,6 +268,8 @@ def clinic_dict(r: ExchangeRequest) -> dict[str, Any]:
         "order_code": r.order_code or None,
         "urgency": r.urgency,
         "state": r.state,
+        # DEV-900: delivery is not acceptance; the partner has it in their list.
+        "received_at": r.partner_seen_at.isoformat() if r.partner_seen_at else None,
         "decision_note": r.decision_note,
         "result_ref": r.result_ref,
         "result_flag": r.result_flag,
@@ -286,7 +288,7 @@ def clinic_dict(r: ExchangeRequest) -> dict[str, Any]:
         "on_hold": r.on_hold_at is not None,
         "hold_owner": r.on_hold_owner_ref,
         "hold_escalated": r.on_hold_escalated_at is not None,
-        "critical_overdue": critical_overdue(r),                 # T-59 (DEV-606)
+        "critical_overdue": critical_overdue(r),                 # T-59 (DEV-853)
         "consent": consent_of(r),
         "consent_expires_at": r.consent_expires_at.isoformat() if r.consent_expires_at else None,
         "created_at": r.created_at.isoformat(),
@@ -498,7 +500,7 @@ def send(
 ) -> dict[str, Any]:
     if kind not in Kind.values:
         raise _bad("kind")
-    if is_disconnected(from_tenant_ref, to_tenant_ref):     # T-39 (DEV-610)
+    if is_disconnected(from_tenant_ref, to_tenant_ref):     # T-39 (DEV-857)
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     if (
         not isinstance(subject_token, str)
@@ -614,9 +616,24 @@ def _incoming_rows(tenant_ref: str, state: str | None) -> Any:
     return rows
 
 
+def _mark_received(rows: list[ExchangeRequest]) -> None:
+    """DEV-900: the first time a partner's own list shows a request, it counts as received (the
+    clinic then sees "Received by the partner", which is still not accepted). Once only."""
+    fresh = [r.pk for r in rows if r.partner_seen_at is None]
+    if not fresh:
+        return
+    now = utc_now()
+    ExchangeRequest.objects.filter(pk__in=fresh, partner_seen_at__isnull=True, **_scope()).update(
+        partner_seen_at=now)
+    for r in rows:
+        if r.pk in fresh:
+            r.partner_seen_at = now
+
+
 def list_incoming(*, tenant_ref: str, state: str | None = None) -> list[dict[str, Any]]:
-    rows = _incoming_rows(tenant_ref, state)
-    return [partner_dict(r) for r in rows.order_by("-created_at")[:200]]
+    rows = list(_incoming_rows(tenant_ref, state).order_by("-created_at")[:200])
+    _mark_received(rows)
+    return [partner_dict(r) for r in rows]
 
 
 def page_incoming(
@@ -630,6 +647,8 @@ def page_incoming(
         actor=actor_ref,
         lst="exchange.incoming",
     )
+    found = list(found)
+    _mark_received(found)
     return [partner_dict(r) for r in found], nxt
 
 
@@ -644,7 +663,7 @@ def person_of(request_ref: str, tenant_ref: str) -> str:
 
 
 def reviewed_for_handoff(request_ref: str, tenant_ref: str) -> bool:
-    """May this clinic hand on the follow-up of this request (DEV-615)? Only once a doctor has
+    """May this clinic hand on the follow-up of this request (DEV-862)? Only once a doctor has
     reviewed its current, final result (not preliminary, withdrawn or waiting for a re-review)."""
     row = ExchangeRequest.objects.filter(
         public_id=request_ref, from_tenant_ref=tenant_ref, **_scope()
@@ -871,8 +890,8 @@ def partner_step(
         if step == "deliver":
             row.result_ref, row.result_at = result_ref, now
             row.result_received_at = received_at or now
-            row.result_issued_at = issued_at                     # T-37 (DEV-588)
-            row.result_source = _clean_source(source, actor_ref)  # T-30 (DEV-605)
+            row.result_issued_at = issued_at                     # T-37 (DEV-839)
+            row.result_source = _clean_source(source, actor_ref)  # T-30 (DEV-852)
             row.result_flag = str(flag or "")
             row.result_version = 1
             row.result_preliminary = bool(preliminary)
@@ -983,7 +1002,7 @@ def hold_open_for(customer_ref: str, *, actor_ref: str, clock: Clock | None = No
 
 def release_open_for(customer_ref: str, *, actor_ref: str) -> int:
     """The customer was reinstated: requests held because of it carry on, except between a clinic
-    and a partner it has disconnected (DEV-610): those wait for the clinic to reconnect."""
+    and a partner it has disconnected (DEV-857): those wait for the clinic to reconnect."""
     rows = ExchangeRequest.objects.select_for_update().filter(
         Q(from_tenant_ref=customer_ref) | Q(to_tenant_ref=customer_ref),
         on_hold_at__isnull=False,
@@ -1014,7 +1033,7 @@ def _release(rows: list[ExchangeRequest], actor_ref: str) -> int:
     return freed
 
 
-# ------------------------------------------------ one clinic ends one connection (T-39, DEV-610)
+# ------------------------------------------------ one clinic ends one connection (T-39, DEV-857)
 def is_disconnected(clinic_ref: str, partner_ref: str) -> bool:
     return ExchangeDisconnection.objects.filter(
         clinic_tenant_ref=clinic_ref, partner_tenant_ref=partner_ref, reconnected_at__isnull=True,
@@ -1033,7 +1052,7 @@ def disconnected_partners(clinic_ref: str) -> set[str]:
 def disconnect(
     *, clinic_ref: str, partner_ref: str, reason: Any, actor_ref: str, clock: Clock | None = None
 ) -> dict[str, Any]:
-    """A clinic stops working with one partner (T-39, DEV-610). New requests to it are refused;
+    """A clinic stops working with one partner (T-39, DEV-857). New requests to it are refused;
     each request still open between them is put on hold and assigned to the person who sent it,
     who decides (cancel, or wait for a reconnection), and it is escalated to the administrator
     after HOLD_ESCALATE_DAYS. Nothing is cancelled for them and nothing is deleted. Doing it again
@@ -1227,7 +1246,7 @@ def escalate_old_holds(clock: Clock | None = None) -> int:
 
 
 def critical_overdue(row: ExchangeRequest) -> bool:
-    """Has this CRITICAL result been chased and still not been reviewed (T-59, DEV-606)?"""
+    """Has this CRITICAL result been chased and still not been reviewed (T-59, DEV-853)?"""
     return (
         row.critical_reminded_at is not None
         and row.state == State.RESULT_AVAILABLE
@@ -1237,7 +1256,7 @@ def critical_overdue(row: ExchangeRequest) -> bool:
 
 def chase_unreviewed_critical(clock: Clock | None = None) -> list[dict[str, str]]:
     """CRITICAL results that nobody has reviewed CRITICAL_REMIND_MINUTES after they arrived (T-59,
-    DEV-606). Each is marked once per version, recorded and audited, and returned as {request,
+    DEV-853). Each is marked once per version, recorded and audited, and returned as {request,
     clinic, orderer} so the caller can alert the person who ordered it again through our own
     channels. A partner's message never stands in for that alert. Call with the platform tenant
     bound."""
@@ -1546,7 +1565,7 @@ def read_result(*, request_ref: str, tenant_ref: str, actor_ref: str) -> dict[st
         "correction": row.result_correction or None,
         "preliminary": row.result_preliminary,         # not final: cannot be reviewed (DEV-370)
         "earlier": _earlier_versions(row),
-        "source": dict(row.result_source or {}),                         # DEV-605
+        "source": dict(row.result_source or {}),                         # DEV-852
         "received_at": row.result_received_at.isoformat() if row.result_received_at else None,
         "provenance": _provenance(row),
     }
@@ -1573,7 +1592,7 @@ def _earlier_versions(row: ExchangeRequest) -> list[dict[str, Any]]:
             "delivered_at": v.delivered_at.isoformat() if v.delivered_at else None,
             "reviewed": v.reviewed_at is not None,
             "replaced_at": v.created_at.isoformat(),
-            "source": dict(v.source or {}),                              # DEV-605
+            "source": dict(v.source or {}),                              # DEV-852
             "received_at": v.received_at.isoformat() if v.received_at else None,
         })
     return out
@@ -1597,7 +1616,7 @@ def _already_replaced(row: ExchangeRequest, sent: tuple[Any, ...]) -> bool:
 
 
 def _provenance(row: ExchangeRequest) -> list[dict[str, Any]]:
-    """Every version of the result as a FHIR Provenance, oldest first (T-30, DEV-605): when it
+    """Every version of the result as a FHIR Provenance, oldest first (T-30, DEV-852): when it
     came, from which partner, in which message, and which version it revises."""
     fid = fhir.to_fhir_id(row.public_id)
     versions = [(v.version, v.received_at or v.delivered_at, v.issued_at, v.source)
@@ -1678,7 +1697,7 @@ def correct_result(
         ):
             return {**partner_dict(row), "changed": False}  # the same correction again
         if older_than_filed(row, issued_at):
-            # GHE-13 T-37 (DEV-588): the source issued this version BEFORE the one on file. It
+            # GHE-13 T-37 (DEV-839): the source issued this version BEFORE the one on file. It
             # arrived late; it never replaces a newer version or a correction. Nothing changes.
             _audit(actor_ref, "exchange.result_older_version", row)
             return {**partner_dict(row), "changed": False, "older": True}
@@ -1715,7 +1734,7 @@ def correct_result(
         )
         row.result_version = max(row.result_version, 1) + 1
         row.result_issued_at = issued_at
-        row.result_source = _clean_source(source, actor_ref)          # T-30 (DEV-605)
+        row.result_source = _clean_source(source, actor_ref)          # T-30 (DEV-852)
         row.result_correction = correction
         row.result_preliminary = bool(preliminary)
         row.result_ref, row.result_at, row.result_flag = result_ref, now, flag
@@ -1735,7 +1754,7 @@ def correct_result(
             row.needs_rereview, row.previous_reviewer_ref = True, row.reviewed_by_ref
         row.withdrawn_at, row.withdrawn_reason = None, ""
         row.reviewed_by_ref, row.reviewed_at, row.reviewed_version = "", None, None
-        row.critical_reminded_at = None         # a new version starts its own clock (DEV-606)
+        row.critical_reminded_at = None         # a new version starts its own clock (DEV-853)
         row.critical_escalated_at = None        # ... and its own second chase (DEV-829)
         row.responded_by_ref = actor_ref
         row.entity_version += 1
@@ -1752,7 +1771,7 @@ _DELIVERY = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 
 def _clean_source(source: Any, actor_ref: str) -> dict[str, str]:
-    """Where a version came from (T-30, DEV-605): how it came, who sent it, and for a message the
+    """Where a version came from (T-30, DEV-852): how it came, who sent it, and for a message the
     delivery id and the SHA-256 of the exact bytes received. Only these fields, only clean values:
     a version typed into the partner app has no message, so no delivery id and no digest."""
     given = source if isinstance(source, dict) else {}
@@ -1767,7 +1786,7 @@ def _clean_source(source: Any, actor_ref: str) -> dict[str, str]:
 
 
 def older_than_filed(row: ExchangeRequest, issued_at: dt.datetime | None) -> bool:
-    """Was this version issued by its source before the version on file (T-37, DEV-588)? Only
+    """Was this version issued by its source before the version on file (T-37, DEV-839)? Only
     when both say when; a source that does not say is judged as before (by content)."""
     return (issued_at is not None and row.result_issued_at is not None
             and issued_at <= row.result_issued_at)

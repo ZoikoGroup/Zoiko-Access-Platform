@@ -1,4 +1,4 @@
-"""Work refused for another cell is audited here, in this cell (GHE-18 AT-22, DEV-635).
+"""Work refused for another cell is audited here, in this cell (GHE-18 AT-22, DEV-878).
 
 foundation/cell_context.py refuses a token that claims another cell and a transaction opened for
 another cell, and counts each refusal by where it happened and the cell claimed. `report()` writes

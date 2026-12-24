@@ -189,7 +189,7 @@
   "group": "Acceptance",
   "title": "Duplicate retry/replay cannot create duplicate test/clinical action.",
   "status": "met",
-  "evidence": "A repeated request with the same key has one effect, and a replayed critical result or event alerts once (test_idempotency.py, test_orchestration.py, DEV-637, DEV-638)."
+  "evidence": "A repeated request with the same key has one effect, and a replayed critical result or event alerts once (test_idempotency.py, test_orchestration.py, DEV-880, DEV-881)."
  },
  {
   "source": "GHE-08",

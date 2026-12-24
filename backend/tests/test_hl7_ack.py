@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
-"""HL7 v2 acknowledgements are transport receipts only (GHE-13 T-26, DEV-603).
+"""HL7 v2 acknowledgements are transport receipts only (GHE-13 T-26, DEV-850).
 
 Zoiko's acknowledgement of a lab's result says the message arrived and was stored (CA), never that
 anyone accepted it clinically: the result still waits for a doctor's review. An acknowledgement a

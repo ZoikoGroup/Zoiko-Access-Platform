@@ -237,7 +237,8 @@ def set_email_notices(actor_ref: str, enabled: bool) -> bool:
                outcome=AuditOutcome.ALLOWED)
         if not enabled:                                # TC37: nothing already queued goes out
             address = trust.login_email_of_actor(actor_ref)
-            if address and cancel_queued(kind="patient_update", to_address=address):
+            if address and (cancel_queued(kind="patient_update", to_address=address)
+                            + cancel_queued(kind="appointment_update", to_address=address)):
                 record(actor_ref=actor_ref, action="comms.queued_emails_cancelled",
                        object_type="actor", object_ref=actor_ref, outcome=AuditOutcome.ALLOWED)
     return enabled

@@ -59,7 +59,7 @@ def followup_note(note: object) -> str:
 def write_followup(row: Incident | Requalification, clean: str, actor_public_id: str,
                    clock: Clock | None = None) -> None:
     """Record a post-market follow-up on a row that carries one: a closed safety incident
-    (DEV-484) or a passed requalification (DEV-619). Once, and only when one is due. The row is
+    (DEV-484) or a passed requalification (DEV-866). Once, and only when one is due. The row is
     already locked; the caller audits it."""
     if row.followup_due_on is None or row.followup_at is not None:
         raise ZoikoError(ErrorCode.CONFLICT_VERSION)
@@ -269,7 +269,7 @@ def resolve_incident(
     """Close an open incident with a note on how it ended. It can be closed once; the closing
     date is the server's today, not typed by the person. A SEV-0 or SEV-1 incident also needs the
     restoration notice: what customers and partners were told (G-10, DEV-202). One touching safety
-    also needs its hand-off's risk control still verified (G-08, DEV-645): `control_in_force`
+    also needs its hand-off's risk control still verified (G-08, DEV-888): `control_in_force`
     answers that from the hazard register, which this module cannot read itself."""
     policy.check_receipt(
         decision, actor_public_id=actor_public_id, operation="write:platform",
@@ -299,14 +299,14 @@ def resolve_incident(
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["handoff_check"])
     if row.safety_impact and (not row.handoff_control_ref or control_in_force is None
                               or not control_in_force(row.handoff_control_ref)):
-        # DEV-645: the control it relies on was withdrawn since (or none was named)
+        # DEV-888: the control it relies on was withdrawn since (or none was named)
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["handoff_control"])
     notice = _clean(restoration_notice, "restoration_notice", 1000, required=False,
                     multiline=True)
     serious = row.severity in (IncidentSeverity.SEV0, IncidentSeverity.SEV1)
     if serious and len(notice) < 10:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["restoration_notice"])
-    if serious and not row.affected:                  # G-10 (DEV-646): who must be told
+    if serious and not row.affected:                  # G-10 (DEV-889): who must be told
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["affected"])
     row.restoration_notice = notice
     row.status, row.resolution = IncidentStatus.RESOLVED, note
@@ -325,7 +325,7 @@ def resolve_incident(
     return incident_dict(row)
 
 
-# ------------------------------------------------------------ G-10: who is told (DEV-646)
+# ------------------------------------------------------------ G-10: who is told (DEV-889)
 def _affected_tenants(affected: list[str]) -> list[dict[str, Any]]:
     from .services import list_tenants
 
@@ -335,7 +335,7 @@ def _affected_tenants(affected: list[str]) -> list[dict[str, Any]]:
 
 def set_affected(*, incident_ref: str, affected: object, actor_public_id: str
                  ) -> dict[str, Any]:
-    """Support says which customers and partners an open incident affects (G-10, DEV-646): their
+    """Support says which customers and partners an open incident affects (G-10, DEV-889): their
     tenant ids, or ["*"] for everyone. A SEV-0 or SEV-1 incident cannot close without it, and when
     it closes their administrators are told the service is back. The caller checks the role."""
     from .services import list_tenants
@@ -361,7 +361,7 @@ def set_affected(*, incident_ref: str, affected: object, actor_public_id: str
 
 def _send_restoration(row: Incident, clock: Clock | None = None) -> None:
     """Email the administrators (R13, verified addresses) of every organization of every affected
-    customer and partner that the service is restored (G-10, DEV-646), in the same transaction as
+    customer and partner that the service is restored (G-10, DEV-889), in the same transaction as
     the close: closed means told. Approved fixed wording, dates only: never what happened. The
     count of organizations and addresses is kept on the incident and its timeline."""
     from foundation.mail import queue_email
@@ -396,8 +396,8 @@ def record_handoff(
     control_ref: str = "", control_in_force: Callable[[str], bool] | None = None,
 ) -> dict[str, Any]:
     """A safety officer records the hand-off or fallback that covers an incident with a safety
-    impact (G-08, DEV-191), what shows it is in place (DEV-590), and the verified risk control of
-    the hazard register it rests on (DEV-645). Only for an open incident flagged as touching
+    impact (G-08, DEV-191), what shows it is in place (DEV-841), and the verified risk control of
+    the hazard register it rests on (DEV-888). Only for an open incident flagged as touching
     safety, once until a check refuses it. The caller has already checked the person is a safety
     officer and that the control is verified."""
     if not control_ref:
@@ -415,7 +415,7 @@ def record_handoff(
         raise ZoikoError(ErrorCode.NOT_FOUND)
     if row.status != IncidentStatus.OPEN or not row.safety_impact:
         raise ZoikoError(ErrorCode.CONFLICT_VERSION)
-    # Once, unless what it rested on no longer stands (DEV-645): a hand-off with no control (from
+    # Once, unless what it rested on no longer stands (DEV-888): a hand-off with no control (from
     # before) or one whose control was withdrawn is recorded again, and checked again.
     stale = bool(row.handoff_note) and (
         not row.handoff_control_ref or control_in_force is None
@@ -508,7 +508,7 @@ def _followups_waiting(model: type[Incident] | type[Requalification]) -> Any:
 
 def followup_summary(clock: Clock | None = None) -> dict[str, int]:
     """Post-market follow-ups still to record, and how many are late (AT54). Counts only: those
-    of closed safety incidents (DEV-484) and of passed requalifications (DEV-619) together."""
+    of closed safety incidents (DEV-484) and of passed requalifications (DEV-866) together."""
     today = utc_now(clock).date()
     waiting = [_followups_waiting(Incident), _followups_waiting(Requalification)]
     return {"waiting": sum(w.count() for w in waiting),

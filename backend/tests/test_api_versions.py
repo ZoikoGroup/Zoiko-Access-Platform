@@ -1,4 +1,4 @@
-"""API versions (GHE-13 T-05, DEV-149, DEV-601): an unsupported major version gets a documented,
+"""API versions (GHE-13 T-05, DEV-149, DEV-848): an unsupported major version gets a documented,
 safe answer with upgrade guidance; a deprecated one is still served but every answer says so; a
 retired one gets 410 with its sunset date and successor."""
 import datetime as dt

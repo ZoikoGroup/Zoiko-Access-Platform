@@ -41,7 +41,8 @@ for (const a of APPS) {
         const ctx = await browser.newContext();
         const p = await ctx.newPage();
         await p.goto(ADDRESS[app] + "/");
-        await p.getByRole("button", { name: "Log In", exact: true }).waitFor();
+        // The patient app opens on "sign in with a code" (DEV-896).
+        await p.getByRole("button", { name: app === "patient" ? "Send me a code" : "Log In", exact: true }).waitFor();
         await scan(p, `${app} sign-in`, found);
         await ctx.close();
       }

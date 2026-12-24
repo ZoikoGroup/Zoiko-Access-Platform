@@ -1,4 +1,4 @@
-"""How many parts a text message takes (GHE-16 TC35, DEV-628).
+"""How many parts a text message takes (GHE-16 TC35, DEV-873).
 
 A text is sent in one of two encodings. When every character is in the GSM 7-bit alphabet, one
 part holds 160 characters (153 each once split, the rest is the joining header); the extension

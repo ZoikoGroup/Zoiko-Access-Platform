@@ -1,4 +1,4 @@
-"""A secret that reached a log line is a security incident (GHE-20 B-05, DEV-625).
+"""A secret that reached a log line is a security incident (GHE-20 B-05, DEV-870).
 
 The log filter (foundation/log_redaction.py, DEV-186) replaces what looks like a secret with
 `[redacted]` and counts it by kind. `report()` turns those counts into ONE open platform security

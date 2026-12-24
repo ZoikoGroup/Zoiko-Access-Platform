@@ -1,4 +1,4 @@
-"""Zoiko partner mock server (GHE-13 T-42, DEV-627). Python 3.10+, standard library only.
+"""Zoiko partner mock server (GHE-13 T-42, DEV-872). Python 3.10+, standard library only.
 
 A partner builds against this before it has sandbox keys, and keeps it in its own tests. It plays
 Zoiko in both directions and every case comes out the same on every run:

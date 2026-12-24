@@ -1,3 +1,4 @@
+import { t } from "@shared/i18n";
 import { noteReadOnly, readOnlyMessage } from "@shared/readOnly";
 import { pagePath } from "@shared/paging";
 import { isNotSwitchedOn, NOT_SWITCHED_ON } from "@shared/packMessage";
@@ -83,6 +84,13 @@ export interface Booking {
   attendance: "attended" | "no_show" | null;   // recorded by the clinic after the visit time
   // A change the patient asked for that the clinic has not answered yet: the appointment stays.
   pending_change: "cancel" | "rebook" | null;
+  // DEV-895: the patient said they will be about this many minutes late (null when not).
+  running_late?: { minutes: number; said_at: string } | null;
+  clinic_delay?: { minutes: number; said_at: string } | null;   // DEV-902: the doctor is behind
+  /** DEV-901: when the patient checked in at the front desk. */
+  checked_in_at?: string | null;
+  /** DEV-900: the clinic has paused this service for a safety check; the appointment is held. */
+  held?: boolean;
 }
 
 export interface Referral {
@@ -270,6 +278,33 @@ export interface LoginReply {
   actor: { login: string };
 }
 
+/** One account offered after the right sign-in code (DEV-896): a shared phone, or two clinics. */
+export interface CodeChoice { ticket: string; clinic: string; login: string }
+
+async function authPost<T>(path: string, body: unknown, refused: string): Promise<T> {
+  const res = await fetch(`/api/v1/auth/${path}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  if (!(res.headers.get("Content-Type") ?? "").includes("json")) {
+    throw new ApiError("Cannot reach the server", "BAD_RESPONSE", res.status);
+  }
+  const data = (await res.json()) as T & { title?: string; code?: string };
+  if (res.status === 401) throw new ApiError(refused, "UNAUTHENTICATED", 401);
+  if (res.status === 422) throw new ApiError(t("pat.code.badContact"), "VALIDATION_FAILED", 422);
+  if (res.status === 429) throw new ApiError(t("pat.code.tooMany"), "RATE_LIMITED", 429);
+  if (!res.ok) throw new ApiError(data.title ?? `Sign-in failed (${res.status})`, data.code ?? "ERROR", res.status);
+  return data;
+}
+
+/** Ask for a sign-in code by email address or mobile number (with its country code). */
+export const askSignInCode = (contact: string) =>
+  authPost<{ sent: boolean }>("code", { contact }, t("pat.code.wrong"));
+/** The code typed back: a session, the two-step ticket, or the accounts to choose from. */
+export const verifySignInCode = (contact: string, code: string, remember: boolean) =>
+  authPost<LoginReply | { choose: CodeChoice[] }>("code/verify", { contact, code, remember }, t("pat.code.wrong"));
+export const chooseCodeAccount = (ticket: string) =>
+  authPost<LoginReply>("code/choose", { ticket }, t("pat.code.expired"));
+
 /** Sign in. Every failure is the same message on purpose: the server does not say which part was wrong. */
 export async function signIn(organization: string, login: string, password: string, remember = false): Promise<LoginReply> {
   const res = await fetch("/api/v1/auth/login", {
@@ -426,6 +461,23 @@ export const getBookingHistory = async (id: string) =>
 
 export const getServices = async (q = "") => (await searchServices({ q })).services;
 
+/** One site near the patient, with the services that have a free time there (DEV-893). */
+export interface NearbyPlace {
+  id: string; name: string; address: string; phone: string;
+  organization: { id: string; name: string };
+  latitude: number; longitude: number; distance_km: number;
+  services: { id: string; name: string; category: string; duration_minutes: number;
+    next_slot: string; next_slot_local: string; next_slot_zone: string }[];
+}
+
+/** Sites within `withinKm` of the patient. Only the rounded position leaves the device. */
+export async function getNearby(near: Near, withinKm?: number): Promise<{ within_km: number; places: NearbyPlace[] }> {
+  const p = new URLSearchParams();
+  nearParams(p, near);
+  if (withinKm) p.set("within_km", String(withinKm));
+  return (await request<{ within_km: number; places: NearbyPlace[] }>(`nearby?${p.toString()}`)).body;
+}
+
 export const getSlots = async (serviceId: string, near?: Near | null) => {
   const p = new URLSearchParams();
   nearParams(p, near);
@@ -461,6 +513,30 @@ export async function cancelBooking(id: string, reason = ""): Promise<Booking> {
 export async function keepBooking(id: string): Promise<Booking> {
   const { body } = await request<{ booking: Booking }>(`bookings/${encodeURIComponent(id)}/keep`, {
     method: "POST", body: "{}",
+  });
+  return body.booking;
+}
+
+/** "I'm running late" (DEV-895): about this many minutes; 0 takes it back. The time is kept. */
+/** "I'm here" from the desk QR (DEV-901): one appointment checked in, or a choice when several fit. */
+export async function checkIn(code: string, booking?: string): Promise<{ booking?: Booking; choose?: Booking[] }> {
+  const { body } = await request<{ booking?: Booking; choose?: Booking[] }>("check-in", {
+    method: "POST", body: JSON.stringify(booking ? { code, booking } : { code }),
+  });
+  return body;
+}
+
+/** The appointment a link in a reminder or confirmation names (DEV-898), for the signed-in person. */
+export async function openAppointmentLink(token: string): Promise<{ booking: string; person: string }> {
+  const { body } = await request<{ booking: string; person: string }>("appointment-links/open", {
+    method: "POST", body: JSON.stringify({ token }),
+  });
+  return body;
+}
+
+export async function sayRunningLate(id: string, minutes: number): Promise<Booking> {
+  const { body } = await request<{ booking: Booking }>(`bookings/${encodeURIComponent(id)}/running-late`, {
+    method: "POST", body: JSON.stringify({ minutes }),
   });
   return body.booking;
 }
@@ -768,7 +844,7 @@ export interface MyRequest {
    *  or because your clinic agreed it is not yours. */
   held?: "identity_check" | "identity_unverified" | "dispute" | "not_theirs" | null;
   dispute?: "open" | "confirmed" | "not_theirs" | null;
-  /** Someone at the clinic accepted the follow-up after the review (DEV-615); empty until then. */
+  /** Someone at the clinic accepted the follow-up after the review (DEV-862); empty until then. */
   followup_by?: string; followup_since?: string | null;
 }
 export type DisputeReason = "not_me" | "wrong_values" | "wrong_test";

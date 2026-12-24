@@ -229,14 +229,14 @@ export interface IncidentRow {
   handoff_by: string;
   // DEV-590: what shows the hand-off is in place, who checked it, and the last escalation
   handoff_by_ref: string; handoff_evidence: string; handoff_checked_by: string; handoff_checked_at: string | null;
-  /** G-08 (DEV-645): the verified risk control of the hazard register the hand-off rests on. */
+  /** G-08 (DEV-888): the verified risk control of the hazard register the hand-off rests on. */
   handoff_control?: string | null;
   all_paged_at: string | null;
   // DEV-202: on call for it, and whether anyone has said "I have it"
   owner: string; deputy: string; owner_ref: string; deputy_ref: string;
   acknowledged_at: string | null; escalated_at: string | null;
   restoration_notice: string;
-  /** G-10 (DEV-646): who it affected (tenant ids, or "*"), and who was emailed when it closed. */
+  /** G-10 (DEV-889): who it affected (tenant ids, or "*"), and who was emailed when it closed. */
   affected?: string[]; restoration_sent_at?: string | null;
   restoration_organizations?: number; restoration_addresses?: number;
   // AT37 (DEV-452): the regulator's country, the deadline and whether it was met
@@ -282,7 +282,7 @@ export const sendIncidentNotice = (id: string, clinic: string, message: string) 
 /** The hand-written incident log. Reading: support and safety staff; adding and closing: support only. */
 /** How many incidents are open together, and which to work first (G-04, DEV-479). */
 export interface IncidentsAtOnce { open: number; simultaneous: boolean; first: string | null; first_reason: IncidentRow["priority_reason"] }
-/** A verified risk control a safety incident's hand-off can rest on (DEV-645). */
+/** A verified risk control a safety incident's hand-off can rest on (DEV-888). */
 export interface HandoffControl { id: string; control_no: string; description: string; hazard: string; hazard_title: string }
 export const getIncidentLog = () =>
   v1<{ incidents: IncidentRow[]; at_once: IncidentsAtOnce; controls?: HandoffControl[] }>("platform/incidents");
@@ -314,7 +314,7 @@ export const addShift = (body: { owner: string; deputy: string; starts_at: strin
   v1<{ shift: OnCallShift }>("platform/on-call", { method: "POST", body: JSON.stringify(body) });
 export const endShift = (id: string) =>
   v1<{ shift: OnCallShift }>(`platform/on-call/${encodeURIComponent(id)}/end`, { method: "POST", body: "{}" });
-/** AT54 (DEV-619): a partner or country pack qualified again; a passed one starts a follow-up. */
+/** AT54 (DEV-866): a partner or country pack qualified again; a passed one starts a follow-up. */
 export interface RequalificationRow {
   id: string; subject_kind: "connector" | "country_pack"; subject: string; subject_version: string;
   outcome: "passed" | "failed"; trigger: "change" | "incident"; incident: string | null; note: string;
@@ -661,11 +661,11 @@ export interface ConnectorCert {
   public_id: string; connector_key: string; profile_version: string;
   stage: "sandbox" | "certified" | "live" | "suspended";
   enrolled_by: string; certified_by: string; live_by: string; note: string; created_at: string;
-  /** T-44 (DEV-611): what it is certified for; nothing is certified or live without all three. */
+  /** T-44 (DEV-858): what it is certified for; nothing is certified or live without all three. */
   regions?: string[]; use_cases?: string[]; contract_ref?: string; scoped?: boolean;
-  /** GHE-18 C-08 (DEV-644): the contract's speed terms; a slower answer counts against the circuit. */
+  /** GHE-18 C-08 (DEV-887): the contract's speed terms; a slower answer counts against the circuit. */
   max_response_ms?: number | null; failures_to_open?: number | null;
-  /** T-48 (DEV-612): how it authenticates, its compatibility check, and a carried-over version. */
+  /** T-48 (DEV-859): how it authenticates, its compatibility check, and a carried-over version. */
   auth_scheme?: string; compatibility?: Compatibility; carried_from_version?: string | null;
 }
 export interface Compatibility {
@@ -706,7 +706,7 @@ export const getCodeMaps = () =>
 export const codeMapStep = (id: string, step: "propose" | "approve" | "reject", body: { target_code?: string; reason?: string } = {}) =>
   v1<{ mapping: CodeMapping; released?: number }>(`platform/codemaps/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 
-// Services a clinic withdrew for safety, waiting for the clinical safety officer (DEV-643, GHE-18 C-10).
+// Services a clinic withdrew for safety, waiting for the clinical safety officer (DEV-886, GHE-18 C-10).
 export interface SafetyHold {
   id: string; name: string; reason: string; held_at: string; clinic: string; customer: { id: string; name: string };
 }
@@ -716,7 +716,7 @@ export const clearSafetyHold = (customer: string, service: string, note: string)
     `platform/safety-holds/${encodeURIComponent(customer)}/${encodeURIComponent(service)}/clear`,
     { method: "POST", body: JSON.stringify({ note }) });
 
-// The unit each test's values are filed in, and approved conversions (DEV-622, GHE-08 AT44).
+// The unit each test's values are filed in, and approved conversions (DEV-868, GHE-08 AT44).
 export interface UnitRule {
   id: string; concept_code: string; unit: string; target_unit: string | null; factor: string | null;
   state: CodeMapping["state"]; seen_count: number; last_seen_at: string | null;
@@ -827,7 +827,7 @@ export interface MessageTemplate {
   key: string; channel: "email" | "text"; class: string; audience: string; subject: string; body: string;
   variables: string[]; exposure: string; version: string; wording: string; approved: boolean;
   clinical_by: string; privacy_by: string; approved_at: string | null; previous_wording: string | null; held: number;
-  /** Texts only (TC35, DEV-628): parts at its longest; a translation that does not fit goes in English. */
+  /** Texts only (TC35, DEV-873): parts at its longest; a translation that does not fit goes in English. */
   length?: { encoding: "gsm7" | "ucs2"; units: number; parts: number; max_parts: number; fits: boolean };
 }
 export interface TemplatesData { templates: MessageTemplate[]; mode: string; may_sign_as: string[] }

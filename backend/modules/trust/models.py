@@ -49,7 +49,7 @@ class Tenant(models.Model):
     # administrator turns it on; patients are never required to.
     staff_two_step_required = models.BooleanField(default=False)
     # Every staff login here must sign in with an outside identity provider; the password form is
-    # refused for staff (DEV-614, modules/trust/sso_rule.py). Off unless the administrator turns
+    # refused for staff (DEV-861, modules/trust/sso_rule.py). Off unless the administrator turns
     # it on.
     staff_sso_required = models.BooleanField(default=False)
     # A patient sees their own clinical records (notes, results, prescriptions, care plans) only
@@ -72,7 +72,7 @@ class Tenant(models.Model):
 
 class Nation(models.TextChoices):
     """The four UK nations (ISO 3166-2 codes): a site is in one, and a professional registration
-    may be limited to one (GHE-18 AT-05, DEV-634; a fixed list since DEV-641)."""
+    may be limited to one (GHE-18 AT-05, DEV-877; a fixed list since DEV-884)."""
 
     ENGLAND = "GB-ENG", "England"
     SCOTLAND = "GB-SCT", "Scotland"
@@ -101,7 +101,7 @@ class Organization(CellScopedModel):
     # The region this site serves, in the clinic's own words ("North", "Lagos Island"), for counts
     # only (DEV-368). Empty means not set.
     region = models.CharField(max_length=60, blank=True, default="")
-    # The UK nation this site is in (DEV-641), from a fixed list: what a registration limited to
+    # The UK nation this site is in (DEV-884), from a fixed list: what a registration limited to
     # one nation is checked against. Empty means not set; the region above stays the clinic's own
     # words, for counts.
     nation = models.CharField(max_length=6, choices=Nation.choices, blank=True, default="")
@@ -405,6 +405,8 @@ class TokenPurpose(models.TextChoices):
     RESET_PASSWORD = "reset_password", "Reset password"
     # Sent to the OLD address when the email changes (GHE-06 AT-02, DEV-668): undoes the change.
     UNDO_EMAIL = "undo_email", "Undo an email change"
+    # DEV-896: a six-digit sign-in code for a patient or guardian (code_sign_in.py).
+    SIGN_IN_CODE = "sign_in_code", "Sign-in code"
 
 
 class AuthToken(CellScopedModel):
@@ -421,6 +423,8 @@ class AuthToken(CellScopedModel):
     used_at = models.DateTimeField(null=True, blank=True)
     # An undo link only: the address to put back, encrypted with the customer's key (AT-02).
     restore_enc = models.TextField(blank=True, default="")
+    # A sign-in code only (DEV-896): wrong codes typed against it; the fifth uses it up.
+    tries = models.PositiveSmallIntegerField(default=0)
 
     class Meta(CellScopedModel.Meta):
         indexes = [
@@ -527,12 +531,12 @@ class Incident(CellScopedModel):
     handoff_evidence = models.CharField(max_length=300, blank=True, default="")
     handoff_checked_by_ref = models.CharField(max_length=22, blank=True, default="")
     handoff_checked_at = models.DateTimeField(null=True, blank=True)
-    # G-08 (DEV-645): the verified risk control in the hazard register that covers it, checked
+    # G-08 (DEV-888): the verified risk control in the hazard register that covers it, checked
     # when recorded and again when the incident is closed.
     handoff_control_ref = models.CharField(max_length=22, blank=True, default="")
     # G-10: what customers and partners were told when service came back (SEV-0 and SEV-1).
     restoration_notice = models.CharField(max_length=1000, blank=True, default="")
-    # G-10 (DEV-646): who was affected (customer and partner tenant ids, or ["*"] for everyone),
+    # G-10 (DEV-889): who was affected (customer and partner tenant ids, or ["*"] for everyone),
     # and when their administrators were sent the restoration email, and how many.
     affected = models.JSONField(default=list, blank=True)
     restoration_sent_at = models.DateTimeField(null=True, blank=True)
@@ -582,7 +586,7 @@ class RequalificationOutcome(models.TextChoices):
 
 
 class Requalification(CellScopedModel):
-    """AT54 (DEV-619): something safety-relevant was qualified again after a change or an
+    """AT54 (DEV-866): something safety-relevant was qualified again after a change or an
     incident: a partner integration recertified, or a country pack checked again. Kept in Zoiko's
     platform space with the incident log. The record itself is never edited or deleted.
 
@@ -678,7 +682,7 @@ class OnCallShift(CellScopedModel):
 class SuspensionKind(models.TextChoices):
     SUSPEND = "suspend", "Suspend"
     REINSTATE = "reinstate", "Reinstate"
-    END = "end", "End the contract"      # H-05, DEV-620: permanent; nothing can bring it back
+    END = "end", "End the contract"      # H-05, DEV-867: permanent; nothing can bring it back
 
 
 class SuspensionStatus(models.TextChoices):
@@ -762,8 +766,8 @@ class Qualification(CellScopedModel):
     reference = models.CharField(max_length=64, blank=True, default="")   # a registration number
     obtained_on = models.DateField(null=True, blank=True)
     expires_on = models.DateField(null=True, blank=True)
-    # The one UK nation a registration is limited to (DEV-634, GHE-18 AT-05; a code from Nation
-    # since DEV-641). Empty means it is not limited: it counts at every site.
+    # The one UK nation a registration is limited to (DEV-877, GHE-18 AT-05; a code from Nation
+    # since DEV-884). Empty means it is not limited: it counts at every site.
     area = models.CharField(max_length=60, choices=Nation.choices, blank=True, default="")
     status = models.CharField(
         max_length=12, choices=QualificationStatus.choices, default=QualificationStatus.RECORDED)

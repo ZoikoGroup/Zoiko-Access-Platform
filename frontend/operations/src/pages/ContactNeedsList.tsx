@@ -7,8 +7,8 @@ import { useLoad, type Loaded } from "../useLoad";
 import { Card, Patient, Table } from "../ui";
 
 /** The clinic's patients who need contacting another way, or have an access need (GHE-16 TC39,
- *  DEV-617): to plan letters, calls, interpreters and large print. Narrow it to one need or way.
- *  Fifty at a time with "Show older" (DEV-620); every look is recorded in the audit log. */
+ *  DEV-864): to plan letters, calls, interpreters and large print. Narrow it to one need or way.
+ *  Fifty at a time with "Show older" (DEV-867); every look is recorded in the audit log. */
 export function ContactNeedsList({ onOpen }: { onOpen: (person: string) => void }) {
   const [need, setNeed] = useState("");
   const [way, setWay] = useState("");

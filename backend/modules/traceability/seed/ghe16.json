@@ -221,7 +221,7 @@
   "group": "Acceptance",
   "title": "Primary clinical alert timer expires",
   "status": "met",
-  "evidence": "An expired timer opens an escalation for the named owner and emails them straight away with an approved template that carries no patient details (DEV-647, test_overdue_alert.py). The escalation stays open until a person records that a human was reached."
+  "evidence": "An expired timer opens an escalation for the named owner and emails them straight away with an approved template that carries no patient details (DEV-890, test_overdue_alert.py). The escalation stays open until a person records that a human was reached."
  },
  {
   "source": "GHE-16",
@@ -229,7 +229,7 @@
   "group": "Acceptance",
   "title": "Backup contact unreachable",
   "status": "met",
-  "evidence": "An unsuccessful try is counted and can hand the escalation to a backup person, who is emailed (DEV-647). When the owner and then the backup could not be reached (two unsuccessful tries), the clinic's administrators are emailed once with an approved message naming only the clinic and the date; the escalation stays open until a person says someone was reached. With no confirmed administrator address the audit says so, and the hourly untaken-escalation check still raises an incident (DEV-662, test_overdue_alert.py)."
+  "evidence": "An unsuccessful try is counted and can hand the escalation to a backup person, who is emailed (DEV-890). When the owner and then the backup could not be reached (two unsuccessful tries), the clinic's administrators are emailed once with an approved message naming only the clinic and the date; the escalation stays open until a person says someone was reached. With no confirmed administrator address the audit says so, and the hourly untaken-escalation check still raises an incident (DEV-662, test_overdue_alert.py)."
  },
  {
   "source": "GHE-16",
@@ -277,7 +277,7 @@
   "group": "Acceptance",
   "title": "User selects right-to-left locale",
   "status": "partly",
-  "evidence": "Everything a right-to-left language needs is built and tested; what is missing is approved Urdu or Arabic wording (DEV-402: translations need an approved translator). Emails and texts in such a language isolate every value (link, code) and start each line with a right-to-left mark; a hidden direction-override character in a value is refused (test_rtl_messages.py, DEV-448). The five apps turn the page right to left, isolate names and numbers in sentences and keep phone numbers, emails and codes left to right. Sign-in and account pages have a language picker (each language named in its own script; today only English), and right-to-left pages use a font that carries the script (DEV-628, robot 38). A text is counted in its real encoding: a non-Latin script or a direction mark makes it Unicode, 70 to a part (67 once split); the approval screen shows the parts, and a translation over 3 parts goes in approved English instead (test_sms_length.py)."
+  "evidence": "Everything a right-to-left language needs is built and tested; what is missing is approved Urdu or Arabic wording (DEV-402: translations need an approved translator). Emails and texts in such a language isolate every value (link, code) and start each line with a right-to-left mark; a hidden direction-override character in a value is refused (test_rtl_messages.py, DEV-448). The five apps turn the page right to left, isolate names and numbers in sentences and keep phone numbers, emails and codes left to right. Sign-in and account pages have a language picker (each language named in its own script; today only English), and right-to-left pages use a font that carries the script (DEV-873, robot 38). A text is counted in its real encoding: a non-Latin script or a direction mark makes it Unicode, 70 to a part (67 once split); the approval screen shows the parts, and a translation over 3 parts goes in approved English instead (test_sms_length.py)."
  },
  {
   "source": "GHE-16",
@@ -325,7 +325,7 @@
   "group": "Acceptance",
   "title": "Regional communications worker crashes after outbox write",
   "status": "met",
-  "evidence": "Mail and texts are queued in the database by the change's own transaction, and events are at-least-once (test_outbox.py, test_email.py). A crash is simulated at every point between the queue and the record of sending (test_comms_crash.py, DEV-629): nothing is lost; a crash while claiming rolls back; an email the server did not yet have is sent exactly once after its claim expires, and one it had already accepted is sent once more and never again; a text is never sent twice (once handed over it is recorded as sent but unconfirmed, TC22)."
+  "evidence": "Mail and texts are queued in the database by the change's own transaction, and events are at-least-once (test_outbox.py, test_email.py). A crash is simulated at every point between the queue and the record of sending (test_comms_crash.py, DEV-874): nothing is lost; a crash while claiming rolls back; an email the server did not yet have is sent exactly once after its claim expires, and one it had already accepted is sent once more and never again; a text is never sent twice (once handed over it is recorded as sent but unconfirmed, TC22)."
  },
  {
   "source": "GHE-16",
@@ -477,7 +477,7 @@
   "group": "Acceptance",
   "title": "Role transition in provider roster",
   "status": "met",
-  "evidence": "A doctor who leaves a site loses that site's patients and inbox at once (test_clinician.py, test_site_patients.py); an escalation moves on when its owner leaves (DEV-648)."
+  "evidence": "A doctor who leaves a site loses that site's patients and inbox at once (test_clinician.py, test_site_patients.py); an escalation moves on when its owner leaves (DEV-891)."
  },
  {
   "source": "GHE-16",

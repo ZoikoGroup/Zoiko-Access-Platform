@@ -153,7 +153,7 @@ def on_rights_event(event: PublishedEvent) -> None:
 
 def on_partner_event(event: PublishedEvent) -> None:
     """A partner operation that gave up (DEV-226), or was still in flight when a person switched
-    its partner off (DEV-607), becomes work for the clinic that asked (GHE-13 T-55), so it is
+    its partner off (DEV-854), becomes work for the clinic that asked (GHE-13 T-55), so it is
     tracked and someone can claim it; a final answer, from the partner or settled by a person,
     closes it."""
     ref = str(event.payload.get("operation_ref", ""))

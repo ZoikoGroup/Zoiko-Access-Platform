@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (pytest fixtures imported from another test file are named as arguments)
-"""GHE-18 C-04 (DEV-647): when a workflow step runs over its time, the person named as its owner
+"""GHE-18 C-04 (DEV-890): when a workflow step runs over its time, the person named as its owner
 is emailed straight away, by an approved message that names the clinic and the date and nothing
 about the patient. The email never closes the escalation: only a person saying a human was reached
 does (WF-08). Without a confirmed address the staff app alone shows it, and the audit says so."""
@@ -92,7 +92,7 @@ def test_the_email_wording_is_the_approved_template(p):
     assert "overdue since" in body and json.dumps(body)               # fixed wording, plain text
 
 
-# ------------------------------------------------------------------ WF-T42 (DEV-648)
+# ------------------------------------------------------------------ WF-T42 (DEV-891)
 def reroute(p):
     from modules.orchestration import api as orchestration
     with tenant_transaction(p.clinic.ctx):

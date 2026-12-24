@@ -4,6 +4,8 @@ permit.
 This is the ONLY module other domain modules may import from `modules.ai`.
 """
 
+from . import assist
+from .assist import ASSIST
 from .permits import (
     FORBIDDEN_TOOLS,
     advance,
@@ -19,9 +21,11 @@ from .redact import redact
 from .runs import decide, digest, feature_digests, register_provider, run
 
 __all__ = [
+    "ASSIST",
     "FORBIDDEN_TOOLS",
     "REPLY_DRAFT",
     "advance",
+    "assist",
     "check_permit",
     "create_permit",
     "decide",

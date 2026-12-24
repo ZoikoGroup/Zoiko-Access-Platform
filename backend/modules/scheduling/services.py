@@ -34,6 +34,7 @@ from .models import (
     PATIENT_CANCEL_REASONS,
     Attendance,
     Booking,
+    BookingEventSource,
     BookingStatus,
     Slot,
     SlotStatus,
@@ -338,6 +339,13 @@ def booking_dict(booking: Booking) -> dict[str, Any]:
         "cancel_reason": booking.cancel_reason,
         "pending_change": booking.pending_change,
         "attendance_at": booking.attendance_at.isoformat() if booking.attendance_at else None,
+        "running_late_minutes": booking.running_late_minutes,
+        "running_late_at": (booking.running_late_at.isoformat()
+                            if booking.running_late_at else None),
+        "checked_in_at": booking.checked_in_at.isoformat() if booking.checked_in_at else None,
+        "clinic_delay_minutes": booking.clinic_delay_minutes,
+        "clinic_delay_at": (booking.clinic_delay_at.isoformat()
+                            if booking.clinic_delay_at else None),
     }
 
 
@@ -825,6 +833,173 @@ def mark_attendance(
              aggregate_ref=booking.public_id,
              payload={"booking_ref": booking.public_id, "status": booking.status,
                       "attendance": booking.attendance})
+        return booking_dict(booking)
+
+
+# "I'm running late" (DEV-895): the choices a patient has, in minutes; 0 takes it back.
+RUNNING_LATE_CHOICES = (0, 10, 20, 30, 45, 60)
+# When it may be said: from three hours before the start until an hour after it.
+RUNNING_LATE_FROM = dt.timedelta(hours=3)
+RUNNING_LATE_UNTIL = dt.timedelta(hours=1)
+
+
+def say_running_late(
+    *,
+    booking_ref: str,
+    minutes: int,
+    actor_public_id: str,
+    decision: policy.Decision,
+    clock: Clock | None = None,
+) -> dict[str, Any]:
+    """The patient (or a guardian, or the clinic taking a phone call) says they will be about
+    `minutes` late to a CONFIRMED appointment today; 0 takes it back. Only near the start time and
+    before the clinic has recorded whether they came. It changes nothing else: the time is kept,
+    and the clinic decides what to do. Saying the same thing again changes nothing."""
+    now = utc_now(clock)
+    if isinstance(minutes, bool) or minutes not in RUNNING_LATE_CHOICES:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["minutes"])
+    with transaction.atomic():
+        booking = _own_booking(booking_ref)
+        policy.check_receipt(
+            decision, actor_public_id=actor_public_id, operation=WRITE_BOOKING,
+            organization_public_id=booking.slot.organization_ref, subject_ref=booking.person_ref)
+        if decision.role_code not in PATIENT_SIDE_ROLES | CONFIRMING_ROLES:
+            raise ZoikoError(ErrorCode.POLICY_DENIED)
+        starts = booking.slot.starts_at
+        if (booking.status != BookingStatus.CONFIRMED or booking.attendance
+                or not starts - RUNNING_LATE_FROM <= now <= starts + RUNNING_LATE_UNTIL):
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)   # not confirmed, decided, or not now
+        wanted = minutes or None
+        if booking.running_late_minutes == wanted:
+            return booking_dict(booking)                    # repeating is harmless
+        booking.running_late_minutes = wanted
+        booking.running_late_at = now if wanted else None
+        booking.entity_version += 1
+        booking.save(update_fields=["running_late_minutes", "running_late_at",
+                                    "entity_version", "updated_at"])
+        step = "running_late" if wanted else "running_late_off"
+        _audit(actor_public_id, f"booking.{step}", "booking", booking.public_id)
+        log_event(booking, step, state_from=booking.status, state_to=booking.status,
+                  source=side_of(decision.role_code), actor_ref=actor_public_id, clock=clock)
+        return booking_dict(booking)
+
+
+# DEV-902: "I'm running behind" from the doctor: the choices in minutes; 0 says on time again.
+DOCTOR_DELAY_CHOICES = (0, 10, 20, 30, 45, 60, 90)
+# Which appointments it reaches: the doctor's confirmed ones not yet marked, from an hour ago
+# to the end of that place's day.
+DOCTOR_DELAY_SINCE = dt.timedelta(hours=1)
+
+
+def doctor_day_bookings(*, provider_ref: str, clock: Clock | None = None) -> list[dict[str, Any]]:
+    """The doctor's confirmed appointments still to see today (in each place's own time zone)."""
+    return [booking_dict(b) for b in _doctor_day(provider_ref, utc_now(clock))]
+
+
+def _doctor_day(provider_ref: str, now: dt.datetime) -> list[Booking]:
+    rows = (Booking.objects.select_related("slot")
+            .filter(slot__provider_ref=provider_ref, status=BookingStatus.CONFIRMED,
+                    attendance="", slot__starts_at__gte=now - DOCTOR_DELAY_SINCE,
+                    slot__starts_at__lt=now + dt.timedelta(hours=24), **_scope())
+            .order_by("slot__starts_at"))
+    out = []
+    for b in rows:
+        zone = ZoneInfo(b.slot.local_zone)
+        if b.slot.starts_at.astimezone(zone).date() == now.astimezone(zone).date():
+            out.append(b)
+    return out
+
+
+def say_doctor_behind(
+    *,
+    provider_ref: str,
+    minutes: int,
+    booking_refs: list[str],
+    actor_public_id: str,
+    clock: Clock | None = None,
+) -> list[dict[str, Any]]:
+    """The doctor says they are running about `minutes` behind (0: on time again). It goes on each
+    of their appointments still to see today among `booking_refs` (the ones they may see). Times
+    are kept: patients are told, and the clinic decides anything more. Patients are told only
+    when the delay grows, so a doctor catching up sends nothing; the same again changes nothing."""
+    now = utc_now(clock)
+    if isinstance(minutes, bool) or minutes not in DOCTOR_DELAY_CHOICES:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["minutes"])
+    wanted = minutes or None
+    allowed = set(booking_refs)
+    changed = []
+    with transaction.atomic():
+        for booking in _doctor_day(provider_ref, now):
+            if booking.public_id not in allowed or booking.clinic_delay_minutes == wanted:
+                continue
+            grew = (wanted or 0) > (booking.clinic_delay_minutes or 0)
+            booking.clinic_delay_minutes = wanted
+            booking.clinic_delay_at = now if wanted else None
+            booking.entity_version += 1
+            booking.save(update_fields=["clinic_delay_minutes", "clinic_delay_at",
+                                        "entity_version", "updated_at"])
+            step = "clinic_delay" if wanted else "clinic_delay_off"
+            _audit(actor_public_id, f"booking.{step}", "booking", booking.public_id)
+            log_event(booking, step, state_from=booking.status, state_to=booking.status,
+                      source=BookingEventSource.CLINIC.value, actor_ref=actor_public_id,
+                      clock=clock)
+            if grew:
+                _event("booking.delayed.v1", booking, actor_ref=actor_public_id, side="clinic")
+            changed.append(booking_dict(booking))
+    return changed
+
+
+# DEV-901: "I'm here" from the desk QR, from an hour before the start until an hour after.
+CHECK_IN_FROM = dt.timedelta(hours=1)
+CHECK_IN_UNTIL = dt.timedelta(hours=1)
+
+
+def check_in_candidates(
+    *, person_refs: list[str], location_ref: str, clock: Clock | None = None
+) -> list[dict[str, Any]]:
+    """These people's confirmed appointments at this place that may be checked in now."""
+    now = utc_now(clock)
+    rows = (Booking.objects.select_related("slot")
+            .filter(person_ref__in=person_refs, status=BookingStatus.CONFIRMED,
+                    attendance="", slot__location_ref=location_ref,
+                    slot__starts_at__gte=now - CHECK_IN_UNTIL,
+                    slot__starts_at__lte=now + CHECK_IN_FROM, **_scope())
+            .order_by("slot__starts_at"))
+    return [booking_dict(b) for b in rows]
+
+
+def check_in(
+    *,
+    booking_ref: str,
+    location_ref: str,
+    actor_public_id: str,
+    decision: policy.Decision,
+    clock: Clock | None = None,
+) -> dict[str, Any]:
+    """The patient (or a guardian) at the front desk says "I'm here" for a CONFIRMED appointment at
+    this place, near its time. It records that they checked in; it is not attendance, which
+    reception still records. Saying it again changes nothing."""
+    now = utc_now(clock)
+    with transaction.atomic():
+        booking = _own_booking(booking_ref)
+        policy.check_receipt(
+            decision, actor_public_id=actor_public_id, operation=WRITE_BOOKING,
+            organization_public_id=booking.slot.organization_ref, subject_ref=booking.person_ref)
+        if decision.role_code not in PATIENT_SIDE_ROLES:
+            raise ZoikoError(ErrorCode.POLICY_DENIED)
+        starts = booking.slot.starts_at
+        if (booking.status != BookingStatus.CONFIRMED or booking.attendance
+                or booking.slot.location_ref != location_ref
+                or not starts - CHECK_IN_FROM <= now <= starts + CHECK_IN_UNTIL):
+            raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+        if booking.checked_in_at is not None:
+            return booking_dict(booking)                    # repeating is harmless
+        booking.checked_in_at = now
+        booking.entity_version += 1
+        booking.save(update_fields=["checked_in_at", "entity_version", "updated_at"])
+        _audit(actor_public_id, "booking.checked_in", "booking", booking.public_id)
+        log_event(booking, "checked_in", state_from=booking.status, state_to=booking.status,
+                  source=side_of(decision.role_code), actor_ref=actor_public_id, clock=clock)
         return booking_dict(booking)
 
 

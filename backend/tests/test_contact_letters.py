@@ -1,4 +1,4 @@
-"""GHE-16 TC39 (DEV-620): what the clinic can do for a patient the app cannot reach, without an
+"""GHE-16 TC39 (DEV-867): what the clinic can do for a patient the app cannot reach, without an
 outside supplier.
 
   * A printable letter for a "contact this patient another way" task, in Zoiko's fixed wording, in

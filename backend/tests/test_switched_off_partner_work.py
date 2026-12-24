@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (pytest fixtures imported from another test module are named as arguments)
-"""T-55 (DEV-607): when a person switches a partner off, what it still had in flight stays tracked
+"""T-55 (DEV-854): when a person switches a partner off, what it still had in flight stays tracked
 and assigned. Each held operation is marked once, says so in its history, and becomes "Settle a
 partner operation" work for the clinic. Someone may settle it by hand (never claiming it was the
 partner's word); a settled one is final, so it is never sent if the partner comes back."""

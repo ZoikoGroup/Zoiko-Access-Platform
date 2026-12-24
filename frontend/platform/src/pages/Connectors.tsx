@@ -123,7 +123,7 @@ const USE_CASES: { key: string; text: MessageKey }[] = [
   { key: "homecare_referral", text: "plat.connectors.ucHomecare" },
 ];
 
-/** T-44 (DEV-611): what this certification covers. */
+/** T-44 (DEV-858): what this certification covers. */
 function ScopeLine({ cert }: { cert: ConnectorCert }) {
   if (!cert.scoped) return <p><Pill kind="warn">{t("plat.connectors.noScope")}</Pill></p>;
   const uses = (cert.use_cases ?? []).map((u) => { const f = USE_CASES.find((x) => x.key === u); return f ? t(f.text) : u; });
@@ -183,7 +183,7 @@ const REASON: Record<string, MessageKey> = {
   idempotence_lost: "plat.connectors.whyIdem",
 };
 
-/** T-48 (DEV-612): what a change since the last live version means, before anyone enrols it. */
+/** T-48 (DEV-859): what a change since the last live version means, before anyone enrols it. */
 function ChangeLine({ change }: { change: Compatibility }) {
   const why = change.reasons.map((r) => (REASON[r] ? t(REASON[r]) : r)).join(", ");
   if (!change.ok) return <p><Pill kind="bad">{t("plat.connectors.compatFailed", { problems: change.problems.join(", ") })}</Pill></p>;

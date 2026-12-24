@@ -1,4 +1,4 @@
-"""`migrate`, refusing a backwards step outside development (GHE-20 F-06, DEV-618).
+"""`migrate`, refusing a backwards step outside development (GHE-20 F-06, DEV-865).
 
 F-06: "Code rollback would delete required data -> Destructive rollback prohibited; restore
 compatibility instead." Migrations here may only add (test_contracts.py, DEV-212), so rolling the

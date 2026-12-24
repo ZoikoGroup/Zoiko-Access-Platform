@@ -196,7 +196,7 @@ jobs:
       - name: Run the robots
         working-directory: frontend/e2e
         run: npx playwright test
-      - name: Keep the robots' report (the release gate reads its accessibility scans, DEV-626)
+      - name: Keep the robots' report (the release gate reads its accessibility scans, DEV-871)
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -351,7 +351,7 @@ jobs:
   # messages use, checked by the official HL7 FHIR validator against the pinned UK Core package
   # (fhir.r4.ukcore.stu2 2.0.2). Zoiko's own checker holds only the rules we are sure of; this
   # proves what it lets through is real UK Core, and that every broken example it holds is refused
-  # by the profile too (DEV-602, T-25). Terminology is not checked (no NHS server here).
+  # by the profile too (DEV-849, T-25). Terminology is not checked (no NHS server here).
   ukcore:
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AVAILABLE, directionOf, language, setLanguage, t } from "./i18n";
 
-/** The on-screen language choice (GHE-16 TC35, DEV-628). It is remembered in this browser only.
+/** The on-screen language choice (GHE-16 TC35, DEV-873). It is remembered in this browser only.
  *  Each language is named in its own words and script. Choosing one reloads the page so every
  *  screen is drawn again in that language and direction. While only English is approved (DEV-402)
  *  the list has one entry and says so. */

@@ -69,7 +69,9 @@ function Send({ partners, patients, onDone }: { partners: { id: string; name: st
 function Row({ r, onDone }: { r: ExchangeRequest; onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const state = STATE[r.state];
+  // DEV-900: in the partner's list but not yet accepted ("delivered" is not "accepted").
+  const state = r.state === "requested" && r.received_at
+    ? { textKey: "ops.pr.stateReceived" as const, kind: "info" as const } : STATE[r.state];
   async function cancel() {
     setBusy(true); setError("");
     try { await cancelExchangeRequest(r.id); await onDone(); }
@@ -142,7 +144,7 @@ export function PartnerRequests() {
   );
 }
 
-/** T-39 (DEV-610): stop, or start again, working with one partner. Open requests go on hold for their sender. */
+/** T-39 (DEV-857): stop, or start again, working with one partner. Open requests go on hold for their sender. */
 function Connection({ p, canAct, onDone }: { p: ExchangePartner; canAct: boolean; onDone: () => Promise<void> }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");

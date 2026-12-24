@@ -2,7 +2,7 @@
 (GHE-13 T-03, DEV-168). A test then checks that the API still serves each one: adding to the API
 passes, removing or changing a call an app uses fails.
 
-It also writes backend/api/consumer_fields.json (DEV-598): for each GET call whose answer an app
+It also writes backend/api/consumer_fields.json (DEV-847): for each GET call whose answer an app
 types, the top-level fields that type says are always there (a field marked "?" is optional and
 left out). A test reads those routes and fails if a field an app relies on has gone.
 

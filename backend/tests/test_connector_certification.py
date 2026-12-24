@@ -40,7 +40,7 @@ def world():
     return w
 
 
-# T-44 (DEV-611): what a certification covers; enrolling with it, unless a test says otherwise.
+# T-44 (DEV-858): what a certification covers; enrolling with it, unless a test says otherwise.
 SCOPE = {"regions": ["GB"], "use_cases": ["booking", "lab_order"], "contract_ref": "MSA-2026-001"}
 
 

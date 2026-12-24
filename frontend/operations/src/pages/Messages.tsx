@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { t } from "@shared/i18n";
 import { OlderButton, usePagedList } from "@shared/paging";
-import { closeMessageThread, downloadMessageEvidence, draftMessageReply, EVIDENCE_REASONS, type EvidenceReason, getMessageThread, getPatients, listMessageThreadsPage, replyMessageThread, type ListFilter, type Staff, downloadMessageAttachment } from "../api";
+import { assistMessage, type AssistSuggestion, closeMessageThread, downloadMessageEvidence, draftMessageReply, EVIDENCE_REASONS, type EvidenceReason, getMessageThread, getPatients, listMessageThreadsPage, replyMessageThread, type ListFilter, type Staff, downloadMessageAttachment } from "../api";
 import { FilterBar } from "../FilterBar";
 import { allRows, saveCsv } from "../listCsv";
 import { AttachPicker, AttachmentLinks, toPayloads } from "@shared/Attachments";
@@ -46,6 +46,28 @@ function Evidence({ id }: { id: string }) {
   );
 }
 
+/** DEV-892: the Messages helper's suggestion. Nothing here changes a booking, a bill or a message:
+ *  "Use this draft" only fills the reply box, and staff send it themselves. */
+function Suggestion({ s, onUse, onDismiss }: { s: AssistSuggestion; onUse: (draft: string) => void; onDismiss: () => void }) {
+  return (
+    <section aria-labelledby="assist-title" style={{ marginTop: 12, padding: "10px 12px", border: "1px solid var(--line)", borderRadius: 10 }}>
+      <h3 id="assist-title" style={{ margin: "0 0 6px", fontSize: 15 }}>{t("ops.assist.title")}</h3>
+      {s.urgent && <div className="error" role="alert">{t("ops.assist.urgent")}</div>}
+      <div>{t("ops.assist.about", { category: t(`ops.assist.category.${s.category}`) })}</div>
+      <div><b>{t("ops.assist.step", { action: t(`ops.assist.action.${s.action}`) })}</b></div>
+      {s.time && <div>{t("ops.assist.time", { when: when(s.time.starts_at) })}</div>}
+      <div>{t("ops.assist.why", { reason: s.reason })}</div>
+      <small>{t("ops.assist.facts", { upcoming: s.facts.upcoming, free: s.facts.free_times, bills: s.facts.open_bills })}</small>
+      <div style={{ whiteSpace: "pre-wrap", margin: "8px 0", padding: 8, background: "var(--bg)", borderRadius: 8 }}>{s.draft}</div>
+      <small>{t("ops.assist.notice")}</small>
+      <div style={{ marginTop: 6 }}>
+        <button className="btn" type="button" onClick={() => onUse(s.draft)}>{t("ops.assist.use")}</button>{" "}
+        <button className="btn ghost" type="button" onClick={onDismiss}>{t("ops.assist.dismiss")}</button>
+      </div>
+    </section>
+  );
+}
+
 function Conversation({ id, onChanged, admin }: { id: string; onChanged: () => Promise<void>; admin: boolean }) {
   const [view, setView] = useState<ThreadView | null>(null);
   const [text, setText] = useState("");
@@ -53,6 +75,17 @@ function Conversation({ id, onChanged, admin }: { id: string; onChanged: () => P
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [drafted, setDrafted] = useState(false);
+  const [suggested, setSuggested] = useState<AssistSuggestion | null>(null);
+  const [assistNote, setAssistNote] = useState("");
+
+  async function assist() {
+    setBusy(true); setError(""); setAssistNote(""); setSuggested(null);
+    try {
+      const got = await assistMessage(id);
+      if (got.suggestion) setSuggested(got.suggestion); else setAssistNote(t("ops.assist.none"));
+    } catch { setAssistNote(t("ops.assist.unavailable")); }
+    finally { setBusy(false); }
+  }
 
   async function draft() {
     setBusy(true); setError("");
@@ -98,11 +131,15 @@ function Conversation({ id, onChanged, admin }: { id: string; onChanged: () => P
           <textarea value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} aria-label={t("ops.messages.yourReplyAria")}
             placeholder={t("ops.messages.writeReplyPlaceholder")} style={{ minHeight: 80, padding: "9px 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)" }} />
           {drafted && <small>{t("ops.messages.draftNotice")}</small>}
+          {suggested && <Suggestion s={suggested} onDismiss={() => setSuggested(null)}
+            onUse={(d) => { setText(d); setDrafted(true); setSuggested(null); }} />}
+          {assistNote && <div role="status">{assistNote}</div>}
           <AttachPicker files={picked} onChange={setPicked} disabled={busy} />
           {error && <div className="error" role="alert">{error}</div>}
           <div>
             <button className="btn" type="submit" disabled={busy || !text.trim()}>{busy ? t("ops.messages.sending") : t("ops.messages.sendReply")}</button>{" "}
-            <button className="btn ghost" type="button" disabled={busy} onClick={() => void draft()}>{t("ops.messages.suggestDraft")}</button>
+            <button className="btn ghost" type="button" disabled={busy} onClick={() => void draft()}>{t("ops.messages.suggestDraft")}</button>{" "}
+            <button className="btn ghost" type="button" disabled={busy} onClick={() => void assist()}>{t("ops.assist.button")}</button>
           </div>
         </form>
       )}

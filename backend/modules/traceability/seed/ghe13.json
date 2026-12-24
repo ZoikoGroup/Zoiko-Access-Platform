@@ -292,8 +292,8 @@
   "req_id": "T-37",
   "group": "Idempotency and consistency",
   "title": "Out-of-order old event never regresses source version or overrides clinical correction.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: a late event cannot move a workflow backwards. There are no source versions or corrections."
+  "status": "met",
+  "evidence": "test_orchestration.py: a late event cannot move a workflow backwards. A lab result keeps the time the lab issued it (the FHIR report's `issued`, which must carry a time zone); a correction issued at or before the version on file changes nothing, is audited (`exchange.result_older_version`) and is held in the clinic's quarantine for a person, never filed, so a late older correction never overrides a newer clinical correction. A later correction still applies, and an original arriving after its correction changes nothing (test_exchange.py, DEV-839 of 10 December)."
  },
  {
   "source": "GHE-13",
@@ -396,8 +396,8 @@
   "req_id": "T-50",
   "group": "Observability, incident and offboarding",
   "title": "Global logs, support tickets and metric labels reveal no patient identifiers or clinical data.",
-  "status": "partly",
-  "evidence": "test_metrics.py: metric labels are route patterns only. Logs record error type and place, never messages. Support tickets do not exist."
+  "status": "met",
+  "evidence": "Metric labels are route patterns only (test_metrics.py). Logs record error type and place, never messages, and a log line that carries clinical content is scrubbed and raised as a privacy incident (test_log_redaction.py, DEV-819). Zoiko has no ticket system: support works from the platform screens, and a test plants invented patient details in a clinic and reads every platform screen as each kind of Zoiko staff, checking every answer and log line shows none of them; a new platform screen is swept automatically (test_support_sweep.py, DEV-846)."
  },
  {
   "source": "GHE-13",
@@ -412,8 +412,8 @@
   "req_id": "T-52",
   "group": "Observability, incident and offboarding",
   "title": "Spoofed source or forged source-review attestation is rejected and alerted.",
-  "status": "partly",
-  "evidence": "A forged or unknown signature is refused (test_partner_events.py). Five wrong signatures for one real key within a minute also open one platform incident that names the key and holds no message; a key that does not exist counts for nothing, so guessing cannot flood the log (test_partner_forgery.py, DEV-599). A forged source-review attestation is not modelled."
+  "status": "met",
+  "evidence": "A forged or unknown signature is refused (test_partner_events.py). Five wrong signatures for one real key within a minute also open one platform incident that names the key and holds no message; a key that does not exist counts for nothing, so guessing cannot flood the log (test_forged_signatures.py, DEV-502). Partners send no review attestations; a review attestation is made only for the signed-in reviewer and signed with a key outside the database, so one forged into the history is caught as unsigned, the workflow is frozen, and the history check opens a safety incident (test_review_signature.py, DEV-821)."
  },
  {
   "source": "GHE-13",
@@ -453,7 +453,7 @@
   "group": "Clinical safety and user-facing claims",
   "title": "Patient status distinguishes received / accepted / in progress / clinician reviewed / handoff accepted.",
   "status": "met",
-  "evidence": "A request between a clinic and a partner moves through requested, accepted, in progress, result available and reviewed by a clinician as separate states, and delivery is never treated as review. The clinic, its doctors, the partner and now the patient (in the patient app) each see the status in words that do not overstate it: a ready result is described as not yet reviewed (test_exchange.py, browser robot 21). After the review, a doctor may hand the follow-up to a named colleague, who accepts it; the patient sees \"follow-up accepted by\" only once it is accepted, and an unaccepted hand-off goes to the clinic administrator after 24 hours (DEV-615, test_result_handoff.py)."
+  "evidence": "A request between a clinic and a partner moves through requested, accepted, in progress, result available and reviewed by a clinician as separate states, and delivery is never treated as review. The clinic, its doctors, the partner and now the patient (in the patient app) each see the status in words that do not overstate it: a ready result is described as not yet reviewed (test_exchange.py, browser robot 21). After the review, a doctor may hand the follow-up to a named colleague, who accepts it; the patient sees \"follow-up accepted by\" only once it is accepted, and an unaccepted hand-off goes to the clinic administrator after 24 hours (DEV-862, test_result_handoff.py)."
  },
  {
   "source": "GHE-13",

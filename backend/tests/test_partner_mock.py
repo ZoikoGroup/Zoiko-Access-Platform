@@ -1,4 +1,4 @@
-"""GHE-13 T-42 (DEV-627): the partner mock server produces signature, timeout, duplicate and
+"""GHE-13 T-42 (DEV-872): the partner mock server produces signature, timeout, duplicate and
 mismatch cases reproducibly, and signs and checks exactly as Zoiko does."""
 import hashlib
 import hmac

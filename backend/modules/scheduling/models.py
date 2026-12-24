@@ -87,6 +87,17 @@ class Booking(CellScopedModel):
     attendance = models.CharField(max_length=16, choices=Attendance.choices, blank=True, default="")
     attendance_by_ref = models.CharField(max_length=22, blank=True, default="")
     attendance_at = models.DateTimeField(null=True, blank=True)
+    # "I'm running late" (DEV-895): about how many minutes late the patient said they will be, and
+    # when, for the clinic's Today board. Null when nobody said, or after it was taken back.
+    running_late_minutes = models.PositiveSmallIntegerField(null=True, blank=True)
+    running_late_at = models.DateTimeField(null=True, blank=True)
+    # DEV-901: the patient scanned the desk QR and said "I'm here". Not attendance: reception
+    # still records whether they came.
+    checked_in_at = models.DateTimeField(null=True, blank=True)
+    # DEV-902: the doctor said they are running about this many minutes behind today, and when.
+    # Null when they did not, or once they said they are on time again.
+    clinic_delay_minutes = models.PositiveSmallIntegerField(null=True, blank=True)
+    clinic_delay_at = models.DateTimeField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         indexes = [

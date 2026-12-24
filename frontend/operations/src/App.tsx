@@ -12,6 +12,7 @@ import { useLoad } from "./useLoad";
 import { Compliance } from "./pages/Compliance";
 import { AuditTrail } from "./pages/AuditTrail";
 import { Appointments } from "./pages/Appointments";
+import { Today } from "./pages/Today";
 import { Dashboard } from "./pages/Dashboard";
 import { Organizations, Patients } from "./pages/Lists";
 import { Planned } from "./pages/Planned";
@@ -51,7 +52,7 @@ const PATHS: PathTable<PageId> = {
   base: "/portal/hospital",
   home: "dashboard",
   pages: {
-    dashboard: "", workflows: "worklist", appointments: "appointments", referrals: "referrals",
+    dashboard: "", today: "today", workflows: "worklist", appointments: "appointments", referrals: "referrals",
     exchange: "diagnostics", claims: "claims", insurance: "eligibility", reports: "reports",
     messages: "messages", team: "team", integrations: "integrations", audit: "audit",
     patients: "patients", matches: "duplicates", providers: "providers", organizations: "organizations",
@@ -121,6 +122,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   else if (item.capability && off.includes(item.capability) && !item.windDown) body = <SwitchedOff label={item.label} />;
   else if (page === "services") body = <Services staff={staff} />;
   else if (page === "appointments") body = <Appointments staff={staff} windDown={off.includes("booking")} />;
+  else if (page === "today") body = <Today windDown={off.includes("booking")} />;
   else if (page === "patients") body = <Patients key={patientQuery} initialSearch={patientQuery} />;
   else if (page === "organizations") body = <Organizations />;
   else if (page === "team") body = <Team />;

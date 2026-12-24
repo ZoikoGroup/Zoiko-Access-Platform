@@ -86,7 +86,7 @@ class SafetyTestRun(CellScopedModel):
     total_tests = models.PositiveIntegerField(default=0)
     report_digest = models.CharField(max_length=64)          # sha256 of the test report file
     recorded_by_ref = models.CharField(max_length=40)
-    # "safety" (pytest, DEV-490) or "accessibility" (the WCAG 2.2 AA browser robot, H-06, DEV-626)
+    # "safety" (pytest, DEV-490) or "accessibility" (the WCAG 2.2 AA browser robot, H-06, DEV-871)
     kind = models.CharField(max_length=16, default="safety")
 
     class Meta(CellScopedModel.Meta):

@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
-"""GHE-18 AT-05 (DEV-634, DEV-641): where a clinic enforces credentials, a doctor whose
+"""GHE-18 AT-05 (DEV-877, DEV-884): where a clinic enforces credentials, a doctor whose
 registration has expired, or is limited to a UK nation other than the clinic's, cannot accept a
 hand-off. Nations come from a fixed list of four, by code."""
 import datetime as dt
@@ -58,7 +58,7 @@ def test_an_expired_registration_blocks_the_handoff(exchange_world):
     refused = clinic.post("clinician/handoffs",
                           {"person": clinic.person, "to": clinic.doc2,
                            "note": "Needs follow-up next week"}, subject="doc")
-    assert refused.status_code == 422 and body(refused)["fields"] == ["to"]     # DEV-605
+    assert refused.status_code == 422 and body(refused)["fields"] == ["to"]     # DEV-852
     registration(clinic, clinic.doc2, days=100)
     assert clinic.post(offered(clinic), {}, subject="doc2").status_code == 200
 

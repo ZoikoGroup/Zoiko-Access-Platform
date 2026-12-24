@@ -220,7 +220,7 @@ def change_listing(
     review / return: a clinic administrator who is NOT the one who asked reviews it, or sends it
     back with a reason. publish: a clinic administrator who did not ask publishes a reviewed
     service. suspend: a clinic administrator withdraws a listing with a reason; restart makes it
-    a draft again. A suspension `for_safety` (GHE-18 C-10, DEV-643) holds the restart until Zoiko's
+    a draft again. A suspension `for_safety` (GHE-18 C-10, DEV-886) holds the restart until Zoiko's
     clinical safety officer records a clearance (`clear_safety_hold`)."""
     if action not in _ACTIONS:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["action"])
@@ -277,7 +277,7 @@ def change_listing(
                 if state != ListingState.SUSPENDED:
                     raise ZoikoError(ErrorCode.CONFLICT_VERSION)
                 if row.safety_hold_at is not None and row.safety_cleared_at is None:
-                    # Unsafe until Zoiko's clinical safety officer says otherwise (DEV-643).
+                    # Unsafe until Zoiko's clinical safety officer says otherwise (DEV-886).
                     raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["safety_clearance"])
                 row.listing_state = ListingState.DRAFT
                 row.requested_by_ref = row.reviewed_by_ref = row.published_by_ref = ""
@@ -289,7 +289,7 @@ def change_listing(
 
 
 def safety_holds() -> list[dict[str, Any]]:
-    """This customer's services suspended for safety and not yet cleared (DEV-643): what Zoiko's
+    """This customer's services suspended for safety and not yet cleared (DEV-886): what Zoiko's
     clinical safety officer has to look at. Service and reason only; never a patient."""
     ctx = require_context()
     rows = Service.objects.filter(

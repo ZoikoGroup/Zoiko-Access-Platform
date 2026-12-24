@@ -21,7 +21,7 @@ def run_all_tenants() -> int:
         ctx = trust.context_for(tenant["public_id"])
         with tenant_transaction(ctx):
             handled += recover_stuck()
-            handled += hold_switched_off()      # T-55 (DEV-607)
+            handled += hold_switched_off()      # T-55 (DEV-854)
         # send_due and reconcile_due manage their own short transactions: the partner is called
         # between them, never inside one. They need the tenant bound, not a transaction around.
         with bind_context(ctx):

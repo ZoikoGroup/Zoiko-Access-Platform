@@ -1,6 +1,6 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
 """A lab report that fails its pinned UK Core profile is held and creates no clinical state
-(GHE-13 T-25, DEV-602): through the real FHIR door, for an order that is really waiting for it.
+(GHE-13 T-25, DEV-849): through the real FHIR door, for an order that is really waiting for it.
 No result appears, the order does not move, nobody is alerted and no event is published; the held
 row names the profile package it failed. The same report, put right, is then filed."""
 import json

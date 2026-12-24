@@ -49,7 +49,7 @@ def add(world, subject="sam", **fields):
 
 def resolve(world, incident, subject="sam", note="Mail provider recovered", affected=("*",),
             **extra):
-    """Close it. A serious one must name who it affected first (G-10, DEV-646): everyone, unless a
+    """Close it. A serious one must name who it affected first (G-10, DEV-889): everyone, unless a
     test says otherwise (None: leave it as it is)."""
     if affected is not None:
         post(world, f"platform/incidents/{incident}/affected", {"affected": list(affected)},

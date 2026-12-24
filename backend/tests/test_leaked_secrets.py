@@ -1,4 +1,4 @@
-"""A secret caught by the log filter raises a security incident (GHE-20 B-05, DEV-625)."""
+"""A secret caught by the log filter raises a security incident (GHE-20 B-05, DEV-870)."""
 import json
 from typing import Any
 

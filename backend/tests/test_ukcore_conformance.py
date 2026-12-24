@@ -28,7 +28,7 @@ def test_names_are_unique_and_nothing_real_appears():
 
 
 def test_every_broken_example_is_held_by_zoiko_at_the_element_it_breaks():
-    """T-25 (DEV-602): each breaks one rule the published profile enforces; CI checks that the
+    """T-25 (DEV-849): each breaks one rule the published profile enforces; CI checks that the
     official validator refuses each one too, so Zoiko and the profile agree on what is refused."""
     broken = synthetic.nonconformance_samples()
     assert len({n for n, _, _ in broken}) == len(broken) >= 15

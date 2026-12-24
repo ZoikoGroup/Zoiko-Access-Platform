@@ -1,4 +1,4 @@
-"""A release waits until its build passed the accessibility robot (GHE-18 H-06, DEV-626).
+"""A release waits until its build passed the accessibility robot (GHE-18 H-06, DEV-871).
 
 H-06: "Monitoring dashboard inaccessible to keyboard-only operator -> WCAG 2.2 AA accessibility
 test fails release." Browser robot 10 scans every page of every app against the WCAG 2.2 AA rules

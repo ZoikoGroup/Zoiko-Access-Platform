@@ -168,7 +168,7 @@ def withdraw(control_ref: str, *, actor_ref: str, reason: object) -> dict[str, A
 
 
 def control_in_force(control_ref: str) -> bool:
-    """Is this risk control on the register and verified, not withdrawn (G-08, DEV-645)? An
+    """Is this risk control on the register and verified, not withdrawn (G-08, DEV-888)? An
     incident's hand-off may rest on it only while it is."""
     if not isinstance(control_ref, str) or not control_ref:
         return False

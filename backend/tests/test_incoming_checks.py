@@ -1,6 +1,6 @@
 # ruff: noqa: F811  (a pytest fixture imported from test_exchange is named as an argument)
 """What a partner's system sends is held when it cannot safely be used (DEV-592): a rating nobody
-understands (GHE-08 AT23; since DEV-622 delivered marked "priority could not be read"), a normal
+understands (GHE-08 AT23; since DEV-868 delivered marked "priority could not be read"), a normal
 range that cannot be compared with its value (AT44), one report number for two patients
 (GHE-13 T-27) and patient numbers from the wrong issuer (GHE-06 AT-11). And a strong match never
 overrides a "not the same" from the source (GHE-06 AT-10)."""
@@ -147,7 +147,7 @@ def test_an_unrated_result_is_delivered_as_not_rated_never_as_normal(world):
 
 @end_to_end
 def test_a_rating_nobody_understands_goes_to_the_doctor_marked_for_a_person(world):
-    """DEV-622 (GHE-08 AT23) replaces DEV-592's hold: the result reaches the doctor, with no
+    """DEV-868 (GHE-08 AT23) replaces DEV-843's hold: the result reaches the doctor, with no
     priority worked out from it, marked "priority could not be read"."""
     clinic, sender, request_id = order(world)
     r = _send_hl7(sender, undated(placer=request_id, obx=one_value("PANIC")), "in-panic-001")

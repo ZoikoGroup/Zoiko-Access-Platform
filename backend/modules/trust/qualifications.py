@@ -125,7 +125,7 @@ def add_qualification(
     number = _text(reference or "", "reference", 0, 64)
     limited_to = area or ""
     if limited_to not in ("", *Nation.values):
-        raise _bad("area")          # one of the four UK nations, by code (DEV-641)
+        raise _bad("area")          # one of the four UK nations, by code (DEV-884)
     if limited_to and kind != "registration":
         raise _bad("area")          # only a registration is limited to an area
     got, until = _date(obtained_on, "obtained_on"), _date(expires_on, "expires_on")
@@ -318,7 +318,7 @@ def registration_in_force(actor_ref: str, clock: Clock | None = None, nation: st
                           ) -> bool:
     """Does this doctor hold a professional registration an administrator CHECKED, not withdrawn
     and not expired today (DEV-378)? With `nation` (a site's UK nation, "" when not set), a
-    registration limited to another nation does not count there (DEV-634, DEV-641); one not limited
+    registration limited to another nation does not count there (DEV-877, DEV-884); one not limited
     counts everywhere. A limited one does not count at a site whose nation is not set."""
     from django.db.models import Q
 
@@ -357,7 +357,7 @@ def registration_expiring(actor_ref: str, days: int = 30, clock: Clock | None = 
 def credentials_allow(actor_ref: str, organization_ref: str, clock: Clock | None = None) -> bool:
     """Where the clinic enforces credentials (its "Doctors' privileges" switch, DEV-366), a doctor
     may review a result, decide a referral or accept a handoff only while their registration is in
-    force (DEV-378), and not limited to a UK nation other than the clinic's (DEV-634, DEV-641). A
+    force (DEV-378), and not limited to a UK nation other than the clinic's (DEV-877, DEV-884). A
     clinic that does not enforce works as before."""
     if not privileges_enforced(organization_ref):
         return True

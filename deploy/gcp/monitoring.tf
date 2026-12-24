@@ -72,3 +72,57 @@ resource "google_monitoring_alert_policy" "backup_errors" {
   }
   notification_channels = [google_monitoring_notification_channel.oncall.id]
 }
+
+# The API answering with server errors (DEV-894): more than 5 a minute for five minutes. A 5xx is
+# never a patient's fault, so even a few mean something is broken.
+resource "google_monitoring_alert_policy" "server_errors" {
+  display_name = "${local.name}: server errors"
+  combiner     = "OR"
+  conditions {
+    display_name = "Cloud Run answers 5xx"
+    condition_threshold {
+      filter = join(" AND ", [
+        "metric.type=\"run.googleapis.com/request_count\"",
+        "resource.type=\"cloud_run_revision\"",
+        "resource.label.service_name=\"${google_cloud_run_v2_service.web.name}\"",
+        "metric.label.response_code_class=\"5xx\"",
+      ])
+      comparison      = "COMPARISON_GT"
+      threshold_value = 5
+      duration        = "300s"
+      aggregations {
+        alignment_period     = "60s"
+        per_series_aligner   = "ALIGN_SUM"
+        cross_series_reducer = "REDUCE_SUM"
+      }
+    }
+  }
+  notification_channels = [google_monitoring_notification_channel.oncall.id]
+}
+
+# The worker (events, e-mail, texts, reminders, webhooks) runs every minute; when its runs fail,
+# patients stop being told things (DEV-894). Three failed runs in fifteen minutes.
+resource "google_monitoring_alert_policy" "worker_failing" {
+  display_name = "${local.name}: worker runs failing"
+  combiner     = "OR"
+  conditions {
+    display_name = "Worker job executions failed"
+    condition_threshold {
+      filter = join(" AND ", [
+        "metric.type=\"run.googleapis.com/job/completed_execution_count\"",
+        "resource.type=\"cloud_run_job\"",
+        "resource.label.job_name=\"${google_cloud_run_v2_job.worker.name}\"",
+        "metric.label.result=\"failed\"",
+      ])
+      comparison      = "COMPARISON_GT"
+      threshold_value = 2
+      duration        = "0s"
+      aggregations {
+        alignment_period     = "900s"
+        per_series_aligner   = "ALIGN_SUM"
+        cross_series_reducer = "REDUCE_SUM"
+      }
+    }
+  }
+  notification_channels = [google_monitoring_notification_channel.oncall.id]
+}

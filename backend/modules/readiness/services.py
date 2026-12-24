@@ -155,7 +155,7 @@ CLINICAL_SOURCE = "GHE-08"                  # the clinical safety specification 
 def _matrix_state() -> dict[str, Any]:
     """The requirements matrix must hold the clinical-safety requirements and every one of them
     must be met: one that is not built, or only partly built, blocks a country's authorisation
-    (GHE-12 WF-T60, DEV-190; partly too since DEV-640, a lead decision of 15 December 2026). An
+    (GHE-12 WF-T60, DEV-190; partly too since DEV-883, a lead decision of 15 December 2026). An
     empty matrix is not a clean one. A person still signs the clinical safety case (DEV-137)."""
     found = traceability.list_requirements(CLINICAL_SOURCE)["summary"].get(CLINICAL_SOURCE)
     if not found or found["total"] == 0:
@@ -210,7 +210,7 @@ def _incident_state() -> dict[str, Any]:
     a waiver). Zero incidents is clean."""
     sums = trust.serious_incident_summary()
     late = trust.followup_summary()["overdue"]      # AT54 (DEV-484): a late post-market follow-up
-    failed = trust.failed_requalifications()        # AT54 (DEV-619): a failed one not yet passed
+    failed = trust.failed_requalifications()        # AT54 (DEV-866): a failed one not yet passed
     ok = sums["serious"] == 0 and late == 0 and failed == 0
     if ok:
         why = "no serious incident open"
@@ -360,7 +360,7 @@ def evaluate_now(rel: Release, clock: Clock | None = None) -> dict[str, Any]:
     states = requirement_states(rel, clock)
     states.append(_hazard_state())
     states.append(safety_tests.state(rel))          # GHE-08 AT50 (DEV-490)
-    states.append(accessibility.state(rel))         # GHE-18 H-06 (DEV-626)
+    states.append(accessibility.state(rel))         # GHE-18 H-06 (DEV-871)
     states.append(_incident_state())
     states.append(_budget_state(rel, clock))
     states.append(_zoiko_two_step_state())

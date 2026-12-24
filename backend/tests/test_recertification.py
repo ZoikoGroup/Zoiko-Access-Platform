@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (pytest fixtures imported from test_connector_certification are named)
-"""T-48 (DEV-612): a material change to a partner's interface or authentication needs an
+"""T-48 (DEV-859): a material change to a partner's interface or authentication needs an
 automated compatibility check and recertification matched to its risk.
 
 A certification belongs to one interface version AND one way of authenticating: when the adapter

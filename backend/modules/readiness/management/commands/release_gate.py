@@ -14,7 +14,7 @@ The release must be for THIS cell (GHE-18 F-08), so an approval for one cell can
 yet: it passes only while the readiness tables do not exist, so it cannot be used again (DEV-634).
 The Terraform migration task runs this before `migrate`, and `scripts/check_iac.py` fails the build
 if a migration task does not.
-It also binds the record to where it runs (DEV-633, GHE-18 F-08): the release must be for THIS cell
+It also binds the record to where it runs (DEV-876, GHE-18 F-08): the release must be for THIS cell
 (ZOIKO_CELL_ID), its stored digest must still match its own release, build, cell, country and
 capabilities (a record changed after signing is refused), and when the deploy job passes the
 digest it signed (--digest) that must be the same digest.

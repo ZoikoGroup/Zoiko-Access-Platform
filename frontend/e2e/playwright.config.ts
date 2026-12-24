@@ -15,7 +15,7 @@ export default defineConfig({
   // passed (DEV-362): a long run on a busy machine has failed robots 05, 13 and 15 on timing alone.
   // On a developer's machine a failure stays a failure.
   retries: process.env.CI ? 1 : 0,
-  // In CI the JUnit report is kept: the deploy step records the accessibility scans from it (H-06, DEV-626).
+  // In CI the JUnit report is kept: the deploy step records the accessibility scans from it (H-06, DEV-871).
   reporter: process.env.CI ? [["list"], ["github"], ["junit", { outputFile: "test-results/junit.xml" }]] : [["list"]],
   outputDir: "./test-results",
   use: {

@@ -43,6 +43,7 @@ _KINDS = {
     "booking.rescheduled.v1": "booking_rescheduled",
     "booking.attendance.v1": "booking_attendance",
     "booking.reminder.v1": "booking_reminder",
+    "booking.delayed.v1": "booking_delayed",                       # DEV-902
 }
 
 
@@ -68,6 +69,7 @@ _EMAIL_HEADLINE = {
     "booking_cancelled": "An appointment was cancelled.",
     "booking_rescheduled": "An appointment was moved.",
     "booking_reminder": "You have an appointment coming up.",
+    "booking_delayed": "There is an update about an appointment today.",   # DEV-902
     "message_received": "You have a new message from your clinic.",
     "exchange_reviewed": "Your doctor reviewed a result.",
     "exchange_consent": "A request is waiting for your agreement.",
@@ -99,9 +101,11 @@ def _notify(*, template: str, values: dict[str, str] | None = None,
     return Notification.objects.create(title=title, body=body, **fields)
 
 
-def _email_the_patient(person_ref: str, kind: str, organization_ref: str = "") -> None:
+def _email_the_patient(person_ref: str, kind: str, organization_ref: str = "",
+                       link: str = "") -> None:
     """If this patient asked for emails, has a login of their own, and has confirmed their
-    address, queue one short email. Never for guardians, never to an unconfirmed address."""
+    address, queue one short email. Never for guardians, never to an unconfirmed address.
+    With `link` (DEV-898) the email and text open that appointment after sign-in."""
     if _deceased(person_ref):
         return
     headline = _EMAIL_HEADLINE.get(kind)
@@ -115,13 +119,18 @@ def _email_the_patient(person_ref: str, kind: str, organization_ref: str = "") -
     if not email_notices_enabled(actor_ref):
         return
     if emails_allowed():                      # TC01: the market is switched on
-        mail = queue_email(kind="patient_update", to_address=address, values={
-            "headline": headline, "app_url": str(settings.PATIENT_APP_URL)},
-            language=trust.preferred_language(person_public_id=person_ref))      # DEV-408
+        if link:
+            mail = queue_email(kind="appointment_update", to_address=address, values={
+                "headline": headline, "link": link},
+                language=trust.preferred_language(person_public_id=person_ref))
+        else:
+            mail = queue_email(kind="patient_update", to_address=address, values={
+                "headline": headline, "app_url": str(settings.PATIENT_APP_URL)},
+                language=trust.preferred_language(person_public_id=person_ref))  # DEV-408
         if kind in _ROUTINE:                  # TC30: a routine reminder waits out quiet hours
             mail.next_attempt_at = next_allowed_send(actor_ref, utc_now(), organization_ref)
             mail.save(update_fields=["next_attempt_at"])
-    _text_the_patient(person_ref, actor_ref, kind, organization_ref)
+    _text_the_patient(person_ref, actor_ref, kind, organization_ref, link)
 
 
 def _push_the_patient(person_ref: str, kind: str, organization_ref: str = "") -> None:
@@ -175,7 +184,8 @@ def _email_the_guardians(person_ref: str, kind: str, organization_ref: str = "")
 
 
 def _text_the_patient(
-        person_ref: str, actor_ref: str, kind: str, organization_ref: str = "") -> None:
+        person_ref: str, actor_ref: str, kind: str, organization_ref: str = "",
+        link: str = "") -> None:
     """If this patient also asked for texts and their own phone number is in international form,
     queue the generic "there is an update" text: never a care detail (DEV-194)."""
     if not texts_enabled(actor_ref):
@@ -189,8 +199,13 @@ def _text_the_patient(
     if not texts_allowed():
         return                                # DEV-228: this market is not switched on
     try:
-        text = queue_text(kind="patient_update", to_number=number, template="update",
-                          language=trust.preferred_language(person_public_id=person_ref))
+        language = trust.preferred_language(person_public_id=person_ref)
+        if link:
+            text = queue_text(kind="patient_update", to_number=number, template="appointment",
+                              values={"link": link}, language=language)
+        else:
+            text = queue_text(kind="patient_update", to_number=number, template="update",
+                              language=language)
     except ZoikoError:
         return                                # a number of the wrong shape: nothing is sent
     if kind in _ROUTINE:
@@ -206,6 +221,16 @@ def _another_way(person_ref: str, organization_ref: str, kind: str,
         return
     open_fallback(person_ref=person_ref, organization_ref=organization_ref, notice_kind=kind,
                   source_event_id=event.event_id)
+
+
+# DEV-898: messages about an appointment still to come carry a link that opens it after sign-in.
+_LINK_KINDS = frozenset(
+    {"booking_confirmed", "booking_rescheduled", "booking_reminder", "booking_delayed"})
+
+
+def appointment_link(booking_ref: str) -> str:
+    """The patient app address that opens this appointment once the patient has signed in."""
+    return f"{settings.PATIENT_APP_URL}/a/{scheduling.appointment_link_token(booking_ref)}"
 
 
 def _when(local_start: str) -> str:
@@ -233,6 +258,9 @@ def on_booking_event(event: PublishedEvent) -> None:
     if kind == "booking_reminder" and not consent.is_granted(
             str(booking["person_ref"]), REMINDER_PURPOSE):
         return                     # the patient said no to reminders (DEV-358): nothing at all
+    if kind == "booking_delayed" and (booking["status"] != "confirmed" or booking.get(
+            "attendance") or not booking.get("clinic_delay_minutes")):
+        return                     # DEV-902: seen, cancelled or back on time since: say nothing
     slot = booking["slot"]
     values = {
         "service": safe_name(catalog.get_service(slot["service_ref"])["name"], "the service"),
@@ -243,12 +271,17 @@ def on_booking_event(event: PublishedEvent) -> None:
     if kind == "booking_rescheduled":
         values["outcome"] = (" It is confirmed." if booking["status"] == "confirmed"
                              else " The clinic will confirm the new time.")
+    if kind == "booking_delayed":
+        values["minutes"] = str(booking["clinic_delay_minutes"])
     _notify(
         template=kind, values=values, person_ref=booking["person_ref"], kind=kind,
         booking_ref=booking["public_id"], source_event_id=event.event_id)
-    _email_the_patient(booking["person_ref"], kind, slot["organization_ref"])
+    link = (appointment_link(booking["public_id"]) if kind in _LINK_KINDS else "")
+    _email_the_patient(booking["person_ref"], kind, slot["organization_ref"], link)
     _email_the_guardians(booking["person_ref"], kind, slot["organization_ref"])
-    if event.payload.get("side") != "patient":   # they did it themselves: nothing to tell them
+    if event.payload.get("side") != "patient" and kind != "booking_delayed":
+        # Not for themselves (nothing to tell them), nor for a delay: by the time someone calls,
+        # the doctor may have caught up.
         _another_way(booking["person_ref"], slot["organization_ref"], kind, event)
 
 

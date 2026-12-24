@@ -86,7 +86,7 @@ _SIGNATURE = re.compile(r"^t=(?P<t>\d{9,12}),kid=(?P<kid>[A-Za-z0-9._-]{10,80})"
 
 @dataclass(frozen=True)
 class Signed:
-    """A partner's Zoiko-Signature header, read (API trace T-10, DEV-595)."""
+    """A partner's Zoiko-Signature header, read (API trace T-10, DEV-845)."""
 
     stamp: int
     key_id: str
@@ -103,7 +103,7 @@ class Signed:
 
 
 def audience() -> str:
-    """Who a partner's message must be for: this region's partner API (DEV-595)."""
+    """Who a partner's message must be for: this region's partner API (DEV-845)."""
     return f"zoiko:{settings.ZOIKO_CELL_ID}:partner"
 
 
@@ -143,7 +143,7 @@ def _secret_context(public_id: str) -> str:
     return f"integration:{public_id}:client-secret"
 
 
-# Senders of results (T-27, DEV-604/DEV-826): these must name the partner they speak for.
+# Senders of results (T-27, DEV-851/DEV-826): these must name the partner they speak for.
 RESULT_TYPES = ("partner.lab.", "partner.imaging.")
 
 
@@ -229,7 +229,7 @@ def create_client(
 ) -> dict[str, Any]:
     """Register a partner. It has NO secret yet (T-43): a Zoiko support person records the
     identity, legal and security checks first, then `issue_client_secret` shows the secret once.
-    `speaks_for`: the partner organisation whose results it sends (T-27, DEV-604)."""
+    `speaks_for`: the partner organisation whose results it sends (T-27, DEV-851)."""
     _managed(decision, actor_public_id, organization_ref)
     name = " ".join((label or "").split())
     if not 2 <= len(name) <= 80 or any(ord(ch) < 32 for ch in name):

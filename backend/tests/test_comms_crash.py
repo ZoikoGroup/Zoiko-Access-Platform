@@ -1,4 +1,4 @@
-"""GHE-16 TC41 (DEV-629): the communications worker crashes after the outbox write.
+"""GHE-16 TC41 (DEV-874): the communications worker crashes after the outbox write.
 
 A crash is simulated by an exception the worker does not catch (as a killed process would stop it
 mid-way), at each point between "the message is in the database" and "it is recorded as sent".

@@ -8,7 +8,7 @@
   POST auth/two-step/recovery-codes {code}           ten new recovery codes
   POST auth/two-step/recheck   {code}                before a risky action: a fresh session
   GET/POST staff/two-step-rule {required}            the administrator requires it for all staff
-  GET/POST staff/sso-rule {required}                 ... or requires outside sign-in (DEV-614)
+  GET/POST staff/sso-rule {required}                 ... or requires outside sign-in (DEV-861)
 
 A wrong password or code is a 422 naming the field (never a 401, so the app does not take it for
 an expired session), committed first so the wrong-attempt counter is kept. Every answer that holds
@@ -133,7 +133,7 @@ def staff_sso_rule(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
     it is in force (a provider is offered), and how many staff have no outside sign-in linked.
     POST {"required": bool} and/or {"domains": [str]}: the clinic administrator (R13) only. Turning
     it ON needs their own outside sign-in linked; either change is a risky act and re-asks for a
-    two-step code (DEV-614). `domains` are the customer's own email domains: staff organization
+    two-step code (DEV-861). `domains` are the customer's own email domains: staff organization
     sign-ins from anywhere else are refused (GHE-06 AT-06, DEV-674); an empty list allows any."""
     org = _staff_only(auth)
     if org is None:

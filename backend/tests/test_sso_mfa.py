@@ -1,6 +1,6 @@
-"""DEV-632: a provider can be set to require that the person used a second factor there. A sign-in
+"""DEV-875: a provider can be set to require that the person used a second factor there. A sign-in
 it says used only a password (or says nothing) is refused with the one sign-in failure, and the
-reason goes to the audit trail. Doctors are staff logins, so DEV-614's "staff must use outside
+reason goes to the audit trail. Doctors are staff logins, so DEV-861's "staff must use outside
 sign-in" rule already covers them; this adds that the outside sign-in itself was multi-factor."""
 import json
 

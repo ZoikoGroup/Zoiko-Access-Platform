@@ -11,7 +11,7 @@ urlpatterns: list[URLPattern | URLResolver] = [
     path("api/public/careiko/v1/", include("careiko.urls")),
 ]
 
-# Every API version, its state and successor (DEV-601). Then any other /api/public/<version>/ and
+# Every API version, its state and successor (DEV-848). Then any other /api/public/<version>/ and
 # /api/<version>/ answers safely and says which versions exist (GHE-13 T-05).
 urlpatterns.append(path("api/versions", api_version_list, name="api-versions"))
 urlpatterns.append(re_path(

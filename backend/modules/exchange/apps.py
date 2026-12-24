@@ -22,7 +22,7 @@ class ExchangeConfig(AppConfig):
         periodic.register("exchange.erase_expired", 3600.0, erase_expired_all)
         periodic.register("exchange.escalate_holds", 3600.0, escalate_holds_all)
         periodic.register("exchange.scan_attachments", 60.0, scan_attachments_all)
-        # An unreviewed critical result is chased (T-59, DEV-606); checked every 5 minutes.
+        # An unreviewed critical result is chased (T-59, DEV-853); checked every 5 minutes.
         periodic.register("exchange.chase_critical", 300.0, chase_critical_all)
         # ... and if still unreviewed an hour later, to the duty doctors and admins (DEV-829).
         periodic.register("exchange.escalate_critical", 300.0, escalate_critical_all)

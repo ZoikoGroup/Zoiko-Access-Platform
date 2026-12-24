@@ -553,6 +553,10 @@
   "GET /my/references": [
    "references"
   ],
+  "GET /nearby": [
+   "places",
+   "within_km"
+  ],
   "GET /notifications": [
    "notifications",
    "unread"

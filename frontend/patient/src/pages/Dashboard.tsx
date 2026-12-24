@@ -5,6 +5,7 @@ import { getServices, type Booking, type Me, type Notice, type Referral, type Se
 import type { PageId } from "../App";
 import { dateBlock, timeLabel, whenLabel } from "../format";
 import { Card, Icon, Pill, type PillKind } from "../ui";
+import { NearbyCard } from "./NearbyCard";
 
 // Keys only: the words are looked up when the screen is drawn, in the chosen language.
 const REFERRAL: Record<Referral["state"], { text: MessageKey; kind: PillKind }> = {
@@ -38,8 +39,9 @@ function HealthOverview({ goTo }: { goTo: (page: PageId) => void }) {
   );
 }
 
-export function Dashboard({ name, me, bookings, notices, referrals, goTo }: {
+export function Dashboard({ name, me, bookings, notices, referrals, goTo, onBook }: {
   name: string; me: Me; bookings: Booking[]; notices: Notice[]; referrals: Referral[]; goTo: (p: PageId) => void;
+  onBook: (serviceId: string) => void;     // open Find care on this service (DEV-893)
 }) {
   const [services, setServices] = useState<Service[]>([]);
   const [servicesFailed, setServicesFailed] = useState(false);
@@ -82,6 +84,8 @@ export function Dashboard({ name, me, bookings, notices, referrals, goTo }: {
           <span><b>{t("referrals.title")}</b><small>{t("dashboard.tile.referralsSub")}</small></span>
         </button>
       </div>
+
+      <NearbyCard onBook={onBook} />
 
       <div className="grid cols-2">
         <Card title={t("dashboard.upcoming")} action={<button className="btn ghost" onClick={() => goTo("appointments")}>{t("dashboard.viewAll")}</button>}>

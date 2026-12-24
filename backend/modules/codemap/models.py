@@ -55,7 +55,7 @@ class CodeMapping(CellScopedModel):
 
 class UnitRule(CellScopedModel):
     """The unit a test's values are filed in, and how a value sent in another unit is converted
-    (DEV-622, GHE-08 AT44). One row per test (a SNOMED CT concept) and unit as labs send it, listed
+    (DEV-868, GHE-08 AT44). One row per test (a SNOMED CT concept) and unit as labs send it, listed
     the first time that unit arrives, as "needs review". Regional support PROPOSES the unit the
     test is filed in and the factor (a value in `unit` times `factor` is the value in
     `target_unit`; 1 when they are the same); a DIFFERENT person, the clinical safety officer,

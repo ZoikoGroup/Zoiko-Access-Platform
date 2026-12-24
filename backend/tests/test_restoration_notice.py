@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (a pytest fixture imported from another test file is named as an argument)
-"""GHE-18 G-10 (DEV-646): when a serious incident closes, the customers and partners it affected
+"""GHE-18 G-10 (DEV-889): when a serious incident closes, the customers and partners it affected
 are told the service is restored.
 
 Support names who an open SEV-0 or SEV-1 incident affects (customers and partners, or everyone); it

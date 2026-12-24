@@ -37,7 +37,7 @@
   "group": "Verification",
   "title": "Provider license expired or scoped to wrong subregion blocks clinical handoff.",
   "status": "met",
-  "evidence": "Where a clinic enforces credentials, a hand-off cannot be accepted by a doctor whose registration has expired or is limited to a UK nation other than the site's. The site's nation and a registration's limit come from a fixed list of the four nations, and a limited registration does not count at a site whose nation is not set (DEV-634, DEV-641, test_registration_area.py; expired reviews DEV-564, test_safety_gaps.py). (updated 2026-12-15)"
+  "evidence": "Where a clinic enforces credentials, a hand-off cannot be accepted by a doctor whose registration has expired or is limited to a UK nation other than the site's. The site's nation and a registration's limit come from a fixed list of the four nations, and a limited registration does not count at a site whose nation is not set (DEV-877, DEV-884, test_registration_area.py; expired reviews DEV-564, test_safety_gaps.py). (updated 2026-12-15)"
  },
  {
   "source": "GHE-04",
@@ -173,7 +173,7 @@
   "group": "Verification",
   "title": "Any unapproved cross-cell payload movement is rejected and locally audited.",
   "status": "met",
-  "evidence": "Movement out of the region is refused (test_prohibitions.py, test_egress.py) and every refusal is audited in this cell: work for another cell (a token or transaction naming another cell) as a DENIED row in Zoiko's own record with the cell claimed and a count, written after the refused work is rolled back; a webhook to an unapproved address as a DENIED row in the customer's record with the endpoint, purpose and host only (DEV-635, test_refusal_audit.py, test_egress.py). (updated 2026-12-14)"
+  "evidence": "Movement out of the region is refused (test_prohibitions.py, test_egress.py) and every refusal is audited in this cell: work for another cell (a token or transaction naming another cell) as a DENIED row in Zoiko's own record with the cell claimed and a count, written after the refused work is rolled back; a webhook to an unapproved address as a DENIED row in the customer's record with the endpoint, purpose and host only (DEV-878, test_refusal_audit.py, test_egress.py). (updated 2026-12-14)"
  },
  {
   "source": "GHE-04",
@@ -197,7 +197,7 @@
   "group": "Verification",
   "title": "Unauthorized support impersonation and global superuser access rejected.",
   "status": "met",
-  "evidence": "Support is barred from patient data and messages (test_prohibitions.py, test_staff_api.py), and the booking rows it can read carry no patient record id or name (DEV-642). There is no act-as or log-in-as route (every URL is checked), and naming a patient in the acting-for header gains support, clinic staff or another patient nothing. There is no superuser: Django's auth and admin apps are not installed, and a database login that can skip row-level security stops the start (DEV-018, test_db_role.py; DEV-636, test_no_impersonation.py). (updated 2026-12-15)"
+  "evidence": "Support is barred from patient data and messages (test_prohibitions.py, test_staff_api.py), and the booking rows it can read carry no patient record id or name (DEV-885). There is no act-as or log-in-as route (every URL is checked), and naming a patient in the acting-for header gains support, clinic staff or another patient nothing. There is no superuser: Django's auth and admin apps are not installed, and a database login that can skip row-level security stops the start (DEV-018, test_db_role.py; DEV-879, test_no_impersonation.py). (updated 2026-12-15)"
  },
  {
   "source": "GHE-04",
@@ -213,7 +213,7 @@
   "group": "Verification",
   "title": "Missing partner contract or disabled gateway blocks service with correct user notice.",
   "status": "met",
-  "evidence": "A missing contract or a disabled gateway blocks the partner (DEV-401, DEV-230, DEV-229, DEV-611, test_partner_checklist.py, test_partner_pack_gate.py). Staff are told why: the booking-system answer names the reason (`down`, `not_certified` for no live certification with an approved contract in this country, or `market` for a pack that no longer allows it), and the staff Appointments screen shows it in plain words with what happens instead, confirming by hand (DEV-630, test_partner_pack_gate.py). A feature a pack does not switch on answers 403 JURISDICTION_INACTIVE, which every app shows as one plain-words notice (DEV-383)."
+  "evidence": "A missing contract or a disabled gateway blocks the partner (DEV-401, DEV-230, DEV-229, DEV-858, test_partner_checklist.py, test_partner_pack_gate.py). Staff are told why: the booking-system answer names the reason (`down`, `not_certified` for no live certification with an approved contract in this country, or `market` for a pack that no longer allows it), and the staff Appointments screen shows it in plain words with what happens instead, confirming by hand (DEV-630, test_partner_pack_gate.py). A feature a pack does not switch on answers 403 JURISDICTION_INACTIVE, which every app shows as one plain-words notice (DEV-383)."
  },
  {
   "source": "GHE-04",

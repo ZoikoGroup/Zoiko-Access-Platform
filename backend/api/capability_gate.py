@@ -48,16 +48,22 @@ GATED: dict[str, str] = {
     "bookings/<str:booking_id>/doctor": BOOKING,                    # DEV-803
     "bookings/<str:booking_id>/provider-stage": BOOKING,
     "bookings/<str:booking_id>/reschedule": BOOKING,
+    "bookings/<str:booking_id>/running-late": BOOKING,             # DEV-895
+    "appointment-links/open": BOOKING,                             # DEV-898
+    "check-in": BOOKING,                                           # DEV-901
+    "locations/<str:location_id>/check-in-code": BOOKING,          # DEV-901
     "services/<str:service_id>/slots": BOOKING,
     "services/<str:service_id>/slots/withdraw": BOOKING,
     "slots/<str:slot_id>/withdraw": BOOKING,
     "clinician/schedule": BOOKING,
+    "clinician/running-behind": BOOKING,                            # DEV-902
     "staff/booking-system": BOOKING,
     "staff/follow-ups": BOOKING,                                     # DEV-809
     "staff/follow-ups/<str:note_id>/close": BOOKING,
     # messaging: message threads between patients and the clinic
     "messages/threads/<str:thread_id>/reply": MESSAGING,
     "messages/threads/<str:thread_id>/draft-reply": MESSAGING,      # DEV-399
+    "messages/threads/<str:thread_id>/assist": MESSAGING,           # DEV-892
     "staff/clinic-notices": MESSAGING,                               # TC16, DEV-832
     # referrals
     # waiting list
@@ -67,6 +73,7 @@ GATED: dict[str, str] = {
     "staff/waitlist/<str:entry_id>/priority": WAITING_LIST,
     # provider directory: the services and places patients look up
     "services": DIRECTORY,
+    "nearby": DIRECTORY,                     # DEV-893: care near you
     # from the maruthi branch (merged 30 Nov 2026)
     "directory/doctors": DIRECTORY,
     "staff/waitlist-rules": WAITING_LIST,
@@ -129,6 +136,7 @@ UNGATED: dict[str, str] = {
         "me", "profile", "notifications", "notifications/<str:notification_id>/read", "family",
         "family/<str:grant_id>/withdraw", "auth/change-password", "auth/display-name",
         "auth/email", "auth/forgot-password", "auth/login",
+        "auth/code", "auth/code/verify", "auth/code/choose",                        # DEV-896
         "auth/login/second-step",
         "auth/logout", "auth/sessions", "auth/sessions/<str:session_id>/end", "auth/providers",
         "auth/register", "auth/resend-verification",
@@ -163,10 +171,10 @@ UNGATED: dict[str, str] = {
         "exchange/mine/<str:request_id>/<str:step>", "exchange/mine/<str:request_id>/trend",
         "exchange/mine/<str:request_id>", "exchange/mine/<str:request_id>/values",
         "exchange/partners", "exchange/requests",
-        "exchange/partners/<str:partner_id>/<str:step>",                  # T-39, DEV-610
+        "exchange/partners/<str:partner_id>/<str:step>",                  # T-39, DEV-857
         "exchange/mine/<str:request_id>/dispute", "exchange/requests/<str:request_id>/dispute",
         "exchange/requests/<str:request_id>/<str:step>",
-        "exchange/requests/<str:request_id>/handoff",                     # T-57, DEV-615
+        "exchange/requests/<str:request_id>/handoff",                     # T-57, DEV-862
         "exchange/requests/<str:request_id>/attachments",
         "exchange/requests/<str:request_id>/attachments/<str:attachment_id>",
         "exchange/requests/<str:request_id>/history", "exchange/requests/<str:request_id>/result",
@@ -178,7 +186,7 @@ UNGATED: dict[str, str] = {
         "people/<str:person_id>/contact-problems",
         "people/<str:person_id>/contact-needs", "staff/contact-tasks/<str:task_id>",
         "staff/contact-needs",   # TC39
-        "staff/contact-tasks/<str:task_id>/letter",                                   # DEV-620
+        "staff/contact-tasks/<str:task_id>/letter",                                   # DEV-867
         "staff/incident-notices",                                                     # AT40
         "staff/incident-notices/<str:notice_id>/acknowledge",
         "people/<str:person_id>/legal-hold", "people/<str:person_id>/legal-hold/lift",   # TC54

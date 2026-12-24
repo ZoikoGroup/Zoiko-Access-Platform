@@ -56,7 +56,7 @@ export function ContactNeedsCard({ person, editable }: { person: string; editabl
           </label>
         ))}
       </fieldset>
-      {interpreting && (   /* DEV-620: which language the interpreter needs */
+      {interpreting && (   /* DEV-867: which language the interpreter needs */
         <label>{t("contactNeeds.language")}
           <input value={language} maxLength={40} onChange={(e) => setLanguage(e.target.value)} disabled={!editable} />
         </label>

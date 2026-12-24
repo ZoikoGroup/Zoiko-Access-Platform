@@ -6,7 +6,7 @@ import { IncidentReportingPanel, ReportingLimitsCard } from "./IncidentReporting
 import { Requalifications } from "./Requalifications";
 import type { TenantRow } from "../types";
 
-/** G-10 (DEV-646): which customers and partners a serious incident affects. When it closes, their
+/** G-10 (DEV-889): which customers and partners a serious incident affects. When it closes, their
  *  administrators are emailed that the service is restored. */
 function AffectedPicker({ row, tenants, onSave }: { row: IncidentRow; tenants: TenantRow[]; onSave: (affected: string[]) => void }) {
   const [everyone, setEveryone] = useState((row.affected ?? []).includes("*"));

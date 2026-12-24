@@ -1,4 +1,4 @@
-"""A backwards `migrate` is refused outside development (GHE-20 F-06, DEV-618)."""
+"""A backwards `migrate` is refused outside development (GHE-20 F-06, DEV-865)."""
 import io
 
 import pytest

@@ -1,4 +1,4 @@
-"""Record a release build's accessibility robot report (GHE-18 H-06, DEV-626).
+"""Record a release build's accessibility robot report (GHE-18 H-06, DEV-871).
 
 The deploy job runs it after the browser robots and before `release_gate`:
 

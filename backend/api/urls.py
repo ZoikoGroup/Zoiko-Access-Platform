@@ -23,6 +23,9 @@ from .responsibilities import platform_responsibilities  # DEV-419
 
 urlpatterns = [
     path("auth/login", views.login),
+    path("auth/code", views.auth_code),                                           # DEV-896
+    path("auth/code/verify", views.auth_code_verify),
+    path("auth/code/choose", views.auth_code_choose),
     path("auth/identities", views.auth_identities),
     path("auth/identities/<str:identity_id>/<str:step>", views.auth_identity_step),
     path("auth/logout", views.logout),
@@ -57,7 +60,7 @@ urlpatterns = [
     path("me", views.me),
     path("portal/overview", views.portal_overview),
     path("exchange/partners", views.exchange_partners),
-    path("exchange/partners/<str:partner_id>/<str:step>", views.exchange_partner_step),  # DEV-610
+    path("exchange/partners/<str:partner_id>/<str:step>", views.exchange_partner_step),  # DEV-857
     path("exchange/mine", views.exchange_mine),
     # Before the generic "<step>" routes below, which would otherwise catch "dispute" (DEV-385).
     path("exchange/mine/<str:request_id>/dispute", result_holds.exchange_mine_dispute),
@@ -76,8 +79,8 @@ urlpatterns = [
     path("platform/codemaps", views.platform_codemaps),
     path("platform/delivery-attempts", views.platform_delivery_attempts),
     path("platform/codemaps/<str:mapping_id>/<str:step>", views.platform_codemap_step),
-    path("platform/units", views.platform_units),                                 # DEV-622
-    path("platform/safety-holds", views.platform_safety_holds),                   # DEV-643
+    path("platform/units", views.platform_units),                                 # DEV-868
+    path("platform/safety-holds", views.platform_safety_holds),                   # DEV-886
     path("platform/safety-holds/<str:customer_id>/<str:service_id>/clear",
          views.platform_safety_hold_clear),
     path("platform/units/<str:rule_id>/<str:step>", views.platform_unit_step),
@@ -165,6 +168,7 @@ urlpatterns = [
     path("portal/members/<str:member_id>/end", views.portal_member_end),
     path("portal/entitlement", views.portal_entitlement),
     path("clinician/schedule", views.clinician_schedule),
+    path("clinician/running-behind", views.clinician_running_behind),  # DEV-902
     path("clinician/qualifications", views.clinician_qualifications),
     path("clinician/messages", views.clinician_messages),
     path("clinician/notes", views.clinician_notes),
@@ -183,6 +187,7 @@ urlpatterns = [
     path("messages/threads/<str:thread_id>", views.message_thread),
     path("messages/threads/<str:thread_id>/reply", views.message_reply),
     path("messages/threads/<str:thread_id>/draft-reply", views.message_draft_reply),
+    path("messages/threads/<str:thread_id>/assist", views.message_assist),  # DEV-892
     path("messages/attachments/<str:attachment_id>", views.message_attachment),
     path("messages/threads/<str:thread_id>/close", views.message_close),
     path("messages/threads/<str:thread_id>/evidence", views.message_evidence),   # TC53
@@ -349,7 +354,7 @@ urlpatterns = [
     path("platform/on-call", views.platform_on_call),
     path("platform/on-call/<str:shift_id>/end", views.platform_on_call_end),
     path("platform/incidents/<str:incident_id>/followup", views.platform_incident_followup),
-    path("platform/requalifications", views.platform_requalifications),        # AT54, DEV-619
+    path("platform/requalifications", views.platform_requalifications),        # AT54, DEV-866
     path("platform/requalifications/<str:requalification_id>/followup",
          views.platform_requalification_followup),
     path("platform/incidents/<str:incident_id>/assign", views.platform_incident_assign),
@@ -418,6 +423,7 @@ urlpatterns = [
     path("people/<str:person_id>/death", identity.person_death),
     path("people/<str:person_id>/death/withdraw", identity.person_death_withdraw),
     path("services", views.services),
+    path("nearby", views.nearby),  # DEV-893
     path("locations", views.locations),
     path("locations/<str:location_id>/contact", views.location_contact),
     path("services/<str:service_id>/status", views.service_status),
@@ -438,7 +444,7 @@ urlpatterns = [
     path("people/<str:person_id>/contact-needs", views.person_contact_needs),      # TC39
     path("staff/contact-needs", views.staff_contact_needs),                       # TC39
     path("staff/contact-tasks/<str:task_id>", views.staff_contact_task),           # TC39
-    path("staff/contact-tasks/<str:task_id>/letter", views.staff_contact_letter),  # DEV-620
+    path("staff/contact-tasks/<str:task_id>/letter", views.staff_contact_letter),  # DEV-867
     path("staff/alert-phone", views.staff_alert_phone),
     path("staff/alert-phone/confirm", views.staff_alert_phone_confirm),
     path("my/emergency", views.my_emergency),
@@ -454,6 +460,10 @@ urlpatterns = [
     path("bookings/<str:booking_id>/calendar", views.booking_calendar),
     path("bookings/<str:booking_id>/reschedule", views.booking_reschedule),
     path("bookings/<str:booking_id>/attendance", views.booking_attendance),
+    path("bookings/<str:booking_id>/running-late", views.booking_running_late),  # DEV-895
+    path("appointment-links/open", views.appointment_link_open),               # DEV-898
+    path("check-in", views.check_in),                                          # DEV-901
+    path("locations/<str:location_id>/check-in-code", views.location_check_in_code),  # DEV-901
     path("bookings/<str:booking_id>/ask-provider", views.booking_ask_provider),
     path("bookings/<str:booking_id>/provider-stage", views.booking_provider_stage),
     path("bookings/<str:booking_id>/stages", views.booking_stages),
@@ -487,7 +497,7 @@ urlpatterns = [
     path("staff/connector/circuits", views.staff_connector_circuits),
     path("staff/connector/circuits/<str:connector_key>/reset", views.staff_connector_circuit_reset),
     path("platform/connectors", views.platform_connectors),
-    path("platform/connectors/<str:connector_key>/compatibility",           # T-48, DEV-612
+    path("platform/connectors/<str:connector_key>/compatibility",           # T-48, DEV-859
          views.platform_connector_compatibility),
     path("platform/connectors/<str:connector_key>/<str:step>", views.platform_connector_step),
     path("platform/certification-applications/<str:application_id>/<str:step>",

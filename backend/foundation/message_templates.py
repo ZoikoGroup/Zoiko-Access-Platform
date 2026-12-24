@@ -77,6 +77,12 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "has not changed." + _SIGN,
         {"link": _URL}),
     EmailTemplate(
+        "sign_in_code", SECURITY, "patient", "Your Zoiko Access sign-in code",
+        "Hello,\n\nYour code to sign in to Zoiko Access is {code}. It expires in 10 minutes.\n\n"
+        "Never share this code: Zoiko and your clinic will never ask you for it. If you did not "
+        "try to sign in, ignore this email." + _SIGN,
+        {"code": re.compile(r"^[0-9]{6}$")}),
+    EmailTemplate(
         "password_changed", SECURITY, "any", "Your Zoiko Access password was changed",
         "Hello,\n\nThe password of your Zoiko Access account was just changed and "
         "every other device was signed out.\n\nIf this was not you, reset your "
@@ -133,6 +139,13 @@ EMAIL_TEMPLATES: dict[str, EmailTemplate] = {t.key: t for t in (
         "You are getting this because you turned on email updates. You can turn them off "
         "on the Notifications page." + _SIGN,
         {"headline": _SENTENCE, "app_url": _URL}),
+    EmailTemplate(
+        # DEV-898: about one appointment. The link opens it after sign-in; it names nothing.
+        "appointment_update", SERVICE, "patient", "An update on Zoiko Access",
+        "Hello,\n\n{headline}\n\nSign in to see your appointment: {link}\n\n"
+        "You are getting this because you turned on email updates. You can turn them off "
+        "on the Notifications page." + _SIGN,
+        {"headline": _SENTENCE, "link": _URL}),
     EmailTemplate(
         # A parent or guardian, only when the patient agreed and the guardian turned emails on.
         "guardian_update", SERVICE, "patient", "An update on Zoiko Access",
@@ -264,6 +277,7 @@ _THING = re.compile(r"^(test or scan|pharmacy request|request)$")
 _WHY = re.compile(r"^( The clinic said: [a-z ,]{3,80}\.)?$")
 _RESCHEDULED = re.compile(r"^ (It is confirmed\.|The clinic will confirm the new time\.)$")
 _BOOKING = {"service": _NAME, "org": _NAME, "when": _WHEN}
+_DELAY = re.compile(r"^(10|20|30|45|60|90)$")                   # DEV-902
 _REFERRAL = {"service": _NAME, "org": _NAME}
 _TESTS = "Open My Tests & Requests to see which one, or ask your clinic."
 
@@ -285,6 +299,10 @@ INAPP_TEMPLATES: dict[str, InAppTemplate] = _inapp(
      "Your {service} on {when} at {org} was cancelled.{reason}", {**_BOOKING, "reason": _WHY}),
     ("booking_reminder", SERVICE, "Appointment reminder",
      "Reminder: your {service} at {org} is on {when}.", _BOOKING),
+    ("booking_delayed", SERVICE, "Your doctor is running late",            # DEV-902
+     "Your doctor is running about {minutes} minutes behind for your {service} at {org} on "
+     "{when}. Your time is kept: please still arrive as planned unless the clinic tells you "
+     "otherwise.", {**_BOOKING, "minutes": _DELAY}),
     ("booking_attended", SERVICE, "Visit recorded",
      "{org} recorded that you attended your {service} on {when}.", _BOOKING),
     ("booking_no_show", SERVICE, "Missed appointment",
@@ -417,7 +435,7 @@ def text_length(key: str, wording: str, variables: dict[str, re.Pattern[str]]
                 ) -> dict[str, object]:
     """How many parts a text takes at its longest (each value at its longest allowed shape, with
     the direction marks a right-to-left translation carries), for the approval screen (TC35,
-    DEV-628). `fits` is False when it would be sent in English instead."""
+    DEV-873). `fits` is False when it would be sent in English instead."""
     from foundation.sms_length import MAX_PARTS, measure
     from foundation.texts import _body
 

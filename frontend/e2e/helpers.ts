@@ -23,6 +23,8 @@ export const SERVICE = "E2E General Consult";
 /** Sign in to an app's sign-in page the way a person does. */
 export async function signIn(page: Page, app: keyof typeof APPS, login: string, org = ORG, password = PASSWORD) {
   await page.goto(`${APPS[app]}/`);
+  // The patient app opens on "sign in with a code" (DEV-896); the robots use the password form.
+  if (app === "patient") await page.getByRole("button", { name: "Sign in with a password instead" }).click();
   await page.getByLabel("Organization").fill(org);
   await page.getByLabel(app === "patient" ? "Email" : "Login").fill(login);
   await page.getByLabel("Password", { exact: true }).fill(password);

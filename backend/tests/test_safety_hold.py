@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (a pytest fixture imported from another test file is named as an argument)
-"""GHE-18 C-10 (DEV-643): a service a clinic withdrew for safety cannot be listed again until
+"""GHE-18 C-10 (DEV-886): a service a clinic withdrew for safety cannot be listed again until
 Zoiko's clinical safety officer (R12) clears it, saying what they checked. Support (R11) can see the
 list but cannot clear; the clinic cannot get round it; and the cleared service is still reviewed and
 published again before anyone can book it."""

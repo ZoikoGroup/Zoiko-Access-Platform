@@ -142,7 +142,7 @@ def test_a_message_for_an_unknown_or_finished_workflow_is_held(p):
     assert held(p, late["id"]) == ("quarantined", "workflow_finished")
 
 
-# ------------------------------------------------------------------ API T-58 (DEV-589)
+# ------------------------------------------------------------------ API T-58 (DEV-840)
 def test_a_result_a_partner_delivers_cannot_close_the_pathway_without_a_person(p, settings):
     """A clinically consequential event from a partner (its result) needs a person's review,
     naming that very result, before the pathway can close; the partner can never close it."""

@@ -5,7 +5,7 @@ import { getContactTask, openContactLetter, recordContactTask, type ContactTask 
 import { Card } from "./ui";
 
 /** A "contact this patient another way" task (GHE-16 TC39): who, why, how they need to be
- *  contacted, and a form to record what was done. "Couldn't reach them" keeps it open. DEV-620:
+ *  contacted, and a form to record what was done. "Couldn't reach them" keeps it open. DEV-867:
  *  a printable letter (large print or easy read as needed), and braille or an interpreter flagged
  *  for a person to arrange. */
 export function ContactTaskPanel({ id, onClose, onDone }: { id: string; onClose: () => void; onDone: () => void }) {

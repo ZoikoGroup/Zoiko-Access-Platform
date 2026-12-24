@@ -60,7 +60,7 @@ class TrustConfig(AppConfig):
 
         periodic.register("trust.report_deadlines", 15 * 60, _report_deadlines)
 
-        # A secret caught by the log filter opens a security incident (B-05, DEV-625).
+        # A secret caught by the log filter opens a security incident (B-05, DEV-870).
         from foundation import log_redaction
 
         from . import leaked_secrets
@@ -69,7 +69,7 @@ class TrustConfig(AppConfig):
         periodic.register("trust.leaked_secrets", leaked_secrets.REPORT_EVERY_SECONDS,
                           leaked_secrets.flush)
 
-        # Work refused for another cell is audited in this one (AT-22, DEV-635).
+        # Work refused for another cell is audited in this one (AT-22, DEV-878).
         from foundation import cell_context
 
         from . import cross_cell

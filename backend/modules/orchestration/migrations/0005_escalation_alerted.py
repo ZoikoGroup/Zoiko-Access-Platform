@@ -1,7 +1,7 @@
 from django.db import migrations, models
 
 
-# GHE-18 C-04 (DEV-647): when an overdue step's owner was emailed, and who.
+# GHE-18 C-04 (DEV-890): when an overdue step's owner was emailed, and who.
 class Migration(migrations.Migration):
 
     dependencies = [

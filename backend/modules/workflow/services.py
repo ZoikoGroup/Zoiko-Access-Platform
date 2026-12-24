@@ -112,7 +112,7 @@ def _own(item_ref: str, organization_ref: str) -> WorkItem:
 
 
 def assign_open_item(*, kind: str, subject_ref: str, to_ref: str) -> int:
-    """The system gives open, untaken work for this subject to a named person (DEV-615: a result
+    """The system gives open, untaken work for this subject to a named person (DEV-862: a result
     follow-up nobody accepted goes to the clinic administrator). Work someone took stays theirs."""
     moved = 0
     with transaction.atomic():

@@ -57,7 +57,7 @@ def test_every_step_of_an_incident_is_on_its_timeline(world):
         trust.acknowledge_incident(incident_ref=ref, actor_ref=world.tess)
     assert resolve(world, ref).status_code == 200
     assert kinds(world, ref) == ["recorded", "assigned", "acknowledged", "affected_set",
-                                 "resolved"]                     # who it touched (DEV-646)
+                                 "resolved"]                     # who it touched (DEV-889)
 
 
 def test_the_owner_and_deputy_are_two_different_on_call_staff(world):

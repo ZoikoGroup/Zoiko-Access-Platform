@@ -4,7 +4,7 @@ import { Card } from "../ui";
 
 import { t } from "@shared/i18n";
 
-/** Services a clinic withdrew for safety (GHE-18 C-10, DEV-643). Nothing brings one back until the
+/** Services a clinic withdrew for safety (GHE-18 C-10, DEV-886). Nothing brings one back until the
  *  clinical safety officer clears it here, saying what they checked; the clinic then lists it again
  *  through review and publishing. Service and reason only, never a patient. */
 export function SafetyHolds() {

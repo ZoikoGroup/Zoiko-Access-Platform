@@ -29,7 +29,7 @@
   "group": "Acceptance",
   "title": "Clinician SSO success with inactive regional license",
   "status": "met",
-  "evidence": "Signing in (password or SSO, DEV-523/614) never unlocks clinical acts: where the clinic enforces credentials (its privileges switch, DEV-366) a doctor needs a checked registration in force and not limited to another UK nation (DEV-378, DEV-634/641) to review results, decide referrals, accept handoffs, sign notes (DEV-487) and, since DEV-672, to record or send a prescription (refused before anything reaches the pharmacy; cancelling stays allowed). tests/test_prescribing_credentials.py, test_batch9_batch10.py. A live lookup with the regulator (GMC/NMC/HCPC) needs a data agreement and is not built."
+  "evidence": "Signing in (password or SSO, DEV-523/614) never unlocks clinical acts: where the clinic enforces credentials (its privileges switch, DEV-366) a doctor needs a checked registration in force and not limited to another UK nation (DEV-378, DEV-877/641) to review results, decide referrals, accept handoffs, sign notes (DEV-487) and, since DEV-672, to record or send a prescription (refused before anything reaches the pharmacy; cancelling stays allowed). tests/test_prescribing_credentials.py, test_batch9_batch10.py. A live lookup with the regulator (GMC/NMC/HCPC) needs a data agreement and is not built."
  },
  {
   "source": "GHE-06",
@@ -301,7 +301,7 @@
   "group": "Acceptance",
   "title": "Identity provider outage during urgent care",
   "status": "partly",
-  "evidence": "With an outside sign-in provider unreachable, the password still signs a person in (test_identity_failures.py). There is no urgent-care mode, and a person with no password has no other way in. Not for a customer that requires organization sign-in for staff (DEV-614): there staff have no password fallback until the rule is turned off; awaiting a clinical-safety decision."
+  "evidence": "With an outside sign-in provider unreachable, the password still signs a person in (test_identity_failures.py). There is no urgent-care mode, and a person with no password has no other way in. Not for a customer that requires organization sign-in for staff (DEV-861): there staff have no password fallback until the rule is turned off; awaiting a clinical-safety decision."
  },
  {
   "source": "GHE-06",

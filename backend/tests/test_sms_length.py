@@ -1,4 +1,4 @@
-"""GHE-16 TC35 (DEV-628): a text in a non-Latin script is counted in Unicode parts (70, 67 once
+"""GHE-16 TC35 (DEV-873): a text in a non-Latin script is counted in Unicode parts (70, 67 once
 split), not 160; a translation too long for three parts goes in approved English instead. The
 Urdu here is test-only wording, not approved text."""
 from typing import Any

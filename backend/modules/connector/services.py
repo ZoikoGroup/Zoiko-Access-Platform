@@ -104,8 +104,8 @@ def operation_dict(op: ExternalOperation) -> dict[str, Any]:
         "sent_at": op.sent_at.isoformat() if op.sent_at else None,
         "finished_at": op.finished_at.isoformat() if op.finished_at else None,
         "source_confirmed": is_source_confirmed(op),
-        "held": op.held_at is not None and op.state not in FINAL_STATES,   # T-55 (DEV-607)
-        # T-63 (DEV-608): a person's settlement keeps how they checked and what was uncertain.
+        "held": op.held_at is not None and op.state not in FINAL_STATES,   # T-55 (DEV-854)
+        # T-63 (DEV-855): a person's settlement keeps how they checked and what was uncertain.
         "settled_by_person": op.last_code == MANUAL_RESOLUTION,
         "settled_from": op.settled_from or None,
         "resolution_note": op.resolution_note,
@@ -404,7 +404,7 @@ def _passable(
 
 
 class _Terms:
-    """The contracts' speed terms for one worker pass, read once per partner (DEV-644)."""
+    """The contracts' speed terms for one worker pass, read once per partner (DEV-887)."""
 
     def __init__(self) -> None:
         self._seen: dict[str, dict[str, int | None]] = {}
@@ -430,7 +430,7 @@ def _timed(call: Any, operation: Any) -> tuple[Any, float]:
 def _circuit_after(key: str, outcome: Any, now: dt.datetime, elapsed_ms: float = 0.0,
                    terms: _Terms | None = None) -> None:
     """Tell the circuit how the call went. A missing adapter is not the partner's failure. An
-    answer slower than the contract allows (GHE-18 C-08, DEV-644) counts against the circuit like
+    answer slower than the contract allows (GHE-18 C-08, DEV-887) counts against the circuit like
     a failure, though the answer itself is used."""
     agreed = terms.of(key) if terms is not None else {"max_response_ms": None,
                                                       "failures_to_open": None}
@@ -447,10 +447,10 @@ def _circuit_after(key: str, outcome: Any, now: dt.datetime, elapsed_ms: float =
 
 
 def backlog() -> list[dict[str, Any]]:
-    """GHE-18 C-02 (DEV-639): what is waiting for each partner, so a stalled one's backlog is
+    """GHE-18 C-02 (DEV-882): what is waiting for each partner, so a stalled one's backlog is
     seen: how many operations are still to be sent or still waiting for the partner's answer, and
     since when the oldest has waited. Held ones are not counted: they are already with the clinic
-    as work to settle (DEV-607). Partners with nothing waiting are left out. Tenant bound."""
+    as work to settle (DEV-854). Partners with nothing waiting are left out. Tenant bound."""
     from django.db.models import Count, Min
 
     rows = (ExternalOperation.objects.filter(state__in=WORK_STATES, held_at__isnull=True,
@@ -462,7 +462,7 @@ def backlog() -> list[dict[str, Any]]:
 
 
 def _due_per_connector(now: dt.datetime, limit: int) -> list[ExternalOperation]:
-    """The due operations, taken partner by partner (GHE-18 C-02, DEV-639). A partner whose
+    """The due operations, taken partner by partner (GHE-18 C-02, DEV-882). A partner whose
     circuit is open or halted, or that is suspended, gives none; one on trial gives one; every
     other gives up to `limit`. So however much one stalled partner has queued, the others are
     still sent: its backlog waits, it does not fill the worker's pass. Oldest first overall."""
@@ -637,7 +637,7 @@ def recover_stuck(*, clock: Clock | None = None) -> int:
 
 
 def hold_switched_off(*, clock: Clock | None = None) -> int:
-    """T-55 (DEV-607): a person switched a partner off (suspended the version it speaks) while
+    """T-55 (DEV-854): a person switched a partner off (suspended the version it speaks) while
     operations to it were still in flight. They were already held where they are (DEV-482); now
     each is marked once, its history says so, and an event gives it to the clinic that asked as
     work to settle, due within the clinic's response target. Nothing is sent, nothing deleted:
@@ -797,7 +797,7 @@ def resolve_by_hand(
     clock: Clock | None = None,
 ) -> dict[str, Any]:
     """A person who has checked with the partner records the real outcome of an operation that
-    is `unknown` or `dead`, or one held because its partner was switched off (DEV-607): settled,
+    is `unknown` or `dead`, or one held because its partner was switched off (DEV-854): settled,
     it is final, so it is never sent if the partner comes back. The history keeps WHO settled it.
     It is NOT the partner's word, so `is_source_confirmed()` stays false for it: it is the way out
     when the partner cannot be asked, never a way to claim the partner confirmed."""
@@ -844,7 +844,7 @@ def cancel_unsent(
     *, subject_ref: str, operation_type: str, reason: str, actor_ref: str,
     clock: Clock | None = None,
 ) -> int:
-    """T-35 (DEV-609): what we asked for is no longer wanted (the patient withdrew their agreement,
+    """T-35 (DEV-856): what we asked for is no longer wanted (the patient withdrew their agreement,
     the clinic cancelled). Operations about it that were NEVER sent (`pending`: queued, held, or
     waiting to try again after a call that certainly did not arrive) are cancelled, so a worker
     cannot send them later. One that may have arrived (sent, accepted, unknown) is left as it is:
@@ -877,7 +877,7 @@ _REASON = re.compile(r"^[a-z][a-z_]{2,40}$")
 
 
 def _resolution_note(note: str | None) -> str:
-    """How the person checked (T-63, DEV-608): None when a caller inside the product gives none;
+    """How the person checked (T-63, DEV-855): None when a caller inside the product gives none;
     a person at the API must give one (see the view). 5 to 200 characters, one line, and never a
     patient identifier: it names the check, not the patient."""
     if note is None:

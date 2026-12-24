@@ -13,7 +13,7 @@ const TOPICS: [string, MessageKey][] = [
   ["slot.", "ops.integ.topicSlots"], ["family.", "ops.integ.topicFamily"], ["delegation.", "ops.integ.topicDelegation"],
   ["professional.", "ops.integ.topicProfessional"],
 ];
-// Who receives what is sent (DEV-592). An employer or payer is only ever sent events that never
+// Who receives what is sent (DEV-843). An employer or payer is only ever sent events that never
 // concern a person; the server refuses anything else, this list only spares the round trip.
 type ReceiverKind = NonNullable<WebhookEndpoint["receiver_kind"]>;
 const RECEIVERS: [ReceiverKind, MessageKey][] = [

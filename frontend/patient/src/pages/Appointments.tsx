@@ -1,7 +1,7 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { BookingHistory } from "@shared/BookingHistory";
 import { PATIENT_REASONS } from "@shared/cancelReasons";
-import { ApiError, cancelBooking, keepBooking, downloadCalendar, getBookingHistory, getSlots, leaveWaitlist, rescheduleBooking, type Booking, type Slot, type WaitEntry } from "../api";
+import { ApiError, cancelBooking, keepBooking, sayRunningLate, downloadCalendar, getBookingHistory, getSlots, leaveWaitlist, rescheduleBooking, type Booking, type Slot, type WaitEntry } from "../api";
 import { dateBlock, dayKey, dayLabel, timeLabel } from "../format";
 import { Card, Pill, VerifiedMark, type PillKind } from "../ui";
 import { t } from "@shared/i18n";
@@ -12,6 +12,54 @@ const STATUS: Record<Booking["status"], { text: MessageKey; kind: PillKind }> = 
   confirmed: { text: "appts.statusConfirmed", kind: "ok" },
   cancelled: { text: "appts.statusCancelled", kind: "bad" },
 };
+
+// "I'm running late" (DEV-895): offered from three hours before a confirmed appointment until an
+// hour after it, while the clinic has not recorded whether the patient came. The server checks too.
+const LATE_CHOICES = [10, 20, 30, 45, 60];
+const HOUR = 3_600_000;
+
+function RunningLate({ b, onChanged }: { b: Booking; onChanged: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [minutes, setMinutes] = useState(10);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const start = Date.parse(b.starts_at);
+  const now = Date.now();
+  if (b.status !== "confirmed" || b.attendance || now < start - 3 * HOUR || now > start + HOUR) return null;
+
+  async function send(value: number) {
+    setBusy(true); setError("");
+    try { await sayRunningLate(b.id, value); setOpen(false); await onChanged(); }
+    catch { setError(t("appts.late.failed")); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <div className="running-late" style={{ flexBasis: "100%" }}>
+      {b.running_late ? (
+        <div className="notice" role="status" style={{ marginTop: 8 }}>
+          {t("appts.late.told", { n: b.running_late.minutes })}{" "}
+          <button className="btn ghost" disabled={busy} onClick={() => setOpen(!open)}>{t("appts.late.change")}</button>{" "}
+          <button className="btn ghost" disabled={busy} onClick={() => void send(0)}>{t("appts.late.onTime")}</button>
+        </div>
+      ) : !open && (
+        <button className="btn ghost" onClick={() => setOpen(true)}>{t("appts.late.button")}</button>
+      )}
+      {open && (
+        <span>
+          <label htmlFor={`late-${b.id}`}>{t("appts.late.about")}</label>{" "}
+          <select id={`late-${b.id}`} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+            {LATE_CHOICES.map((m) => <option key={m} value={m}>{t("appts.late.minutes", { n: m })}</option>)}
+          </select>{" "}
+          <button className="btn" disabled={busy} onClick={() => void send(minutes)}>{busy ? t("appts.sending") : t("appts.late.tell")}</button>{" "}
+          <button className="btn ghost" onClick={() => setOpen(false)}>{t("appts.late.never")}</button>
+          <small style={{ display: "block" }}>{t("appts.late.note")}</small>
+        </span>
+      )}
+      {error && <small role="alert" style={{ color: "var(--bad)", display: "block" }}>{error}</small>}
+    </div>
+  );
+}
 
 function Row({ b, onChanged, earlierStays, onBookAgain, windDown = false }: {
   b: Booking; onChanged: () => Promise<void>; earlierStays: boolean; onBookAgain?: (serviceId: string) => void;
@@ -29,6 +77,7 @@ function Row({ b, onChanged, earlierStays, onBookAgain, windDown = false }: {
     : b.attendance === "no_show" ? { text: "appts.missed", kind: "bad" }
     : b.pending_change === "cancel" ? { text: "appts.cancelAsked", kind: "warn" }
     : b.pending_change === "rebook" ? { text: "appts.newTimeAsked", kind: "warn" }
+    : b.held ? { text: "appts.held", kind: "warn" }                  // DEV-900
     : STATUS[b.status];
   const upcoming = b.status !== "cancelled" && b.starts_at > new Date().toISOString();
   const waiting = b.pending_change !== null;                      // the clinic has a change to answer
@@ -70,6 +119,9 @@ function Row({ b, onChanged, earlierStays, onBookAgain, windDown = false }: {
         {b.rescheduled_from && (b.status === "requested" && earlierStays
           ? <small>{t("appts.movedAsked")}</small>
           : <small>{t("appts.movedFrom")}</small>)}
+        {b.held && <small>{t("appts.heldWhy")}</small>}
+        {b.clinic_delay && !b.attendance && b.status === "confirmed" && <div className="notice" role="status">{t("appts.doctorBehind", { n: b.clinic_delay.minutes })}</div>}
+        {b.checked_in_at && !b.attendance && b.status === "confirmed" && <small>{t("pat.checkin.checkedAt", { time: new Date(b.checked_in_at).toTimeString().slice(0, 5) })}</small>}
         {b.pending_change === "cancel" && <small>{t("appts.cancelStays")}</small>}
         {b.pending_change === "rebook" && <small>{t("appts.rebookStays")}</small>}
         {error && <small style={{ color: "var(--bad)" }}>{error}</small>}
@@ -100,6 +152,7 @@ function Row({ b, onChanged, earlierStays, onBookAgain, windDown = false }: {
         </span>
       )}
       {!upcoming && !windDown && onBookAgain && <button className="btn ghost" onClick={() => onBookAgain(b.service.id)}>{t("appts.bookAgain")}</button>}
+      <RunningLate b={b} onChanged={onChanged} />
       {showHistory && <div style={{ flexBasis: "100%" }}><BookingHistory load={loadHistory} /></div>}
       {moving && (
         <div style={{ flexBasis: "100%" }}>
@@ -147,10 +200,19 @@ function WaitRow({ w, onChanged, onBookAgain }: { w: WaitEntry; onChanged: () =>
   );
 }
 
-export function Appointments({ bookings, waiting, onChanged, onBookAgain, windDown = false }: {
+export function Appointments({ bookings, waiting, onChanged, onBookAgain, windDown = false, focus = "", note = "" }: {
   bookings: Booking[]; waiting: WaitEntry[]; onChanged: () => Promise<void>; onBookAgain?: (serviceId: string) => void;
   windDown?: boolean;
+  focus?: string;          // the appointment a message's link opened (DEV-898)
+  note?: string;           // why a link could not open one
 }) {
+  const shown = focus && bookings.some((b) => b.id === focus);
+  useEffect(() => {
+    if (shown) document.getElementById(`appt-${focus}`)?.scrollIntoView?.({ block: "center" });
+  }, [shown, focus]);
+  const mark = (b: Booking, row: JSX.Element) => b.id === focus
+    ? <div key={b.id} id={`appt-${b.id}`} className="appt-focus" aria-label={t("pat.applink.this")}><Pill kind="info">{t("pat.applink.this")}</Pill>{row}</div>
+    : row;
   const now = new Date().toISOString();
   // True while the earlier appointment this one would replace is still standing.
   const stays = (b: Booking) => !!b.rescheduled_from && bookings.some((x) => x.id === b.rescheduled_from && x.status !== "cancelled");
@@ -160,9 +222,10 @@ export function Appointments({ bookings, waiting, onChanged, onBookAgain, windDo
     <>
       <div className="hero"><div><h1>{t("appts.title")}</h1><p>{t("appts.lead")}</p></div></div>
       {windDown && <div className="notice" role="status">{t("appts.windDown")}</div>}
+      {note && <div className="notice" role="status">{note}</div>}
       <div className="grid">
         <Card title={t("appts.upcoming", { n: upcoming.length })}>
-          {upcoming.length === 0 ? <div className="empty">{t("appts.nothingUpcoming")}</div> : upcoming.map((b) => <Row key={b.id} b={b} onChanged={onChanged} earlierStays={stays(b)} windDown={windDown} />)}
+          {upcoming.length === 0 ? <div className="empty">{t("appts.nothingUpcoming")}</div> : upcoming.map((b) => mark(b, <Row key={b.id} b={b} onChanged={onChanged} earlierStays={stays(b)} windDown={windDown} />))}
         </Card>
         {waiting.length > 0 && (
           <Card title={t("appts.waitingList", { n: waiting.length })} sub={t("appts.waitingListSub")}>
@@ -170,7 +233,7 @@ export function Appointments({ bookings, waiting, onChanged, onBookAgain, windDo
           </Card>
         )}
         <Card title={t("appts.past", { n: other.length })}>
-          {other.length === 0 ? <div className="empty">{t("common.nothingYet")}</div> : other.map((b) => <Row key={b.id} b={b} onChanged={onChanged} earlierStays={stays(b)} onBookAgain={onBookAgain} windDown={windDown} />)}
+          {other.length === 0 ? <div className="empty">{t("common.nothingYet")}</div> : other.map((b) => mark(b, <Row key={b.id} b={b} onChanged={onChanged} earlierStays={stays(b)} onBookAgain={onBookAgain} windDown={windDown} />))}
         </Card>
       </div>
     </>

@@ -1,4 +1,4 @@
-"""GHE-18 H-06 (DEV-626): a release waits until its own build passed the WCAG 2.2 AA accessibility
+"""GHE-18 H-06 (DEV-871): a release waits until its own build passed the WCAG 2.2 AA accessibility
 robot, as recorded from the robots' JUnit report."""
 import io
 

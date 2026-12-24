@@ -9,6 +9,7 @@ async function patientSignIn(page: Page, remember: boolean) {
     await page.goto(`${APPS.patient}/`);
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await page.reload();
+    await page.getByRole("button", { name: "Sign in with a password instead" }).click();
     await page.getByLabel("Organization").fill(ORG);
     await page.getByLabel("Email").fill(LOGINS.patient);
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
@@ -36,16 +37,16 @@ test("a patient who ticks the box is still signed in on this device", async ({ b
   await expect(again.getByRole("button", { name: "Sign out" })).toBeVisible();
   // Signing out ends it everywhere, including the saved copy.
   await again.getByRole("button", { name: "Sign out" }).click();
-  await expect(again.getByRole("button", { name: "Log In", exact: true })).toBeVisible();
+  await expect(again.getByRole("button", { name: "Send me a code" })).toBeVisible();
   const third = await reopen(browser, again);
-  await expect(third.getByRole("button", { name: "Log In", exact: true })).toBeVisible();
+  await expect(third.getByRole("button", { name: "Send me a code" })).toBeVisible();
 });
 
 test("a patient who does not tick the box is signed out when the tab closes", async ({ browser }) => {
   const page = await (await browser.newContext()).newPage();
   await patientSignIn(page, false);
   const again = await reopen(browser, page);
-  await expect(again.getByRole("button", { name: "Log In", exact: true })).toBeVisible();
+  await expect(again.getByRole("button", { name: "Send me a code" })).toBeVisible();
 });
 
 test("staff cannot tick it", async ({ page }) => {

@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (pytest fixtures imported from test_connector_certification are named)
-"""AT54 (DEV-619): a requalification starts the required post-market follow-up.
+"""AT54 (DEV-866): a requalification starts the required post-market follow-up.
 
 A partner that was live before and is recertified and put live again is a requalification,
 recorded by itself. A safety officer may also record one by hand: a partner or a country pack

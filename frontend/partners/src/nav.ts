@@ -29,3 +29,16 @@ export const NAV: NavItem[] = [
 ];
 
 export const navFor = (area: string): NavItem[] => NAV.filter((n) => !n.areas || n.areas.includes(area));
+
+/** A home-care partner (R09, and no lab or pharmacy role) has no overview dashboard: they open on
+ *  "My tasks", their visit requests, because that is the one thing they come here to do. */
+export const isHomeCareOnly = (area: string, roles: string[]): boolean =>
+  area === "partner" && roles.includes("R09") && !roles.includes("R05") && !roles.includes("R06");
+
+export const menuFor = (area: string, roles: string[]): NavItem[] => {
+  const items = navFor(area);
+  if (!isHomeCareOnly(area, roles)) return items;
+  const tasks = items.find((n) => n.id === "requests");
+  if (!tasks) return items;
+  return [{ ...tasks, label: "My tasks" }, ...items.filter((n) => n.id !== "home" && n.id !== "requests")];
+};

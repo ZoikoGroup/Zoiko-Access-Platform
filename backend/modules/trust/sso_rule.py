@@ -1,4 +1,4 @@
-"""The customer's rule: every staff login must sign in with an outside identity provider (DEV-614).
+"""The customer's rule: every staff login must sign in with an outside identity provider (DEV-861).
 
 DEV-523 added outside sign-in as an addition to the password form. A customer whose staff all
 have company accounts (Microsoft Entra, Okta, Google Workspace) may want the password form closed

@@ -101,7 +101,7 @@ def test_safety_critical_work_is_not_blocked_by_the_customer_cap(p, settings):
     assert p.get("clinician/schedule", subject="doc").status_code == 200
 
 
-# ------------------------------------------------------------------ safety governed apart (DEV-591)
+# ------------------------------------------------------------------ safety governed apart (DEV-842)
 def test_a_logins_other_traffic_never_uses_up_its_safety_budget(p):
     for _ in range(4):
         p.get("me", subject="doc")

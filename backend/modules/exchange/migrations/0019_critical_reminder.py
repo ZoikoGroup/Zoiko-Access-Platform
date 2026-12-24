@@ -1,4 +1,4 @@
-"""venky's T-59 column (DEV-606). main's 0018_critical_reminded (DEV-598) adds the same column, so
+"""venky's T-59 column (DEV-853). main's 0018_critical_reminded (DEV-598) adds the same column, so
 the database step adds it only if it is missing; this migration alone declares the field."""
 from django.db import migrations, models
 

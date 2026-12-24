@@ -130,12 +130,16 @@ export interface BookingRow {
   cancel_reason?: string | null;
   pending_change?: "cancel" | "rebook" | null;   // a change the patient asked for, not yet answered
   late?: boolean;
+  /** DEV-895: the patient (or reception, after a call) said they will be about this many minutes late. */
+  running_late?: { minutes: number; said_at: string } | null;
+  clinic_delay?: { minutes: number; said_at: string } | null;   // DEV-902: the doctor is behind
+  checked_in_at?: string | null;   // DEV-901: the patient scanned the desk QR
   patient_name?: string | null;
   /** Where the booking stands with the clinic's booking system (null: the clinic confirms by hand). */
   provider_stage?: { stage: string; operation: string } | null;
   /** The doctor the time belongs to, if any; reception can choose or change it (DEV-803). */
   provider?: { id: string; name: string; verified: boolean } | null;
-  /** The patient needs an interpreter (spoken or sign language) to be arranged (TC39, DEV-620). */
+  /** The patient needs an interpreter (spoken or sign language) to be arranged (TC39, DEV-867). */
   interpreter?: { needs: string[]; language: string };
 }
 
@@ -271,7 +275,7 @@ export interface ClinicSettings {
   weekly_report?: boolean;                // the weekly summary email to administrators (DEV-392)
   weekly_report_recipients?: number;      // administrators with a verified address
   region?: string;                        // the region this site serves, for counts only
-  nation?: string;                        // the UK nation the site is in, by code (DEV-641)
+  nation?: string;                        // the UK nation the site is in, by code (DEV-884)
   nations?: { code: string; name: string }[];
   urgent_contact?: { contact: string; confirmed_at: string | null; stale: boolean };
   privileges_enforced?: boolean;          // doctors need a privilege for a service's times
@@ -355,7 +359,7 @@ export interface ServiceRow {
   status: "active" | "inactive";
   listing_state: "draft" | "evidence_pending" | "reviewed" | "published" | "suspended";
   listing?: { evidence_note: string; requested_by: string; reviewed_by: string; you_requested: boolean; can_approve: boolean };
-  /** Suspended for safety (DEV-643): it cannot start again until Zoiko's clinical safety officer clears it. */
+  /** Suspended for safety (DEV-886): it cannot start again until Zoiko's clinical safety officer clears it. */
   safety_hold?: { reason: string; held_at: string; cleared_at: string | null; clearance_note: string } | null;
   organization: { id: string; name: string };
   next_slot_local: string | null;
@@ -450,7 +454,7 @@ export interface Escalation {
   status: "open" | "reached";
   attempts: number;
   created_at: string;
-  alerted_at?: string | null;   // C-04 (DEV-647): when the owner was emailed; null: no confirmed address
+  alerted_at?: string | null;   // C-04 (DEV-890): when the owner was emailed; null: no confirmed address
   raised_at?: string | null;    // TC29 (DEV-662): when administrators were told nobody was reached
   reason?: string;
   subject?: string;
@@ -492,7 +496,7 @@ export interface Subprocessor { name: string; country: string; purpose: string }
 export interface PartnerClient {
   public_id: string;
   label: string;
-  /** The partner organisation whose results it sends; "" when not checked (DEV-604). */
+  /** The partner organisation whose results it sends; "" when not checked (DEV-851). */
   speaks_for?: string;
   needs_partner_link?: boolean;       // DEV-826: a results sender with no partner named yet
   key_id: string;
@@ -535,7 +539,7 @@ export interface WebhookEndpoint {
   created_at: string;
   verified_at: string | null;
   failure_streak: number;
-  /** Who receives it (DEV-592): an employer or payer is only sent events about no one in particular. */
+  /** Who receives it (DEV-843): an employer or payer is only sent events about no one in particular. */
   receiver_kind?: "clinic_system" | "employer" | "payer" | "partner";
   partner_client?: string | null;     // DEV-827: the partner key a "partner" address belongs to
   /** Zoiko's approval of the address (DEV-384): nothing is sent until it is "approved". */
@@ -637,6 +641,7 @@ export interface ExchangeRequest {
   id: string; ref_no: string; kind: "lab_order" | "pharmacy_request" | "homecare_referral";
   partner: string; partner_ref: string; token: string; patient: string; patient_name?: string | null;
   label: string; urgency: "routine" | "urgent"; state: ExchangeState; decision_note: string;
+  received_at?: string | null;     // DEV-900: when the partner's list first showed it
   result_ref: string; on_hold: boolean; hold_owner_name?: string; hold_mine?: boolean; hold_escalated?: boolean; critical_overdue?: boolean; consent: "pending" | "granted" | "declined" | "withdrawn" | "expired"; created_at: string; result_at: string | null; reviewed_at: string | null;
 }
 

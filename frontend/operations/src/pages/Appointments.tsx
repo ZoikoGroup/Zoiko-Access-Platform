@@ -180,7 +180,7 @@ export function Appointments({ staff, windDown = false }: { staff: Staff | null;
                     : b.status !== "cancelled" ? <Pill kind="warn">{t("ops.appts.noDoctor")}</Pill> : null}</small></span>,
                 b.location.name,
                 <span key="p"><Patient name={b.patient_name} id={b.person} />
-                  {b.interpreter && (  /* TC39, DEV-620: someone must book the interpreter */
+                  {b.interpreter && (  /* TC39, DEV-867: someone must book the interpreter */
                     <small style={{ display: "block" }}><Pill kind="warn">{b.interpreter.language
                       ? t("ops.appts.interpreterIn", { language: b.interpreter.language })
                       : t("ops.appts.interpreter")}</Pill></small>

@@ -174,7 +174,7 @@ def waiting_count() -> int:
     ).count()
 
 
-# ------------------------------------------------------------ units of measured values (DEV-622)
+# ------------------------------------------------------------ units of measured values (DEV-868)
 MAX_FACTOR = Decimal("1e9")
 
 

@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (pytest fixtures imported from test_exchange are named as arguments)
-"""T-39 (DEV-610): a clinic ending one partner connection leaves nothing pending unowned.
+"""T-39 (DEV-857): a clinic ending one partner connection leaves nothing pending unowned.
 
 Every request still open between the clinic and that partner is put on hold and assigned to the
 person who sent it, who decides (cancel, or wait); after three days the administrator is asked.

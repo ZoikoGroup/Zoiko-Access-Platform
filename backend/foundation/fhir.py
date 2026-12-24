@@ -708,12 +708,12 @@ INTERPRETATION_FLAG = {
 
 # An HL7 v2 abnormal flag this system does not know, carried through so that it is not lost.
 HL7_FLAG_SYSTEM = "urn:hl7v2:local:flag"
-# Content that would set a value's priority but could not be read (GHE-08 AT23, DEV-622): a value
+# Content that would set a value's priority but could not be read (GHE-08 AT23, DEV-868): a value
 # the lab sent as a number that is not one ("value"), or a normal range in no form we read
 # ("range"). Carried as an interpretation, so the rating below cannot be worked out from it.
 UNREAD_SYSTEM = "urn:zoiko:unread"
 # The flag of a result or value whose priority could not be read: a person must read it. Never
-# routine, never guessed critical (GHE-08 AT23, DEV-622).
+# routine, never guessed critical (GHE-08 AT23, DEV-868).
 UNREADABLE = "unreadable"
 _RATINGS = {
     **dict.fromkeys(("aa", "hh", "ll", "crit", "critical"), "critical"),
@@ -740,7 +740,7 @@ def rating_of(resource: dict[str, Any]) -> str | None:
                      if (code := str(c["code"]).strip().lower()) in _RATINGS]
             found.update(known)
             # An interpretation is only ever a rating: one code in it we cannot read is enough
-            # (DEV-622), even beside one we can. A conclusion may also carry a diagnosis code,
+            # (DEV-868), even beside one we can. A conclusion may also carry a diagnosis code,
             # which is no rating at all.
             if where == "interpretation" and len(known) < len(codings):
                 unknown = True
@@ -921,7 +921,7 @@ def observations_of(resource: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def unit_of(quantity: Any) -> str:
-    """The unit a quantity is stated in, for checking it (DEV-622): its coded unit (UCUM) when it
+    """The unit a quantity is stated in, for checking it (DEV-868): its coded unit (UCUM) when it
     has one, else the unit as written; "" when it states none. Compared exactly, never guessed."""
     if not isinstance(quantity, dict):
         return ""
@@ -977,7 +977,7 @@ def values_of(resource: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-# ------------------------------------------------------------------ provenance (T-30, DEV-605)
+# ------------------------------------------------------------------ provenance (T-30, DEV-852)
 DATA_OPERATION = "http://terminology.hl7.org/CodeSystem/v3-DataOperation"
 PARTICIPANT_TYPE = "http://terminology.hl7.org/CodeSystem/provenance-participant-type"
 DELIVERY_ID_SYSTEM = FULL_URL_BASE + "/sid/delivery-id"
@@ -986,7 +986,7 @@ DELIVERY_ID_SYSTEM = FULL_URL_BASE + "/sid/delivery-id"
 def provenance(report_id: str, version: int, *, recorded: str, source_name: str,
                via: str = "", delivery_id: str = "", digest: str = "",
                issued: str = "") -> dict[str, Any]:
-    """A FHIR R4 Provenance for one version of a delivered report (GHE-13 T-30, DEV-605): when it
+    """A FHIR R4 Provenance for one version of a delivered report (GHE-13 T-30, DEV-852): when it
     reached Zoiko, which partner was its author, the source message it came in (delivery id and
     SHA-256 of the exact bytes) and, for a correction, the version it revises. `report_id` is the
     request's FHIR id; version n of the report is DiagnosticReport/<id>-v<n>. No patient data."""

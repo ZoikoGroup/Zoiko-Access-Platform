@@ -6,7 +6,7 @@ import { LOGINS, PARTNER_LOGINS, PLATFORM, signIn } from "../helpers";
 // named with what it may reach and what is not connected yet, passes the accessibility scan, and a
 // lab, pharmacy or home-care partner can add and ask to list a service. The wrong kind of login is
 // pointed to its own app and given nothing.
-for (const p of PARTNER_LOGINS) {
+for (const p of PARTNER_LOGINS.filter((x) => x.role !== "R09")) {
   test(`${p.name} (${p.role}) signs in and sees an honest overview`, async ({ page }) => {
     await signIn(page, "partners", p.login, p.org);
     await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
@@ -19,6 +19,20 @@ for (const p of PARTNER_LOGINS) {
     expect(result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
   });
 }
+
+// Home care has no overview dashboard (DEV-897): it opens straight on "My tasks", its visit requests.
+test("a home-care partner opens on My tasks, with no overview dashboard", async ({ page }) => {
+  const home = PARTNER_LOGINS.find((x) => x.role === "R09")!;
+  await signIn(page, "partners", home.login, home.org);
+  await expect(page.getByRole("heading", { name: "My tasks" })).toBeVisible();
+  const items = (await page.locator(".nav-item").allInnerTexts()).map((t) => t.trim());
+  expect(items[0]).toBe("My tasks");
+  expect(items).not.toContain("Overview");
+  expect(items).not.toContain("Incoming requests");
+  expect(items).toContain("My services");
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
+  expect(result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
+});
 
 test("a lab adds a service and asks for it to be listed", async ({ page }) => {
   const lab = PARTNER_LOGINS[0];
@@ -99,8 +113,8 @@ test("a payer sets up a plan and a member and gets a clear cover answer", async 
   await expect(page.getByTestId("entitlement-answer")).toContainText("This kind of service is not in the plan");
 });
 
-// ---- every home screen shows live numbers; the developer console works
-for (const p of PARTNER_LOGINS) {
+// ---- every home screen shows live numbers (home care has none: it opens on My tasks); the developer console works
+for (const p of PARTNER_LOGINS.filter((x) => x.role !== "R09")) {
   test(`${p.name} (${p.role}) sees real numbers on the home screen`, async ({ page }) => {
     await signIn(page, "partners", p.login, p.org);
     const numbers = page.getByLabel("Your numbers");

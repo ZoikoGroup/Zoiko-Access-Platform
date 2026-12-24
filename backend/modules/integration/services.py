@@ -48,7 +48,7 @@ READ = "read:integration"
 MANAGING_ROLES = frozenset({"R13", "R10"})
 FAMILIES = ("booking.", "delegation.", "family.", "message.", "professional.", "slot.", "waitlist.")
 # Who an address belongs to and which event families it may ever be sent (API trace T-61,
-# DEV-592). The customer's own system may take every family. An employer or a payer may take only
+# DEV-843). The customer's own system may take every family. An employer or a payer may take only
 # families that never concern a person (a clinician's listing, a free time): bookings, messages,
 # family links, delegations and waiting lists say that someone is seeking or receiving care, which
 # is health information an employer or payer is not entitled to through this channel. No law or
@@ -130,7 +130,7 @@ def _clean_label(value: str) -> str:
 
 
 def may_receive(receiver_kind: str, event_type: str) -> bool:
-    """May an address of this kind be sent an event of this type (DEV-592)? Unknown kinds: no."""
+    """May an address of this kind be sent an event of this type (DEV-843)? Unknown kinds: no."""
     return event_type.startswith(RECEIVER_FAMILIES.get(receiver_kind, ()))
 
 
@@ -168,7 +168,7 @@ def create_endpoint(
     partner_client: Any = "",
 ) -> dict[str, Any]:
     """Register an address. The signing secret is returned ONCE, here; it is stored sealed. An
-    employer's or payer's address may only ask for events that never concern a person (DEV-592):
+    employer's or payer's address may only ask for events that never concern a person (DEV-843):
     anything else is refused with field "topics"."""
     _managed(decision, actor_public_id, organization_ref)
     name = _clean_label(label)
@@ -232,7 +232,7 @@ def _send(
     ep: WebhookEndpoint, body: bytes, delivery_id: str, transport: Transport, now: dt.datetime
 ) -> tuple[int, bytes]:
     if not egress.may_send(_customer_ref(), ep.url, egress.EgressPurpose.WEBHOOK):
-        # Every refused send is audited here, in the customer's own record (AT-22, DEV-635): the
+        # Every refused send is audited here, in the customer's own record (AT-22, DEV-878): the
         # endpoint, the purpose and the host only, never what would have been sent.
         record(actor_ref="system", action="egress.refused", object_type="webhook_endpoint",
                object_ref=ep.public_id, outcome=AuditOutcome.DENIED,
@@ -478,7 +478,7 @@ def _attempt(row: WebhookDelivery, transport: Transport, now: dt.datetime) -> No
     ep.save(update_fields=["failure_streak", "state", "updated_at"])
 
 
-PER_ENDPOINT = 10     # deliveries one receiver may take in one pass (C-02, DEV-639)
+PER_ENDPOINT = 10     # deliveries one receiver may take in one pass (C-02, DEV-882)
 
 
 def deliver_due(
@@ -486,7 +486,7 @@ def deliver_due(
 ) -> dict[str, int]:
     """Send what is due in the CURRENT tenant. A paused endpoint's deliveries wait.
 
-    Fair between receivers (GHE-18 C-02, DEV-639): each address gets at most PER_ENDPOINT
+    Fair between receivers (GHE-18 C-02, DEV-882): each address gets at most PER_ENDPOINT
     deliveries a pass, and once one fails in a pass the rest of that address's wait for the next
     pass, so a receiver that is down never holds the others up, however much it has queued."""
     send = transport or http_post

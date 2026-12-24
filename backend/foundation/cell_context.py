@@ -8,7 +8,7 @@ tenant_transaction opens a database transaction and tells PostgreSQL which cell/
 The values are set with set_config(..., is_local=true): they last for ONE transaction only, so a
 pooled connection can never carry one request's tenant into the next request.
 
-A refusal to act for another cell is also counted (DEV-635, GHE-18 AT-22): by where it happened
+A refusal to act for another cell is also counted (DEV-878, GHE-18 AT-22): by where it happened
 and the cell that was claimed, nothing else. `report_refused()` hands the counts to the reporter
 trust registers, which audits them locally; it is called after each request and by a worker job,
 never inside the refused work's own transaction (that one is rolled back).

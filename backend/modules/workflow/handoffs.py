@@ -6,7 +6,7 @@ decline, or no answer by the deadline, offers it to the fallback once, and after
 to the sender. The sender always sees who holds it now. A discharge handoff (DEV-383) also needs
 the day care starts and a named safeguarding contact. The patient sees who is looking after them.
 
-A "result" handoff (GHE-13 T-57, DEV-615) hands on the follow-up of a partner result a doctor has
+A "result" handoff (GHE-13 T-57, DEV-862) hands on the follow-up of a partner result a doctor has
 reviewed. It names the request (`result_ref`); only one may be offered or accepted per result. It
 has ANSWER_HOURS in all to be accepted, the fallback included: a decline still passes it to the
 fallback, but the deadline does not restart. Unaccepted by then, it times out back to its sender
@@ -128,7 +128,7 @@ def _to_fallback_or_back(h: Handoff, now: dt.datetime) -> None:
             and h.fallback_ref not in trust.inactive_actors()):
         h.holder_ref, h.tried_fallback = h.fallback_ref, True
         h.state = HandoffState.OFFERED
-        if h.kind != RESULT:          # a result's follow-up keeps its first deadline (DEV-615)
+        if h.kind != RESULT:          # a result's follow-up keeps its first deadline (DEV-862)
             h.due_at = now + dt.timedelta(hours=ANSWER_HOURS)
     else:
         h.holder_ref = h.from_ref                    # nobody took it: back with the sender
@@ -199,7 +199,7 @@ def sweep(clock: Clock | None = None) -> int:
         for h in Handoff.objects.select_for_update(skip_locked=True).filter(
                 state=HandoffState.OFFERED, due_at__lte=now, **_scope())[:200]:
             if h.kind == RESULT:
-                h.holder_ref = h.from_ref           # its time is up, fallback or not (DEV-615)
+                h.holder_ref = h.from_ref           # its time is up, fallback or not (DEV-862)
             else:
                 _to_fallback_or_back(h, now)
             if h.holder_ref == h.from_ref:
@@ -215,7 +215,7 @@ def sweep(clock: Clock | None = None) -> int:
 
 def _to_administrator(h: Handoff, now: dt.datetime) -> None:
     """Nobody accepted a result's follow-up in time: the clinic administrator finds someone
-    (DEV-615). A work item in the clinic's queue, given to its first administrator if it has one
+    (DEV-862). A work item in the clinic's queue, given to its first administrator if it has one
     (otherwise any staff member can take it). Opened once per result."""
     h.escalated_at = now
     open_item(organization_ref=h.organization_ref, kind=Kind.FOLLOW_UP_RESULT,
@@ -247,7 +247,7 @@ def mine(actor_ref: str) -> dict[str, list[dict[str, Any]]]:
 
 
 def for_results(result_refs: list[str]) -> dict[str, dict[str, Any]]:
-    """The newest handoff of each of these reviewed results, by result (DEV-615)."""
+    """The newest handoff of each of these reviewed results, by result (DEV-862)."""
     out: dict[str, dict[str, Any]] = {}
     if not result_refs:
         return out

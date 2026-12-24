@@ -11,7 +11,7 @@ it does not speak) HALTS only that connector until a person resets it, because w
 it. Other connectors carry on.
 
 THRESHOLD and the cool-downs are the developer's. Where the partner's certified contract states
-its speed terms (DEV-644), its failures_to_open replaces THRESHOLD, and an answer slower than its
+its speed terms (DEV-887), its failures_to_open replaces THRESHOLD, and an answer slower than its
 max_response_ms counts here as a failure ("slow_response"), though the answer itself is kept.
 """
 from __future__ import annotations

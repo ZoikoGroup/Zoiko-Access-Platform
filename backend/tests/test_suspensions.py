@@ -462,7 +462,7 @@ def test_reinstating_never_needs_a_plan(platform, busy_clinic):
     assert back.status_code == 201
 
 
-# ---------------------------------------- H-05, DEV-620: ending the contract
+# ---------------------------------------- H-05, DEV-867: ending the contract
 PLAN = "Dr Rao at the City Clinic takes over the open referral; the patient is told by phone."
 
 

@@ -1,4 +1,4 @@
-"""GHE-18 AT-25 (DEV-636): support impersonation and global superuser access are refused.
+"""GHE-18 AT-25 (DEV-879): support impersonation and global superuser access are refused.
 
 Zoiko has no "act as" or "log in as" for anyone. The one way to name another person on a request,
 the X-Zoiko-Acting-For header (a family member choosing whose account they are in, DEV-443), only
@@ -69,7 +69,7 @@ def test_support_naming_a_patient_gets_nothing_of_theirs(web):
 
 
 def test_support_sees_bookings_without_whose_they_are(web):
-    """DEV-642: support's booking rows carry no patient record id or name; the clinic's do."""
+    """DEV-885: support's booking rows carry no patient record id or name; the clinic's do."""
     _, person = web.patient("pat")
     assert book(web, web.slots[0]["public_id"]).status_code == 201
     web.login("sup", trust.ActorType.SUPPORT, "R11")

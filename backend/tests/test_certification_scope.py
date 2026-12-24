@@ -1,5 +1,5 @@
 # ruff: noqa: F811  (pytest fixtures imported from test_connector_certification are named)
-"""T-44 (DEV-611): a partner's certification binds the partner, the interface version, the
+"""T-44 (DEV-858): a partner's certification binds the partner, the interface version, the
 countries, the use cases and the approved contract.
 
 Support says what it covers while it is in the sandbox; the safety officer certifies exactly that;

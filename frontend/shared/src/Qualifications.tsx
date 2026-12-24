@@ -31,7 +31,7 @@ const KINDS: [string, MessageKey][] = [
   ["degree", "sh.qual.kindDegree"], ["registration", "sh.qual.kindRegistration"],
   ["specialty", "sh.qual.kindSpecialty"], ["other", "sh.qual.kindOther"],
 ];
-/** The four UK nations a registration may be limited to (DEV-641), by the codes the server keeps. */
+/** The four UK nations a registration may be limited to (DEV-884), by the codes the server keeps. */
 const NATIONS: [string, MessageKey][] = [
   ["GB-ENG", "sh.qual.nationEngland"], ["GB-SCT", "sh.qual.nationScotland"],
   ["GB-WLS", "sh.qual.nationWales"], ["GB-NIR", "sh.qual.nationNorthernIreland"],

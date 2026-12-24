@@ -1,4 +1,4 @@
-"""GHE-18 AT-22 (DEV-635): work refused for another cell is audited here, in this cell. (A
+"""GHE-18 AT-22 (DEV-878): work refused for another cell is audited here, in this cell. (A
 refused webhook is audited too: test_egress.py.)"""
 import json
 import uuid

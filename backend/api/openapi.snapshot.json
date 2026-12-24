@@ -416,6 +416,89 @@
     "summary": "my delegate action"
    }
   },
+  "/appointment-links/open": {
+   "post": {
+    "operationId": "post_appointment_link_open",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "token": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "booking": {},
+          "person": {}
+         },
+         "required": [
+          "booking",
+          "person"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Open the link in an appointment message (DEV-898): {token} gives {booking, person} once the     signed-in patient or guardian may see that booking; anyone else is refused as for the booking     itself"
+   }
+  },
   "/asyncapi.json": {
    "get": {
     "operationId": "get_asyncapi_document",
@@ -544,6 +627,241 @@
      }
     ],
     "summary": "The signed-in person changes their own password. Needs the current one. Every other device     is signed out and this one gets a fresh token. A wrong current password is a 422, not a 401,     so the a"
+   }
+  },
+  "/auth/code": {
+   "post": {
+    "operationId": "post_auth_code",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "contact": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "sent": {}
+         },
+         "required": [
+          "sent"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Accepted; finished later."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [],
+    "summary": "DEV-896: a patient or guardian asks for a sign-in code by email address or phone number     (with its country code). Always 202, whether or not anyone has that address or number."
+   }
+  },
+  "/auth/code/choose": {
+   "post": {
+    "operationId": "post_auth_code_choose",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "ticket": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [],
+    "summary": "DEV-896: the account chosen after the right code (good for 5 minutes)."
+   }
+  },
+  "/auth/code/verify": {
+   "post": {
+    "operationId": "post_auth_code_verify",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "code": {},
+         "contact": {},
+         "remember": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "Only the fields the code names are listed; the answer can carry others.",
+         "properties": {
+          "choose": {}
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [],
+    "summary": "DEV-896: the code typed back. Signs in, or, when the address or number belongs to more than     one account (two clinics, a family phone), lists them to choose from. Wrong: 401."
    }
   },
   "/auth/display-name": {
@@ -3811,6 +4129,95 @@
     "summary": "Move an appointment to another free time of the same service and organization."
    }
   },
+  "/bookings/{booking_id}/running-late": {
+   "post": {
+    "operationId": "post_booking_running_late",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "booking_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "minutes": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "booking": {}
+         },
+         "required": [
+          "booking"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "\"I'm running late\" (DEV-895): {minutes} of 10, 20, 30, 45 or 60, or 0 to take it back. The     patient or a guardian says it from three hours before a confirmed appointment until an hour     after; cl"
+   }
+  },
   "/bookings/{booking_id}/stages": {
    "get": {
     "operationId": "get_booking_stages",
@@ -4231,6 +4638,86 @@
      }
     ],
     "summary": "Who is treating each patient this login may read."
+   }
+  },
+  "/check-in": {
+   "post": {
+    "operationId": "post_check_in",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "booking": {},
+         "code": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "booking": {},
+          "choose": {}
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "\"I'm here\" (DEV-901): {code} from the desk QR, and {booking} when several appointments could     be meant. Checks in the signed-in patient's (or a guardian's) confirmed appointment at that     place, "
    }
   },
   "/claims/authorizations": {
@@ -8021,6 +8508,89 @@
     "summary": "A doctor sends a patient to another service, and sees what became of their referrals."
    }
   },
+  "/clinician/running-behind": {
+   "post": {
+    "operationId": "post_clinician_running_behind",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "minutes": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "changed": {},
+          "minutes": {}
+         },
+         "required": [
+          "changed",
+          "minutes"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "\"I'm running behind\" (DEV-902): {minutes} of 10, 20, 30, 45, 60 or 90, or 0 for on time     again. It goes on the doctor's own confirmed appointments still to see today, for patients the     policy en"
+   }
+  },
   "/clinician/schedule": {
    "get": {
     "operationId": "get_clinician_schedule",
@@ -9660,7 +10230,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The partners a clinic may send a request to (name and id only), and whether this clinic has     disconnected from one (T-39, DEV-610): a disconnected partner takes no new requests."
+    "summary": "The partners a clinic may send a request to (name and id only), and whether this clinic has     disconnected from one (T-39, DEV-857): a disconnected partner takes no new requests."
    }
   },
   "/exchange/partners/{partner_id}/{step}": {
@@ -9757,7 +10327,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "disconnect {reason} | reconnect: this clinic stops, or starts again, working with one     partner (T-39, DEV-610). Disconnecting holds every request still open with it for the person     who sent it t"
+    "summary": "disconnect {reason} | reconnect: this clinic stops, or starts again, working with one     partner (T-39, DEV-857). Disconnecting holds every request still open with it for the person     who sent it t"
    }
   },
   "/exchange/requests": {
@@ -10203,7 +10773,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The follow-up of a reviewed partner result, handed on to a named colleague who accepts it     (GHE-13 T-57, DEV-615). GET: its handoffs, newest first, and who it may go to. POST {to,     fallback?, no"
+    "summary": "The follow-up of a reviewed partner result, handed on to a named colleague who accepts it     (GHE-13 T-57, DEV-862). GET: its handoffs, newest first, and who it may go to. POST {to,     fallback?, no"
    },
    "post": {
     "operationId": "post_exchange_request_handoff",
@@ -10302,7 +10872,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The follow-up of a reviewed partner result, handed on to a named colleague who accepts it     (GHE-13 T-57, DEV-615). GET: its handoffs, newest first, and who it may go to. POST {to,     fallback?, no"
+    "summary": "The follow-up of a reviewed partner result, handed on to a named colleague who accepts it     (GHE-13 T-57, DEV-862). GET: its handoffs, newest first, and who it may go to. POST {to,     fallback?, no"
    }
   },
   "/exchange/requests/{request_id}/history": {
@@ -11145,6 +11715,79 @@
     "summary": "locations"
    }
   },
+  "/locations/{location_id}/check-in-code": {
+   "get": {
+    "operationId": "get_location_check_in_code",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "location_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "day": {},
+          "location": {},
+          "name": {},
+          "svg": {},
+          "url": {}
+         },
+         "required": [
+          "day",
+          "location",
+          "name",
+          "svg",
+          "url"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Today's front-desk check-in QR for one of the clinic's places (DEV-901), for reception to     show on a screen at the desk. The code names the place and the day only; it changes daily."
+   }
+  },
   "/locations/{location_id}/contact": {
    "post": {
     "operationId": "post_location_contact",
@@ -11609,6 +12252,96 @@
      }
     ],
     "summary": "One thread with its messages. Opening it marks it read for the side that opened it."
+   }
+  },
+  "/messages/threads/{thread_id}/assist": {
+   "post": {
+    "operationId": "post_message_assist",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "thread_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "decision": {},
+          "note": {},
+          "suggestion": {}
+         },
+         "required": [
+          "decision",
+          "note",
+          "suggestion"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The Messages helper (DEV-892): what the patient's last message is about, a next step from a     fixed menu and a draft reply, for staff to check and send themselves. It changes nothing. Its     permit"
    }
   },
   "/messages/threads/{thread_id}/close": {
@@ -13278,6 +14011,64 @@
      }
     ],
     "summary": "The patient's own references: what kind of record, its date, which clinic and system holds     it, and whether it was withdrawn, so they know whom to ask. Never the record's id in that     system. A g"
+   }
+  },
+  "/nearby": {
+   "get": {
+    "operationId": "get_nearby",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "places": {},
+          "within_km": {}
+         },
+         "required": [
+          "places",
+          "within_km"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The sites near the patient, for the \"Care near you\" map and list (DEV-893): each site with     its map position and distance, and the services that have a free time THERE, with the first."
    }
   },
   "/notifications": {
@@ -15753,7 +16544,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The automated compatibility check of the adapter this deployment has, against the     partner's last live certification, and the risk of the change (T-48, DEV-612). Changes     nothing."
+    "summary": "The automated compatibility check of the adapter this deployment has, against the     partner's last live certification, and the risk of the change (T-48, DEV-859). Changes     nothing."
    }
   },
   "/platform/connectors/{connector_key}/{step}": {
@@ -17938,7 +18729,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Which customers and partners an open incident affects {affected: [tenant ids] or [\"*\"]}     (G-10, DEV-646). Support or safety staff. When a SEV-0 or SEV-1 incident closes, their     administrators ar"
+    "summary": "Which customers and partners an open incident affects {affected: [tenant ids] or [\"*\"]}     (G-10, DEV-889). Support or safety staff. When a SEV-0 or SEV-1 incident closes, their     administrators ar"
    }
   },
   "/platform/incidents/{incident_id}/assess": {
@@ -21645,7 +22436,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A safety officer (R12) records the post-market follow-up of a passed requalification: what     was checked once the requalified thing had been in use (AT54, DEV-619)."
+    "summary": "A safety officer (R12) records the post-market follow-up of a passed requalification: what     was checked once the requalified thing had been in use (AT54, DEV-866)."
    }
   },
   "/platform/responsibilities": {
@@ -30049,7 +30840,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "Which of this customer's partner connectors are paused or halted, and since when; and what     is waiting for each partner, so one that has stalled shows its backlog (C-02, DEV-639)."
+    "summary": "Which of this customer's partner connectors are paused or halted, and since when; and what     is waiting for each partner, so one that has stalled shows its backlog (C-02, DEV-882)."
    }
   },
   "/staff/connector/circuits/{connector_key}/reset": {
@@ -30438,7 +31229,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "The clinic's patients with contact or access needs (GHE-16 TC39, DEV-617): who needs a     letter, a call, an interpreter, large print... ?need= or ?way= narrows it to one. Clinic staff     only; each"
+    "summary": "The clinic's patients with contact or access needs (GHE-16 TC39, DEV-864): who needs a     letter, a call, an interpreter, large print... ?need= or ?way= narrows it to one. Clinic staff     only; each"
    }
   },
   "/staff/contact-tasks/{task_id}": {
@@ -30653,7 +31444,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "A printable letter for a \"contact this patient another way\" task (GHE-16 TC39, DEV-620):     Zoiko's fixed wording for the update, in large print or easy read when the patient needs it.     Braille an"
+    "summary": "A printable letter for a \"contact this patient another way\" task (GHE-16 TC39, DEV-867):     Zoiko's fixed wording for the update, in large print or easy read when the patient needs it.     Braille an"
    }
   },
   "/staff/critical-cover": {
@@ -33808,7 +34599,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the registered addresses. POST {label, url, topics, receiver_kind?}: add one (secret     shown once). receiver_kind: clinic_system (default), employer or payer (DEV-592)."
+    "summary": "GET: the registered addresses. POST {label, url, topics, receiver_kind?}: add one (secret     shown once). receiver_kind: clinic_system (default), employer or payer (DEV-843)."
    },
    "post": {
     "operationId": "post_staff_webhooks",
@@ -33909,7 +34700,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "GET: the registered addresses. POST {label, url, topics, receiver_kind?}: add one (secret     shown once). receiver_kind: clinic_system (default), employer or payer (DEV-592)."
+    "summary": "GET: the registered addresses. POST {label, url, topics, receiver_kind?}: add one (secret     shown once). receiver_kind: clinic_system (default), employer or payer (DEV-843)."
    }
   },
   "/staff/integrations/webhooks/{endpoint_id}/{step}": {

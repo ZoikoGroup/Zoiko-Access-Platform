@@ -87,7 +87,7 @@ def approve_purposes(w):
 
 
 def seed_matrix(w, status="met"):
-    """The clinical-safety requirements are in the matrix, every one met (DEV-190, DEV-640)."""
+    """The clinical-safety requirements are in the matrix, every one met (DEV-190, DEV-883)."""
     from modules.traceability.models import Requirement
     with tenant_transaction(w.ctx):
         for n in range(1, 4):
@@ -154,7 +154,7 @@ ROBOT_REPORT = (b'<?xml version="1.0"?><testsuites><testsuite name="10-accessibi
 
 
 def pass_accessibility(w, rel, report=ROBOT_REPORT):
-    """The build's accessibility robot passed (H-06, DEV-626), as the deploy step records it."""
+    """The build's accessibility robot passed (H-06, DEV-871), as the deploy step records it."""
     from modules.readiness.accessibility import record_run
     with tenant_transaction(w.ctx):
         return record_run(release_ref=rel["release_ref"], build=rel["build"], report=report,
@@ -185,7 +185,7 @@ def decision_of(w, rel):
 def test_a_new_release_is_not_ready_and_lists_everything_missing(world):
     rel = release(world)
     assert rel["decision"] == "no_go" and len(rel["tuple_digest"]) == 64
-    # eight G3, five G4, the country pack, and (DEV-626) no accessibility scan recorded yet
+    # eight G3, five G4, the country pack, and (DEV-871) no accessibility scan recorded yet
     assert len(rel["blockers"]) == 15
     assert "g4.country_pack:missing" in rel["blockers"]
     assert "g3.accessibility:missing" in rel["blockers"]
@@ -586,7 +586,7 @@ def test_a_clinical_safety_requirement_that_is_not_built_blocks_authorisation(wo
 
 
 def test_a_partly_built_clinical_safety_requirement_also_blocks_authorisation(world):
-    """WF-T60 (DEV-640, lead decision 15 December 2026): partly built is not built enough."""
+    """WF-T60 (DEV-883, lead decision 15 December 2026): partly built is not built enough."""
     from modules.traceability.models import Requirement
     rel = release(world)
     with tenant_transaction(world.ctx):

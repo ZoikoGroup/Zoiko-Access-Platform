@@ -205,3 +205,45 @@ select { min-height: 32px; }
 
 /* Present for screen readers, not drawn (live announcements) */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* "Care near you" (DEV-893): a drawn map (no outside map service) and the same places as a list. */
+.nearby .nearby-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.nearby .nearby-controls .field { width: auto; min-width: 90px; }
+.nearby .nearby-controls small { color: var(--muted); }
+.nearby .nearby-body { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 760px) { .nearby .nearby-body { grid-template-columns: minmax(0, 1fr); } }
+.nearby-map { width: 100%; max-width: 300px; height: auto; display: block; }
+.nearby-ground { fill: var(--bg); stroke: var(--line); }
+.nearby-ring { fill: none; stroke: var(--muted); stroke-dasharray: 4 4; opacity: 0.6; }
+.nearby-ring-label, .nearby-north { fill: var(--muted); font-size: 11px; }
+.nearby-north { font-weight: 700; }
+.nearby-me { fill: var(--brand); stroke: var(--card); stroke-width: 2; }
+.nearby-me-halo { fill: var(--brand); opacity: 0.18; }
+.nearby-me-label { fill: var(--ink); font-size: 12px; font-weight: 700; }
+.nearby-pin { cursor: pointer; }
+.nearby-pin circle { fill: var(--card); stroke: var(--ok); stroke-width: 2.5; }
+.nearby-pin text { fill: var(--ink); font-size: 11px; font-weight: 700; }
+.nearby-pin.on circle { fill: var(--ok); }
+.nearby-pin.on text { fill: var(--card); }
+.nearby-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.nearby-list > li { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; }
+.nearby-list > li.on { border-color: var(--ok); }
+.nearby-head { display: flex; align-items: flex-start; gap: 10px; }
+.nearby-head > div { flex: 1; min-width: 0; }
+.nearby-head small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.nearby-num { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--ok); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.nearby-dist { flex: none; font-weight: 700; color: var(--ok); white-space: nowrap; }
+.nearby-services { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.nearby-services li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.nearby-services small { color: var(--muted); }
+.nearby .fine-print { color: var(--muted); font-size: 0.85em; }
+.nearby-ask { max-width: 440px; width: calc(100% - 32px); border: 1px solid var(--line); border-radius: 14px; padding: 20px; background: var(--card); color: var(--ink); }
+.nearby-ask::backdrop { background: rgba(10, 12, 30, 0.55); }
+.nearby-ask h2 { margin-top: 0; }
+.nearby-ask ul { padding-left: 18px; display: grid; gap: 6px; }
+.nearby-ask .fine-print { color: var(--muted); font-size: 0.85em; }
+.nearby-ask .row-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+/* The appointment a message's link opened (DEV-898). */
+.appt-focus { border: 2px solid var(--brand); border-radius: 14px; padding: 8px; margin: 6px 0; background: var(--brand-soft); }
+.appt-focus > .pill { margin: 2px 0 6px 4px; }

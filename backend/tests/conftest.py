@@ -64,8 +64,8 @@ def rls_probe(django_db_setup, django_db_blocker):
 
 @pytest.fixture(autouse=True)
 def _no_secrets_carried_over() -> Iterator[None]:
-    """Secrets one test's logs caught must not open an incident in another (DEV-625), nor one
-    test's refused cross-cell work be audited in another (DEV-635)."""
+    """Secrets one test's logs caught must not open an incident in another (DEV-870), nor one
+    test's refused cross-cell work be audited in another (DEV-878)."""
     forget_caught_secrets()
     forget_cross_cell_refusals()
     yield

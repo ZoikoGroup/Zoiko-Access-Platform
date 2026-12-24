@@ -1,4 +1,4 @@
-"""GHE-18 C-01 (DEV-637): the process dies after the write and before the response. The retry,
+"""GHE-18 C-01 (DEV-880): the process dies after the write and before the response. The retry,
 with the same key, gets the saved answer: exactly one downstream effect and a lasting receipt.
 
 The crash is a BaseException, which nothing in Django or Zoiko catches, the nearest thing in a

@@ -1,4 +1,4 @@
-"""A verified risk control for incident hand-off tests (G-08, DEV-645): a hand-off rests on one."""
+"""A verified risk control for incident hand-off tests (G-08, DEV-888): a hand-off rests on one."""
 import uuid
 
 from foundation.cell_context import tenant_transaction

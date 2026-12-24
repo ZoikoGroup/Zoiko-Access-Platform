@@ -101,7 +101,7 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
     if (openedRef.current || !initialService || !services) return;
     const found = services.find((s) => s.id === initialService);
     openedRef.current = true;
-    if (found) void choose(found);
+    if (found) void select(found);       // opened for this service: Back leaves Find care
     else setError(t("find.notOffered"));
   }, [services, initialService]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -114,11 +114,65 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
     }
   }, [slot]);
 
-  async function choose(s: Service) {
+  // The browser's Back steps back through the choices (time → service → the list) instead of
+  // leaving Find care at once: choosing a service and a time each add one history step, and each
+  // step remembers its choice, so coming back to Find care with Back reopens what was chosen.
+  type Step = { findService?: string; findSlot?: string };
+  const stepNow = (): Step => (window.history.state as Step | null) ?? {};
+  const pushStep = (next: Step) =>
+    window.history.pushState({ ...(window.history.state ?? {}), ...next }, "", window.location.href);
+
+  async function select(s: Service, wantSlot = "") {
     setService(s); setSlot(null); setSlots(null); setDone(null); setError(""); setDays(FIRST_DAYS);
     if (s.id !== initialService) setFrom("");        // the follow-up date is for that service only
-    try { setSlots(await getSlots(s.id, near)); }
-    catch (e) { setError(e instanceof Error ? e.message : t("appts.couldNotLoadTimes")); }
+    try {
+      const list = await getSlots(s.id, near);
+      setSlots(list);
+      if (wantSlot) setSlot(list.find((x) => x.id === wantSlot) ?? null);
+    } catch (e) { setError(e instanceof Error ? e.message : t("appts.couldNotLoadTimes")); }
+  }
+
+  // Back or Forward within Find care, and arriving back here with Back: show that step's choice.
+  const servicesRef = useRef<Service[] | null>(null);
+  servicesRef.current = services;
+  const shownRef = useRef<{ service: string; slot: string }>({ service: "", slot: "" });
+  shownRef.current = { service: service?.id ?? "", slot: slot?.id ?? "" };
+  const restore = useCallback(() => {
+    const want = stepNow();
+    if (!want.findService) {
+      setService(null); setSlot(null); setSlots(null); setDone(null);
+      return;
+    }
+    const found = servicesRef.current?.find((x) => x.id === want.findService);
+    if (!found) return;
+    if (shownRef.current.service !== found.id) void select(found, want.findSlot ?? "");
+    else if (!want.findSlot) setSlot(null);
+    else setSlots((list) => { setSlot(list?.find((x) => x.id === want.findSlot) ?? null); return list; });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [restore]);
+  const restoredOnce = useRef(false);
+  useEffect(() => {          // coming back to Find care with Back: once the services are there
+    if (!services || restoredOnce.current) return;
+    restoredOnce.current = true;
+    if (stepNow().findService && !initialService) restore();
+  }, [services, restore, initialService]);
+
+  const pickSlot = (s: Slot) => {
+    if (!service) return;
+    if (stepNow().findSlot) window.history.replaceState({ ...stepNow(), findSlot: s.id }, "", window.location.href);
+    else pushStep({ findService: service.id, findSlot: s.id });
+    setSlot(s); setDone(null);
+  };
+  const dropSlot = () => { if (stepNow().findSlot) window.history.back(); else setSlot(null); };
+
+  async function choose(s: Service) {
+    const now = stepNow();
+    if (!now.findService) pushStep({ findService: s.id });
+    else window.history.replaceState({ ...now, findService: s.id, findSlot: undefined }, "", window.location.href);
+    await select(s);
   }
 
   async function wait(s: Service) {
@@ -137,6 +191,7 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
       const booking = await createBooking(slot.id, person || undefined,
         followUpNote && service.id === initialService ? followUpNote : undefined);
       setDone(booking); setSlot(null);
+      if (stepNow().findSlot) window.history.back();      // the time step is finished
       await onBooked();
       setSlots(await getSlots(service.id, near));
     } catch (e) {
@@ -281,7 +336,7 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
                     {list.map((s) => (
                       <button key={s.id} className={`slot ${slot?.id === s.id ? "chosen" : ""}`} aria-pressed={slot?.id === s.id}
                         aria-label={`${whenLabel(s.local_start, s.local_zone)}${s.provider ? t("find.withComma", { name: s.provider.name }) : ""}`}
-                        onClick={() => { setSlot(s); setDone(null); }}>
+                        onClick={() => pickSlot(s)}>
                         {timeLabel(s.local_start)}{s.provider ? <small style={{ display: "block", fontWeight: 400 }}>{s.provider.name} <VerifiedMark on={s.provider.verified} /></small> : null}
                       </button>
                     ))}
@@ -312,7 +367,7 @@ export function FindCare({ me, waiting, profiles, onBooked, goTo, initialQuery =
                   <button className="btn" disabled={busy || me.persons.length === 0} onClick={() => void book()}>
                     {busy ? t("find.booking") : t("find.confirmBooking")}
                   </button>
-                  <button className="btn ghost" onClick={() => setSlot(null)}>{t("find.chooseAnother")}</button>
+                  <button className="btn ghost" onClick={dropSlot}>{t("find.chooseAnother")}</button>
                 </div>
               </div>
             )}

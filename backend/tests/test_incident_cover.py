@@ -224,7 +224,7 @@ def test_a_hand_off_recorded_before_controls_were_asked_for_is_recorded_again(wo
                                                       handoff_by_ref=world.iyer)
     assert resolve(world, ref).status_code == 422
     assert check(world, ref).status_code == 200
-    refused = resolve(world, ref)                            # DEV-645: it rests on no control
+    refused = resolve(world, ref)                            # DEV-888: it rests on no control
     assert refused.status_code == 422 and json.loads(refused.content)["fields"] == [
         "handoff_control"]
     assert handoff(world, ref).status_code == 200            # recorded again, so checked again
@@ -233,7 +233,7 @@ def test_a_hand_off_recorded_before_controls_were_asked_for_is_recorded_again(wo
     assert resolve(world, ref).status_code == 200
 
 
-# --------------------------------------------- G-08: the hand-off rests on a control (DEV-645)
+# --------------------------------------------- G-08: the hand-off rests on a control (DEV-888)
 def test_the_hand_off_must_name_a_verified_risk_control(world):
     from modules.safety.models import ControlState
     from tests.handoff_controls import verified_control

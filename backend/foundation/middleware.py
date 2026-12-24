@@ -40,7 +40,7 @@ logger = logging.getLogger("foundation.errors")
 
 
 class ApiVersionMiddleware:
-    """A deprecated API version is still served, but every answer says so (GHE-13 T-05, DEV-601):
+    """A deprecated API version is still served, but every answer says so (GHE-13 T-05, DEV-848):
     Deprecation, Sunset and links to the successor and the version list. Current versions get
     nothing extra; retired ones never reach a view (see error_views.unsupported_version)."""
 
@@ -88,9 +88,9 @@ class RequestIdMiddleware:
             reset_device(device_token)
             reset_stated_purpose(purpose_token)
             reset_request_id(token)
-            # A secret caught in this request's logs becomes a security incident (B-05, DEV-625).
+            # A secret caught in this request's logs becomes a security incident (B-05, DEV-870).
             log_redaction.report_caught()
-            # Work refused for another cell is audited locally (AT-22, DEV-635).
+            # Work refused for another cell is audited locally (AT-22, DEV-878).
             cell_context.report_refused()
         response["X-Request-ID"] = request_id
         return response
@@ -186,7 +186,8 @@ class ErrorHandlingMiddleware:
 
 
 # Requests that try a password, a code or an email address: far fewer per network address.
-_AUTH_PATHS = ("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/forgot-password",
+_AUTH_PATHS = ("/api/v1/auth/login", "/api/v1/auth/code",          # DEV-896: sign-in codes
+               "/api/v1/auth/register", "/api/v1/auth/forgot-password",
                "/api/v1/auth/reset-password", "/api/v1/auth/verify-email",
                "/api/v1/public/inquiries")                       # DEV-451: the open website form
 

@@ -140,6 +140,9 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
 }
 
 export const getSchedule = async () => (await v1<{ appointments: Appointment[] }>("clinician/schedule")).appointments;
+// DEV-902: "I'm running behind": minutes of 10 to 90, or 0 for on time again.
+export const sayRunningBehind = (minutes: number) =>
+  v1<{ minutes: number; changed: number }>("clinician/running-behind", { method: "POST", body: JSON.stringify({ minutes }) });
 export const getPatients = async () => (await v1<{ patients: PatientRow[] }>("clinician/patients")).patients;
 export const getReferrals = async () => (await v1<{ referrals: Referral[] }>("clinician/referrals")).referrals;
 // One page of a referral list, newest first (DEV-337); the cursor from the last page gives older ones.
@@ -200,7 +203,7 @@ export const getPartnerRequestsPage = (cursor?: string | null) =>
 /** Mark a result reviewed, naming the version the doctor read: any other version is refused (DEV-373). */
 export const reviewPartnerResult = (id: string, version: number, message = "") =>
   v1<{ request: PartnerRequest }>(`exchange/requests/${encodeURIComponent(id)}/review`, { method: "POST", body: JSON.stringify({ version, ...(message.trim() ? { message: message.trim() } : {}) }) });
-/** The follow-up of a reviewed result, handed on to a colleague who accepts it (DEV-615). */
+/** The follow-up of a reviewed result, handed on to a colleague who accepts it (DEV-862). */
 export const getResultHandoffs = (id: string) => v1<ResultHandoffData>(`exchange/requests/${encodeURIComponent(id)}/handoff`);
 export const handOnResult = (id: string, body: { to: string; fallback: string; note: string }) =>
   v1<{ handoff: unknown }>(`exchange/requests/${encodeURIComponent(id)}/handoff`, { method: "POST", body: JSON.stringify(body) });
@@ -431,7 +434,7 @@ export async function downloadNoteAttachment(noteId: string, a: NoteAttachment):
 export interface PartnerChoice { id: string; name: string }
 export const getPartners = async () =>
   (await v1<{ partners: (PartnerChoice & { disconnected?: boolean })[] }>("exchange/partners")).partners
-    .filter((p) => !p.disconnected);                       // T-39 (DEV-610): no new requests to it
+    .filter((p) => !p.disconnected);                       // T-39 (DEV-857): no new requests to it
 export const placeOrder = async (o: { partner: string; kind: string; label: string; token: string; urgency: string; patient: string; order_code?: string }, key: string) =>
   (await v1<{ request: PartnerRequest }>("exchange/requests", { method: "POST", body: JSON.stringify(o), headers: { "Idempotency-Key": key } })).request;
 

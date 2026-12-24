@@ -15,7 +15,7 @@ import type { MessageKey } from "@shared/locales/en";
 import { CriticalCoverCard } from "./CriticalCover";
 import { LanguagePicker } from "@shared/LanguagePicker";
 
-/** The customer's rule (DEV-614): every staff login must use the organization's own sign-in.
+/** The customer's rule (DEV-861): every staff login must use the organization's own sign-in.
  *  Only the administrator changes it, and must have linked their own first. */
 function SsoRule() {
   const [version, setVersion] = useState(0);

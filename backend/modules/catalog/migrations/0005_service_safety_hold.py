@@ -1,7 +1,7 @@
 from django.db import migrations, models
 
 
-# GHE-18 C-10 (DEV-643): a listing suspended for safety needs Zoiko's clinical safety officer's
+# GHE-18 C-10 (DEV-886): a listing suspended for safety needs Zoiko's clinical safety officer's
 # clearance before it can be restarted. Existing services have no hold.
 class Migration(migrations.Migration):
 

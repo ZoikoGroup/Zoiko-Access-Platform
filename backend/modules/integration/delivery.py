@@ -39,7 +39,7 @@ def signature_header(
     return f"t={timestamp},kid={key_id},v1={sign(secret, timestamp, delivery_id, body)}"
 
 
-# The v2 signature (API trace T-10, DEV-595) also signs who the message is for: the audience, which
+# The v2 signature (API trace T-10, DEV-845) also signs who the message is for: the audience, which
 # names the region (cell) and the partner API, e.g. "zoiko:EU-WEST-01:partner". A message signed
 # for one region is refused by any other.
 def sign_v2(secret: str, timestamp: int, audience: str, delivery_id: str, body: bytes) -> str:

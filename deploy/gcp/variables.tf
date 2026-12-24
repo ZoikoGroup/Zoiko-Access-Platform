@@ -120,3 +120,13 @@ variable "sendgrid_webhook_public_key" {
   type        = string
   default     = ""
 }
+
+variable "kms_protection_level" {
+  description = "SOFTWARE, or HSM to keep the key that wraps the field keys in a hardware module (DEV-894)."
+  type        = string
+  default     = "HSM"
+  validation {
+    condition     = contains(["SOFTWARE", "HSM"], var.kms_protection_level)
+    error_message = "kms_protection_level must be SOFTWARE or HSM."
+  }
+}

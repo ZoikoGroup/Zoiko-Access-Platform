@@ -1,8 +1,8 @@
 import { ReadOnlyBanner } from "@shared/readOnly";
 import { LostLinkNotice } from "@shared/lostLink";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
-import { ApiError, downloadMyData, resendVerification, getBookings, getCoverage, getMe, getAllProfiles, getActingFor, getProfiles, setActingFor, getReferrals, getWaitlist, getNotifications, loadSession, setSession, signOutEverywhere, type Booking, type Me, type Notice, type CoverageRow, type ProfileRow, type Referral, type Session, type WaitEntry } from "./api";
+import { ApiError, checkIn, openAppointmentLink, downloadMyData, resendVerification, getBookings, getCoverage, getMe, getAllProfiles, getActingFor, getProfiles, setActingFor, getReferrals, getWaitlist, getNotifications, loadSession, setSession, signOutEverywhere, type Booking, type Me, type Notice, type CoverageRow, type ProfileRow, type Referral, type Session, type WaitEntry } from "./api";
 import { displayName } from "./format";
 import { Appointments } from "./pages/Appointments";
 import { CareTeam } from "./pages/CareTeam";
@@ -13,6 +13,7 @@ import { FindCare } from "./pages/FindCare";
 import { Insurance } from "./pages/Insurance";
 import { Messages } from "./pages/Messages";
 import { clearLink, LinkPage, readLinkAction } from "./pages/LinkActions";
+import { dropAppointmentLink, dropCheckInCode, takeAppointmentLink, takeCheckInCode } from "./appointmentLink";
 import { Notifications } from "./pages/Notifications";
 import { Planned } from "./pages/Planned";
 import { Bills } from "./pages/Bills";
@@ -98,6 +99,14 @@ export default function App() {
   const [coverage, setCoverage] = useState<CoverageRow[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [unread, setUnread] = useState(0);
+  // Taken before the page is read from the address: /a/<token> becomes the Appointments page.
+  const [apptLink, setApptLink] = useState(takeAppointmentLink);     // DEV-898
+  // A result opened from the list: its own Back button goes back in the browser history, so the
+  // browser's Back afterwards does not open the same result again.
+  const resultFromList = useRef(false);
+  const [apptNote, setApptNote] = useState("");
+  const [checkCode, setCheckCode] = useState(takeCheckInCode);       // DEV-901: the desk QR
+  const [checkChoices, setCheckChoices] = useState<{ code: string; rows: Booking[] } | null>(null);
   const { page, id: recordId, go } = usePathPage(PATHS, isPage);
   const setPage = useCallback((id: PageId) => go(id), [go]);
   const [findQuery, setFindQuery] = useState("");        // set by the top-bar search
@@ -110,6 +119,13 @@ export default function App() {
   const [asOf, setAsOf] = useState<number | null>(null);   // when the data on screen last loaded
   const [link, setLink] = useState(readLinkAction);
   useSignInAddress(!!session, !!link, { forgot: true });    // /login and back (DEV-447)
+
+  useEffect(() => { if (page !== "results" || !recordId) resultFromList.current = false; }, [page, recordId]);
+  const openResult = useCallback((id: string) => {
+    if (id) { resultFromList.current = true; go("results", id); }
+    else if (resultFromList.current) { resultFromList.current = false; window.history.back(); }
+    else go("results", "", true);
+  }, [go]);
 
   const forget = useCallback(() => {
     setSession(null);
@@ -162,12 +178,56 @@ export default function App() {
     return () => clearInterval(timer);
   }, [session, refresh]);
 
+  // Signed in with an appointment link waiting: open that appointment, in the right account.
+  useEffect(() => {
+    if (!session || !me || !apptLink) return;
+    const token = apptLink;
+    setApptLink(""); dropAppointmentLink();
+    openAppointmentLink(token).then(({ booking, person }) => {
+      const own = everyone.find((x) => x.own)?.person ?? "";
+      const current = getActingFor() || own;
+      if (person && person !== current && everyone.some((x) => x.person === person)) {
+        const next = person === own ? "" : person;
+        setActingFor(next); setActing(next); void refresh();
+      }
+      setApptNote(""); go("appointments", booking, true);
+    }).catch((e) => {
+      setApptNote(e instanceof ApiError && e.fields.includes("expired") ? t("pat.applink.expired") : t("pat.applink.notOpened"));
+      go("appointments", "", true);
+    });
+  }, [session, me, apptLink, everyone, go, refresh]);
+
+  // Signed in with a desk check-in code waiting: say "I'm here" for that appointment.
+  const runCheckIn = useCallback((code: string, booking?: string) => {
+    checkIn(code, booking).then((r) => {
+      if (r.choose) { setCheckChoices({ code, rows: r.choose }); go("appointments", "", true); return; }
+      setCheckChoices(null);
+      if (r.booking) {
+        setApptNote(t("pat.checkin.done", { service: r.booking.service.name, time: r.booking.local_start.slice(11, 16) }));
+        void refresh();
+        go("appointments", r.booking.id, true);
+      }
+    }).catch((e) => {
+      setCheckChoices(null);
+      setApptNote(e instanceof ApiError && e.fields.includes("expired") ? t("pat.checkin.oldCode")
+        : e instanceof ApiError && e.fields.includes("appointment") ? t("pat.checkin.none")
+        : t("pat.checkin.failed"));
+      go("appointments", "", true);
+    });
+  }, [go, refresh]);
+  useEffect(() => {
+    if (!session || !me || !checkCode) return;
+    const code = checkCode;
+    setCheckCode(""); dropCheckInCode();
+    runCheckIn(code);
+  }, [session, me, checkCode, runCheckIn]);
+
   if (link) {
     return <LinkPage link={link} onDone={() => { clearLink(); setLink(null); }} />;
   }
 
   if (!session) {
-    return <SignIn onSignedIn={(s) => { setSession(s); setSessionState(s); }} />;
+    return <SignIn note={checkCode ? t("pat.checkin.signIn") : apptLink ? t("pat.applink.signIn") : ""} onSignedIn={(s) => { setSession(s); setSessionState(s); }} />;
   }
 
   if (me?.suspended) {
@@ -191,7 +251,15 @@ export default function App() {
   else if (item.capability && off.includes(item.capability) && !item.windDown) body = <SwitchedOff label={item.label} />;
   else if (page === "find") body = <FindCare key={`${findQuery}|${findService}|${findFrom}`} initialQuery={findQuery} initialService={findService} initialFrom={findFrom} followUpNote={findNote} me={me} waiting={waiting} profiles={profiles} onBooked={refresh} goTo={setPage} />;
   else if (page === "doctors") body = <Doctors onFind={(q) => { setFindQuery(q); setPage("find"); }} />;
-  else if (page === "appointments") body = <Appointments bookings={bookings} waiting={waiting} onChanged={refresh} onBookAgain={bookAgain} windDown={off.includes("booking")} />;
+  else if (page === "appointments") body = <>{checkChoices && (
+    <div className="card" role="region" aria-label={t("pat.checkin.which")} style={{ marginBottom: 12 }}>
+      <h3>{t("pat.checkin.which")}</h3>
+      {checkChoices.rows.map((b) => (
+        <div key={b.id} className="appt"><div className="info"><b>{b.service.name}</b><small>{b.local_start.slice(11, 16)} · {b.location.name}</small></div>
+          <button className="btn" onClick={() => runCheckIn(checkChoices.code, b.id)}>{t("pat.checkin.thisOne")}<span className="sr-only"> {b.service.name}</span></button></div>
+      ))}
+    </div>)}
+    <Appointments bookings={bookings} waiting={waiting} onChanged={refresh} onBookAgain={bookAgain} windDown={off.includes("booking")} focus={recordId} note={apptNote} /></>;
   else if (page === "messages") body = <Messages onChanged={refresh} />;
   else if (page === "help") body = <Help bookings={bookings} goTo={setPage} />;
   else if (page === "family") body = <Family onChanged={refresh} />;
@@ -203,12 +271,12 @@ export default function App() {
   else if (page === "profile") body = <Profile key={profiles.map((x) => x.name).join("|")} profiles={profiles} onSaved={refresh} />;
   else if (page === "referrals") body = <Referrals referrals={referrals} />;
   else if (page === "requests") body = <MyRequests />;
-  else if (page === "results") body = <Results openId={recordId} onOpen={(id) => go("results", id)} />;
+  else if (page === "results") body = <Results openId={recordId} onOpen={openResult} />;
   else if (page === "notes") body = <MyNotes onBook={bookAgain} />;
   else if (page === "claims") body = <MyClaims />;
   else if (page === "programme") body = <MyProgramme />;
   else if (page === "notifications") body = <Notifications notices={notices} unread={unread} onChanged={refresh} goToProfile={() => setPage("profile")} />;
-  else body = <Dashboard name={name} me={me} bookings={bookings} notices={notices} referrals={referrals} goTo={setPage} />;
+  else body = <Dashboard name={name} me={me} bookings={bookings} notices={notices} referrals={referrals} goTo={setPage} onBook={(id) => bookAgain(id)} />;
 
   return (
     <div className="shell">

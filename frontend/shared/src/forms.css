@@ -75,13 +75,13 @@ label > input[type="checkbox"], label > input[type="radio"] {
 [dir="rtl"] input[inputmode="numeric"], [dir="rtl"] .mono, [dir="rtl"] code { direction: ltr; unicode-bidi: isolate; }
 [dir="rtl"] input[type="tel"], [dir="rtl"] input[type="email"] { text-align: end; }
 
-/* The language choice (GHE-16 TC35, DEV-628). */
+/* The language choice (GHE-16 TC35, DEV-873). */
 .lang-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; font-size: 13px; }
 .lang-pick select { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line, #d0d5dd); background: var(--card, #fff); }
 .lang-pick small { flex-basis: 100%; color: var(--muted, #667085); }
 .lang-pick.compact { justify-content: center; }
 
-/* Right-to-left scripts (TC35, DEV-628): fonts already on the device that carry them; nothing is
+/* Right-to-left scripts (TC35, DEV-873): fonts already on the device that carry them; nothing is
    downloaded (no third-party font service). Urdu is set in Nastaliq where the device has it, which
    needs more line height. Numbers, codes and emails stay left to right (see .ltr in each app). */
 :root[dir="rtl"] body { font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, "Geeza Pro", "Arial", system-ui, sans-serif; }

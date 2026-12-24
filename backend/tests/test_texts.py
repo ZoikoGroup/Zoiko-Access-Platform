@@ -37,9 +37,9 @@ def queued(p, **kw):
 
 # ------------------------------------------------------------------ only approved wording
 def test_only_the_approved_templates_exist_and_none_can_hold_free_text():
-    assert set(TEMPLATES) == {"update", "code", "urgent", "urgent_staff"}
+    assert set(TEMPLATES) == {"update", "appointment", "code", "urgent", "urgent_staff"}
     for wording, allowed in TEMPLATES.values():
-        assert len(wording) <= 160 and set(allowed) <= {"code"}
+        assert len(wording) <= 160 and set(allowed) <= {"code", "link"}   # link: DEV-898
 
 
 def test_a_text_is_built_from_its_template_and_nothing_else(p):
@@ -173,7 +173,9 @@ def test_a_patient_who_asked_for_texts_gets_the_generic_one_and_nothing_more(p):
     assert json.loads(p.get("my/email-notices", subject="pat").content)["texts"] is True
     confirmed_booking(p)
     (row,) = QueuedText.objects.all()
-    assert row.template == "update" and row.to_number == NUMBER
+    # DEV-898: the generic wording plus a link that opens the appointment after sign-in.
+    assert row.template == "appointment" and row.to_number == NUMBER
+    assert "/a/" in row.body
     assert "confirmed" not in row.body.lower() and "appointment" not in row.body.lower()
 
 

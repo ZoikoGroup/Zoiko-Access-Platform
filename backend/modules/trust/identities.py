@@ -76,7 +76,7 @@ def change(
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["password"])
         wanted_unlinked = step == "unlink"
         if wanted_unlinked and row.unlinked_at is None and _last_required_link(cred, row):
-            # The customer requires outside sign-in for staff (DEV-614): this is their only way in.
+            # The customer requires outside sign-in for staff (DEV-861): this is their only way in.
             raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["sso_required"])
         if (row.unlinked_at is not None) != wanted_unlinked:
             row.unlinked_at = utc_now(clock) if wanted_unlinked else None

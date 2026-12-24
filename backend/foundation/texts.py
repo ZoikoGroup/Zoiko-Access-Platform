@@ -46,6 +46,10 @@ _sending_ref: contextvars.ContextVar[str] = contextvars.ContextVar("sending_ref"
 # The ONLY texts that can be sent. Changing this list is a reviewed code change, not data.
 TEMPLATES: dict[str, tuple[str, dict[str, re.Pattern[str]]]] = {
     "update": ("There is an update for you on Zoiko Access. Sign in to see it.", {}),
+    # DEV-898: the "update" text with a link that opens the appointment after sign-in. Like
+    # "update" it says nothing about the care (a text can show on a locked or shared phone).
+    "appointment": ("There is an update for you on Zoiko Access. Sign in to see it: {link}",
+                    {"link": re.compile(r"^https?://[A-Za-z0-9.:/_-]{1,110}$")}),
     "code": ("Your Zoiko Access code is {code}. It expires in 10 minutes. Never share it.",
              {"code": re.compile(r"^[0-9]{4,8}$")}),
     # For a clinician, about a critical result they ordered (DEV-334): never what, never whom.
@@ -55,8 +59,8 @@ TEMPLATES: dict[str, tuple[str, dict[str, re.Pattern[str]]]] = {
                      {}),
 }
 # What kind of message each text is (DEV-386, the approval screen): see message_templates.py.
-TEXT_CLASSES = {"update": "service", "code": "security", "urgent": "clinical_alert",
-                "urgent_staff": "admin"}
+TEXT_CLASSES = {"update": "service", "appointment": "service", "code": "security",
+                "urgent": "clinical_alert", "urgent_staff": "admin"}
 _NUMBER = re.compile(r"^\+[1-9][0-9]{7,14}$")          # international (E.164) only
 MAX_ATTEMPTS = 5
 BREAK_AFTER = 5                                        # failures in a row (DEV-200)
@@ -218,7 +222,7 @@ def queue_text(*, kind: str, to_number: str, template: str,
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["to_number"])
     body = _body(template, wording, given)
     if ":" in template and not _fits(body):
-        # TC35 (DEV-628): a translation too long for MAX_PARTS parts goes in approved English.
+        # TC35 (DEV-873): a translation too long for MAX_PARTS parts goes in approved English.
         log.warning("text translation %s is too long; English sent instead", template)
         template, wording = template.split(":", 1)[0], TEMPLATES[template.split(":", 1)[0]][0]
         body = _body(template, wording, given)

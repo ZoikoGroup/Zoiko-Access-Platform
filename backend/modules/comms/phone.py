@@ -59,6 +59,16 @@ def phone_verified(actor_ref: str, number: str) -> bool:
                 and pref.phone_digest == _number_digest(number))
 
 
+def logins_with_proven_phone(number: str) -> list[str]:
+    """DEV-896: the logins in the bound tenant that proved they hold exactly this number, for
+    signing in with a code. None while texts are not switched on for this market."""
+    if not texts_allowed():
+        return []
+    return list(EmailPreference.objects.filter(
+        phone_digest=_number_digest(number), phone_verified_at__isnull=False, **_scope())
+        .values_list("actor_ref", flat=True))
+
+
 def send_code(actor_ref: str, number: str, clock: Clock | None = None) -> dict[str, Any]:
     """Text a fresh code to this number (the caller passes the patient's OWN profile number)."""
     now = utc_now(clock)

@@ -1,10 +1,10 @@
-"""Requalifications and the post-market follow-up they start (GHE-08 AT54, DEV-619).
+"""Requalifications and the post-market follow-up they start (GHE-08 AT54, DEV-866).
 
 When something safety-relevant is qualified again after a change or an incident, that is recorded
 here, in Zoiko's platform space next to the incident log:
 
   * a partner integration's certification: recorded by itself when a new version (or a new way of
-    authenticating) of a partner that was live before is put live again (T-48, DEV-612), or by a
+    authenticating) of a partner that was live before is put live again (T-48, DEV-859), or by a
     safety officer by hand, for example after an incident;
   * a country pack: recorded by a safety officer when a pack was checked again.
 

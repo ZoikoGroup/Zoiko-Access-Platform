@@ -486,7 +486,7 @@ def region_of(organization_public_id: str) -> str:
 
 
 def nation_of(organization_public_id: str) -> str:
-    """The site's UK nation code (DEV-641), or "" when not set."""
+    """The site's UK nation code (DEV-884), or "" when not set."""
     ctx = require_context()
     return str(Organization.objects.filter(
         public_id=organization_public_id, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id
@@ -494,7 +494,7 @@ def nation_of(organization_public_id: str) -> str:
 
 
 def set_nation(organization_public_id: str, nation: Any, *, by: str) -> str:
-    """The UK nation this site is in, from the fixed list (DEV-641). "" clears it."""
+    """The UK nation this site is in, from the fixed list (DEV-884). "" clears it."""
     from .models import Nation
 
     if nation not in ("", *Nation.values):

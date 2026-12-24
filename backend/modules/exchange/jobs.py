@@ -53,7 +53,7 @@ def scan_attachments_all() -> int:
 
 
 def chase_critical_all() -> int:
-    """Chase CRITICAL results still unreviewed after CRITICAL_REMIND_MINUTES (T-59, DEV-606): the
+    """Chase CRITICAL results still unreviewed after CRITICAL_REMIND_MINUTES (T-59, DEV-853): the
     ordering person is alerted again by our own email, text and push, in their clinic's space. A
     failed alert is logged by class only and never undoes the mark: staff still see it overdue."""
     import logging

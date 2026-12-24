@@ -30,7 +30,7 @@ from .models import AiPermitEvent, AiUsePermit, Lane, Level, PermitState
 # Decided 27 Nov 2026 (DEV-399): no clinical content at all for now (lane B joins C and D), and
 # only these features may be answered by an outside model.
 NO_CLINICAL_LANES = frozenset({Lane.CLINICAL_CONTENT})
-OUTSIDE_MODEL_FEATURES = frozenset({"message.reply_draft"})
+OUTSIDE_MODEL_FEATURES = frozenset({"message.reply_draft", "message.triage_assist"})  # DEV-892
 # Agents never order medication or release critical results (docs, file 05 section G rules).
 FORBIDDEN_TOOLS = frozenset({"order_medication", "release_critical_result"})
 NEEDS_REGULATORY_LEVELS = frozenset({Level.A3})

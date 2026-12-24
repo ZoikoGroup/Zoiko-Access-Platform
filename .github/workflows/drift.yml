@@ -1,8 +1,10 @@
 # Does the real infrastructure still match the files? (GHE-18 A-07, B-09; DEV-633)
 # A weekly plan with no changes expected: any change found (a security group edited by hand, a
 # setting changed in the console) fails this run, so a person reconciles it before the next release.
-# It runs only once a role it may assume is set in the repository's variables (AWS_DRIFT_ROLE_ARN,
-# a read-only role) and the state is kept in S3 (the backend block of docs/DEPLOYMENT-AWS.md).
+# Google Cloud (DEV-894, the chosen cloud): runs only once GCP_DRIFT_PROVIDER (a workload identity
+# provider) and GCP_DRIFT_SA (a read-only service account) are set in the repository's variables and
+# the state is kept in Cloud Storage (the backend block of docs/DEPLOYMENT-GCP.md). No key is stored.
+# AWS (superseded by DEV-894, kept until removed): runs only once AWS_DRIFT_ROLE_ARN is set.
 # NOT YET TRIED: nothing has been applied, so there is nothing to compare with.
 name: drift
 on:
@@ -13,6 +15,28 @@ permissions:
   id-token: write
   contents: read
 jobs:
+  plan-gcp:
+    if: vars.GCP_DRIFT_PROVIDER != '' && vars.GCP_DRIFT_SA != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_DRIFT_PROVIDER }}
+          service_account: ${{ vars.GCP_DRIFT_SA }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: Plan, expecting no change
+        working-directory: deploy/gcp
+        run: |
+          terraform init -input=false
+          set +e
+          terraform plan -detailed-exitcode -lock=false -input=false
+          code=$?
+          if [ "$code" = "2" ]; then echo "::error::The infrastructure differs from the files. Reconcile it before the next release."; fi
+          exit "$code"
+
   plan:
     if: vars.AWS_DRIFT_ROLE_ARN != ''
     runs-on: ubuntu-latest

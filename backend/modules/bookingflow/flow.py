@@ -54,11 +54,11 @@ def system_of(organization_ref: str) -> str:
 
 
 PACK_CAPABILITY = "partner_booking"
-USE_CASE = "booking"          # what the partner's certification must cover (T-44, DEV-611)
+USE_CASE = "booking"          # what the partner's certification must cover (T-44, DEV-858)
 
 
 def _certified_here(system: str) -> bool:
-    """Live, and certified for bookings in this customer's country (T-44, DEV-611)."""
+    """Live, and certified for bookings in this customer's country (T-44, DEV-858)."""
     region = trust.tenant_country(require_context().tenant_id) or ""
     return connector.is_live(system, region=region, use_case=USE_CASE)
 
@@ -68,7 +68,7 @@ def market_allows(system: str) -> bool:
     always may; a real one only while a signed, current pack switches partner bookings on."""
     if connector.is_simulated(system):
         return True
-    if not _certified_here(system):    # DEV-230, DEV-611: live, for bookings, in this country
+    if not _certified_here(system):    # DEV-230, DEV-858: live, for bookings, in this country
         return False
     return PACK_CAPABILITY in jurisdiction.customer_capabilities(require_context().tenant_id)
 
@@ -97,7 +97,7 @@ def partner_decides(organization_ref: str) -> bool:
 def partner_off_reason(organization_ref: str) -> str:
     """Why a chosen booking system is not deciding, so staff are told (GHE-04 AT-27, DEV-630):
     "" (it decides, or none is chosen), "down" (paused or halted, DEV-221), "not_certified" (no
-    live certification with an approved contract for bookings in this country, DEV-230, DEV-611)
+    live certification with an approved contract for bookings in this country, DEV-230, DEV-858)
     or "market" (the country pack no longer allows partner bookings, DEV-229)."""
     system = system_of(organization_ref)
     if not system:

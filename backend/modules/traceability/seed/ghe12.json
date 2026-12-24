@@ -333,7 +333,7 @@
   "group": "Timeouts",
   "title": "Safety-relevant queue loses designated on-call owner.",
   "status": "met",
-  "evidence": "A live workflow whose owner has been suspended or ended is flagged, put on the exception workbench and counted on the dashboard until an administrator reassigns it (DEV-154). Its open escalations do not wait: the worker moves each to the administrator who published the journey and emails them (DEV-648, DEV-647); if nobody is present it stays where it was and the hourly untaken-escalation check raises an incident (DEV-486). Accountability for the workflow itself is reassigned only by a person (test_overdue_alert.py, test_orchestration.py, test_attention.py). There is no on-call rota."
+  "evidence": "A live workflow whose owner has been suspended or ended is flagged, put on the exception workbench and counted on the dashboard until an administrator reassigns it (DEV-154). Its open escalations do not wait: the worker moves each to the administrator who published the journey and emails them (DEV-891, DEV-890); if nobody is present it stays where it was and the hourly untaken-escalation check raises an incident (DEV-486). Accountability for the workflow itself is reassigned only by a person (test_overdue_alert.py, test_orchestration.py, test_attention.py). There is no on-call rota."
  },
  {
   "source": "GHE-12",
@@ -477,6 +477,6 @@
   "group": "Operations",
   "title": "Workflow QA matrix contains a missing clinical-safety blocker.",
   "status": "met",
-  "evidence": "The go-live gate reads the requirements matrix: a release cannot be authorised while any clinical-safety requirement (GHE-08) is partly built or not built, and an empty matrix is not a clean one. The refusal says how many are not met and why (DEV-190, DEV-640, test_readiness.py). It looks at the matrix's own readings, not at test results. (updated 2026-12-15)"
+  "evidence": "The go-live gate reads the requirements matrix: a release cannot be authorised while any clinical-safety requirement (GHE-08) is partly built or not built, and an empty matrix is not a clean one. The refusal says how many are not met and why (DEV-190, DEV-883, test_readiness.py). It looks at the matrix's own readings, not at test results. (updated 2026-12-15)"
  }
 ]

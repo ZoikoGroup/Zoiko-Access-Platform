@@ -49,7 +49,7 @@ def settle():
 
 
 def updates():
-    return list(QueuedEmail.objects.filter(kind="patient_update"))
+    return list(QueuedEmail.objects.filter(kind__in=("patient_update", "appointment_update")))
 
 
 def confirmed_booking(p):
@@ -72,7 +72,8 @@ def test_when_on_a_confirmed_appointment_sends_one_short_email_with_no_care_deta
     (mail,) = updates()
     assert mail.to_address == ADDRESS and mail.subject == "An update on Zoiko Access"
     assert mail.body.count("An appointment was confirmed.") == 1
-    assert "http://patient.test/?page=notifications" in mail.body
+    assert mail.kind == "appointment_update"                 # DEV-898: it opens that appointment
+    assert "Sign in to see your appointment: http://patient.test/a/" in mail.body
     for secret in ("Cardiology", "North", "doc", "2027", "09:00", p.person):
         assert secret not in mail.body, secret
 

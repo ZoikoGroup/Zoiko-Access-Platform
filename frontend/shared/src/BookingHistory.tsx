@@ -23,7 +23,7 @@ export interface BookingHistoryData {
 
 const KIND: Record<string, "ok" | "bad" | "warn" | "info"> = {
   requested: "info", confirmed: "ok", cancelled: "bad", moved_away: "warn", moved_here: "info",
-  attended: "ok", no_show: "bad", reminder_sent: "info",
+  attended: "ok", no_show: "bad", reminder_sent: "info", running_late: "warn", running_late_off: "info",
   opened: "info", claimed: "info", released: "warn", done: "ok",   // work items
 };
 
