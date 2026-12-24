@@ -93,6 +93,10 @@ class WorkflowInstance(CellScopedModel):
     # and asking something different under the same key is a conflict (DEV-145).
     start_key = models.CharField(max_length=64, blank=True, default="")
     start_digest = models.CharField(max_length=64, blank=True, default="")
+    # GHE-13 T-37 (DEV-746): the newest source version a partner has told this workflow about (0
+    # when none did). A partner message that names an older or the same one is held, and once a
+    # partner names versions every later message must.
+    source_version = models.PositiveIntegerField(default=0)
 
     class Meta(CellScopedModel.Meta):
         indexes = [

@@ -13,6 +13,7 @@ const CLIENT_STATE: Record<PartnerClient["state"], { textKey: MessageKey; kind: 
 };
 const REASON: Record<string, MessageKey> = {
   schema: "ops.partners.reasonSchema", unsupported_event: "ops.partners.reasonUnsupported",
+  workflow_source_old: "ops.partners.reasonSourceOld", workflow_source_missing: "ops.partners.reasonSourceMissing",
 };
 
 /** Who issues the patient numbers this system sends; a message naming another issuer is held. */
