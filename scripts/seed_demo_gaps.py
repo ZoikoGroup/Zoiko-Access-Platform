@@ -2,7 +2,13 @@
 
     python scripts/seed_demo_gaps.py
 
-Signs in as clinicadmin@gmail.com (demo@123) and, through the real staff APIs:
+Real people's addresses never belong in this repository (the synthetic-data check refuses them), so
+the logins come from the environment of whoever runs it:
+    DEMO_ADMIN=<the clinic admin's login> DEMO_PASSWORD=<their password> \
+    DEMO_DOCTORS=<doctor login>,<doctor login> python scripts/seed_demo_gaps.py
+Without them it uses made-up logins on a reserved domain, which only work if those exist.
+
+Signs in as the clinic admin and, through the real staff APIs:
   - gives each demo doctor free times (General Physician and Dermatology) over the next days;
   - names who answers incoming referrals, when nobody is named yet.
 Run it once: a second run is refused by the server (time already taken), nothing is duplicated.
@@ -10,13 +16,18 @@ Needs no migration and no restart.
 """
 import datetime as dt
 import json
+import os
 import urllib.error
 import urllib.request
 
 DEV = "http://127.0.0.1:8000/dev/api/"
 API = "http://127.0.0.1:8000/api/v1/"
-ORG, ADMIN, PASSWORD = "Demo Clinic", "clinicadmin@gmail.com", "demo@123"
-DOCTORS = ["dr.mehta@example.org", "dr.sharma@example.org", "venkydoctor@gmail.com", "drpatil@example.org"]
+ORG = os.environ.get("DEMO_ORG", "Demo Clinic")
+ADMIN = os.environ.get("DEMO_ADMIN", "clinicadmin@example.org")
+PASSWORD = os.environ.get("DEMO_PASSWORD", "demo@123")
+DOCTORS = [d.strip() for d in os.environ.get(
+    "DEMO_DOCTORS", "dr.mehta@example.org,dr.sharma@example.org,drpatil@example.org").split(",")
+    if d.strip()]
 SERVICES = ["General Physician", "Dermatology"]
 
 
@@ -61,7 +72,7 @@ for doctor in DOCTORS:
 
 status, inbox = call(API + "staff/referral-inbox", None, token)
 if status == 200 and not inbox.get("owner"):
-    me = actors.get("dr.mehta@example.org")
-    fallback = actors.get("clinicadmin@gmail.com")
+    me = actors.get(DOCTORS[0].lower()) if DOCTORS else None
+    fallback = actors.get(ADMIN.lower())
     if me and fallback:
         print("referral inbox:", call(API + "staff/referral-inbox", {"owner": me, "fallback": fallback}, token)[0])
