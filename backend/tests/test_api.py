@@ -29,6 +29,7 @@ class Web:
     # Set by the tests that need them (admin, desk) or added to the class by a test file (add).
     admin: str
     desk: str
+    doc: Any
     add: Any
 
     def __init__(self):

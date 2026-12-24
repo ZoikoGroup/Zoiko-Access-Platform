@@ -3,6 +3,7 @@ Cloud KMS as the Cloud Run service's own identity, kept in memory only, and noth
 Google's answer ever reaches an error message."""
 
 import base64
+import email.message
 import io
 import json
 import urllib.error
@@ -32,7 +33,8 @@ class FakeGoogle:
                                           "expires_in": self.token_life}).encode())
         if self.kms_status != 200:
             raise urllib.error.HTTPError(request.full_url, self.kms_status,
-                                         "projects/secret-detail refused", {}, None)
+                                         "projects/secret-detail refused",
+                                         email.message.Message(), None)
         return io.BytesIO(json.dumps(
             {"plaintext": base64.b64encode(self.plaintext).decode()}).encode())
 
@@ -102,7 +104,12 @@ def test_a_failure_names_only_the_service_and_status(monkeypatch, status, said):
 def test_field_keys_wrapped_by_cloud_kms_encrypt_and_decrypt_and_are_unwrapped_once(settings,
                                                                                      monkeypatch):
     asked = []
-    monkeypatch.setattr(gcp, "kms_decrypt", lambda blob: asked.append(blob) or REAL)
+
+    def kms_decrypt(blob):
+        asked.append(blob)
+        return REAL
+
+    monkeypatch.setattr(gcp, "kms_decrypt", kms_decrypt)
     settings.FIELD_KEY_SOURCE = "gcp_kms"
     settings.FIELD_KEYS = "g1:d3JhcHBlZC1ibG9i"
     settings.FIELD_KEY_ID = "g1"

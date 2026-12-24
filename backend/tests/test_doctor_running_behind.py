@@ -91,6 +91,7 @@ def test_the_doctor_says_they_are_behind_and_patient_and_desk_see_it(p):
     assert (row["status"], row["attendance"]) == ("confirmed", None)     # nothing else changes
     with tenant_transaction(p.clinic.ctx):
         last = BookingEvent.objects.filter(booking__public_id=booking).order_by("seq").last()
+    assert last is not None
     assert (last.event_type, last.source) == ("clinic_delay", "clinic")
 
 
@@ -136,6 +137,7 @@ def test_0_says_on_time_again(p, approved):
     with tenant_transaction(p.clinic.ctx):
         row = Booking.objects.get(public_id=booking)
         last = BookingEvent.objects.filter(booking__public_id=booking).order_by("seq").last()
+    assert last is not None
     assert row.clinic_delay_at is None and last.event_type == "clinic_delay_off"
     settle()
     assert notices(p) == []        # it was taken back before the worker ran: nothing is sent

@@ -62,7 +62,9 @@ def last_email_code() -> str:
 def last_text_code() -> str:
     row = QueuedText.objects.filter(kind="sign_in_code").order_by("-created_at").first()
     assert row is not None
-    return re.search(r"\b(\d{6})\b", row.body).group(1)
+    found = re.search(r"\b(\d{6})\b", row.body)
+    assert found is not None
+    return found.group(1)
 
 
 @pytest.fixture

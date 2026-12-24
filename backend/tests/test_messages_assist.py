@@ -56,8 +56,8 @@ def test_urgent_words_always_win_whatever_answers():
         assert got["draft"] == assist.DRAFTS["call_now"]
     # Even when the answering side says something else.
     said = answer("booking", "offer_times", option="A", draft="See you at [option A].")
-    assert assist.check(said, message="Chest pain, can I come earlier?", options=1)["action"] \
-        == "call_now"
+    checked = assist.check(said, message="Chest pain, can I come earlier?", options=1)
+    assert checked is not None and checked["action"] == "call_now"
 
 
 @pytest.mark.parametrize("bad", [
@@ -80,8 +80,8 @@ def test_an_answer_that_does_not_fit_the_menu_gives_no_suggestion(bad):
 
 def test_a_good_answer_is_kept_and_a_code_fence_is_allowed():
     good = answer("booking", "offer_times", option="A", draft="We can offer [option A].")
-    assert assist.check(f"```json\n{good}\n```", message="Another day?", options=1)["option"] \
-        == "A"
+    kept = assist.check(f"```json\n{good}\n```", message="Another day?", options=1)
+    assert kept is not None and kept["option"] == "A"
     assert assist.fill_times("We can offer [option A].", {"A": "Wed 01 Sep at 09:00"}) \
         == "We can offer Wed 01 Sep at 09:00."
 
