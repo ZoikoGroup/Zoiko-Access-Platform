@@ -35016,6 +35016,7 @@
         "properties": {
          "authority": {},
          "overlap_hours": {},
+         "redirect_uris": {},
          "speaks_for": {}
         },
         "type": "object"
@@ -36301,6 +36302,138 @@
      }
     ],
     "summary": "staff member status"
+   }
+  },
+  "/staff/oauth/authorize": {
+   "get": {
+    "operationId": "get_staff_oauth_authorize",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "description": "Only the fields the code names are listed; the answer can carry others.",
+         "properties": {
+          "app": {}
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A partner app's authorization (GHE-13 T-09, DEV-765). GET ?client_id&scope: what the consent     screen shows. POST {client_id, redirect_uri, code_challenge, code_challenge_method: \"S256\",     scope, "
+   },
+   "post": {
+    "operationId": "post_staff_oauth_authorize",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "client_id": {},
+         "code_challenge": {},
+         "code_challenge_method": {},
+         "redirect_uri": {},
+         "scope": {},
+         "state": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A partner app's authorization (GHE-13 T-09, DEV-765). GET ?client_id&scope: what the consent     screen shows. POST {client_id, redirect_uri, code_challenge, code_challenge_method: \"S256\",     scope, "
    }
   },
   "/staff/on-call": {

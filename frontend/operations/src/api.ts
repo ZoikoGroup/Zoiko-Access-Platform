@@ -583,6 +583,16 @@ export const partnerStep = async (id: string, step: "suspend" | "resume" | "revo
 /** DEV-826: name the partner an existing results sender speaks for (changeable, never cleared). */
 export const setPartnerSource = async (id: string, speaks_for: string) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/speaks-for`, { speaks_for })).client;
+/** T-09 (DEV-765): where a partner app may be sent back to after a person agrees (exact addresses). */
+export const setPartnerRedirects = async (id: string, redirect_uris: string[]) =>
+  (await post<{ client: { public_id: string; redirect_uris: string[] } }>(`staff/integrations/partners/${encodeURIComponent(id)}/redirects`, { redirect_uris })).client;
+export interface OAuthApp { label: string; environment: string; scopes: string[]; redirect_uris: string[] }
+/** What the consent screen shows; nothing is granted by asking. */
+export const getOAuthApp = async (clientId: string, scope: string) =>
+  (await v1<{ app: OAuthApp }>(`staff/oauth/authorize?${new URLSearchParams({ client_id: clientId, ...(scope ? { scope } : {}) }).toString()}`)).app;
+/** A person who manages partners agrees; the answer is where to send the browser, with the code. */
+export const approveOAuth = (body: { client_id: string; redirect_uri: string; code_challenge: string; code_challenge_method: string; scope: string; state: string }) =>
+  post<{ redirect_to: string; scopes: string[] }>("staff/oauth/authorize", body);
 export const setPartnerAuthority = async (id: string, authority: string) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/patient-authority`, { authority })).client;
 export interface CriticalCover {

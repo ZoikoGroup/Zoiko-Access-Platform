@@ -157,7 +157,7 @@ def client_dict(c: PartnerClient) -> dict[str, Any]:
         "allowed_types": list(c.allowed_types), "state": c.state,
         "rate_per_minute": c.rate_per_minute, "created_at": c.created_at.isoformat(),
         "scopes": scopes_of(c), "environment": c.environment,
-        "speaks_for": c.speaks_for,
+        "speaks_for": c.speaks_for, "redirect_uris": list(c.redirect_uris or []),
         # DEV-826: a results sender registered before the link was required, still without it.
         "needs_partner_link": (sends_results(c.allowed_types) and not c.speaks_for
                                and c.state != ClientState.REVOKED),

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { formatWhen, t } from "@shared/i18n";
 import { OlderButton, usePagedList } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
-import { addPartner, listExchangePartners, listInboundEventsPage, listPartners, partnerStep, setPartnerAuthority, setPartnerSource } from "../api";
+import { addPartner, listExchangePartners, listInboundEventsPage, listPartners, partnerStep, setPartnerAuthority, setPartnerRedirects, setPartnerSource } from "../api";
 import type { InboundEvent, PartnerClient } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
 
@@ -68,6 +68,30 @@ function LinkSource({ c, onDone, partners }: { c: PartnerClient; onDone: () => P
   );
 }
 
+/** T-09 (DEV-765): the exact addresses a partner app may be sent back to after a person agrees. */
+function Redirects({ c, onDone }: { c: PartnerClient; onDone: () => Promise<void> }) {
+  const [text, setText] = useState((c.redirect_uris ?? []).join("\n"));
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  async function save(ev: React.FormEvent) {
+    ev.preventDefault();
+    setBusy(true); setNote(null);
+    try { await setPartnerRedirects(c.public_id, text.split("\n").map((x) => x.trim()).filter(Boolean)); setNote({ ok: true, text: t("ops.partners.redirectsSaved") }); await onDone(); }
+    catch (e) { setNote({ ok: false, text: e instanceof Error ? e.message : t("common.didNotWork") }); }
+    finally { setBusy(false); }
+  }
+  return (
+    <form className="profile-form" onSubmit={(ev) => void save(ev)}>
+      <label>{t("ops.partners.redirectsLabel")}
+        <textarea rows={2} value={text} maxLength={1600} onChange={(ev) => { setText(ev.target.value); setNote(null); }} />
+      </label>
+      <small>{t("ops.partners.redirectsHint")}</small>
+      <div><button className="btn ghost" type="submit" disabled={busy}>{t("ops.partners.redirectsSave")}</button></div>
+      {note && <small role={note.ok ? "status" : "alert"}>{note.text}</small>}
+    </form>
+  );
+}
+
 const CHECKS = ["identity", "legal", "security", "sandbox_test", "licence"] as const;
 /** What Zoiko has not recorded yet, so a partner that cannot connect says why (GHE-04 AT-27). */
 const missingChecks = (c: PartnerClient): MessageKey[] =>
@@ -98,6 +122,7 @@ function PartnerRow({ c, onDone, names, partners }: { c: PartnerClient; onDone: 
           used: c.last_used_at ? t("ops.partners.lastHeard", { at: c.last_used_at.slice(0, 16).replace("T", " ") }) : t("ops.partners.neverUsed"),
         })}</small>
         {c.speaks_for && <small>{t("ops.partners.speaksForLine", { name: names[c.speaks_for] ?? c.speaks_for })}</small>}
+        {c.state !== "revoked" && <Redirects c={c} onDone={onDone} />}
         {c.secret_expires_at && c.state !== "revoked" && (
           new Date(c.secret_expires_at) <= new Date()
             ? <small style={{ color: "var(--bad)" }}>{t("ops.partners.keyExpired", { when: formatWhen(c.secret_expires_at) })}</small>

@@ -47,6 +47,8 @@ def _fail() -> ZoikoError:
 def authenticate(header: str | None, clock: Clock | None = None) -> ApiCaller:
     if not header or not header.startswith("Bearer ") or len(header) > MAX_TOKEN:
         raise _fail()
+    if header.startswith("Bearer zat."):                 # an OAuth access token (T-09, DEV-765)
+        return _authenticate_token(header[len("Bearer "):].strip(), clock)
     key_id, _, secret = header[len("Bearer "):].strip().partition(":")
     found = _KEY.match(key_id)
     if not found or not secret:
@@ -76,6 +78,20 @@ def authenticate(header: str | None, clock: Clock | None = None) -> ApiCaller:
         return ApiCaller(ctx, client.public_id, client.label, customer, name,
                          tuple(scopes_of(client)), client.environment, client.rate_per_minute,
                          held=client.proposed_subprocessors is not None)
+
+
+def _authenticate_token(token: str, clock: Clock | None) -> ApiCaller:
+    from .oauth import caller_for_token
+
+    found = caller_for_token(token, clock)
+    if found is None:
+        raise _fail()
+    ctx, client, scopes = found
+    customer = trust.tenant_public_id(ctx.tenant_id)
+    name = next((t["name"] for t in trust.list_tenants() if t["public_id"] == customer), "")
+    return ApiCaller(ctx, client.public_id, client.label, customer, name, tuple(scopes),
+                     client.environment, client.rate_per_minute,
+                     held=client.proposed_subprocessors is not None)
 
 
 def require_scope(caller: ApiCaller, scope: str) -> None:

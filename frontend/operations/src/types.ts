@@ -497,6 +497,7 @@ export interface PartnerClient {
   label: string;
   /** The partner organisation whose results it sends; "" when not checked (DEV-604). */
   speaks_for?: string;
+  redirect_uris?: string[];            // T-09 (DEV-765)
   needs_partner_link?: boolean;       // DEV-826: a results sender with no partner named yet
   key_id: string;
   allowed_types: string[];

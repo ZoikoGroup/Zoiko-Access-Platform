@@ -36,6 +36,10 @@ from .inbound import (
 from .jobs_retry import retry_all_tenants
 from .models import FhirQuarantineState
 from .notices import list_notices as list_partner_notices
+from .oauth import approve as approve_oauth
+from .oauth import describe as describe_oauth
+from .oauth import exchange as exchange_oauth
+from .oauth import set_redirects as set_client_redirects
 from .offboarding import offboard
 from .public_keys import ApiCaller
 from .public_keys import authenticate as authenticate_api_key
@@ -73,6 +77,7 @@ __all__ = [
     "retry_code_held",
     "retry_quarantined",
     "FhirQuarantineState",
+    "approve_oauth", "describe_oauth", "exchange_oauth", "set_client_redirects",
     "create_client",
     "create_endpoint",
     "deliver_all_tenants",

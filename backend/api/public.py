@@ -66,6 +66,8 @@ OPENAPI: dict[str, Any] = {
     "paths": {
         "/ping": {"get": {"summary": "Who am I: the key, its customer, environment and scopes"}},
         "/services": {"get": {"summary": "Published services (scope catalog:read)"}},
+        "/oauth/token": {"post": {"summary": "Swap an authorization code and PKCE verifier for a "
+                                             "one-hour access token (T-09). S256 only."}},
         "/subprocessors": {
             "get": {"summary": "The approved subprocessors and any change waiting"},
             "put": {"summary": "State the current subprocessors; a change waits for the clinic "
@@ -174,6 +176,42 @@ def services(request: HttpRequest, caller: integration.ApiCaller) -> HttpRespons
     return JsonResponse({"environment": "live", "services": [
         {"id": s["public_id"], "name": s["name"], "category": s["category"],
          "duration_minutes": s["duration_minutes"], "mode": s["mode"]} for s in rows]})
+
+
+@csrf_exempt
+def oauth_token(request: HttpRequest) -> HttpResponse:
+    """Swap an authorization code and its PKCE verifier for an access token (GHE-13 T-09,
+    DEV-765). Form fields or JSON: grant_type=authorization_code, code, code_verifier,
+    redirect_uri, client_id. Every failure is the same 401; counted per client id and per network
+    address so a code cannot be guessed at speed."""
+    if request.method != "POST":
+        response = JsonResponse({"code": "METHOD_NOT_ALLOWED"}, status=405)
+        response["Allow"] = "POST"
+        return response
+    if request.content_type == "application/json":
+        try:
+            body = json.loads(request.body or b"{}")
+        except ValueError:
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["body"]) from None
+        if not isinstance(body, dict):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["body"])
+    else:
+        body = request.POST.dict()
+    if body.get("grant_type") != "authorization_code":
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["grant_type"])
+    ident = str(body.get("client_id", ""))[:80] or "none"
+    quota = ratelimit.count_against("oauth_token", ident, 30)
+    if not quota.allowed:
+        limited = problem_response(ErrorCode.RATE_LIMITED)
+        limited["Retry-After"] = str(quota.reset_seconds)
+        return limited
+    done = integration.exchange_oauth(
+        code=body.get("code"), code_verifier=body.get("code_verifier"),
+        redirect_uri=body.get("redirect_uri"), client_id=body.get("client_id"))
+    response = JsonResponse(done)
+    response["Cache-Control"] = "no-store"
+    response["Pragma"] = "no-cache"
+    return response
 
 
 def openapi(request: HttpRequest) -> HttpResponse:

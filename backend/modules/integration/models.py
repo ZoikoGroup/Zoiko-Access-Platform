@@ -115,6 +115,8 @@ class PartnerClient(CellScopedModel):
     scopes = models.JSONField(default=list, blank=True)
     environment = models.CharField(max_length=8, default="live")
     created_by_ref = models.CharField(max_length=22)
+    # GHE-13 T-09 (DEV-765): the exact addresses an authorization may send the browser back to.
+    redirect_uris = models.JSONField(default=list, blank=True)
     # GHE-13 T-27 (DEV-604): the partner organisation this sender speaks for. When set, a result it
     # sends answers only an order that went to that organisation: a colliding or mistaken order
     # reference from another source is held, never filed. Blank: a sender registered before this.
@@ -286,3 +288,26 @@ class PartnerNotice(CellScopedModel):
             models.Index(fields=["cell_id", "tenant_id"], name="partner_notice_scope_idx"),
             models.Index(fields=["request_ref"], name="partner_notice_request_idx"),
         ]
+
+
+class OAuthGrant(CellScopedModel):
+    """One interactive authorization (GHE-13 T-09, DEV-765): a person who manages partners agreed
+    that a partner app may act with some of its scopes. It is first a single-use CODE (kept only as
+    a hash, 60 seconds) and, once exchanged with the PKCE verifier, an access TOKEN (kept only as a
+    hash, one hour). The plain values are shown once and never stored."""
+
+    client = models.ForeignKey(PartnerClient, on_delete=models.PROTECT, related_name="grants")
+    code_hash = models.CharField(max_length=64, db_index=True)
+    redirect_uri = models.CharField(max_length=300)
+    code_challenge = models.CharField(max_length=64)
+    scopes = models.JSONField(default=list)
+    approved_by_ref = models.CharField(max_length=22)
+    code_expires_at = models.DateTimeField()
+    code_used_at = models.DateTimeField(null=True, blank=True)
+    token_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    token_expires_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="oauthgrant_scope_idx")]
+

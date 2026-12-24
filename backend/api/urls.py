@@ -263,6 +263,7 @@ urlpatterns = [
     path("staff/integrations/webhooks/<str:endpoint_id>/<str:step>", views.staff_webhook_step),
     path("staff/integrations/deliveries", views.staff_webhook_deliveries),
     path("staff/integrations/partners", views.staff_partners),
+    path("staff/oauth/authorize", views.staff_oauth_authorize),                    # DEV-765
     path("staff/integrations/partners/<str:client_id>/<str:step>", views.staff_partner_step),
     path("staff/integrations/inbound", views.staff_inbound_events),
     path("staff/integrations/offboard", views.staff_integrations_offboard),       # DEV-594

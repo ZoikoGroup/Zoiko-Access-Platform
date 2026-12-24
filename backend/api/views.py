@@ -9743,6 +9743,28 @@ def staff_integrations_offboard(request: HttpRequest, auth: trust.Authenticated)
     return JsonResponse({"offboarding": done})
 
 
+@endpoint("GET", "POST")
+def staff_oauth_authorize(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """A partner app's authorization (GHE-13 T-09, DEV-765). GET ?client_id&scope: what the consent
+    screen shows. POST {client_id, redirect_uri, code_challenge, code_challenge_method: "S256",
+    scope, state}: a person who manages partners agrees; the answer is the address to send the
+    browser back to, with a single-use code. Nothing is granted by GET."""
+    org = _manager(auth)
+    decision = _authorize(auth, "write:integration", organization_public_id=org)
+    with tenant_transaction():
+        if request.method == "GET":
+            return JsonResponse({"app": integration.describe_oauth(
+                key_id=request.GET.get("client_id"), scope=request.GET.get("scope"))})
+        body = json_body(request)
+        done = integration.approve_oauth(
+            key_id=body.get("client_id"), redirect_uri=body.get("redirect_uri"),
+            code_challenge=body.get("code_challenge"),
+            code_challenge_method=body.get("code_challenge_method"), scope=body.get("scope"),
+            state=body.get("state"), actor_public_id=auth.actor_public_id, decision=decision,
+            organization_ref=org)
+    return JsonResponse(done)
+
+
 @endpoint("POST")
 def staff_partner_step(
     request: HttpRequest, auth: trust.Authenticated, client_id: str, step: str
@@ -9752,7 +9774,7 @@ def staff_partner_step(
     speaks-for {speaks_for}: the partner whose results it sends (DEV-826)."""
     org = _manager(auth)
     if step not in ("suspend", "resume", "revoke", "rotate-secret", "issue-secret",
-                    "patient-authority", "approve-subprocessors", "speaks-for"):
+                    "patient-authority", "approve-subprocessors", "speaks-for", "redirects"):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     decision = _authorize(auth, "write:integration", organization_public_id=org)
     me = auth.actor_public_id
@@ -9771,6 +9793,10 @@ def staff_partner_step(
                 client_ref=client_id, authority=json_body(request).get("authority"),
                 actor_public_id=me, decision=decision, organization_ref=org
             )
+        elif step == "redirects":                             # T-09 (DEV-765)
+            done = integration.set_client_redirects(
+                client_ref=client_id, uris=json_body(request).get("redirect_uris"),
+                actor_public_id=me, decision=decision, organization_ref=org)
         elif step == "speaks-for":                            # DEV-826
             done = integration.set_speaks_for(
                 client_ref=client_id, speaks_for=json_body(request).get("speaks_for"),
