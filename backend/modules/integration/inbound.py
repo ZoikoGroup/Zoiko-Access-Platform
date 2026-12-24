@@ -60,7 +60,11 @@ CHECKS = ("identity", "legal", "security", "sandbox_test")
 # recorded as seen before it can go live. Sandbox keys, which see only synthetic data, do not.
 LICENCE = "licence"
 LICENCE_KINDS = ("partner.pharmacy.",)
-CHECK_WORDS = {"identity": "Identity checked", "legal": "Signed contract",
+# GHE-13 T-64 (DEV-766): a LIVE partner also needs proof that its interface was tested by someone
+# other than the person who recorded the sandbox test run, naming the report that proves it.
+INDEPENDENT = "independent_test"
+CHECK_WORDS = {"identity": "Identity checked", INDEPENDENT: "Independent test proof",
+               "legal": "Signed contract",
                "security": "Security questionnaire", "sandbox_test": "Passed sandbox test run",
                LICENCE: "Local licence seen"}
 
@@ -70,7 +74,8 @@ def checks_needed(c: PartnerClient) -> tuple[str, ...]:
     for a live pharmacy its local licence as well."""
     needs_licence = c.environment == "live" and any(
         str(t).startswith(LICENCE_KINDS) for t in (c.allowed_types or []))
-    return CHECKS + (LICENCE,) if needs_licence else CHECKS
+    needs = CHECKS + (LICENCE,) if needs_licence else CHECKS
+    return needs + (INDEPENDENT,) if c.environment == "live" else needs
 # R10: a partner developer manages its own keys and webhooks (DEV-161)
 MANAGING_ROLES = frozenset({"R13", "R10"})
 MAX_BODY = 4096
@@ -393,7 +398,7 @@ def record_check(
     no secret yet. Nothing is checked automatically: this is a person's statement."""
     policy.check_receipt(decision, actor_public_id=actor_public_id, operation=WRITE_PLATFORM,
                          organization_public_id=platform_organization_ref)
-    if check not in CHECKS + (LICENCE,):
+    if check not in CHECKS + (LICENCE, INDEPENDENT):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     clean = " ".join(str(note or "").split())
     if not 3 <= len(clean) <= 300 or any(ord(ch) < 32 for ch in clean):
@@ -407,6 +412,10 @@ def record_check(
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         if check not in checks_needed(row):
             raise ZoikoError(ErrorCode.NOT_FOUND)           # this partner has no such check
+        # T-64: the person who ran the sandbox test cannot also be its independent proof.
+        other = {"sandbox_test": INDEPENDENT, INDEPENDENT: "sandbox_test"}.get(check)
+        if other and (row.validation or {}).get(other, {}).get("by") == actor_public_id:
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["independent"])
         row.validation = {**(row.validation or {}), check: {
             "by": actor_public_id, "note": clean, "at": utc_now(clock).isoformat()}}
         row.entity_version += 1

@@ -509,6 +509,6 @@
   "group": "Clinical safety and user-facing claims",
   "title": "Final production evidence includes independent partner test proof, security signoff and clinical safety signoff when applicable.",
   "status": "partly",
-  "evidence": "Security and clinical sign-offs are recorded before go-live (test_readiness.py, test_partner_checklist.py, DEV-397, DEV-401). There is no independent partner proof."
+  "evidence": "Security and clinical sign-offs are recorded before go-live (test_readiness.py, test_partner_checklist.py, DEV-397, DEV-401). The independent partner proof is a recorded statement only. A live partner now also needs independent test proof: a sixth check naming the test report, recorded by a different Zoiko person from the one who recorded the sandbox test, in either order (DEV-766, test_partner_checklist.py). It is still a person's statement: Zoiko cannot verify the report itself."
  }
 ]

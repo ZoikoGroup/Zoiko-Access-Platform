@@ -7319,3 +7319,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Choice made:** S256 only; return address must match exactly (https only, http on localhost only in development, no wildcard, fragment or login in it); no refresh token (the app asks again each hour); a code used twice revokes the token it made; every failure gives the same answer.
 - **Needs attention:** migration `integration/0020_oauth` (restart needed). T-09 is now met. AT-24 stays partly (no global registry or notification service).
 - **Checked:** `test_oauth_partner.py` (12 cases); browser robot 108 (axe, 320 px).
+
+### DEV-766: a live partner needs independent test proof from a second person (T-64)
+
+- **What was found:** go-live needed four checks, and the sandbox test run was recorded by one person with nobody else involved, so no independent proof existed.
+- **What:** a live partner needs a sixth check, `independent_test`, with a note naming the test report. It must be recorded by a different Zoiko person from the one who recorded the sandbox test, in either order; the same person gets a refusal naming the field `independent`. A sandbox partner needs no such proof. The Zoiko partner-checks page and the clinic's Partners page show it.
+- **Choice made:** independence means a second Zoiko person, not an outside company, because the report itself cannot be verified by the system; the note names where it is kept.
+- **Needs attention:** no migration. Every live partner still waiting for its secret now has one more check to wait for. T-64 stays partly.
+- **Checked:** `test_partner_checklist.py` (4 new cases, 3 updated); browser robot 109 (axe, 320 px).

@@ -8,6 +8,7 @@ const NAMES: { id: PartnerCheckName; label: string; hint: string }[] = translate
   { id: "legal", label: "plat.partnerChecks.signedContract", hint: "plat.partnerChecks.isTheContractSigned" },
   { id: "security", label: "plat.partnerChecks.securityQuestionnaire", hint: "plat.partnerChecks.didTheyCompleteZoiko" },
   { id: "sandbox_test", label: "plat.partnerChecks.passedSandboxTest", hint: "plat.partnerChecks.didTheirSystemPass" },
+  { id: "independent_test", label: "plat.partnerChecks.independentTest", hint: "plat.partnerChecks.independentHint" },
   { id: "licence", label: "plat.partnerChecks.localLicence", hint: "plat.partnerChecks.haveYouSeenTheir" },
 ]);
 
@@ -15,6 +16,7 @@ function friendly(e: unknown): string {
   const code = e instanceof ApiError ? e.code : "";
   return code === "VALIDATION_FAILED" ? t("plat.partnerChecks.writeANoteOf")
     : code === "CONFLICT_VERSION" ? t("plat.partnerChecks.thatPartnerAlreadyHas")
+    : e instanceof ApiError && e.fields?.includes("independent") ? t("plat.partnerChecks.notSamePerson")
     : code === "POLICY_DENIED" ? t("plat.partnerChecks.yourAccountMayNot")
     : code === "NOT_FOUND" ? t("plat.partnerChecks.thatPartnerNoLonger")
     : e instanceof Error ? e.message : t("common.didNotWork");

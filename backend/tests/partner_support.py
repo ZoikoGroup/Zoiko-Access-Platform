@@ -43,6 +43,9 @@ def record_all_checks(world: Any, client_id: str) -> None:
     # A live pharmacy also needs its licence seen (DEV-719); any other partner has no such check.
     r = check(world, client_id, "licence")
     assert r.status_code in (200, 404), r.content
+    # A live partner also needs independent test proof from a second person (DEV-766).
+    r = check(world, client_id, "independent_test", subject="ztess")
+    assert r.status_code in (200, 404), r.content
 
 
 def issue(world: Any, client: dict[str, Any], subject: str = "boss") -> dict[str, Any]:

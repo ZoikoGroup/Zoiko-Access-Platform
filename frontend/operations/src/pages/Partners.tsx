@@ -92,10 +92,10 @@ function Redirects({ c, onDone }: { c: PartnerClient; onDone: () => Promise<void
   );
 }
 
-const CHECKS = ["identity", "legal", "security", "sandbox_test", "licence"] as const;
+const CHECKS = ["identity", "legal", "security", "sandbox_test", "licence", "independent_test"] as const;
 /** What Zoiko has not recorded yet, so a partner that cannot connect says why (GHE-04 AT-27). */
 const missingChecks = (c: PartnerClient): MessageKey[] =>
-  CHECKS.filter((name) => (name !== "licence" || "licence" in c.checks) && !c.checks[name]).map((name): MessageKey => `ops.partners.check.${name}`);
+  CHECKS.filter((name) => ((name !== "licence" && name !== "independent_test") || name in c.checks) && !c.checks[name]).map((name): MessageKey => `ops.partners.check.${name}`);
 
 function PartnerRow({ c, onDone, names, partners }: { c: PartnerClient; onDone: () => Promise<void>; names: Record<string, string>; partners: { id: string; name: string }[] }) {
   const [busy, setBusy] = useState(false);
