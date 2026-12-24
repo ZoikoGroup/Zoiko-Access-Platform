@@ -24,6 +24,7 @@ from typing import Any
 
 from django.db import IntegrityError, transaction
 
+from foundation import control_plane
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
@@ -32,7 +33,8 @@ from modules.policy import api as policy
 
 from .models import CorridorState, TransferCorridor
 
-PURPOSES = ("partner_webhooks", "care_referral", "results_sharing", "support_access")
+PURPOSES = ("partner_webhooks", "care_referral", "results_sharing", "support_access",
+            "disaster_recovery")
 SIDES = ("source", "receiving")
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
 MAX_NOTE = 300
@@ -107,6 +109,7 @@ def approve(*, corridor_ref: str, side: Any, actor_public_id: str, decision: pol
     if side not in SIDES:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["side"])
     _check(decision, actor_public_id, "attest:platform", organization_ref, frozenset({"R12"}))
+    control_plane.refuse_if_lost("transfer_approval")
     with transaction.atomic():
         row = _own(corridor_ref)
         if row.state != CorridorState.REQUESTED:
