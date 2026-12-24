@@ -42,7 +42,8 @@ def test_each_version_shows_its_claim_whether_it_changed_and_who_did_what(world)
 
 def test_no_statement_means_no_history_and_an_unknown_capability_is_refused(world):  # noqa: F811
     assert history(world, "messaging") == []
-    assert call(world, "GET", "platform/purposes/teleportation/claims", who="sam").status_code == 404
+    unknown = call(world, "GET", "platform/purposes/teleportation/claims", who="sam")
+    assert unknown.status_code == 404
 
 
 def test_the_history_is_read_only(world):  # noqa: F811

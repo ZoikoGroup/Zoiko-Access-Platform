@@ -1,3 +1,4 @@
+# ruff: noqa: F811  (the shared fixture p is passed by name)
 """An entry in a wrong or unknown currency is held apart (DEV-739, H-04): never in a total,
 always in the checks, and the ledger refuses to write one."""
 import datetime as dt
