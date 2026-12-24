@@ -119,7 +119,7 @@ date, time, name or amount, and urgent words always give "call now". Four points
 
 ## Doctor "I'm running behind" (DEV-902, built 24 December)
 
-On My schedule the doctor picks a delay (10 to 90 minutes) and presses "Tell my patients"; their confirmed appointments still to see today show it, the patient gets an in-app notice (and email/text/push with the appointment link if turned on) each time the delay grows, and reception's Today board shows "Doctor about N min behind". "I'm on time again" clears it. Times never change. Route `POST clinician/running-behind`; migration `scheduling 0014`; new in-app template `booking_delayed` needs its two approvals. Robot 90.
+On My schedule the doctor picks a delay (10 to 90 minutes) and presses "Tell my patients"; their confirmed appointments still to see today show it, the patient sees it on the appointment (messages to patients wait for the event `booking.delayed.v1` to be approved by the integration lead and safety officer: see DEV-902 in the register), and reception's Today board shows "Doctor about N min behind". "I'm on time again" clears it. Times never change. Route `POST clinician/running-behind`; migration `scheduling 0014`; new in-app template `booking_delayed` needs its two approvals. Robot 90.
 
 ## Front-desk check-in (DEV-901, built 24 December)
 

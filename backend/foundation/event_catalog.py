@@ -53,7 +53,6 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "booking.cancelled.v1": _BOOKING,
     "booking.rescheduled.v1": _BOOKING,
     "booking.reminder.v1": _BOOKING,
-    "booking.delayed.v1": _BOOKING,                 # DEV-902: the doctor is running behind
     "booking.attendance.v1": ("booking", ("booking_ref", "status", "attendance"), ()),
     "slot.opened.v1": ("service", ("service_ref",), ()),
     "waitlist.offered.v1": ("waitlist", ("entry_ref", "state"), ()),

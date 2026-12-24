@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from foundation import dispatch
+from foundation import dispatch, event_catalog
 from foundation.cell_context import tenant_transaction
 from foundation.models import QueuedEmail
 from foundation.outbox import relay_once
@@ -34,6 +34,12 @@ def p():
     practice = Practice()
     practice.add_times(practice.doc, count=3)
     return practice
+
+
+@pytest.fixture
+def approved(monkeypatch):
+    """The patient-message event as it will be once the lead and safety officer approve it."""
+    monkeypatch.setitem(event_catalog.EVENTS, "booking.delayed.v1", event_catalog._BOOKING)
 
 
 def settle():
@@ -88,7 +94,7 @@ def test_the_doctor_says_they_are_behind_and_patient_and_desk_see_it(p):
     assert (last.event_type, last.source) == ("clinic_delay", "clinic")
 
 
-def test_the_patient_is_told_in_the_app_and_by_email_with_no_care_details(p):
+def test_the_patient_is_told_in_the_app_and_by_email_with_no_care_details(p, approved):
     give_email(p)
     assert switch(p, True).status_code == 200
     booking = appointment(p)
@@ -108,7 +114,7 @@ def test_the_patient_is_told_in_the_app_and_by_email_with_no_care_details(p):
         assert secret not in mail.body, secret
 
 
-def test_patients_are_told_only_when_the_delay_grows(p):
+def test_patients_are_told_only_when_the_delay_grows(p, approved):
     appointment(p)
     assert behind(p, 20).status_code == 200
     assert behind(p, 20).status_code == 200                  # the same again: nothing
@@ -121,7 +127,7 @@ def test_patients_are_told_only_when_the_delay_grows(p):
     assert len(notices(p)) == 2
 
 
-def test_0_says_on_time_again(p):
+def test_0_says_on_time_again(p, approved):
     booking = appointment(p)
     assert behind(p, 30).status_code == 200
     assert behind(p, 0).status_code == 200
@@ -168,3 +174,15 @@ def test_only_doctors_may_say_it(p):
     appointment(p)
     for who in ("pat", "ops"):
         assert behind(p, 20, subject=who).status_code == 403
+
+
+def test_until_the_event_is_approved_it_is_shown_but_nobody_is_messaged(p):
+    give_email(p)
+    assert switch(p, True).status_code == 200
+    booking = appointment(p)
+    settle()
+    before = QueuedEmail.objects.count()
+    assert behind(p, 30).status_code == 200
+    settle()
+    assert seen_by(p, "pat", booking)["clinic_delay"]["minutes"] == 30
+    assert notices(p) == [] and QueuedEmail.objects.count() == before

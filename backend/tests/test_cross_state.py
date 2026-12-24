@@ -146,8 +146,12 @@ def test_a_pack_refuses_a_step_its_state_does_not_allow(platform, state, action)
 # The clinic's own steps (desk staff). "started" is a confirmed appointment whose time has come.
 # "keep" (DEV-390) takes back a patient's cancel request: none of these states has one waiting.
 # "doctor" (DEV-803) chooses or changes the doctor, only before the visit has started.
+# "running-late" (DEV-895) records a patient's call that they will be late: only for a confirmed
+# appointment from three hours before its start until an hour after, not yet marked. None of these
+# states is in that window (the times here are years away or long past), so all refuse it; the
+# window itself is covered by tests/test_running_late.py.
 BOOKING_ACTIONS = ("confirm", "cancel", "reschedule", "attendance", "ask-provider", "keep",
-                   "doctor")
+                   "doctor", "running-late")
 BOOKING_ALLOWED: dict[str, set[str]] = {
     "requested": {"confirm", "cancel", "reschedule", "ask-provider", "doctor"},
     "confirmed": {"confirm", "cancel", "reschedule", "doctor"},  # confirming again is harmless
@@ -195,7 +199,8 @@ def booking_in(w, state):
 def booking_try(w, booking, action):
     body = {"reschedule": {"slot": w.slots[2]["public_id"]},
             "attendance": {"outcome": "attended"},
-            "doctor": {"doctor": w.doctor}}.get(action, {})
+            "doctor": {"doctor": w.doctor},
+            "running-late": {"minutes": 10}}.get(action, {})
     return w.post(f"bookings/{booking}/{action}", body, subject="desk")
 
 

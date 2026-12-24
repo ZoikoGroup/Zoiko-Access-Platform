@@ -1,6 +1,7 @@
 """The circuit breaker for the text provider (DEV-200; GHE-16 TC42)."""
 import datetime as dt
 import json
+import re
 
 import pytest
 
@@ -102,7 +103,9 @@ def test_opening_the_breaker_raises_one_platform_incident_without_phone_numbers(
             if i["status"] == "open" and "circuit breaker" in i["title"].lower()
         ]
     assert len(open_rows) == 1
-    details = open_rows[0]["details"]          # holds a timestamp: look for the number itself
+    # The details hold a timestamp, whose fraction of a second can contain "7700" by chance
+    # (21.277000): take the times out, then look for the number itself.
+    details = re.sub(r"\d{4}-\d{2}-\d{2}[T ][0-9:.+-]+", "", open_rows[0]["details"])
     assert "7700" not in details and "+44" not in details and "447700" not in details
     # Running again while still open does not duplicate the open incident.
     comms.send_texts_and_alert(send=broken, limit=20)

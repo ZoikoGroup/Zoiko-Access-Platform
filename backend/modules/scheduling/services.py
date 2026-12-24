@@ -19,6 +19,7 @@ from django.db.models.functions import TruncDate
 
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
+from foundation.event_catalog import EVENTS
 from foundation.outbox import emit
 from foundation.stats import summarize
 from foundation.timeutil import Clock, TimeError, from_local, get_zone, utc_now
@@ -889,6 +890,11 @@ DOCTOR_DELAY_CHOICES = (0, 10, 20, 30, 45, 60, 90)
 # Which appointments it reaches: the doctor's confirmed ones not yet marked, from an hour ago
 # to the end of that place's day.
 DOCTOR_DELAY_SINCE = dt.timedelta(hours=1)
+# The event that tells patients. Every new event needs the integration lead's and the clinical
+# safety officer's approval on record (foundation/event_approvals.py), so it is published only once
+# it is in the catalogue; until then the delay is shown in the apps and nobody is messaged. To turn
+# it on: add it to event_catalog.EVENTS (as _BOOKING) and run scripts/approve_event.py.
+DOCTOR_DELAY_EVENT = "booking.delayed.v1"
 
 
 def doctor_day_bookings(*, provider_ref: str, clock: Clock | None = None) -> list[dict[str, Any]]:
@@ -920,8 +926,8 @@ def say_doctor_behind(
 ) -> list[dict[str, Any]]:
     """The doctor says they are running about `minutes` behind (0: on time again). It goes on each
     of their appointments still to see today among `booking_refs` (the ones they may see). Times
-    are kept: patients are told, and the clinic decides anything more. Patients are told only
-    when the delay grows, so a doctor catching up sends nothing; the same again changes nothing."""
+    are kept; the clinic decides anything more. Once its event is approved, patients are told when
+    the delay grows (a doctor catching up sends nothing); the same again changes nothing."""
     now = utc_now(clock)
     if isinstance(minutes, bool) or minutes not in DOCTOR_DELAY_CHOICES:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["minutes"])
@@ -943,8 +949,8 @@ def say_doctor_behind(
             log_event(booking, step, state_from=booking.status, state_to=booking.status,
                       source=BookingEventSource.CLINIC.value, actor_ref=actor_public_id,
                       clock=clock)
-            if grew:
-                _event("booking.delayed.v1", booking, actor_ref=actor_public_id, side="clinic")
+            if grew and DOCTOR_DELAY_EVENT in EVENTS:
+                _event(DOCTOR_DELAY_EVENT, booking, actor_ref=actor_public_id, side="clinic")
             changed.append(booking_dict(booking))
     return changed
 
