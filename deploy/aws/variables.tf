@@ -16,6 +16,18 @@ variable "cell_id" {
   default     = "UK-01"
 }
 
+variable "cell_location" {
+  description = "The country this cell runs in (an ISO code). Must be the place approved for the cell (GHE-18 A-02)."
+  type        = string
+  default     = "GB"
+}
+
+variable "approved_cells" {
+  description = "The places the business approved for cells, as CELL=CC pairs separated by commas (GHE-18 A-02). A cell not listed here, or listed for another country, does not start."
+  type        = string
+  default     = "UK-01=GB"
+}
+
 variable "build" {
   description = "The release id or commit this image was built from (ZOIKO_BUILD)."
   type        = string

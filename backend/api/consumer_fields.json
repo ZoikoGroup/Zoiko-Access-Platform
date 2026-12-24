@@ -27,6 +27,11 @@
   "GET /clinician/schedule": [
    "appointments"
   ],
+  "GET /clinician/times": [
+   "locations",
+   "services",
+   "times"
+  ],
   "GET /exchange/partners": [
    "partners"
   ],
@@ -168,6 +173,10 @@
    "after_hours",
    "payments"
   ],
+  "GET /staff/billing/payments/to-check": [
+   "after_minutes",
+   "payments"
+  ],
   "GET /staff/booking-system": [
    "can_set",
    "options",
@@ -178,6 +187,7 @@
    "can_set",
    "country_quiet_hours",
    "quiet_hours",
+   "urgent_channels",
    "zone",
    "zone_source"
   ],
@@ -617,6 +627,12 @@
    "recording",
    "runbooks",
    "window_days"
+  ],
+  "GET /platform/escalation-protocols": [
+   "can_decide",
+   "me",
+   "protocols",
+   "wait_hours"
   ],
   "GET /platform/forecast": [
    "ahead",

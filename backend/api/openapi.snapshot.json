@@ -5326,6 +5326,9 @@
          "amount": {},
          "authorization": {},
          "category": {},
+         "coverage": {
+          "type": "string"
+         },
          "currency": {},
          "invoice": {
           "type": "string"
@@ -8075,6 +8078,257 @@
      }
     ],
     "summary": "The doctor's own confirmed appointments. Each patient is checked by the policy engine:     a doctor sees a patient only through a care relationship."
+   }
+  },
+  "/clinician/times": {
+   "get": {
+    "operationId": "get_clinician_times",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "locations": {},
+          "services": {},
+          "times": {}
+         },
+         "required": [
+          "locations",
+          "services",
+          "times"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A doctor's OWN free times (DEV-736). GET lists them with what the doctor may offer; POST     adds more. The doctor is always the signed-in one: nobody adds times for someone else here,     and a clini"
+   },
+   "post": {
+    "operationId": "post_clinician_times",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "count": {},
+         "days": {},
+         "first_local": {
+          "type": "string"
+         },
+         "location": {
+          "type": "string"
+         },
+         "service": {
+          "type": "string"
+         },
+         "weekdays_only": {}
+        },
+        "required": [
+         "first_local",
+         "location",
+         "service"
+        ],
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "created": {}
+         },
+         "required": [
+          "created"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Created."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A doctor's OWN free times (DEV-736). GET lists them with what the doctor may offer; POST     adds more. The doctor is always the signed-in one: nobody adds times for someone else here,     and a clini"
+   }
+  },
+  "/clinician/times/{slot_id}/withdraw": {
+   "post": {
+    "operationId": "post_clinician_time_withdraw",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "slot_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "withdrawn": {}
+         },
+         "required": [
+          "withdrawn"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Take one of the doctor's OWN free times off the calendar. Someone else's time, or one that     does not exist, is the same NOT_FOUND. A booked or past time is refused (409)."
    }
   },
   "/coverage": {
@@ -16680,6 +16934,255 @@
     "summary": "platform error budget"
    }
   },
+  "/platform/escalation-protocols": {
+   "get": {
+    "operationId": "get_platform_escalation_protocols",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "can_decide": {},
+          "me": {},
+          "protocols": {},
+          "wait_hours": {}
+         },
+         "required": [
+          "can_decide",
+          "me",
+          "protocols",
+          "wait_hours"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: the escalation protocols, newest first, and the wait in force (support and safety staff     read it). POST {wait_hours, basis}: a safety officer proposes how long a clinical handoff may     wait "
+   },
+   "post": {
+    "operationId": "post_platform_escalation_protocols",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "basis": {},
+         "wait_hours": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "protocol": {}
+         },
+         "required": [
+          "protocol"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Created."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "GET: the escalation protocols, newest first, and the wait in force (support and safety staff     read it). POST {wait_hours, basis}: a safety officer proposes how long a clinical handoff may     wait "
+   }
+  },
+  "/platform/escalation-protocols/{protocol_id}/{decision}": {
+   "post": {
+    "operationId": "post_platform_escalation_decide",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "protocol_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "decision",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "reason": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "protocol": {}
+         },
+         "required": [
+          "protocol"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A second safety officer approves a proposed protocol (it takes effect at once and replaces     the one in force) or rejects it with a reason. Never the person who proposed it."
+   }
+  },
   "/platform/forecast": {
    "get": {
     "operationId": "get_platform_forecast",
@@ -20206,6 +20709,9 @@
          "manifest": {},
          "note": {
           "type": "string"
+         },
+         "owner": {
+          "type": "string"
          }
         },
         "type": "object"
@@ -20589,6 +21095,73 @@
      }
     ],
     "summary": "GET: the intended-purpose statements. POST {capability, statement, classification,     intended_users, legal_manufacturer}: propose a new version (support or safety staff).     TEMPORARY RULE (DEV-184"
+   }
+  },
+  "/platform/purposes/{capability}/claims": {
+   "get": {
+    "operationId": "get_platform_purpose_claims",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "capability",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "capability": {},
+          "versions": {}
+         },
+         "required": [
+          "capability",
+          "versions"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The marketing claim of each version of one capability's statement, oldest first, and who     proposed, reviewed and approved each (support and safety staff read it; GHE-08 AT02)."
    }
   },
   "/platform/purposes/{purpose_id}/{step}": {
@@ -29325,6 +29898,150 @@
     "summary": "For finance: online payments still pending or unknown a day after they started, to settle     with the provider by hand (G-03, DEV-800). The bill stays open meanwhile."
    }
   },
+  "/staff/billing/payments/to-check": {
+   "get": {
+    "operationId": "get_staff_payments_to_check",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "after_minutes": {},
+          "payments": {}
+         },
+         "required": [
+          "after_minutes",
+          "payments"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Online payments with no final answer for a while, for Finance to check (DEV-737, G-03)."
+   }
+  },
+  "/staff/billing/payments/{payment_id}/check": {
+   "post": {
+    "operationId": "post_staff_payment_check",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "payment_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "payment": {}
+         },
+         "required": [
+          "payment"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Finance asks the payment provider again about one open payment of this clinic. The same key     is used, so nothing is charged twice."
+   }
+  },
   "/staff/booking-system": {
    "get": {
     "operationId": "get_staff_booking_system",
@@ -29490,6 +30207,7 @@
           "can_set": {},
           "country_quiet_hours": {},
           "quiet_hours": {},
+          "urgent_channels": {},
           "zone": {},
           "zone_source": {}
          },
@@ -29498,6 +30216,7 @@
           "can_set",
           "country_quiet_hours",
           "quiet_hours",
+          "urgent_channels",
           "zone",
           "zone_source"
          ],
@@ -29562,7 +30281,8 @@
        "schema": {
         "properties": {
          "business_hours": {},
-         "quiet_hours": {}
+         "quiet_hours": {},
+         "urgent_channels": {}
         },
         "type": "object"
        }
@@ -29580,6 +30300,7 @@
           "can_set": {},
           "country_quiet_hours": {},
           "quiet_hours": {},
+          "urgent_channels": {},
           "zone": {},
           "zone_source": {}
          },
@@ -29588,6 +30309,7 @@
           "can_set",
           "country_quiet_hours",
           "quiet_hours",
+          "urgent_channels",
           "zone",
           "zone_source"
          ],

@@ -92,6 +92,8 @@ export function Connectors() {
                   {cert?.carried_from_version && <p><small>{t("plat.connectors.carriedFrom", { version: cert.carried_from_version })}</small></p>}
                   {cert && <ScopeLine cert={cert} />}
                   {cert?.stage === "sandbox" && data?.can_write && <ScopeForm cert={cert} onSaved={load} />}
+                  {cert && (cert.stage === "live" || cert.stage === "certified") && cert.signed === false && <p><Pill kind="bad">{t("plat.connectors.signatureBrokenPill")}</Pill> <small>{t("plat.connectors.signatureBroken")}</small></p>}
+                  {cert?.approvals && cert.approvals.length > 0 && cert.signed !== false && <p><small>{t("plat.connectors.signedSteps", { steps: cert.approvals.map((a) => a.step).join(", ") })}</small></p>}
                   {cert && <small>Enrolled by {cert.enrolled_by}{cert.certified_by && `; certified by ${cert.certified_by}`}{cert.live_by && `; put live by ${cert.live_by}`}.{cert.note && t("plat.connectors.noteNote", { note: cert.note })}</small>}
                   {cert && cert.stage !== "suspended" && <p><small>{t("plat.connectors.suspendEffect")}</small></p>}
                   <div className="form-row">

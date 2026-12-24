@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatDate, t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
-import { ApiError, addCoverage, endCoverage, getSharing, setSharing, type CoverageRow, type SharingChoice, checkCover, getCoverChecks, type CoverCheck } from "../api";
+import { ApiError, addCoverage, endCoverage, getSharing, setSharing, type CoverageRow, type ProfileRow, type SharingChoice, checkCover, getCoverChecks, type CoverCheck } from "../api";
 import { Card, Pill } from "../ui";
 
 const RESULT: Record<CoverCheck["result"], { text: MessageKey; kind: "ok" | "bad" | "warn" }> = {
@@ -72,7 +72,23 @@ function Row({ c, onChanged }: { c: CoverageRow; onChanged: () => Promise<void> 
   );
 }
 
-function AddForm({ onAdded }: { onAdded: () => Promise<void> }) {
+/** The plain reason a save was refused, from the field the server named (never a guess about the dates). */
+export function insuranceProblem(err: unknown): string {
+  if (!(err instanceof ApiError)) return err instanceof Error ? err.message : t("insurance.couldNotSave");
+  if (err.status === 409) return t("insurance.tooMany");
+  if (err.status === 403) return t("insurance.err.proxy");
+  if (err.status !== 422) return err.message;
+  const f = err.fields;
+  if (f.includes("person")) return t("insurance.err.person");
+  if (f.includes("insurer")) return t("insurance.err.insurer");
+  if (f.includes("member_id")) return t("insurance.err.member");
+  if (f.includes("valid_until") && f.length === 1) return t("insurance.err.until");
+  if (f.includes("valid_from") || f.includes("valid_until")) return t("insurance.err.dates");
+  if (f.includes("plan")) return t("insurance.err.plan");
+  return t("insurance.checkDetails");
+}
+
+function AddForm({ onAdded, people }: { onAdded: () => Promise<void>; people: ProfileRow[] }) {
   const [insurer, setInsurer] = useState("");
   const [plan, setPlan] = useState("");
   const [member, setMember] = useState("");
@@ -81,24 +97,28 @@ function AddForm({ onAdded }: { onAdded: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  // Insurance is added only to the login's own record: a guardian may read a child's, not write it
+  // (the clinic records it). With several people reachable the server cannot guess, so name it.
+  const several = people.length > 1;
+  const own = people.find((x) => x.own)?.person ?? "";
+  const chosen = several ? own : "";
+  const guardianOnly = several && own === "";
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      await addCoverage({ insurer, plan, member_id: member, valid_from: from, valid_until: until });
+      await addCoverage({ insurer, plan, member_id: member, valid_from: from, valid_until: until, ...(chosen ? { person: chosen } : {}) });
       setInsurer(""); setPlan(""); setMember(""); setFrom(""); setUntil("");
       await onAdded();
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 409
-        ? t("insurance.tooMany")
-        : err instanceof ApiError && err.status === 422
-          ? t("insurance.checkDetails")
-          : err instanceof Error ? err.message : t("insurance.couldNotSave"));
+      setError(insuranceProblem(err));
     } finally { setBusy(false); }
   }
 
   return (
     <form className="profile-form" onSubmit={(e) => void submit(e)}>
+      {several && <p className="sub" role="note">{guardianOnly ? t("insurance.noOwn") : t("insurance.ownOnly")}</p>}
       <label>{t("insurance.insurer")}
         <input value={insurer} maxLength={80} onChange={(e) => setInsurer(e.target.value)} required />
       </label>
@@ -115,14 +135,14 @@ function AddForm({ onAdded }: { onAdded: () => Promise<void> }) {
         <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
       </label>
       {error && <div className="error" role="alert">{error}</div>}
-      <div><button className="btn" type="submit" disabled={busy || !insurer.trim() || !member.trim()}>
+      <div><button className="btn" type="submit" disabled={busy || guardianOnly || !insurer.trim() || !member.trim()}>
         {busy ? t("insurance.saving") : t("insurance.add")}
       </button></div>
     </form>
   );
 }
 
-function SharingCard() {
+function SharingCard({ people }: { people: ProfileRow[] }) {
   const [choices, setChoices] = useState<SharingChoice[] | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -137,6 +157,11 @@ function SharingCard() {
     catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
     finally { setBusy(""); }
   }
+  const nameOf = (person: string, i: number) => {
+    const p = people.find((x) => x.person === person);
+    const who = p ? (p.own ? t("pat.act.me") : p.name.trim() || t("pat.act.unnamed")) : "";
+    return who ? t("insurance.letSeeNamed", { name: who }) : t("insurance.letSeePerson", { n: i + 1 });
+  };
   if (choices === null || choices.length === 0) return error ? <div className="error" role="alert">{error}</div> : null;
   return (
     <Card title={t("insurance.whoCanSee")} sub={t("insurance.whoCanSeeSub")}>
@@ -145,7 +170,7 @@ function SharingCard() {
         <label key={c.person} style={{ display: "block", margin: "8px 0" }}>
           <input type="checkbox" checked={c.share_with_staff} disabled={busy === c.person}
             onChange={(e) => void choose(c.person, e.target.checked)} />{" "}
-          {choices.length > 1 ? t("insurance.letSeePerson", { n: i + 1 }) : t("insurance.letSeeMine")}
+          {choices.length > 1 ? nameOf(c.person, i) : t("insurance.letSeeMine")}
         </label>
       ))}
       <small>{t("insurance.staffSee")}</small>
@@ -153,8 +178,9 @@ function SharingCard() {
   );
 }
 
-export function Insurance({ coverage, hasPatient, onChanged }: {
+export function Insurance({ coverage, hasPatient, onChanged, people = [] }: {
   coverage: CoverageRow[]; hasPatient: boolean; onChanged: () => Promise<void>;
+  people?: ProfileRow[];
 }) {
   return (
     <>
@@ -169,8 +195,8 @@ export function Insurance({ coverage, hasPatient, onChanged }: {
             ? <div className="empty">{t("insurance.none")}</div>
             : coverage.map((c) => <Row key={c.id} c={c} onChanged={onChanged} />)}
         </Card>
-        {hasPatient && <SharingCard />}
-        {hasPatient && <Card title={t("insurance.addTitle")}><AddForm onAdded={onChanged} /></Card>}
+        {hasPatient && <SharingCard people={people} />}
+        {hasPatient && <Card title={t("insurance.addTitle")}><AddForm onAdded={onChanged} people={people} /></Card>}
       </div>
     </>
   );

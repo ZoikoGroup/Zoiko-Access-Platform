@@ -501,6 +501,7 @@ export async function setSharing(person: string, share: boolean): Promise<void> 
 
 export async function addCoverage(body: {
   insurer: string; plan: string; member_id: string; valid_from: string; valid_until: string;
+  person?: string;                        // whose insurance, when the login reaches more than one person
 }): Promise<void> {
   await request("coverage", { method: "POST", body: JSON.stringify(body) });
 }

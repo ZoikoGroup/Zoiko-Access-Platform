@@ -7016,3 +7016,139 @@ These entries were written on the maruthi branch while main used the same number
 
 - **What:** every remaining "partly" row in these three matrices was read against the code and tests. None is stale. Each one waits on something that does not exist yet (regions or cells, a deployed model, a global registry, subnational rules, a receiving organization's own approval) or on a person trying it (a screen reader, a real phone).
 - **No code, no migration, no screen change, no row changed.**
+
+### DEV-728: fixes from a review of the branch (GHE-08 AT07, GHE-20 E-05, GHE-20 F-02 deploy)
+
+- **Roles and specialties on new bookings, threads and referrals (important):** when DEV-645 and DEV-688 moved the booking, message-thread and referral starters out of the route table so the market check could sit in the view, the roles and doctor specialties an approved statement names stopped being applied to them (only the patient's age, added in DEV-704, was). New `capability_gate.require_user_fit` (and `support.require_user_fit`) applies the roles, specialties and the patient's own age there, in the same enforce, report or off mode, for a new booking, a new thread, a new referral, accepting a referral and a new exchange request. Tests: two added to `test_intended_population_clinicians.py`.
+- **NHS number before a full stop (important, privacy):** the log scrubber's pattern excluded a number followed by a full stop, so "... NHS number 943 476 5919." reached the log. A dot now only keeps a number from counting when a digit sits on its far side (a version or a price). Tests: five added to `test_log_redaction.py`.
+- **First deploy (important):** `pack_check` refused when there was no platform record, which is the case on a first deploy, so the migrate task failed after `migrate` had run. With no platform record it now passes ("no packs yet"); more than one record still refuses. Test added to `test_pack_drift.py`.
+- **Not changed, for the record:** the literal-password pattern and private-key trailing text in the secret scanner and scrubber (minor), the unused `withdraw_waiting_for` and duplicate `MARKET_OFF` in `texts.py`, cancelling a shared phone number's waiting texts across customers, `ready_to_sign` using the server's local date, an empty `--registry` message in the release gate, and an empty clinic time zone in quiet hours. They are small and mostly outside this branch's recent work; say if you want them done.
+- **No migration, no screen change.**
+
+### DEV-730: each clinic chooses which channels count for an urgent alert (GHE-13 T-59)
+
+- **Why:** DEV-724 closed T-59 by saying the approved urgent channels are Zoiko's own fixed set. A clinic could not narrow them (for example to email only because texts to doctors' own phones are not allowed by its policy).
+- **What:** `Organization.urgent_channels` (list drawn from email, text, push; empty means all three, as before) set by the clinic administrator (R13) through `POST staff/business-hours {urgent_channels}` and read in the same `GET`. At least one of email and text must stay on, since a push is never confirmed as seen; anything else answers 422 and changes nothing. A critical-result alert (and its two-hour reminder) uses only the approved channels; a doctor at several clinics of the customer gets a channel any of their clinics approves. If none of the approved channels can reach the doctor, the existing "reach them another way" notice to clinic staff appears. Audited as `organization.set_urgent_channels`. The staff app Settings page has an "Urgent alert channels" card (three checkboxes, saved by the administrator, read-only for other staff).
+- **Choices made:** the default is all three, so nothing changes for a clinic that does nothing. The red mark on the doctor's page is not a channel and is never switched off.
+- **Migration:** `trust 0061_organization_urgent_channels` (one nullable column, depends on `trust 0060`). Not yet applied to the development database; the backend needs `migrate` and a restart.
+- **Checked:** `tests/test_urgent_channels.py` (13 cases), alert phone, critical reminder, urgent routes down, quiet hours, OpenAPI snapshot (refreshed) and consumer contract (refreshed: one new field); browser robot 82 (stubbed page, axe, 320 px, no sideways scroll) and robot 68.
+
+### DEV-731: the patient's Notifications page opens with how they are reached (screen only)
+
+- **What was asked for and what was found:** a single page for a patient's notification preferences. The Notifications page already held the email, text, phone-proof, quiet-hours and push controls, so a new page would have duplicated it. Two real gaps remained, and only those were built.
+- **What:** a read-only "How we reach you" card at the top of the page: short emails on or off (and a warning if there is no confirmed address), texts on or off (and "number not yet proved"), alerts on devices (how many), quiet hours, and the language of messages. It reads the existing `my/email-notices`, `my/push` and `my/language` routes. The message-language card, which lived only on My Profile, is now also on this page (the same card, so the same setting; it stays on My Profile too).
+- **Choice made:** the summary is read-only; each control stays where it was, so there is one place to change each thing.
+- **No backend change, no migration, no new route, no matrix row.**
+- **Checked:** the patient app type-checks; browser robot 83 (stubbed server, axe, 320 px, no sideways scroll) and robot 45 (the market-closed notice on the same page).
+
+### DEV-732: the history of a capability's marketing claim (GHE-08 AT02)
+
+- **What:** a safety officer or support can open "Claim history" under a capability on the platform Intended purposes page. It lists every version, oldest first, with its marketing claim, a "claim changed" mark when it differs from the version before, and who proposed, reviewed and approved or retired it, and when.
+- **How:** read-only `GET platform/purposes/<capability>/claims` (platform staff only; 404 for an unknown capability). The trail is read from the existing audit events, so there is no migration and no new table.
+- **Checked:** `test_claim_history.py` (3 tests), `test_purposes.py`, `test_capability_gate.py`; mypy and import contracts; platform type-check; browser robot 84 (stubbed server, axe, 320 px, no sideways scroll). OpenAPI snapshot and consumer contract refreshed.
+- **Also:** `ready_to_sign` now uses `datetime.timezone.utc`, because `datetime.UTC` is not in the container's Python and failed mypy.
+
+### DEV-733: each country pack names the person who answers for it (GHE-18 F-02)
+
+- **What:** support or a safety officer can name an owner for a signed or suspended country pack on the Country packs page. The owner is one platform login per pack, whatever its revision. When a pack drifts from its signature, the platform incident now says who owns it, or "owner none named", and the pack card shows a red "No owner named, and this pack has drifted" until someone is named.
+- **How:** new table `PackOwner` (migration `jurisdiction/0006_packowner`, row-level security on, one row per pack), step `owner` on `platform/packs/<id>/owner`, audited as `jurisdiction.set_owner`. The owner must be a known, active platform login.
+- **Choice made:** the alert is the existing drift incident, which already reaches the on-call contacts (DEV-700). A separate per-person email was not added, because there is no way here to email a named platform person without a new contact store. The incident naming the owner is the signal.
+- **Checked:** `test_pack_owner.py` (5 tests), the drift, restore and cross-state suites, mypy and import contracts; platform type-check; browser robot 85 (stubbed server, axe, 320 px, no sideways scroll). OpenAPI snapshot refreshed.
+
+### DEV-734: the insurance form and the name check say what was wrong
+
+- **What was found:** adding insurance showed "Check the details: the insurer name and member number are required, and the end date cannot be before the start date" for every refusal, whatever the cause. A login that reaches more than one person (itself plus a family member) was refused because the form never said whose insurance it was. A doctor's name check failed with only "Validation failed" when the doctor had not set a name.
+- **What:** the patient's insurance form sends the login's own record when several people are reachable and says so ("This is added to your own insurance"). Each refusal now names its cause: insurer, member number, dates, an end before the start, plan, or "insurance can only be added to your own record" (403). The sharing tick-boxes name the person instead of "person 3". The staff Providers page now says when a doctor has not set a name, or a note is missing, or the basis is missing.
+- **Choice made:** a guardian may read a child's insurance but not write it (the existing rules table, R02 read only). So the form does not offer a person picker; the clinic records insurance for people a login acts for. A login that only acts for others sees that, and the button stays off.
+- **Backend:** an end date before the start is now field `date_order`, not `valid_until`, so it can be told apart from an unreadable end date. No route, migration or schema change.
+- **Checked:** `test_coverage.py` (32 tests, including each field named and the two-person case); both type-checks; browser robot 86 (stubbed server, axe, 320 px) and robot 09 (insurance sharing).
+
+### DEV-735: an accepted referral offers "Book now" (screen only)
+
+- **What was found:** after a clinic accepted a referral the patient was told to "book with them under Find Healthcare" but had to find the service again by hand. The referral was a record, not a step toward a booking.
+- **What:** on My Referrals, an accepted referral shows **Book now**. It opens Find Healthcare with that service's free times already showing (the same path "Book again" uses). A referral still waiting, needing information, or declined shows no button. If the service is no longer offered, Find Healthcare says so.
+- **Choice made:** a referral still does not create an appointment and no service requires one; the patient picks the time and the clinic confirms as always. Booking stays the patient's own act.
+- **No backend change, no migration, no new route, no matrix row.**
+- **Checked:** the patient app type-checks; browser robot 87 (stubbed server, axe, 320 px, no sideways scroll).
+
+### DEV-736: a doctor adds and takes off their own free times
+
+- **What was found:** only clinic staff could add or withdraw free times, so a doctor had no way to change their own hours in the doctor app.
+- **What:** the doctor app has a **My free times** page (needs booking switched on). A doctor picks a service and a place of their clinic, a first day and time, times per day, number of days and "weekdays only", and adds the times. Their free times are listed by day, each with **Take off**. A time that gets a booking leaves the list and shows under My schedule. Refusals name the field.
+- **Choice made:** a new rule, R03 may read and write `schedule` at its own organization, instead of giving doctors `write:catalog` (which would let them edit services and places). The doctor on every time is always the signed-in one: the server ignores a `provider` field, so nobody adds times for a colleague here. A clinic that enforces privileges only lets the doctor offer a service they hold. Withdrawing someone else's time is the same NOT_FOUND as a time that does not exist. Staff keep their own screen and rule unchanged.
+- **Backend:** `GET`/`POST clinician/times`, `POST clinician/times/<slot>/withdraw`; `write:schedule` receipt; `create_slots` and `withdraw_slot` take the operation name (default unchanged); `open_slots_of_provider`. No migration.
+- **Checked:** `test_clinician_times.py` (7), plus policy, clinician, withdraw and repeat-slot tests (79 together); ruff, mypy and import-linter clean; browser robot 88 (stubbed server, axe, 320 px, a refusal names its field).
+
+### DEV-737: Finance checks online payments that never got a final answer (G-03)
+
+- **What was found:** when a payment provider gave no answer, the bill stayed open and asking again used the same key (nothing was charged twice), but nobody was told. There was no separate place where Finance saw payments waiting for an answer.
+- **What:** the Billing page shows **Payments to check**, only when there are some: online payments still pending or unknown after 15 minutes, oldest first, with how long each has waited. **Ask the provider again** asks about that one payment and says whether it was paid, failed, or is still open. A paid one marks the bill paid through the usual path.
+- **Choice made:** 15 minutes (`CHECK_AFTER`) before a payment counts as "waiting"; the list is the clinic's own, and another clinic's payment is NOT_FOUND. Asking again reuses the stored key and is audited as `billing.payment_checked`; a payment that already has a final answer is returned as it is and not asked about. The patient's own refresh stays as it was.
+- **Backend:** `GET staff/billing/payments/to-check`, `POST staff/billing/payments/<id>/check` (read and write billing); `payments_to_check`, `check_payment`; `refresh_payment` shares one `_ask_again`. No migration.
+- **Matrix:** ghe18 G-03 moves from partly to met.
+- **Checked:** `test_payments.py` (17, four new); ruff, mypy clean; browser robot 89 (stubbed server, axe, 320 px).
+
+### DEV-738: the staff pages no longer blank and reload themselves every 10 seconds
+
+- **What was found:** the staff Services page (and others that take the `staff` prop) flashed "Loading..." and rebuilt its list every 10 seconds, so the page shrank and grew. The staff app checks the server every 10 seconds; each check re-rendered the app, which built a NEW `staff` object from the session; every page that reloads when `staff` changes saw a "new" value and cleared and reloaded itself.
+- **What:** the app keeps one `staff` object for as long as the session is the same (`useMemo`). Nothing else changed; the checks still run every 10 seconds.
+- **Checked:** browser robot 90 holds the Services page open for 25 seconds with the server stubbed: with the fix the list is asked for once and "Loading" never shows; with the old line put back the same robot fails (the list was asked for two extra times). Type-check clean. The scrollbar-gutter change made earlier is kept; it addresses a smaller width shift and does not cause this.
+
+### DEV-739: a ledger entry in a wrong or unknown currency is held apart (H-04)
+
+- **What was found:** every entry point already refused a mixed currency (one currency to a bill, a claim in the bill's currency, held money by currency) and totals were per currency, but nothing checked an entry itself. A bad or mismatched currency written by an old bug or a bad import would have formed its own bogus "currency" in the totals, or been counted into held money.
+- **What:** the ledger refuses to write an entry whose currency is not a three-letter code. An entry already in the ledger whose currency is not a code, or differs from the currency of its bill, is held apart: left out of the trial balance, held money, what each patient owes and what insurers owe, and named in the ledger's **Checks** ("Ledger entry LE-... is held apart and left out of every total: ..."). It stays in the journal; nothing is changed or deleted.
+- **Choice made:** held apart by a check at read time, not by a new table, so there is no migration and a corrected entry (a new one) returns to the totals by itself. The check only needs the entry's own currency and its bill's.
+- **Matrix:** ghe18 H-04 stays partly: there is still no regional metering.
+- **Checked:** `test_ledger_quarantine.py` (5), `test_ledger.py` and `test_claim_ledger.py` (27) unchanged and passing; ruff and mypy clean; browser robot 91 (stubbed server, axe, 320 px).
+
+### DEV-740: a country pack can be for one UK nation (AT-03)
+
+- **What was found:** the strictest signed pack already won for a country's data-request deadline, but a country was the smallest area a pack could cover, so a rule that applied only in Scotland, say, could not be written.
+- **What:** a pack may name a UK nation (England, Scotland, Wales or Northern Ireland, the same four codes a clinic's nation is chosen from) in its settings. For a clinic whose nation is set, the data-request deadline is the shortest of the country's packs and the packs for that nation; a pack for another nation, or a clinic with no nation set, gets only the country's own. The Packs page has an **Applies to** choice and says "Only for Scotland" on the pack.
+- **Choice made:** a regional pack may state only the deadline. It switches nothing on and states no emergency number, language, quiet hours or smallest group, and it can only be a Great Britain pack. This keeps it from ever standing in for, or widening, the country's own pack: `enabled_capabilities` ignores regional packs, and the other lookups find nothing in them. Only the deadline is regional because it is the one rule whose caller knows the clinic; the others are read for the whole customer. No migration (the region is part of the signed manifest, so it is covered by the signature and the fingerprint; packs signed before keep theirs).
+- **Matrix:** ghe04 AT-03 stays partly: only the deadline is regional, and only the four UK nations are modelled.
+- **Checked:** `test_regional_packs.py` (13), `test_country_deadline.py` and `test_packs.py` unchanged and passing; ruff, mypy clean; browser robot 93 (stubbed server, axe, 320 px).
+
+### DEV-741: an approved escalation protocol for unanswered clinical handoffs (E-10)
+
+- **What was found:** a result handoff nobody accepted already went to the clinic administrator after a fixed 24 hours, and other handoffs only timed out back to their sender. No safety officer had decided how long is too long, so the wait was a developer's number.
+- **What:** safety officers write an **escalation protocol** (1 to 24 hours and why that wait is safe) on the Hazards page. A different safety officer approves it or rejects it with a reason; approving replaces the one in force. The worker then gives any handoff (care, discharge or result) that has waited unaccepted that long to the clinic administrator as a work item, once, and records `handoff.escalated` with the version. The work closes when the handoff is accepted or withdrawn. It runs from the worker's own sweep, so it does not need the API.
+- **Choice made:** the safety officer (R12) is the clinical safety officer; the approver is never the proposer; one proposal waits at a time; protocols are never edited, a change is a new version. With none approved, nothing new escalates and the old 24-hour rule for results stands. It escalates to the clinic administrator only (the person who finds someone), not to named people.
+- **Backend:** new table `safety_escalationprotocol` (migration `safety/0012`, row-level security on) and a new work-item kind (`workflow/0011`, choices only); `GET`/`POST platform/escalation-protocols`, `POST platform/escalation-protocols/<id>/approve|reject`.
+- **Matrix:** ghe18 E-10 moves from partly to met.
+- **Checked:** `test_escalation_protocol.py` (19); the handoff, work-queue and policy suites unchanged and passing; ruff, mypy, import-linter and the migration check clean; browser robot 92 (stubbed server, axe, 320 px).
+
+### DEV-742: a cell asked for in an unapproved place does not start (A-02)
+
+- **What was found:** a release was already refused for any cell other than the one it was signed for, and a development or test cell id was refused in production, but nothing said where a cell was allowed to run, so a cell started in an unapproved country would not be refused for that.
+- **What:** two settings. `ZOIKO_CELL_LOCATION` is the country the cell runs in. `ZOIKO_APPROVED_CELLS` lists the approved places as `CELL=CC` pairs. A real server (the release check at start-up and `check --deploy`) refuses to start, with the reason, when the location is not stated, when no approval is recorded for its cell, when the cell is approved for another country, or when the country is not one patient data may be held in (`ZOIKO_DATA_COUNTRIES`). The two settings are carried by the AWS and GCP deploy files (variables `cell_location`, default GB, and `approved_cells`, default `UK-01=GB`) and described in `docs/DEPLOYMENT.md`.
+- **Choice made:** the approval list is a setting, not a database table, because it must be checked before the database is used and must fail closed; a cell with no entry has no approval. The default in the deploy files matches the existing default cell so a deployment made as before still starts. Development and tests are not checked (as with the rest of the release check). No migration, no screen: this is start-up and deploy checking.
+- **Matrix:** ghe18 A-02 moves from not built to met.
+- **Checked:** `test_release_check.py` (the baseline plus 11 new cases), `test_named_roles.py`, `test_capability_gate.py`, `test_cover_check.py` and `test_egress.py` (they reuse its settings) all passing.
+
+### DEV-743: a country pack names the cells it is for (AT-09)
+
+- **What was found:** an expired pack already gave nothing, but a pack carried no cell, so one written for another cell could be signed and counted here.
+- **What:** a pack may list the cells it is for (settings `cells`, upper case, at most 10). One that leaves out this deployment's cell is refused when it is made or edited, cannot be validated if the cell changed, and counts for nothing in any other cell, even if signed. A pack that names no cell is for any cell, so packs signed before keep their fingerprint. The Packs page has a **Cells this pack is for** field and says "For cells UK-01" on the pack.
+- **Choice made:** the cell a pack counts in is the deployment's own `ZOIKO_CELL_ID`. Refusing at the door (rather than only ignoring it) is what "wrong cell mapping rejected" asks for; ignoring it when read is the second line. No migration.
+- **Matrix:** ghe04 AT-09 moves from partly to met.
+- **Checked:** `test_pack_cells.py` (12), pack, regional-pack and capability-gate suites unchanged and passing; ruff and mypy clean; browser robot 94 (stubbed server, axe, 320 px).
+
+### DEV-744: each step towards live is signed (T-47)
+
+- **What was found:** a partner went sandbox, certified, live by three different officers and every step was audited, but each step was only a database row: anyone able to write to the database could mark a partner live, widen what it was certified for, or name another approver.
+- **What:** enrolling, certifying and putting live each sign the certification (Ed25519, the platform key) over its identity, what it covers (countries, use cases, contract), the step and who took it. A partner counts as live only when every step is signed, the signatures are good for the row as it is now and the signers are the people the row names. A row edited in the database fails the check and the partner is not live (fail closed). Going live is refused when an earlier signature no longer holds. The Partner systems page lists the signed steps and shows "Signature broken" when one does not hold.
+- **Choice made:** the key is the one that signs country packs (own derivation label when none is set), so there is no new setting to manage; a key per approver is the next step and is open. The enrolling signature does not cover the scope (it is set afterwards, in the sandbox); certifying and going live do. Support and safety officers still stand in for the real approvers.
+- **Needs attention:** one migration (`connector/0013`, a new `approvals` field). A partner that was live before it has no signatures, so it is not live until certified and put live again.
+- **Matrix:** ghe13 T-47 moves from partly to met.
+- **Checked:** `test_signed_approvals.py` (6) with the certification, scope, recertification and contract-speed suites (31 passed); browser robot 95 (axe, 320 px).
+
+### DEV-745: stored files that differ from their hash after a restore are marked and not opened (D-06)
+
+- **What was found:** the audit and workflow histories were checked after a restore, but the files themselves (note attachments, claim documents, lab reports) were not: each keeps the SHA-256 of what was uploaded, and nothing compared it again.
+- **What:** `manage.py check_evidence_hashes`, run after a restore next to `check_workflow_history`, re-reads every stored file of every active customer and compares it with its recorded hash. A file that differs, or cannot be read, is marked an integrity exception (a new `IntegrityException` record: kind, record, reason, never the content), the marking is audited, opening it is refused (409 for the clinician, claim and lab sides, 404 for the patient), and one platform incident marked as touching patient safety is raised with counts only. The command exits with an error so the runbook stops. The recovery drill fails when the restored copy has any such file.
+- **Choice made:** nothing is repaired or deleted, a person looks first, as with workflows. The check is run by hand after a restore and by the drill, not hourly, because it decrypts every file. There is no screen: it is a runbook command and the incident appears on the existing incident pages. Clearing an exception is not built: the file is replaced by attaching it again.
+- **Needs attention:** one migration (`evidence/0007`, a new table). Nothing is marked until the check is run.
+- **Matrix:** ghe18 D-06 moves from partly to met.
+- **Checked:** `test_evidence_hashes.py` (4) with the clinical-note, claim and workflow-integrity suites.

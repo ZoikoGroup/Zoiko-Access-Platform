@@ -38,9 +38,11 @@ _TOKENS = re.compile(
 )
 # A private key pasted whole (to the end of the line if the end marker was cut off).
 _PRIVATE_KEY = re.compile(
-    r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)", re.S)
-# A patient's NHS number: ten digits that pass the NHS check digit (GHE-20 E-05, DEV-636).
-_NHS = re.compile(r"(?<![\d.])(\d{3})[ -]?(\d{3})[ -]?(\d{4})(?![\d.])")
+    r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIVATE KEY-----|[^\n]*)", re.S)
+# A patient's NHS number: ten digits that pass the NHS check digit (GHE-20 E-05, DEV-636). A full
+# stop around it is punctuation ("... number 943 476 5919."), not part of a longer number: only a
+# dot with a digit on its far side, as in a version or a price, keeps it from counting.
+_NHS = re.compile(r"(?<!\d)(?<!\d\.)(\d{3})[ -]?(\d{3})[ -]?(\d{4})(?!\d|\.\d)")
 # A bearer credential in a header: "Authorization: Bearer <token>" (dev tokens contain colons).
 _BEARER = re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=:\-]{6,}")
 # key=value, key: value and "key": "value" for words that name a secret.

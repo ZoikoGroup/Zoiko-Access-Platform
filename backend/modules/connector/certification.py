@@ -25,7 +25,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
 
-from . import adapters
+from . import adapters, approvals
 from .models import (
     ApplicationStatus,
     CertificationApplication,
@@ -125,7 +125,8 @@ def cert_dict(row: ConnectorCertification) -> dict[str, Any]:
             "contract_ref": row.contract_ref, "scoped": _scoped(row),
             "max_response_ms": row.max_response_ms, "failures_to_open": row.failures_to_open,
             "auth_scheme": row.auth_scheme, "compatibility": dict(row.compatibility or {}),
-            "carried_from_version": row.carried_from_version or None}
+            "carried_from_version": row.carried_from_version or None,
+            "approvals": approvals.summary(row), "signed": approvals.verified(row)}
 
 
 # T-44 (DEV-611): what a certification may cover.
@@ -228,6 +229,8 @@ def enrol(*, key: str, actor_public_id: str, decision: policy.Decision,
                                          idempotent=getattr(adapters.get(key), "idempotent", None),
                                          compatibility=checked, **_scope())
             row.save()
+            approvals.add(row, "enrolled", actor_public_id)
+            row.save(update_fields=["approvals", "updated_at"])
     except IntegrityError:
         raise ZoikoError(ErrorCode.CONFLICT_VERSION) from None
     _audit(actor_public_id, "enrolled", row)
@@ -249,7 +252,8 @@ def certify(*, key: str, actor_public_id: str, decision: policy.Decision,
         if actor_public_id == row.enrolled_by_ref:
             raise ZoikoError(ErrorCode.POLICY_DENIED)
         row.stage, row.certified_by_ref = CertStage.CERTIFIED, actor_public_id
-        row.save(update_fields=["stage", "certified_by_ref", "updated_at"])
+        approvals.add(row, "certified", actor_public_id)
+        row.save(update_fields=["stage", "certified_by_ref", "approvals", "updated_at"])
         _audit(actor_public_id, "certified", row)
         return cert_dict(row)
 
@@ -266,8 +270,11 @@ def go_live(*, key: str, actor_public_id: str, decision: policy.Decision,
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["scope"])
         if actor_public_id in (row.enrolled_by_ref, row.certified_by_ref):
             raise ZoikoError(ErrorCode.POLICY_DENIED)
+        if not approvals.verified(row):   # T-47: the two earlier approvals must still hold
+            raise ZoikoError(ErrorCode.POLICY_DENIED)
         row.stage, row.live_by_ref = CertStage.LIVE, actor_public_id
-        row.save(update_fields=["stage", "live_by_ref", "updated_at"])
+        approvals.add(row, "live", actor_public_id)
+        row.save(update_fields=["stage", "live_by_ref", "approvals", "updated_at"])
         _audit(actor_public_id, "live", row)
         _requalified(row, actor_public_id)
         return cert_dict(row)
@@ -324,6 +331,9 @@ def carry_over(*, key: str, actor_public_id: str, decision: policy.Decision,
                 idempotent=getattr(adapters.get(key), "idempotent", None),
                 compatibility=checked, carried_from_version=before.profile_version, **_scope())
             row.save()
+            approvals.add(row, "enrolled", actor_public_id)
+            approvals.add(row, "certified", actor_public_id)
+            row.save(update_fields=["approvals", "updated_at"])
     except IntegrityError:
         raise ZoikoError(ErrorCode.CONFLICT_VERSION) from None
     _audit(actor_public_id, "carried_over", row)
@@ -407,7 +417,7 @@ def is_live(key: str, *, region: str | None = None, use_case: str | None = None)
     with tenant_transaction(trust.context_for(platform["public_id"])):
         row = ConnectorCertification.objects.filter(
             **_this(key), stage=CertStage.LIVE, **_scope()).first()
-    if row is None:
+    if row is None or not approvals.verified(row):   # T-47: a live row nobody signed is not live
         return False
     if region is not None and region not in (row.regions or []):
         return False

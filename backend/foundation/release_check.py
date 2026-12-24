@@ -65,6 +65,10 @@ def release_problems(conf: Any = settings) -> list[str]:
         problems.append("DJANGO_ALLOWED_HOSTS lists only local addresses")
     if conf.ZOIKO_CELL_ID.upper().startswith(("DEV-", "TEST-")):
         problems.append("ZOIKO_CELL_ID is still a development or test id")
+    problems += cell_location_problems(
+        conf.ZOIKO_CELL_ID, str(getattr(conf, "ZOIKO_CELL_LOCATION", "") or ""),
+        str(getattr(conf, "ZOIKO_APPROVED_CELLS", "") or ""),
+        str(getattr(conf, "ZOIKO_DATA_COUNTRIES", "GB") or ""))
     if conf.EMAIL_HOST.lower() in DEVELOPMENT_MAIL_HOSTS or conf.EMAIL_PORT == 1025:
         problems.append("email still goes to a development inbox (EMAIL_HOST, EMAIL_PORT)")
     if getattr(conf, "ZOIKO_BUILD", "").strip().lower() in ("", "dev"):
@@ -119,6 +123,42 @@ def release_problems(conf: Any = settings) -> list[str]:
     small = getattr(conf, "REPORT_SMALL_CELL_K", 5)
     if not isinstance(small, int) or small < 5:
         problems.append("reports would show counts under 5 (REPORT_SMALL_CELL_K must be 5 or more)")
+    return problems
+
+
+def approved_cells(raw: str) -> dict[str, str]:
+    """`ZOIKO_APPROVED_CELLS`: "CELL=CC,CELL=CC", each cell with the one country it is approved to
+    run in (GHE-18 A-02, DEV-742). Anything that is not a pair is ignored, so it approves
+    nothing."""
+    out: dict[str, str] = {}
+    for part in raw.split(","):
+        cell, _, country = part.partition("=")
+        if cell.strip() and len(country.strip()) == 2:
+            out[cell.strip().upper()] = country.strip().upper()
+    return out
+
+
+def cell_location_problems(cell_id: str, location: str, approvals: str, data_countries: str
+                           ) -> list[str]:
+    """GHE-18 A-02 (DEV-742): a cell asked for in a place nobody approved fails closed, and says
+    why. Three different reasons: the place is not stated, no approval is recorded for this cell,
+    or the approval is for another place. A place the business does not allow patient data in is
+    refused too."""
+    place = location.strip().upper()
+    if not place:
+        return ["the cell's location is not stated (ZOIKO_CELL_LOCATION)"]
+    approved = approved_cells(approvals).get(cell_id.strip().upper())
+    if approved is None:
+        return [f"no approval is recorded for cell {cell_id} to run anywhere "
+                f"(ZOIKO_APPROVED_CELLS has no entry for it)"]
+    problems = []
+    if approved != place:
+        problems.append(f"cell {cell_id} is approved for {approved} but is asked for in {place} "
+                        f"(ZOIKO_CELL_LOCATION)")
+    allowed = {c.strip().upper() for c in data_countries.split(",") if c.strip()}
+    if "*" not in allowed and place not in allowed:
+        problems.append(f"{place} is not a country patient data may be held in "
+                        f"(ZOIKO_DATA_COUNTRIES)")
     return problems
 
 

@@ -53,6 +53,7 @@ RESOURCE_CLASSES = (
     "integration",
     "program",
     "note",
+    "schedule",
 )
 
 PURPOSES = (
@@ -163,6 +164,8 @@ RULES: dict[str, dict[str, Rule]] = {
         "comms": (_v("rw"), "REL"),
         "evidence": (_v("r"), "ORG"),
         "catalog": (_v("r"), "ANY"),
+        # DEV-736: a doctor adds and withdraws their OWN free times (the view fixes the doctor).
+        "schedule": (_v("rw"), "ORG"),
     },
     "R04": {
         "rights": (_v("rw"), "ORG"),

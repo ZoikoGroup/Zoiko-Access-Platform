@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, createPack, getPackPreflight, getPacksData, packStep, type PackManifest, type PackPreflight, type PackRow, type PacksData } from "../api";
+import { ApiError, createPack, getOnCallStaff, getPackPreflight, getPacksData, packStep, type OnCallPerson, type PackManifest, type PackPreflight, type PackRow, type PacksData } from "../api";
 import { Card, Pill } from "../ui";
 
 import { t, translated, directionOf } from "@shared/i18n";
@@ -28,6 +28,9 @@ function friendly(e: unknown): string {
     : code === "POLICY_DENIED" ? t("plat.packs.yourAccountMayNot")
     : e instanceof Error ? e.message : t("common.didNotWork");
 }
+
+/** GHE-04 AT-03 (DEV-740): a pack may be for one UK nation; it can only tighten the deadline. */
+const REGIONS: [string, string][] = [["GB-ENG", "England"], ["GB-SCT", "Scotland"], ["GB-WLS", "Wales"], ["GB-NIR", "Northern Ireland"]];
 
 const BLANK: PackManifest = {
   settings: { data_request_days: null, emergency_number: "", default_language: "", time_zone: "" },
@@ -102,6 +105,24 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
   };
   return (
     <>
+      <label>{t("plat.packs.appliesTo")}
+        <select value={m.settings.region ?? ""} onChange={(e) => {
+          const { region: _gone, ...rest } = m.settings;
+          onChange({ ...m, settings: e.target.value ? { ...rest, region: e.target.value } : rest });
+        }}>
+          <option value="">{t("plat.packs.wholeCountry")}</option>
+          {REGIONS.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+        </select>
+        <small>{t("plat.packs.appliesToHelp")}</small>
+      </label>
+      <label>{t("plat.packs.cells")}
+        <input value={(m.settings.cells ?? []).join(", ")} placeholder="UK-01" maxLength={200} onChange={(e) => {
+          const { cells: _gone, ...rest } = m.settings;
+          const cells = e.target.value.split(",").map((c) => c.trim()).filter(Boolean);
+          onChange({ ...m, settings: cells.length ? { ...rest, cells } : rest });
+        }} />
+        <small>{t("plat.packs.cellsHelp")}</small>
+      </label>
       <label>{t("plat.packs.daysAllowedToAnswer")}<input type="number" min={1} max={365} value={m.settings.data_request_days ?? ""} onChange={(e) => set({ data_request_days: e.target.value ? Number(e.target.value) : null })} />
       </label>
       <label>{t("plat.packs.minGroup")}<input type="number" min={2} max={1000} value={m.settings.min_group ?? ""} onChange={(e) => set({ min_group: e.target.value ? Number(e.target.value) : undefined })} />
@@ -141,6 +162,27 @@ function ManifestFields({ m, onChange }: { m: PackManifest; onChange: (m: PackMa
   );
 }
 
+function PackOwner({ p, canChange, busy, onSet }: { p: PackRow; canChange: boolean; busy: boolean; onSet: (owner: string) => void }) {
+  const [staff, setStaff] = useState<OnCallPerson[] | null>(null);
+  const [choice, setChoice] = useState("");
+  const drifted = p.status === "signed" && p.signature !== null && !p.signature.valid;
+  return (
+    <span className="sub">
+      {p.owner ? t("plat.packs.ownerIs", { name: p.owner }) : <>{drifted ? <Pill kind="bad">{t("plat.packs.noOwnerDrift")}</Pill> : t("plat.packs.noOwner")}</>}
+      {canChange && staff === null && <> <button className="btn ghost" disabled={busy} onClick={() => void getOnCallStaff().then(setStaff).catch(() => setStaff([]))}>{p.owner ? t("plat.packs.changeOwner") : t("plat.packs.nameOwner")}</button></>}
+      {canChange && staff !== null && (
+        <span className="form-row">
+          <select aria-label={t("plat.packs.ownerOf", { pack_ref: p.pack_ref })} value={choice} onChange={(e) => setChoice(e.target.value)}>
+            <option value="">{t("plat.packs.chooseOwner")}</option>
+            {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <button className="btn" disabled={busy || !choice} onClick={() => onSet(choice)}>{t("plat.packs.saveOwner")}</button>
+        </span>
+      )}
+    </span>
+  );
+}
+
 function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: boolean; canAttest: boolean; onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -164,7 +206,7 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
       <div className="info">
         <b>{p.country} · {p.pack_ref} (revision {p.revision}) <Pill kind={STATUS[p.status].kind}>{STATUS[p.status].text}</Pill>{p.expired && <> <Pill kind="bad">{t("plat.packs.reviewDatePassed")}</Pill></>}{p.days_left !== null && p.days_left >= 0 && p.days_left <= 30 && <> <Pill kind="warn">{t("plat.packs.reviewDueIn", { days: p.days_left })}</Pill></>}{p.signature && !p.signature.valid && <> <Pill kind="bad">{t("plat.packs.signatureDoesNotMatch")}</Pill></>}</b>
         <small>Written by {p.author}. Fingerprint {p.content_hash.slice(0, 12)}.{p.signature?.valid && t("plat.packs.signedWithKeyKey", { key_id: p.signature.key_id })}</small>
-        <small>Data requests: {p.manifest.settings.data_request_days ? `${p.manifest.settings.data_request_days} days` : t("plat.packs.noDeadlineSet")}. Emergency number: {p.manifest.settings.emergency_number || t("ops.services.noMap")}. Review by {p.manifest.validity.expires_on ?? t("ops.services.noMap")}.{p.manifest.validity.evidence_until && Object.keys(p.manifest.validity.evidence_until).length > 0 && <> {t("plat.packs.evidenceGoodUntil", { list: Object.entries(p.manifest.validity.evidence_until).map(([k, d]) => `${k} ${d}`).join(", ") })}</>}</small>
+        <small>{p.manifest.settings.cells && p.manifest.settings.cells.length > 0 && <>{t("plat.packs.forCells", { cells: p.manifest.settings.cells.join(", ") })} </>}{p.manifest.settings.region && <>{t("plat.packs.onlyFor", { region: REGIONS.find(([c]) => c === p.manifest.settings.region)?.[1] ?? p.manifest.settings.region })} </>}Data requests: {p.manifest.settings.data_request_days ? `${p.manifest.settings.data_request_days} days` : t("plat.packs.noDeadlineSet")}. Emergency number: {p.manifest.settings.emergency_number || t("ops.services.noMap")}. Review by {p.manifest.validity.expires_on ?? t("ops.services.noMap")}.{p.manifest.validity.evidence_until && Object.keys(p.manifest.validity.evidence_until).length > 0 && <> {t("plat.packs.evidenceGoodUntil", { list: Object.entries(p.manifest.validity.evidence_until).map(([k, d]) => `${k} ${d}`).join(", ") })}</>}</small>
         <small>{t("plat.packs.wordingLanguages", { list: Object.keys(p.manifest.settings.emergency_text ?? {}).join(", ") || t("plat.packs.englishOnly") })}</small>
         {!!p.manifest.settings.emergency_alternatives?.length && <small style={{ overflowWrap: "anywhere" }}>{t("plat.packs.alternativeList", { list: p.manifest.settings.emergency_alternatives.map((x) => `${x.name} ${x.phone}`).join(", ") })}</small>}
         {p.missing.length > 0 && <small>{t("plat.packs.stillMissing", { list: p.missing.join(", ") })}</small>}
@@ -197,6 +239,7 @@ function PackCard({ p, canWrite, canAttest, onDone }: { p: PackRow; canWrite: bo
           <div><button className="btn" type="submit" disabled={busy}>{t("plat.packs.saveChanges")}</button> <button className="btn ghost" type="button" onClick={() => setDraft(null)}>{t("appts.cancel")}</button></div>
         </form>
       )}
+      {(p.status === "signed" || p.status === "suspended") && <PackOwner p={p} canChange={reviewer} busy={busy} onSet={(owner) => void run("owner", { owner })} />}
       <div className="form-row">
         {canWrite && p.status === "draft" && !draft && <button className="btn ghost" disabled={busy} onClick={() => setDraft(p.manifest)}>{t("plat.packs.edit")}</button>}
         {canWrite && p.status === "draft" && <button className="btn ghost" disabled={busy || p.missing.length > 0} onClick={() => void run("validate")}>{t("plat.packs.markAsChecked")}</button>}

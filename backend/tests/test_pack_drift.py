@@ -64,7 +64,7 @@ def test_a_pack_changed_after_signing_is_switched_off_named_and_announced_once(w
     tamper(world, pack, keep_copy=False)                           # signed before DEV-802
     found, on = drifted(world)
     assert found == [{"pack": "gb-care-navigation@1", "country": "GB",
-                      "reason": drift.CHANGED}]
+                      "owner": "", "reason": drift.CHANGED}]
     assert on == frozenset()                                       # nothing it switched on counts
     assert drift.check() == 1 and drift.check() == 1
     (incident,) = incidents(world)
@@ -88,6 +88,10 @@ def pack_check():
     out = io.StringIO()
     call_command("pack_check", stdout=out)
     return out.getvalue()
+
+
+def test_the_start_up_check_passes_a_first_deploy_with_no_platform_record_yet():
+    assert "packs ok" in pack_check()
 
 
 def test_the_start_up_check_passes_untouched_packs(world):

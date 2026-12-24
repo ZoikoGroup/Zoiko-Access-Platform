@@ -78,11 +78,15 @@ def alert_critical_result(orderer_ref: str, request_ref: str = "", reminder: boo
         # someone who cannot act on it.
         _urgent_route_unavailable(orderer_ref, request_ref)
         return 0
-    texted = text_critical(orderer_ref)  # DEV-334: a text too, if they asked and proved the number
+    # GHE-13 T-59 (DEV-730): only the channels this clinic approved for an urgent alert are used.
+    allowed = trust.urgent_channels_for_actor(orderer_ref)
+    # DEV-334: a text too, if they asked and proved the number
+    texted = text_critical(orderer_ref) if "text" in allowed else 0
     # A push to the doctor's own devices too (A11, A11b), marked high priority. It does NOT count
     # as reaching them: nothing confirms a push was seen, so the fallback below is unchanged.
-    push_to_login(orderer_ref, kind=CRITICAL_KIND, template="urgent", urgency="high")
-    address = trust.verified_login_email_of_actor(orderer_ref)
+    if "push" in allowed:
+        push_to_login(orderer_ref, kind=CRITICAL_KIND, template="urgent", urgency="high")
+    address = trust.verified_login_email_of_actor(orderer_ref) if "email" in allowed else None
     if address is None:
         if not texted:
             _urgent_route_unavailable(orderer_ref, request_ref)

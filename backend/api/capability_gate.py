@@ -52,6 +52,8 @@ GATED: dict[str, str] = {
     "services/<str:service_id>/slots/withdraw": BOOKING,
     "slots/<str:slot_id>/withdraw": BOOKING,
     "clinician/schedule": BOOKING,
+    "clinician/times": BOOKING,                                       # DEV-736
+    "clinician/times/<str:slot_id>/withdraw": BOOKING,
     "staff/booking-system": BOOKING,
     "staff/follow-ups": BOOKING,                                     # DEV-809
     "staff/follow-ups/<str:note_id>/close": BOOKING,
@@ -235,6 +237,8 @@ UNGATED: dict[str, str] = {
         "staff/billing/invoices/<str:invoice_id>",
         "staff/billing/invoices/<str:invoice_id>/<str:action>", "staff/billing/payments",
         "staff/billing/payments-to-reconcile",
+        "staff/billing/payments/to-check",                              # DEV-737
+        "staff/billing/payments/<str:payment_id>/check",
         "programme/activity", "programme/benefits", "programme/codes",
         "programme/handoffs", "programme/handoffs/<str:handoff_id>/<str:step>",
         "programme/mine/<str:link_id>/occupational-health/<str:step>",
@@ -387,6 +391,25 @@ def require_patient_age(capability: str, person_ref: str) -> None:
         return
     if current == REPORT:
         log.warning("pack_gating would_refuse patient age capability=%s", capability)
+        return
+    raise ZoikoError(ErrorCode.POLICY_DENIED, fields=[capability])
+
+
+def require_user_fit(capability: str, auth: trust.Authenticated) -> None:
+    """GHE-08 AT07: the roles, doctor specialties and patient age an approved statement limits a
+    capability to, for a request whose capability is checked inside the view (a new booking, thread,
+    referral or exchange). The route table does this for the routes it holds (`check`); these
+    starters sit outside it, so without this call the limits would not apply to them. Follows the
+    same ZOIKO_PACK_GATING mode."""
+    current = mode()
+    if current == OFF or auth.tenant_type == "platform":
+        return
+    users = jurisdiction.users_allowed(capability)
+    if ((not users or users & set(auth.roles)) and _has_specialty(capability, auth)
+            and _within_population(capability, auth)):
+        return
+    if current == REPORT:
+        log.warning("pack_gating would_refuse user capability=%s", capability)
         return
     raise ZoikoError(ErrorCode.POLICY_DENIED, fields=[capability])
 

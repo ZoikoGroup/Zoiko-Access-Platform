@@ -118,8 +118,8 @@ IDENTIFIERS: dict[str, Kind] = {
         format="opaque reference, up to 40 characters", scope="cell", leaves_cell=False),
     # Carried in events (foundation/event_catalog.py) but stored as `public_id` on their own table.
     "slot_ref": _ref("a bookable slot (scheduling Slot)", in_models=False),
-    "referral_ref": _ref("a referral (referral Referral)", in_models=False),
-    "entry_ref": _ref("a waiting list entry (waitlist WaitEntry)", in_models=False),
+    "referral_ref": _ref("a referral (referral Referral)"),         # DEV-750: kept on an entry
+    "entry_ref": _ref("a waiting list entry (waitlist WaitEntry)"),   # DEV-750: kept on a referral
     "thread_ref": _ref("a message thread (messaging Thread)", in_models=False),
     "case_ref": _ref("a data rights case (rights RightsCase)", in_models=False),
     "grant_ref": _ref("a family or delegation grant (trust ProxyGrant); stored on the mail and "
@@ -239,6 +239,7 @@ FIELDS: dict[str, str] = {
     "email_ref": "email_ref", "object_ref": "object_ref", "aggregate_ref": "object_ref",
     "subject_ref": "subject_ref", "decision_ref": "decision_ref",
     "slot_ref": "slot_ref", "referral_ref": "referral_ref", "entry_ref": "entry_ref",
+    "waitlist_ref": "entry_ref",                                    # DEV-750
     "thread_ref": "thread_ref", "case_ref": "case_ref", "grant_ref": "grant_ref",
     "assignment_ref": "assignment_ref", "instance_ref": "instance_ref",
     "consent_ref": "consent_ref",
@@ -277,7 +278,7 @@ FIELDS: dict[str, str] = {
 FIELDS.update(dict.fromkeys((
     "actor_ref", "delegate_ref", "acknowledged_by_ref", "co_acknowledged_by_ref", "added_by_ref",
     "alerted_ref",                                                  # DEV-647
-    "approved_by_ref",
+    "approved_by_ref", "source_approved_by_ref", "receiving_approved_by_ref",   # DEV-751
     "holder_ref", "appointed_by_ref",                               # DEV-396
     "prepared_by_ref",                                              # DEV-398
     "zoiko_signer_ref",                                             # DEV-399

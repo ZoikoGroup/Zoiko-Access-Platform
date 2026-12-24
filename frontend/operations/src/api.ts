@@ -322,6 +322,9 @@ export const setBusinessHours = (business_hours: BusinessHours | null) =>
 /** The clinic's quiet hours for routine reminders (DEV-642): null clears them. */
 export const setClinicQuietHours = (quiet_hours: { start: string; end: string } | null) =>
   post("staff/business-hours", { quiet_hours });
+/** The channels the clinic approves for an urgent alert to its doctors (DEV-730). */
+export const setUrgentChannels = (urgent_channels: string[]) =>
+  post("staff/business-hours", { urgent_channels });
 export const getProviders = async () =>
   (await v1<{ days: number; can_manage: boolean; bases: Record<string, string>; providers: ProviderRow[] }>("staff/providers"));
 export interface ProviderCredentialsData {
@@ -447,6 +450,12 @@ export interface PaymentAttempt {
   public_id: string; invoice_number: string; provider: string; provider_ref: string; amount_minor: number;
   currency: string; status: "pending" | "succeeded" | "failed" | "unknown"; attempts: number; created_at: string;
 }
+/** An online payment with no final answer for a while, for Finance to check (DEV-737). */
+export interface PaymentToCheck extends PaymentAttempt { waiting_minutes: number }
+export const getPaymentsToCheck = () =>
+  v1<{ payments: PaymentToCheck[]; after_minutes: number }>("staff/billing/payments/to-check");
+export const checkPayment = (id: string) =>
+  post<{ payment: PaymentAttempt }>(`staff/billing/payments/${encodeURIComponent(id)}/check`, {});
 export const getPaymentAttempts = async () =>
   (await v1<{ payments: PaymentAttempt[] }>("staff/billing/payments")).payments;
 /** Online payments still unclear a day after they started, for finance to settle by hand (G-03, DEV-800). */
@@ -462,7 +471,8 @@ export interface LedgerEntry {
 }
 export interface LedgerAccountRow { account: string; name: string; debit_minor: number; credit_minor: number; balance_minor: number }
 export interface LedgerProblem {
-  kind: "unbalanced" | "invoice_mismatch" | "not_in_ledger" | "payment_not_posted" | "claims_not_in_ledger" | "claim_mismatch"; text?: string; number?: string;
+  kind: "unbalanced" | "invoice_mismatch" | "not_in_ledger" | "payment_not_posted" | "claims_not_in_ledger" | "claim_mismatch" | "quarantined"; text?: string; number?: string;
+  reason?: "unknown" | "differs"; bill_currency?: string;
   expected_minor?: number; ledger_minor?: number; amount_minor?: number; currency?: string; count?: number;
 }
 export interface MoneyTotals { currency: string; patients_owe_minor: number; to_give_back_minor: number; insurers_owe_minor: number; held_minor: number; received_month_minor: number }
@@ -879,7 +889,7 @@ export const getClaimHistory = async (id: string) =>
   (await v1<{ history: Step[] }>(`claims/${encodeURIComponent(id)}/history`)).history;
 export const getExchangeHistory = async (id: string) =>
   (await v1<{ history: Step[] }>(`exchange/requests/${encodeURIComponent(id)}/history`)).history;
-export const sendClaim = async (body: { payer: string; patient: string; member_id: string; category: string; label: string; amount: number; currency: string; service_date: string; invoice?: string }) =>
+export const sendClaim = async (body: { payer: string; patient: string; member_id: string; category: string; label: string; amount: number; currency: string; service_date: string; invoice?: string; coverage?: string }) =>
   (await post<{ claim: Claim }>("claims/sent", body)).claim;
 export const withdrawClaim = async (id: string) =>
   (await post<{ claim: Claim }>(`claims/sent/${encodeURIComponent(id)}/withdraw`)).claim;
@@ -1103,6 +1113,7 @@ export const setSsoDomains = (domains: string[]) => post<SsoRule>("staff/sso-rul
 
 // ------------------------------------------------------------------ short-term support access (DEV-381)
 export interface SupportAccessRow {
+  working_from?: string;
   id: string; requester: string; ticket: string; reason: string; scopes: string[]; minutes: number;
   state: "requested" | "lapsed" | "active" | "expired" | "refused" | "ended";
   asked_at: string; decided_by: string; decided_at: string | null; ends_at: string | null;

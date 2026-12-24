@@ -1,6 +1,6 @@
 import { ReadOnlyBanner } from "@shared/readOnly";
 import { LostLinkNotice } from "@shared/lostLink";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { dropDevLogin } from "@shared/devLogin";
 import { t } from "@shared/i18n";
 import { usePathPage, useSignInAddress, type PathTable } from "@shared/paths";
@@ -97,7 +97,9 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
     return () => clearInterval(timer);
   }, [pollHealth]);
 
-  const staff = staffFromSession(session);
+  // One object for as long as the session is the same: a new one on every render made each page that
+  // reloads when `staff` changes (Services, Appointments...) blank itself and reload every 10 seconds.
+  const staff = useMemo(() => staffFromSession(session), [session]);
   // Suspended (AT-30, DEV-603): only the data requests, which the administrator still answers.
   if (me.data?.suspended) {
     return (

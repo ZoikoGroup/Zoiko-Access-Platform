@@ -233,3 +233,39 @@ class HazardControl(CellScopedModel):
         indexes = [
             models.Index(fields=["cell_id", "tenant_id", "hazard_ref"], name="hazardcontrol_idx"),
         ]
+
+
+class ProtocolStatus(models.TextChoices):
+    PROPOSED = "proposed", "Waiting for approval"
+    APPROVED = "approved", "In force"
+    SUPERSEDED = "superseded", "Replaced by a newer one"
+    REJECTED = "rejected", "Not approved"
+
+
+class EscalationProtocol(CellScopedModel):
+    """How long a clinical handoff may wait unanswered before the clinic administrator is told
+    (GHE-18 E-10, DEV-741). Written and approved by safety officers, never the same person; the
+    approved one is in force and the worker applies it whether or not anyone is using the API.
+    Never edited or deleted: a change is a new revision."""
+
+    revision = models.PositiveIntegerField()
+    wait_hours = models.PositiveSmallIntegerField()
+    basis = models.CharField(max_length=300)         # why this wait is safe, in the officer's words
+    status = models.CharField(max_length=10, choices=ProtocolStatus.choices,
+                              default=ProtocolStatus.PROPOSED)
+    proposed_by_ref = models.CharField(max_length=22)
+    decided_by_ref = models.CharField(max_length=22, blank=True, default="")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=200, blank=True, default="")      # why it was not approved
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["tenant_id", "revision"],
+                                    name="escalation_protocol_revision_unique"),
+            models.UniqueConstraint(fields=["tenant_id"], condition=models.Q(status="approved"),
+                                    name="escalation_protocol_one_in_force"),
+            models.UniqueConstraint(fields=["tenant_id"], condition=models.Q(status="proposed"),
+                                    name="escalation_protocol_one_proposed"),
+        ]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"],
+                                name="escalation_protocol_scope_idx")]

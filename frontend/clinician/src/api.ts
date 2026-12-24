@@ -140,6 +140,21 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
 }
 
 export const getSchedule = async () => (await v1<{ appointments: Appointment[] }>("clinician/schedule")).appointments;
+export interface OwnTime {
+  id: string; starts_at: string; ends_at: string; local_start: string; local_zone: string;
+  service: { id: string; name: string }; location: { id: string; name: string };
+}
+export interface OwnTimes {
+  times: OwnTime[];
+  services: { id: string; name: string; duration_minutes: number; organization: string }[];
+  locations: { id: string; name: string; organization: string }[];
+}
+// The doctor's own free times (DEV-736): list, add more, take one off.
+export const getOwnTimes = () => v1<OwnTimes>("clinician/times");
+export const addOwnTimes = (body: { service: string; location: string; first_local: string; count: number; days: number; weekdays_only: boolean }) =>
+  v1<{ created: number }>("clinician/times", { method: "POST", body: JSON.stringify(body) });
+export const withdrawOwnTime = (id: string) =>
+  v1<{ withdrawn: boolean }>(`clinician/times/${encodeURIComponent(id)}/withdraw`, { method: "POST" });
 export const getPatients = async () => (await v1<{ patients: PatientRow[] }>("clinician/patients")).patients;
 export const getReferrals = async () => (await v1<{ referrals: Referral[] }>("clinician/referrals")).referrals;
 // One page of a referral list, newest first (DEV-337); the cursor from the last page gives older ones.

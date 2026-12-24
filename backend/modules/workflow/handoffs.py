@@ -24,6 +24,7 @@ from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
+from modules.safety import api as safety
 from modules.trust import api as trust
 
 from .models import Handoff, HandoffState, Kind
@@ -151,6 +152,8 @@ def accept(*, handoff_ref: str, by: str, clock: Clock | None = None) -> dict[str
         h.entity_version += 1
         h.save()
         _audit(by, "accepted", h)
+        close_item(kind=Kind.ESCALATED_HANDOFF, subject_ref=h.public_id, actor_ref=by,
+                   clock=clock)
         if h.kind == RESULT:            # the administrator's search for someone is over
             close_item(kind=Kind.FOLLOW_UP_RESULT, subject_ref=h.result_ref, actor_ref=by,
                        clock=clock)
@@ -187,14 +190,21 @@ def cancel(*, handoff_ref: str, by: str) -> dict[str, Any]:
         h.entity_version += 1
         h.save()
         _audit(by, "cancelled", h)
+        close_item(kind=Kind.ESCALATED_HANDOFF, subject_ref=h.public_id, actor_ref=by)
         return handoff_dict(h)
 
 
-def sweep(clock: Clock | None = None) -> int:
+def sweep(clock: Clock | None = None, protocol: tuple[int, int] | None = None) -> int:
     """Offers nobody answered in time: to the fallback once, then back to the sender as timed
-    out. Run by the worker for each customer. Returns how many moved."""
+    out. Run by the worker for each customer. Returns how many moved.
+
+    `protocol` is (hours, revision) of the approved escalation protocol, when there is one
+    (GHE-18 E-10, DEV-741): an offer still unaccepted after that long is escalated, once, to the
+    clinic administrator."""
     now = utc_now(clock)
     moved = 0
+    if protocol:
+        moved += _escalate(now, *protocol)
     with transaction.atomic():
         for h in Handoff.objects.select_for_update(skip_locked=True).filter(
                 state=HandoffState.OFFERED, due_at__lte=now, **_scope())[:200]:
@@ -213,6 +223,31 @@ def sweep(clock: Clock | None = None) -> int:
     return moved
 
 
+def _escalate(now: dt.datetime, hours: int, revision: int) -> int:
+    """Hand-offs that have waited as long as the approved protocol allows go to the clinic
+    administrator as work, once each. It runs from the worker, so it does not depend on the API
+    being up. The work closes when the handoff is accepted or withdrawn."""
+    count = 0
+    with transaction.atomic():
+        for h in Handoff.objects.select_for_update(skip_locked=True).filter(
+                state=HandoffState.OFFERED, escalated_at__isnull=True,
+                offered_at__lte=now - dt.timedelta(hours=hours), **_scope())[:200]:
+            h.escalated_at = now
+            h.entity_version += 1
+            h.save(update_fields=["escalated_at", "entity_version", "updated_at"])
+            open_item(organization_ref=h.organization_ref, kind=Kind.ESCALATED_HANDOFF,
+                      subject_ref=h.public_id, due_at=now)
+            admins = trust.actors_with_role(h.organization_ref, ADMIN_ROLE)
+            if admins:
+                assign_open_item(kind=Kind.ESCALATED_HANDOFF, subject_ref=h.public_id,
+                                 to_ref=admins[0])
+            record(actor_ref="system", action="handoff.escalated", object_type="handoff",
+                   object_ref=h.public_id, outcome=AuditOutcome.ALLOWED,
+                   reason_code=f"protocol_{revision}")
+            count += 1
+    return count
+
+
 def _to_administrator(h: Handoff, now: dt.datetime) -> None:
     """Nobody accepted a result's follow-up in time: the clinic administrator finds someone
     (DEV-615). A work item in the clinic's queue, given to its first administrator if it has one
@@ -225,14 +260,21 @@ def _to_administrator(h: Handoff, now: dt.datetime) -> None:
         assign_open_item(kind=Kind.FOLLOW_UP_RESULT, subject_ref=h.result_ref, to_ref=admins[0])
 
 
-def sweep_all_tenants() -> int:
+def sweep_all_tenants(clock: Clock | None = None) -> int:
     from foundation.cell_context import tenant_transaction
 
     total = 0
-    for t in trust.list_tenants():
+    tenants = trust.list_tenants()
+    protocol = None
+    platform = next((t for t in tenants if t["type"] == "platform" and t["status"] == "active"),
+                    None)
+    if platform is not None:        # the approved protocol lives in the platform's own space
+        with tenant_transaction(trust.context_for(platform["public_id"])):
+            protocol = safety.escalation_wait_hours()
+    for t in tenants:
         if t["status"] == "active" and t["type"] == "provider_org":
             with tenant_transaction(trust.context_for(t["public_id"])):
-                total += sweep()
+                total += sweep(clock, protocol=protocol)
     return total
 
 

@@ -48,6 +48,8 @@ class Referral(CellScopedModel):
     # Who holds clinical responsibility: the sender until a receiving clinician accepts (a decline
     # leaves it with the sender). "" on older rows, which means the sender.
     responsible_ref = models.CharField(max_length=22, blank=True, default="")
+    # DEV-750: the waiting-list entry accepting it created at the receiving clinic ("" until then).
+    waitlist_ref = models.CharField(max_length=22, blank=True, default="", db_default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [

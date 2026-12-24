@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { changePassword, clearDisplayName, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setEmail, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, setClinicQuietHours, getBusinessHours, setBusinessHours, getTwoStepRule, setTwoStepRule, getSsoRule, setSsoRule, setSsoDomains, getIdentityRule, setIdentityRule, twoStepApi, getSupportAccess, supportAccessStep, type SupportAccessRow, type Staff, getBookingSystem, setBookingSystem, setPrivilegesEnforced, setNation, setRegion, setUrgentContact, securityCall } from "../api";
+import { changePassword, clearDisplayName, getDisplayName, getEmailStatus, getSettings, resendVerification, saveDisplayName, setEmail, setResponseTarget, setWaitlistOfferHours, setWeeklyReport, setClinicQuietHours, setUrgentChannels, getBusinessHours, setBusinessHours, getTwoStepRule, setTwoStepRule, getSsoRule, setSsoRule, setSsoDomains, getIdentityRule, setIdentityRule, twoStepApi, getSupportAccess, supportAccessStep, type SupportAccessRow, type Staff, getBookingSystem, setBookingSystem, setPrivilegesEnforced, setNation, setRegion, setUrgentContact, securityCall } from "../api";
 import { TwoStepCard } from "@shared/TwoStep";
 import { SecurityCards } from "@shared/Security";
 import { ChangePassword } from "../ChangePassword";
@@ -301,6 +301,53 @@ function OpeningHours() {
   );
 }
 
+/** Which channels count for an urgent (critical-result) alert to the clinic's doctors (GHE-13 T-59,
+ *  DEV-730). Email, text and push are all on until the administrator narrows them; email or text
+ *  must stay on because a push is never confirmed as seen. */
+const URGENT = ["email", "text", "push"] as const;
+function UrgentChannelsCard() {
+  const [version, setVersion] = useState(0);
+  const result = useLoad(getBusinessHours, 60_000, version);
+  const [chosen, setChosen] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  async function save(list: string[]) {
+    setBusy(true); setError(""); setNote("");
+    try { await setUrgentChannels(list); setNote(t("ops.settings.urgentSaved")); setChosen(null); setVersion((v) => v + 1); }
+    catch (err) { setError(err instanceof Error ? err.message : t("common.didNotWork")); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Gate result={result}>
+      {(b) => {
+        const now = chosen ?? b.urgent_channels ?? [...URGENT];
+        const ok = now.includes("email") || now.includes("text");
+        return (
+          <Card title={t("ops.settings.urgentTitle")} sub={t("ops.settings.urgentSub")}>
+            <fieldset disabled={!b.can_set || busy} style={{ border: 0, padding: 0, margin: 0 }}>
+              <legend className="sub">{t("ops.settings.urgentLegend")}</legend>
+              {URGENT.map((c) => (
+                <label key={c} style={{ display: "flex", flexDirection: "row", gap: 8, alignItems: "center" }}>
+                  <input type="checkbox" style={{ width: "auto" }} checked={now.includes(c)}
+                    onChange={(ev) => setChosen(ev.target.checked ? [...now, c] : now.filter((x) => x !== c))} />
+                  {t(`ops.settings.urgent_${c}`)}
+                </label>
+              ))}
+            </fieldset>
+            {!ok && <div className="error" role="alert">{t("ops.settings.urgentNeedOne")}</div>}
+            {b.can_set
+              ? <div><button className="btn" disabled={busy || !ok || chosen === null} onClick={() => void save(now)}>{t("ops.settings.save")}</button></div>
+              : <small>{t("ops.settings.onlyAdminChange")}</small>}
+            {error && <div className="error" role="alert">{error}</div>}
+            {note && <div className="success" role="status">{note}</div>}
+          </Card>
+        );
+      }}
+    </Gate>
+  );
+}
+
 /** Quiet hours for routine reminders and clinic news (GHE-16 TC30, DEV-642). A patient's own hours
  *  come first, then these, then the country's. Urgent and appointment-change notices never wait. */
 function QuietHoursCard() {
@@ -552,6 +599,7 @@ export function Settings({ staff }: { staff: Staff | null }) {
               sub={t("ops.settings.offerSub")} />
             <OpeningHours />
             <QuietHoursCard />
+            <UrgentChannelsCard />
             <RegionCard region={s.region ?? ""} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             <NationCard nation={s.nation ?? ""} nations={s.nations ?? []} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />
             <UrgentContactCard value={s.urgent_contact} canSet={s.can_set_target ?? false} onSaved={() => setVersion((v) => v + 1)} />

@@ -188,6 +188,8 @@ class ConnectorCertification(CellScopedModel):
     compatibility = models.JSONField(default=dict, blank=True)
     # A low-risk change carried over from this earlier LIVE version instead of a new sandbox run.
     carried_from_version = models.CharField(max_length=32, blank=True, default="")
+    # T-47 (DEV-744): each approval step, signed: [{step, actor, at, key_id, signature}].
+    approvals = models.JSONField(default=list, blank=True)
 
     class Meta(CellScopedModel.Meta):
         constraints = [models.UniqueConstraint(

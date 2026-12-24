@@ -77,6 +77,7 @@ from .support import (
     require_feature,
     require_patient_age,
     require_recent_second_step,
+    require_user_fit,
     text,
 )
 
@@ -648,6 +649,7 @@ def service_slots(request: HttpRequest, auth: trust.Authenticated, service_id: s
 def bookings(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     if request.method == "POST":
         require_feature("booking")              # a new booking needs the market on (DEV-645)
+        require_user_fit("booking", auth)       # and the statement's roles, specialties and ages
         return _create_booking(request, auth)
     return _list_bookings(auth)
 
@@ -2010,21 +2012,25 @@ def staff_business_hours(request: HttpRequest, auth: trust.Authenticated) -> Htt
             raise ZoikoError(ErrorCode.POLICY_DENIED)
         _authorize(auth, "write:staff", organization_public_id=org)
         body = json_body(request)
-        if "business_hours" not in body and "quiet_hours" not in body:
+        if "business_hours" not in body and "quiet_hours" not in body and (
+                "urgent_channels" not in body):
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["business_hours"])
         with tenant_transaction():
             if "business_hours" in body:
                 trust.set_business_hours(org, body["business_hours"], by=auth.actor_public_id)
             if "quiet_hours" in body:           # GHE-16 TC30: the clinic's own quiet hours
                 trust.set_clinic_quiet_hours(org, body["quiet_hours"], by=auth.actor_public_id)
+            if "urgent_channels" in body:       # GHE-13 T-59: what counts for an urgent alert
+                trust.set_urgent_channels(org, body["urgent_channels"], by=auth.actor_public_id)
     with tenant_transaction():
         current = trust.business_hours_of(org)
         zone = catalog.organization_zone(org)
         quiet = trust.clinic_quiet_hours_of(org)
+        urgent = trust.urgent_channels_of(org)
         country_quiet = jurisdiction.customer_quiet_hours(auth.context.tenant_id)
     return JsonResponse({
         "business_hours": current, "zone": zone["zone"], "zone_source": zone["source"],
-        "quiet_hours": quiet, "country_quiet_hours": country_quiet,
+        "quiet_hours": quiet, "country_quiet_hours": country_quiet, "urgent_channels": urgent,
         "can_set": "R13" in auth.roles})
 
 
@@ -2831,6 +2837,8 @@ def _pack_json(p: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
         "no_purpose": p["no_purpose"],
         "expired": p["expired"],
         "days_left": p["days_left"],                                        # AT-28
+        "owner": labels.get(p["owner"], "Zoiko staff") if p["owner"] else "",
+        "owner_id": p["owner"],
         "signature": p["signature"],  # DEV-210: null unless signed; "valid" is checked now
     }
 
@@ -2894,7 +2902,64 @@ _PACK_STEPS = (
     "retire",
     "revalidate",
     "restore",
+    "owner",
 )
+
+
+@endpoint("GET", "POST")
+def platform_transfers(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Corridors for moving patient data between two countries (GHE-04 AT-23, DEV-751)."""
+    org = _platform_only(auth)
+    if request.method == "POST":
+        body = json_body(request)
+        decision = _authorize(auth, "write:platform", organization_public_id=org)
+        with tenant_transaction():
+            made = jurisdiction.transfers.request(
+                source=body.get("source"), receiving=body.get("receiving"),
+                purpose=body.get("purpose"), reason=body.get("reason"),
+                actor_public_id=auth.actor_public_id, decision=decision, organization_ref=org)
+            labels = trust.actor_labels()
+        return JsonResponse({"corridor": _corridor_json(made, labels)}, status=201)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    with tenant_transaction():
+        rows = jurisdiction.transfers.listing()
+        labels = trust.actor_labels()
+    return JsonResponse({
+        "corridors": [_corridor_json(r, labels) for r in rows],
+        "purposes": list(jurisdiction.transfers.PURPOSES),
+        "can_write": "R11" in auth.roles, "can_attest": "R12" in auth.roles})
+
+
+def _corridor_json(row: dict[str, Any], labels: dict[str, str]) -> dict[str, Any]:
+    def name(ref: Any) -> str | None:
+        return labels.get(ref, "someone") if ref else None
+    return {**row, "requested_by": name(row["requested_by"]),
+            "source_approved_by": name(row["source_approved_by"]),
+            "receiving_approved_by": name(row["receiving_approved_by"])}
+
+
+@endpoint("POST")
+def platform_transfer_step(
+    request: HttpRequest, auth: trust.Authenticated, corridor_id: str, step: str
+) -> HttpResponse:
+    org = _platform_only(auth)
+    if step not in ("approve-source", "approve-receiving", "end"):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    body = json_body(request)
+    decision = _authorize(
+        auth, "attest:platform" if "R12" in auth.roles and "R11" not in auth.roles
+        else "write:platform", organization_public_id=org)
+    with tenant_transaction():
+        if step == "end":
+            done = jurisdiction.transfers.end(
+                corridor_ref=corridor_id, reason=body.get("reason"),
+                actor_public_id=auth.actor_public_id, decision=decision, organization_ref=org)
+        else:
+            done = jurisdiction.transfers.approve(
+                corridor_ref=corridor_id, side=step.split("-")[1],
+                actor_public_id=auth.actor_public_id, decision=decision, organization_ref=org)
+        labels = trust.actor_labels()
+    return JsonResponse({"corridor": _corridor_json(done, labels)})
 
 
 @endpoint("GET")
@@ -2917,7 +2982,8 @@ def platform_pack_step(
         raise ZoikoError(ErrorCode.NOT_FOUND)
     body = json_body(request)
     safety = "R12" in auth.roles and "R11" not in auth.roles
-    attesting = step.startswith("approve-") or (step in ("reject", "suspend", "restore") and safety)
+    attesting = step.startswith("approve-") or (
+        step in ("reject", "suspend", "restore", "owner") and safety)
     decision = _authorize(
         auth, "attest:platform" if attesting else "write:platform", organization_public_id=org
     )
@@ -2932,6 +2998,11 @@ def platform_pack_step(
                 decision=decision,
                 organization_ref=org,
             )
+        elif step == "owner":
+            done = jurisdiction.set_owner(
+                pack_ref=pack_id, owner_public_id=text(body, "owner", required=False),
+                actor_public_id=me,
+                decision=decision, organization_ref=org)
         elif step == "reject":
             done = jurisdiction.reject(
                 pack_ref=pack_id,
@@ -3117,6 +3188,25 @@ def platform_purposes(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
     return JsonResponse({"purposes": rows, "capabilities": list(jurisdiction.CAPABILITIES)})
 
 
+@endpoint("GET")
+def platform_purpose_claims(
+    request: HttpRequest, auth: trust.Authenticated, capability: str
+) -> HttpResponse:
+    """The marketing claim of each version of one capability's statement, oldest first, and who
+    proposed, reviewed and approved each (support and safety staff read it; GHE-08 AT02)."""
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    if capability not in jurisdiction.CAPABILITIES:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    with tenant_transaction():
+        history = safety.claim_history(capability)
+        labels = trust.actor_labels()
+    for version in history:
+        for step in version["trail"]:
+            step["by"] = labels.get(step["by"], "Zoiko staff")
+    return JsonResponse({"capability": capability, "versions": history})
+
+
 @endpoint("POST")
 def platform_purpose_step(
     request: HttpRequest, auth: trust.Authenticated, purpose_id: str, step: str
@@ -3162,6 +3252,49 @@ def platform_manufacturer_retire(
     with tenant_transaction():
         made = safety.retire_manufacturer(manufacturer_id, actor_ref=auth.actor_public_id)
     return JsonResponse({"manufacturer": made})
+
+
+@endpoint("GET", "POST")
+def platform_escalation_protocols(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """GET: the escalation protocols, newest first, and the wait in force (support and safety staff
+    read it). POST {wait_hours, basis}: a safety officer proposes how long a clinical handoff may
+    wait unaccepted before the clinic administrator is told; another safety officer must approve
+    it (GHE-18 E-10, DEV-741)."""
+    if request.method == "POST":
+        _safety_officer(auth)
+        body = json_body(request)
+        with tenant_transaction():
+            made = safety.propose_escalation(
+                wait_hours=body.get("wait_hours"), basis=body.get("basis"),
+                actor_ref=auth.actor_public_id)
+        return JsonResponse({"protocol": made}, status=201)
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    with tenant_transaction():
+        rows = safety.list_escalation_protocols()
+        now_in_force = safety.escalation_wait_hours()
+    return JsonResponse({"protocols": rows, "can_decide": "R12" in auth.roles,
+                         "wait_hours": now_in_force[0] if now_in_force else None,
+                         "me": auth.actor_public_id})
+
+
+@endpoint("POST")
+def platform_escalation_decide(
+    request: HttpRequest, auth: trust.Authenticated, protocol_id: str, decision: str
+) -> HttpResponse:
+    """A second safety officer approves a proposed protocol (it takes effect at once and replaces
+    the one in force) or rejects it with a reason. Never the person who proposed it."""
+    _safety_officer(auth)
+    if decision not in ("approve", "reject"):
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    with tenant_transaction():
+        if decision == "approve":
+            made = safety.approve_escalation(protocol_id, actor_ref=auth.actor_public_id)
+        else:
+            made = safety.reject_escalation(
+                protocol_id, reason=json_body(request).get("reason"),
+                actor_ref=auth.actor_public_id)
+    return JsonResponse({"protocol": made})
 
 
 @endpoint("GET", "POST")
@@ -4400,6 +4533,7 @@ def exchange_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
         kind = body.get("kind")
         exchange_capability = "diagnostics" if kind == "lab_order" else "record_exchange"
         require_feature(exchange_capability)
+        require_user_fit(exchange_capability, auth)
         person = text(body, "patient")
         _authorize(auth, "write:referral", organization_public_id=org, subject_ref=person)
         require_patient_age(exchange_capability, person)    # AT07: the patient's age (DEV-704)
@@ -5882,6 +6016,11 @@ def claims_sent(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
         )
         if target is None:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["payer"])
+        with tenant_transaction():                  # DEV-749: tied to the patient's own policy
+            policy_used = coverage.claim_policy(
+                person_ref=person, coverage_ref=text(body, "coverage", required=False),
+                payer_name=target["name"], service_date=body.get("service_date"),
+                member_id=body.get("member_id") if isinstance(body.get("member_id"), str) else None)
         with tenant_transaction(_platform_context()):
             made = claim.send(
                 from_tenant_ref=mine,
@@ -5889,7 +6028,9 @@ def claims_sent(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse
                 to_tenant_ref=target["public_id"],
                 to_name=target["name"],
                 person_ref=person,
-                member_id=body.get("member_id"),
+                coverage_ref=policy_used["coverage_ref"],
+                member_id=(policy_used["member_id"] if policy_used["coverage_ref"]
+                           else body.get("member_id")),
                 category=body.get("category"),
                 label=body.get("label"),
                 amount_minor=body.get("amount"),
@@ -6845,6 +6986,94 @@ def clinician_schedule(request: HttpRequest, auth: trust.Authenticated) -> HttpR
     return JsonResponse({"appointments": _add_names(auth, out)})
 
 
+def _own_time_json(
+    slot: dict[str, Any], services: dict[str, str], places: dict[str, str]
+) -> dict[str, Any]:
+    return {
+        "id": slot["public_id"], "starts_at": slot["starts_at"], "ends_at": slot["ends_at"],
+        "local_start": slot["local_start"], "local_zone": slot["local_zone"],
+        "service": {"id": slot["service_ref"], "name": services.get(slot["service_ref"], "")},
+        "location": {"id": slot["location_ref"], "name": places.get(slot["location_ref"], "")},
+    }
+
+
+@endpoint("GET", "POST")
+def clinician_times(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """A doctor's OWN free times (DEV-736). GET lists them with what the doctor may offer; POST
+    adds more. The doctor is always the signed-in one: nobody adds times for someone else here,
+    and a clinic that enforces privileges only lets the doctor offer a service they hold."""
+    _clinician_only(auth)
+    if request.method == "POST":
+        return _add_own_times(request, auth)
+    orgs = held_organizations(auth)
+    with tenant_transaction():
+        slots = scheduling.open_slots_of_provider(auth.actor_public_id)
+        offer = [s for o in orgs for s in catalog.list_services(organization_ref=o)]
+        places = [p for o in orgs for p in catalog.list_locations(organization_ref=o)]
+        service_names = {s["public_id"]: s["name"] for s in offer}
+        for s in slots:             # a service no longer listed still needs a name
+            if s["service_ref"] not in service_names:
+                service_names[s["service_ref"]] = catalog.get_service(s["service_ref"])["name"]
+        place_names = {p["public_id"]: p["name"] for p in places}
+        for s in slots:
+            if s["location_ref"] not in place_names:
+                place_names[s["location_ref"]] = catalog.get_location(s["location_ref"])["name"]
+    return JsonResponse({
+        "times": [_own_time_json(s, service_names, place_names) for s in slots],
+        "services": [{"id": s["public_id"], "name": s["name"],
+                      "duration_minutes": s["duration_minutes"],
+                      "organization": s["organization_ref"]} for s in offer],
+        "locations": [{"id": p["public_id"], "name": p["name"],
+                       "organization": p["organization_ref"]} for p in places],
+    })
+
+
+def _add_own_times(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    body = json_body(request)
+    count, days = body.get("count"), body.get("days", 1)
+    weekdays_only = body.get("weekdays_only", False)
+    if not isinstance(count, int) or isinstance(count, bool):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["count"])
+    if not isinstance(days, int) or isinstance(days, bool):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["days"])
+    if not isinstance(weekdays_only, bool):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["weekdays_only"])
+    try:
+        first = dt.datetime.fromisoformat(text(body, "first_local"))
+    except ValueError:
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["first_local"]) from None
+    service_id = text(body, "service")
+    with tenant_transaction():
+        org = catalog.get_service(service_id)["organization_ref"]
+    decision = _authorize(auth, "write:schedule", organization_public_id=org)
+    with tenant_transaction():
+        if not trust.privilege_allows(auth.actor_public_id, org, service_id, first.date()):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["service"])
+        made = scheduling.create_slots(
+            service_ref=service_id, location_ref=text(body, "location"), first_local=first,
+            count=count, provider_ref=auth.actor_public_id, days=days,
+            weekdays_only=weekdays_only, actor_public_id=auth.actor_public_id,
+            decision=decision, operation="write:schedule")
+    return JsonResponse({"created": len(made)}, status=201)
+
+
+@endpoint("POST")
+def clinician_time_withdraw(request: HttpRequest, auth: trust.Authenticated,
+                            slot_id: str) -> HttpResponse:
+    """Take one of the doctor's OWN free times off the calendar. Someone else's time, or one that
+    does not exist, is the same NOT_FOUND. A booked or past time is refused (409)."""
+    _clinician_only(auth)
+    with tenant_transaction():
+        slot = scheduling.get_slot(slot_id)
+    if slot["provider_ref"] != auth.actor_public_id:
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    decision = _authorize(auth, "write:schedule", organization_public_id=slot["organization_ref"])
+    with tenant_transaction():
+        scheduling.withdraw_slot(slot_ref=slot_id, actor_public_id=auth.actor_public_id,
+                                 decision=decision, operation="write:schedule")
+    return JsonResponse({"withdrawn": True})
+
+
 def _add_follow_up_dates(rows: list[dict[str, Any]]) -> None:
     """DEV-812: for the doctor, the date of the visit a follow-up booking came from."""
     from modules.clinicalnote import api as clinicalnote
@@ -7537,6 +7766,7 @@ def message_threads(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
         if staff or org is None or not set(auth.roles) & {"R01", "R02"}:
             raise ZoikoError(ErrorCode.POLICY_DENIED)  # only patients and guardians start threads
         require_feature("messaging")            # a new thread needs the market on (DEV-688)
+        require_user_fit("messaging", auth)
         with tenant_transaction():
             person = text(body, "person", required=False)
             if not person:
@@ -8404,7 +8634,8 @@ def _waitlist_json(
                         "name": orgs.get(e["organization_ref"], ""),
                     },
                     **(
-                        {"priority": e["priority"], "priority_reason": e["priority_reason"]}
+                        {"priority": e["priority"], "priority_reason": e["priority_reason"],
+                         "from_referral": bool(e.get("referral_ref"))}
                         if staff
                         else {}
                     ),
@@ -8582,6 +8813,7 @@ def _referral_json(
         },
         "service": {"id": service["public_id"], "name": service["name"]},
         "organization": {"id": dest, "name": orgs.get(dest, "")},
+        "on_waiting_list": bool(r.get("waitlist_ref")),
     }
 
 
@@ -8615,6 +8847,7 @@ def clinician_referrals(request: HttpRequest, auth: trust.Authenticated) -> Http
     if org is None:
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     require_feature("referrals")            # a new referral needs the market on (DEV-688)
+    require_user_fit("referrals", auth)
     decision = _authorize(auth, "write:referral", organization_public_id=org, subject_ref=person)
     require_patient_age("referrals", person)        # AT07: the patient's age (DEV-704)
     _credentials_in_force(auth, org)
@@ -8662,6 +8895,7 @@ def referral_decide(
     if body.get("decision") == "accepted":
         require_feature("referrals")        # taking on new care needs the market on; asking or
         #                                     declining never does (DEV-688)
+        require_user_fit("referrals", auth)
     with tenant_transaction():
         current = referral.get_referral(referral_id)
     decision = _authorize(
@@ -8771,7 +9005,9 @@ def _enabled_capabilities(auth: trust.Authenticated) -> frozenset[str]:
     return jurisdiction.customer_capabilities(auth.context.tenant_id)
 
 
-def _data_request_deadline(auth: trust.Authenticated) -> tuple[int, str] | None:
+def _data_request_deadline(
+    auth: trust.Authenticated, org: str | None = None
+) -> tuple[int, str] | None:
     """The deadline (days, pack) a signed country pack gives this customer's data requests, or None.
     Packs live in Zoiko's platform tenant, so this reads them there, OUTSIDE the customer's own
     transaction (switching tenants inside one would lose the first context)."""
@@ -8782,8 +9018,12 @@ def _data_request_deadline(auth: trust.Authenticated) -> tuple[int, str] | None:
     )
     if not country or platform is None:
         return None
+    nation = ""
+    if org:             # AT-03 (DEV-740): a pack for the clinic's own UK nation may be stricter
+        with tenant_transaction():
+            nation = trust.nation_of(org)
     with tenant_transaction(trust.context_for(platform["public_id"])):
-        return jurisdiction.data_request_days(country)
+        return jurisdiction.data_request_days(country, region=nation)
 
 
 @endpoint("GET", while_suspended=True)
@@ -8830,7 +9070,7 @@ def rights_requests(request: HttpRequest, auth: trust.Authenticated) -> HttpResp
     if request.method == "POST":
         body = json_body(request)
         decision = _authorize(auth, "write:rights", organization_public_id=org, subject_ref=person)
-        deadline = _data_request_deadline(auth)
+        deadline = _data_request_deadline(auth, org)
         with tenant_transaction():
             made = rights.file_request(
                 person_ref=person,
@@ -10998,6 +11238,33 @@ def staff_billing_payments(request: HttpRequest, auth: trust.Authenticated) -> H
         rows = billing.list_payments(org, request.GET.get("invoice") or None, page=pg)
     return JsonResponse(_with_cursor({"payments": rows}, pg))
 
+
+@endpoint("GET")
+def staff_payments_to_check(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Online payments with no final answer for a while, for Finance to check (DEV-737, G-03)."""
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "read:billing", organization_public_id=org)
+    with tenant_transaction():
+        rows = billing.payments_to_check(org)
+    return JsonResponse({"payments": rows, "after_minutes": int(
+        billing.CHECK_AFTER.total_seconds() // 60)})
+
+
+@endpoint("POST")
+def staff_payment_check(
+    request: HttpRequest, auth: trust.Authenticated, payment_id: str
+) -> HttpResponse:
+    """Finance asks the payment provider again about one open payment of this clinic. The same key
+    is used, so nothing is charged twice."""
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    _authorize(auth, "write:billing", organization_public_id=org)
+    done = billing.check_payment(
+        payment_ref=payment_id, organization_ref=org, actor_public_id=auth.actor_public_id)
+    return JsonResponse({"payment": done})
 
 
 @endpoint("GET")

@@ -19,6 +19,7 @@ import { PartnerResults } from "./pages/PartnerResults";
 import { Referrals } from "./pages/Referrals";
 import { clearLink, LinkPage, readLinkAction } from "./pages/LinkActions";
 import { Schedule, type NoteStart } from "./pages/Schedule";
+import { FreeTimes } from "./pages/FreeTimes";
 import { SignIn } from "./pages/SignIn";
 import { Sidebar, Topbar } from "./Shell";
 import type { Health } from "./types";
@@ -32,7 +33,7 @@ const PATHS: PathTable<PageId> = {
   base: "/portal/clinician",
   home: "schedule",
   pages: {
-    schedule: "", patients: "patients", notes: "notes", referrals: "referrals",
+    schedule: "", times: "free-times", patients: "patients", notes: "notes", referrals: "referrals",
     results: "diagnostics", messages: "messages", handoffs: "transitions",
     medicines: "prescriptions", careplans: "care-plans", emergency: "emergency-access",
     credentials: "qualifications", account: "/account",
@@ -104,6 +105,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
   if (page === "account" && item.live && !(item.capability && off.includes(item.capability))) body = <>{body}<AlertPhone admin={false} /></>;
   else if (page === "patients") body = <Patients key={patientQuery} initialSearch={patientQuery} />;
   else if (page === "referrals" && !(item.capability && off.includes(item.capability))) body = <Referrals />;
+  else if (page === "times" && !(item.capability && off.includes(item.capability))) body = <FreeTimes />;
   else if (page === "notes") body = <Notes key={noteStart ? `${noteStart.person}-${noteStart.day}` : "notes"} start={noteStart} />;
   else if (page === "messages" && !(item.capability && off.includes(item.capability))) body = <Messages />;
   else if (page === "results") body = <PartnerResults />;

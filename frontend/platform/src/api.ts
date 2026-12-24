@@ -444,7 +444,7 @@ export const releaseStep = (id: string, step: "sign" | "veto" | "evaluate", body
   v1<{ release: ReleaseReadiness }>(`platform/readiness/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify(body) });
 
 export interface PackManifest {
-  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string>; min_group?: number; quiet_hours?: { start: string; end: string }; emergency_alternatives?: { name: string; phone: string }[] };
+  settings: { data_request_days: number | null; emergency_number: string; default_language: string; time_zone: string; emergency_text?: Record<string, string>; min_group?: number; region?: string; cells?: string[]; quiet_hours?: { start: string; end: string }; emergency_alternatives?: { name: string; phone: string }[] };
   capabilities: Record<string, boolean>;
   evidence: Record<string, string>;
   validity: { expires_on: string | null; evidence_until?: Record<string, string> };
@@ -467,6 +467,8 @@ export interface PackRow {
   days_left: number | null;                             // until the review date (DEV-604)
   no_purpose: string[];                                 // asked for, with no approved statement (DEV-612)
   signature: { key_id: string; valid: boolean } | null;   // DEV-210: null unless signed
+  owner: string;                                        // who answers for this pack, "" if nobody yet (DEV-733)
+  owner_id: string;
 }
 /** Per country with a pack: what a signed, current pack switches on now, and for how many customers. */
 export interface PackCountry { country: string; on: string[]; customers: number }
@@ -651,6 +653,12 @@ export const addCareOperator = (name: string) =>
   v1<{ care_operator: CareOperatorRow }>("platform/care-operators", { method: "POST", body: JSON.stringify({ name }) });
 export const retireCareOperator = (id: string) =>
   v1<{ care_operator: CareOperatorRow }>(`platform/care-operators/${encodeURIComponent(id)}/retire`, { method: "POST", body: "{}" });
+export interface ClaimVersion {
+  public_id: string; version: number; status: string; marketing_claim: string; changed: boolean; reclassifies: boolean;
+  trail: { what: string; at: string; by: string }[];
+}
+export const getClaimHistory = (capability: string) =>
+  v1<{ capability: string; versions: ClaimVersion[] }>(`platform/purposes/${encodeURIComponent(capability)}/claims`);
 export const purposeStep = (id: string, step: "approve" | "retire", reason = "") =>
   v1<{ purpose: PurposeRow }>(`platform/purposes/${encodeURIComponent(id)}/${step}`, {
     method: "POST", body: JSON.stringify({ reason }),
@@ -667,6 +675,8 @@ export interface ConnectorCert {
   max_response_ms?: number | null; failures_to_open?: number | null;
   /** T-48 (DEV-612): how it authenticates, its compatibility check, and a carried-over version. */
   auth_scheme?: string; compatibility?: Compatibility; carried_from_version?: string | null;
+  /** T-47 (DEV-744): each approval step, signed; `signed` is false when a signature no longer holds. */
+  approvals?: { step: "enrolled" | "certified" | "live"; actor: string; at: string; valid: boolean }[]; signed?: boolean;
 }
 export interface Compatibility {
   ok: boolean; problems: string[]; risk: "new" | "low" | "high"; reasons: string[];
@@ -868,3 +878,16 @@ export const overrideBudget = (id: string, reason: string, days: number) =>
 /** How the account page's card of outside sign-ins calls the API as this person. */
 export const securityCall = <T,>(path: string, body?: unknown): Promise<T> =>
   v1<T>(path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
+/** GHE-18 E-10 (DEV-741): how long an unaccepted clinical handoff may wait before the clinic
+ *  administrator is told. A safety officer proposes it and a different one approves it. */
+export interface EscalationProtocolRow {
+  id: string; revision: number; wait_hours: number; basis: string;
+  status: "proposed" | "approved" | "superseded" | "rejected";
+  proposed_by: string; decided_by: string; note: string; decided_at: string | null; created_at: string;
+}
+export const getEscalationProtocols = () =>
+  v1<{ protocols: EscalationProtocolRow[]; can_decide: boolean; wait_hours: number | null; me: string }>("platform/escalation-protocols");
+export const proposeEscalation = (wait_hours: number, basis: string) =>
+  v1<{ protocol: EscalationProtocolRow }>("platform/escalation-protocols", { method: "POST", body: JSON.stringify({ wait_hours, basis }) });
+export const decideEscalation = (id: string, decision: "approve" | "reject", reason = "") =>
+  v1<{ protocol: EscalationProtocolRow }>(`platform/escalation-protocols/${encodeURIComponent(id)}/${decision}`, { method: "POST", body: JSON.stringify({ reason }) });

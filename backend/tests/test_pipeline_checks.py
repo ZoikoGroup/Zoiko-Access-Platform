@@ -191,3 +191,8 @@ resource "aws_ecs_task_definition" "migrate" {
     assert len(terraform(tmp_path, before)) == 1                   # checked, but before migrating
     done = gated.replace('manage.py migrate"', 'manage.py migrate && python manage.py pack_check"')
     assert terraform(tmp_path, done) == []
+
+
+def test_an_image_check_without_a_registry_says_so_instead_of_blaming_the_image():
+    out = checks.image_problems(f"registry.example/zoiko-app@{DIGEST}", "")
+    assert len(out) == 1 and "--registry" in out[0]

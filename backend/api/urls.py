@@ -165,6 +165,8 @@ urlpatterns = [
     path("portal/members/<str:member_id>/end", views.portal_member_end),
     path("portal/entitlement", views.portal_entitlement),
     path("clinician/schedule", views.clinician_schedule),
+    path("clinician/times", views.clinician_times),                              # DEV-736
+    path("clinician/times/<str:slot_id>/withdraw", views.clinician_time_withdraw),
     path("clinician/qualifications", views.clinician_qualifications),
     path("clinician/messages", views.clinician_messages),
     path("clinician/notes", views.clinician_notes),
@@ -284,10 +286,14 @@ urlpatterns = [
     path("platform/customers/<str:customer_id>/sign-up", views.platform_customer_sign_up),
     path("platform/customers/<str:customer_id>/country", views.platform_customer_country),
     path("platform/purposes", views.platform_purposes),
+    path("platform/escalation-protocols", views.platform_escalation_protocols),      # DEV-741
+    path("platform/escalation-protocols/<str:protocol_id>/<str:decision>",
+         views.platform_escalation_decide),
     path("platform/manufacturers", views.platform_manufacturers),
     path("platform/manufacturers/<str:manufacturer_id>/retire", views.platform_manufacturer_retire),
     path("platform/care-operators", views.platform_care_operators),
     path("platform/care-operators/<str:operator_id>/retire", views.platform_care_operator_retire),
+    path("platform/purposes/<str:capability>/claims", views.platform_purpose_claims),
     path("platform/purposes/<str:purpose_id>/<str:step>", views.platform_purpose_step),
     path("platform/partner-checks", views.platform_partner_checks),
     path(
@@ -476,6 +482,8 @@ urlpatterns = [
     path("billing/invoices/<str:invoice_id>/payments", views.my_invoice_payments),
     path("billing/payments/<str:payment_id>/refresh", views.my_payment_refresh),
     path("staff/billing/payments", views.staff_billing_payments),
+    path("staff/billing/payments/to-check", views.staff_payments_to_check),          # DEV-737
+    path("staff/billing/payments/<str:payment_id>/check", views.staff_payment_check),
     path("staff/billing/payments-to-reconcile", views.staff_billing_payments_to_reconcile),
     path("staff/billing/ledger", ledger.staff_ledger),                     # DEV-572
     path("staff/billing/ledger/journal", ledger.staff_ledger_journal),

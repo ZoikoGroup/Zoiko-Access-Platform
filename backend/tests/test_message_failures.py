@@ -123,3 +123,12 @@ def test_cancelling_after_a_text_has_gone_changes_nothing(p):
     assert texts.send_due_texts(send=lambda *_: "SM-1") == 1
     assert texts.cancel_texts_to(NUMBER) == 0
     assert QueuedText.objects.get().state == MailState.SENT
+
+
+def test_cancelling_for_one_customer_leaves_a_shared_number_waiting_for_another(p):
+    import uuid
+
+    row = queued(p)
+    assert texts.cancel_texts_to(NUMBER, tenant_id=uuid.uuid4()) == 0
+    assert QueuedText.objects.get().state == MailState.QUEUED
+    assert texts.cancel_texts_to(NUMBER, tenant_id=row.tenant_id) == 1
