@@ -1,0 +1,4 @@
+{
+  "note": "Who holds a current offline copy of the runbooks (G-05). Name each holder by role or initials, never a phone number or e-mail. After making a copy with scripts/export_runbooks.py, record the runbook fingerprint printed at its top and the day you confirmed it. The release gate fails when fewer than two holders have a current copy (with --require-offline-copies), a copy was made before a runbook changed, or a confirmation is over 90 days old. Nobody is recorded yet.",
+  "holders": []
+}

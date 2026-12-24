@@ -344,8 +344,12 @@ jobs:
         with:
           name: image-sbom
           path: image-sbom
+      - uses: actions/download-artifact@v4
+        with:
+          name: robot-report
+          path: robot-report
       - name: Release gate
-        run: python scripts/release_gate.py --sbom sbom --image-sbom image-sbom/image.cdx.json
+        run: python scripts/release_gate.py --sbom sbom --image-sbom image-sbom/image.cdx.json --robot-report robot-report/junit.xml
 
   # UK Core conformance (A9): every kind of FHIR message Zoiko sends or accepts, made by the code real
   # messages use, checked by the official HL7 FHIR validator against the pinned UK Core package

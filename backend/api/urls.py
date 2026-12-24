@@ -285,6 +285,7 @@ urlpatterns = [
     path("platform/completeness", views.platform_completeness),
     path("platform/customers/<str:customer_id>/sign-up", views.platform_customer_sign_up),
     path("platform/customers/<str:customer_id>/country", views.platform_customer_country),
+    path("platform/customers/<str:customer_id>/sso-outage", views.platform_customer_sso_outage),
     path("platform/purposes", views.platform_purposes),
     path("platform/escalation-protocols", views.platform_escalation_protocols),      # DEV-741
     path("platform/escalation-protocols/<str:protocol_id>/<str:decision>",
@@ -324,6 +325,12 @@ urlpatterns = [
     path("platform/error-budget", error_budget.platform_error_budget),
     path("platform/decommission-check", decommission.platform_decommission_check),   # DEV-465
     path("platform/readiness/<str:release_id>/<str:step>", views.platform_readiness_step),
+    path("platform/telemetry-filter", views.platform_telemetry_filter),
+    path("platform/control-plane", views.platform_control_plane),
+    path("platform/aggregates", views.platform_aggregates),
+    path("platform/recovery-check", views.platform_recovery_check),
+    path("platform/transfers", views.platform_transfers),
+    path("platform/transfers/<str:corridor_id>/<str:step>", views.platform_transfer_step),
     path("platform/packs", views.platform_packs),
     path("platform/packs/<str:pack_id>/preflight", views.platform_pack_preflight),
     path("platform/packs/<str:pack_id>/<str:step>", views.platform_pack_step),

@@ -15180,6 +15180,64 @@
     "summary": "GET: one patient's details, if this login may read that patient. POST: save them (the     patient themselves, or clinic staff for their patient)."
    }
   },
+  "/platform/aggregates": {
+   "get": {
+    "operationId": "get_platform_aggregates",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "measures": {},
+          "minimum_group": {}
+         },
+         "required": [
+          "measures",
+          "minimum_group"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Totals across every customer, split by country, with small groups hidden (GHE-18 E-09,     DEV-763). Counts only: never a name, a person, or a trace; a group of fewer than five is     hidden, and so i"
+   }
+  },
   "/platform/ai-permits": {
    "get": {
     "operationId": "get_platform_ai_permits",
@@ -16133,6 +16191,56 @@
     "summary": "enrol {regions?, use_cases?, contract_ref?} | scope {regions, use_cases, contract_ref} |     certify | carry_over | live | suspend {note}, each by the person the rules allow. Nothing is     certified "
    }
   },
+  "/platform/control-plane": {
+   "get": {
+    "operationId": "get_platform_control_plane",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Whether this cell is running without the global control plane (GHE-04 AT-18, DEV-757):     in that mode it grants nothing new and keeps what it has."
+   }
+  },
   "/platform/customers": {
    "post": {
     "operationId": "post_platform_customers",
@@ -16416,6 +16524,97 @@
      }
     ],
     "summary": "Support opens or closes a customer's patient self-sign-up (`enabled`: true or false)."
+   }
+  },
+  "/platform/customers/{customer_id}/sso-outage": {
+   "post": {
+    "operationId": "post_platform_customer_sso_outage",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "customer_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "end": {},
+         "minutes": {},
+         "reason": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "customer": {}
+         },
+         "required": [
+          "customer"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Support opens (`{\"minutes\", \"reason\"}`) or ends (`{\"end\": true}`) the staff password form for     a customer whose outside identity provider is down (GHE-06 AT-38, DEV-761)."
    }
   },
   "/platform/customers/{customer_id}/suspension": {
@@ -20381,6 +20580,7 @@
          "properties": {
           "cell": {},
           "generated_at": {},
+          "key_service": {},
           "mail": {},
           "outbox": {},
           "pack_gating": {},
@@ -20390,6 +20590,7 @@
          "required": [
           "cell",
           "generated_at",
+          "key_service",
           "mail",
           "outbox",
           "pack_gating",
@@ -21693,6 +21894,88 @@
     "summary": "sign {requirement, reference, expires_on, note} | veto {requirement, note} | evaluate."
    }
   },
+  "/platform/recovery-check": {
+   "post": {
+    "operationId": "post_platform_recovery_check",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "asked_for": {},
+         "logs_reach": {},
+         "source_country": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "restore": {},
+          "verdict": {},
+          "vetoes_known": {}
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "A dry run: would this failover be allowed, or vetoed (GHE-18 A-08, D-04, D-05; GHE-12     WF-T52, DEV-755). Changes nothing; the verdict is audited so a veto leaves a record."
+   }
+  },
   "/platform/releases": {
    "get": {
     "operationId": "get_platform_releases",
@@ -22583,7 +22866,8 @@
          "minutes": {},
          "reason": {},
          "scopes": {},
-         "ticket": {}
+         "ticket": {},
+         "working_from": {}
         },
         "type": "object"
        }
@@ -23158,6 +23442,70 @@
     "summary": "platform suspension reject"
    }
   },
+  "/platform/telemetry-filter": {
+   "get": {
+    "operationId": "get_platform_telemetry_filter",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "allowed_labels": {},
+          "max_characters": {},
+          "max_words": {},
+          "refused": {},
+          "refused_total": {}
+         },
+         "required": [
+          "allowed_labels",
+          "max_characters",
+          "max_words",
+          "refused",
+          "refused_total"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "What the telemetry export filter allows and what it has refused since this process started     (GHE-18 A-03, DEV-754). Kinds and counts only: never a value, a label name or a source."
+   }
+  },
   "/platform/templates": {
    "get": {
     "operationId": "get_platform_templates",
@@ -23540,6 +23888,257 @@
      }
     ],
     "summary": "platform traceability update"
+   }
+  },
+  "/platform/transfers": {
+   "get": {
+    "operationId": "get_platform_transfers",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "can_attest": {},
+          "can_write": {},
+          "corridors": {},
+          "purposes": {}
+         },
+         "required": [
+          "can_attest",
+          "can_write",
+          "corridors",
+          "purposes"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Corridors for moving patient data between two countries (GHE-04 AT-23, DEV-751)."
+   },
+   "post": {
+    "operationId": "post_platform_transfers",
+    "parameters": [
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "purpose": {},
+         "reason": {},
+         "receiving": {},
+         "source": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "corridor": {}
+         },
+         "required": [
+          "corridor"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Created."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Corridors for moving patient data between two countries (GHE-04 AT-23, DEV-751)."
+   }
+  },
+  "/platform/transfers/{corridor_id}/{step}": {
+   "post": {
+    "operationId": "post_platform_transfer_step",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "corridor_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "step",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "reason": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "corridor": {}
+         },
+         "required": [
+          "corridor"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "platform transfer step"
    }
   },
   "/platform/units": {
@@ -37677,6 +38276,7 @@
           "domains": {},
           "enforced": {},
           "mine_linked": {},
+          "outage_until": {},
           "providers_offered": {},
           "required": {},
           "staff_without_sso": {}
@@ -37686,6 +38286,7 @@
           "domains",
           "enforced",
           "mine_linked",
+          "outage_until",
           "providers_offered",
           "required",
           "staff_without_sso"
@@ -37769,6 +38370,7 @@
           "domains": {},
           "enforced": {},
           "mine_linked": {},
+          "outage_until": {},
           "providers_offered": {},
           "required": {},
           "staff_without_sso": {}
@@ -37778,6 +38380,7 @@
           "domains",
           "enforced",
           "mine_linked",
+          "outage_until",
           "providers_offered",
           "required",
           "staff_without_sso"

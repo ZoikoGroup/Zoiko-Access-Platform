@@ -1081,6 +1081,8 @@ export const setTwoStepRule = (required: boolean) => post<TwoStepRule>("staff/tw
 export interface SsoRule {
   required: boolean; enforced: boolean; providers_offered: number; mine_linked: boolean;
   staff_without_sso: number; can_set: boolean;
+  /** AT-38 (DEV-761): until when support has opened the password form because the provider is down; empty = not open. */
+  outage_until?: string;
   /** DEV-674 (GHE-06 AT-06): staff organization sign-ins must come from these domains; empty = any. */
   domains?: string[];
 }

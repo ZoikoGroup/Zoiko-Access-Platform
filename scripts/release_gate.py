@@ -4,14 +4,15 @@ Usage, from the repository root:
   python scripts/release_gate.py --sbom sbom/ [--image-sbom image.cdx.json]
         [--image <registry>/<repository>@sha256:<digest> --registry <registry>]
         [--attestation attestation.json --release-public-key <base64>]
-        [--drift-report drift.json] [--canary canary.json --envelope deploy/capacity_envelope.json]
+        [--robot-report junit.xml] [--drift-report drift.json] [--canary canary.json --envelope deploy/capacity_envelope.json]
         [--credentials deploy/deploy_credentials.json] [--require-credentials]
 
 Checks that every part has a software bill of materials, that the image is named by its digest and
 comes from our registry, that a signed attestation ties that image to those bills of materials
 (required whenever --image is given; B-03), that a recent drift check found the infrastructure the
 same as the files (B-09: otherwise the release is held), that the canary reported no safety
-violation (F-01: halt) and stayed inside the capacity envelope (F-09: pause), and that no deploy
+violation (F-01: halt) and stayed inside the capacity envelope (F-09: pause), that the build's robot
+report shows the accessibility scan ran and passed (H-06: otherwise held), and that no deploy
 credential has run out. Prints
 every problem; exit 1 on any. Warnings (a credential that runs out within 14 days) do not fail it.
 """
@@ -39,6 +40,7 @@ def main() -> int:
     ask.add_argument("--release-public-key", default=os.environ.get("ZOIKO_RELEASE_PUBLIC_KEY", ""))
     ask.add_argument("--drift-report", type=Path)
     ask.add_argument("--canary", type=Path)
+    ask.add_argument("--robot-report", type=Path)
     ask.add_argument("--envelope", type=Path, default=ROOT / "deploy/capacity_envelope.json")
     ask.add_argument("--credentials", type=Path, default=ROOT / "deploy/deploy_credentials.json")
     ask.add_argument("--require-credentials", action="store_true")
@@ -53,6 +55,7 @@ def main() -> int:
         problems += rollout_checks.drift_problems(
             args.drift_report, dt.datetime.now(dt.timezone.utc))
         problems += rollout_checks.canary_problems(args.canary, args.envelope)
+        problems += rollout_checks.accessibility_problems(args.robot_report)
     more, warnings = pipeline_checks.credential_problems(
         args.credentials, dt.date.today(), require_any=args.require_credentials)
     problems += more

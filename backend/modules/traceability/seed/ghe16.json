@@ -61,7 +61,7 @@
   "group": "Acceptance",
   "title": "Unapproved overseas backup vendor failover",
   "status": "partly",
-  "evidence": "Zoiko runs in one region (DEV-418), so there is none of this machinery to fail over. What exists: an outgoing address nobody approved gets nothing (test_egress.py), an address cannot be approved for data kept outside the UK (test_residency.py), and a real server cannot be set to allow every country."
+  "evidence": "A backup or replica vendor that is not on the approved list is vetoed in the failover check (ZOIKO_DR_VENDORS, test_recovery_plan.py), and an outgoing address nobody approved gets nothing (test_egress.py). Zoiko still runs in one region (DEV-418), so there is no live failover."
  },
  {
   "source": "GHE-16",
@@ -381,7 +381,7 @@
   "group": "Acceptance",
   "title": "Failover proposed to unapproved geographic zone",
   "status": "partly",
-  "evidence": "Zoiko runs in one region (DEV-418), so there is none of this machinery to fail over. What exists: an outgoing address nobody approved gets nothing (test_egress.py), an address cannot be approved for data kept outside the UK (test_residency.py), and a real server cannot be set to allow every country."
+  "evidence": "A failover proposed to a country patient data may not be held in is vetoed unless an open recovery corridor exists (platform/recovery-check, test_recovery_plan.py). A dry-run check only; Zoiko still runs in one region (DEV-418)."
  },
  {
   "source": "GHE-16",
@@ -413,7 +413,7 @@
   "group": "Acceptance",
   "title": "Notification body appears in APM trace",
   "status": "partly",
-  "evidence": "Metrics and logs hold no message bodies (test_metrics.py, test_errors.py). There is no tracing tool."
+  "evidence": "Metrics and logs hold no message bodies (test_metrics.py, test_errors.py), and a trace or metric attribute holding free text such as a message body is refused by the telemetry export filter (test_telemetry_export.py). There is still no tracing tool to run it against."
  },
  {
   "source": "GHE-16",

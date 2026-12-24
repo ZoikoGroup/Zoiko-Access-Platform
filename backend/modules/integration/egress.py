@@ -30,6 +30,7 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.db import IntegrityError, transaction
 
+from foundation import environment_guard
 from foundation.cell_context import require_context, tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.timeutil import Clock, utc_now
@@ -76,7 +77,7 @@ def permit_dict(p: EgressPermit, labels: dict[str, str] | None = None,
     return {
         "id": p.public_id, "customer": p.customer_ref,
         "customer_name": (customers or {}).get(p.customer_ref, ""), "host": p.host,
-        "purpose": p.purpose, "state": p.state,
+        "purpose": p.purpose, "state": p.state, "data_country": p.data_country,
         "proposed_by": (p.requested_by_label or "the customer") if p.proposed_by_ref == CUSTOMER
         else names.get(p.proposed_by_ref, p.proposed_by_ref),
         "decided_by": names.get(p.decided_by_ref, p.decided_by_ref) if p.decided_by_ref else "",
@@ -98,6 +99,8 @@ def ask(customer_ref: str, host: str, purpose: str, *, proposed_by: str = CUSTOM
     asked for again). Returns its state. Nothing happens when there is no platform tenant."""
     if purpose not in EgressPurpose.values or not _HOST.match(host):
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["host"])
+    if environment_guard.refuses(host):          # F-10 (DEV-762): never ask to send real data there
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["sandbox_address"])
     platform = _platform()
     if platform is None:
         return EgressState.PROPOSED
@@ -136,8 +139,6 @@ def decide(permit_ref: str, *, step: str, by: str, reason: object = "",
         country = data_country.strip().upper() if isinstance(data_country, str) else ""
         if len(country) != 2 or not country.isalpha():
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["data_country"])
-        if not allowed(country):
-            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["country_not_allowed"])
         why = f"Data kept in {country}"
     if step not in ("approve", "refuse", "revoke"):
         raise ZoikoError(ErrorCode.NOT_FOUND)
@@ -154,12 +155,25 @@ def decide(permit_ref: str, *, step: str, by: str, reason: object = "",
             raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["state"])
         if step == "approve" and p.proposed_by_ref == by:
             raise ZoikoError(ErrorCode.POLICY_DENIED)          # never your own proposal
+        if step == "approve" and environment_guard.refuses(p.host):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["sandbox_address"])
+        if step == "approve" and not allowed(country) and not _corridor_open(p, country):
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["country_not_allowed"])
         p.state = {"approve": EgressState.APPROVED, "refuse": EgressState.REFUSED,
                    "revoke": EgressState.REVOKED}[step]
         p.decided_by_ref, p.decided_at, p.reason = by, utc_now(clock), why
+        if step == "approve":
+            p.data_country = country
         p.save()
         _audit(by, step, p)
         return permit_dict(p)
+
+
+def _corridor_open(p: EgressPermit, country: str) -> bool:
+    """AT-23 (DEV-751): a country patient data may not normally go to is allowed only when the
+    customer's own country and that country have each approved a corridor for this purpose.
+    Runs with the platform tenant bound, where corridors are kept."""
+    return _corridor_open_for(p.customer_ref, country)
 
 
 def listing(labels: dict[str, str] | None = None,
@@ -183,14 +197,57 @@ def state_for(customer_ref: str, host: str, purpose: str) -> str:
     return str(found) if found else "none"
 
 
+def _corridor_still_open(customer_ref: str, country: str) -> bool:
+    """T-16 and WF-T50 (DEV-752): a permit for a country patient data may not normally go to
+    works only while the corridor it was approved over is still open, so ending the corridor stops
+    the next send. A permit with no country (approved before it was recorded) is unaffected."""
+    from foundation.residency import allowed
+
+    if not country or allowed(country):
+        return True
+    platform = _platform()
+    if platform is None:
+        return False
+    with tenant_transaction(platform):
+        return _corridor_open_for(customer_ref, country)
+
+
+def _corridor_open_for(customer_ref: str, country: str) -> bool:
+    from modules.jurisdiction import api as jurisdiction
+
+    home = next((t.get("country", "") for t in trust.list_tenants()
+                 if t["public_id"] == customer_ref), "")
+    return bool(home) and jurisdiction.transfers.authorized(home, country, "partner_webhooks")
+
+
+def country_for(customer_ref: str, host: str, purpose: str) -> str:
+    platform = _platform()
+    if platform is None:
+        return ""
+    with tenant_transaction(platform):
+        return str(EgressPermit.objects.filter(
+            customer_ref=customer_ref, host=host, purpose=purpose, **_scope()
+        ).values_list("data_country", flat=True).first() or "")
+
+
 def may_send(customer_ref: str, url: str, purpose: str) -> bool:
     """True when sending is allowed: an approved permit, or gating not enforced (report logs)."""
     current = mode()
     if current == OFF:
         return True
     host = host_of(url)
+    if environment_guard.refuses(host):
+        # Approved before the rule, or approved by mistake: still never on a real server.
+        log.warning("egress sandbox_address purpose=%s host=%s", purpose, host)
+        if current != REPORT:
+            return False
     if state_for(customer_ref, host, purpose) == EgressState.APPROVED:
-        return True
+        if _corridor_still_open(customer_ref, country_for(customer_ref, host, purpose)):
+            return True
+        log.warning("egress corridor_closed purpose=%s host=%s", purpose, host)
+        if current == REPORT:
+            return True
+        return False
     if current == REPORT:
         log.warning("egress would_refuse purpose=%s host=%s", purpose, host)
         return True

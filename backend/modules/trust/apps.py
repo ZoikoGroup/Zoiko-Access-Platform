@@ -66,6 +66,16 @@ class TrustConfig(AppConfig):
         from . import leaked_secrets
 
         log_redaction.set_reporter(leaked_secrets.report)
+        # An export the telemetry filter refused opens a privacy incident (A-03, DEV-754).
+        from foundation import telemetry_export
+
+        telemetry_export.set_reporter(leaked_secrets.report_telemetry)
+        # A key service out past its grace period opens one incident (B-10, DEV-759).
+        from foundation import key_outage
+
+        key_outage.set_reporter(leaked_secrets.report_key_outage)
+        periodic.register("trust.telemetry_refused", leaked_secrets.REPORT_EVERY_SECONDS,
+                          leaked_secrets.flush_telemetry)
         periodic.register("trust.leaked_secrets", leaked_secrets.REPORT_EVERY_SECONDS,
                           leaked_secrets.flush)
 

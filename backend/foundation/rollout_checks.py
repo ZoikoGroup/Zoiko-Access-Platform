@@ -20,6 +20,7 @@ import datetime as dt
 import json
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree  # noqa: S405 - the build's own report, never outside input
 
 DRIFT_MAX_AGE_DAYS = 8                 # the check runs weekly, with a day to spare
 
@@ -99,3 +100,26 @@ def canary_problems(report_path: Path | None, envelope_path: Path | None) -> lis
             found.append(f"pause: the canary's {label} was {seen:g}, above the envelope of "
                          f"{limit:g}; investigate capacity before going wider")
     return sorted(found, key=lambda line: not line.startswith("halt:"))
+
+
+def accessibility_problems(junit_path: Path | None) -> list[str]:
+    """H-06 (DEV-764): a release is HELD unless the build's own robot report shows the WCAG 2.2 AA
+    accessibility scan (robot 10) ran, ran at least once and passed every time. A missing or
+    unreadable report, no scan in it, or a skipped, failed or errored scan all hold the release:
+    a scan that did not run is not a pass."""
+    if junit_path is None or not junit_path.is_file():
+        return ["held: no robot report with the accessibility scan for this build (--robot-report)"]
+    try:
+        root = ElementTree.parse(junit_path).getroot()  # noqa: S314
+    except (OSError, ElementTree.ParseError):
+        return ["held: the robot report cannot be read"]
+    scans = [c for c in root.iter("testcase") if "10-accessibility" in (c.get("classname") or "")
+             or "10-accessibility" in (c.get("file") or "")]
+    if not scans:
+        return ["held: the robot report holds no accessibility scan (robot 10)"]
+    bad = [c for c in scans if c.find("failure") is not None or c.find("error") is not None
+           or c.find("skipped") is not None]
+    if bad:
+        return [f"held: {len(bad)} of {len(scans)} accessibility scan(s) failed or did not run"]
+    return []
+

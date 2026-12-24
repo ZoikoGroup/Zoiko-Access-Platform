@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ApiError, setCustomerCountry, setCustomerSignUp } from "../api";
+import { ApiError, setCustomerCountry, setCustomerSignUp, setSsoOutage } from "../api";
 import type { TenantRow } from "../types";
 import { Card, Pill } from "../ui";
 import { Suspensions } from "./Suspensions";
@@ -30,6 +30,27 @@ export function Settings({ tenants, canWrite, onChanged }: {
     try {
       await setCustomerCountry(c.id, code);
       setDone(code ? t("plat.settings.nameCountryIsNow", { name: c.name, code }) : t("plat.settings.nameCountryCleared", { name: c.name }));
+      await onChanged();
+    } catch (e) { setError(friendly(e)); }
+    finally { setBusy(false); }
+  }
+
+  const [outage, setOutage] = useState<Record<string, { minutes: string; reason: string }>>({});
+  async function openOutage(c: TenantRow) {
+    const f = outage[c.id] ?? { minutes: "60", reason: "" };
+    setBusy(true); setError(""); setDone("");
+    try {
+      await setSsoOutage(c.id, { minutes: Number(f.minutes), reason: f.reason });
+      setDone(t("plat.settings.outageOpened", { name: c.name }));
+      await onChanged();
+    } catch (e) { setError(friendly(e)); }
+    finally { setBusy(false); }
+  }
+  async function endOutage(c: TenantRow) {
+    setBusy(true); setError(""); setDone("");
+    try {
+      await setSsoOutage(c.id, { end: true });
+      setDone(t("plat.settings.outageEnded", { name: c.name }));
       await onChanged();
     } catch (e) { setError(friendly(e)); }
     finally { setBusy(false); }
@@ -101,6 +122,29 @@ export function Settings({ tenants, canWrite, onChanged }: {
               </div>
             </div>
           ))}
+        </Card>
+        <Card title={t("plat.settings.outageTitle")} sub={t("plat.settings.outageSub")}>
+          {customers.filter((c) => c.staff_sso_required).length === 0 ? <div className="empty">{t("plat.settings.outageNone")}</div> : customers.filter((c) => c.staff_sso_required).map((row) => {
+            const open = !!row.sso_outage_until && new Date(row.sso_outage_until) > new Date();
+            const f = outage[row.id] ?? { minutes: "60", reason: "" };
+            return (
+              <div key={row.id} className="appt">
+                <div className="info">
+                  <b>{row.name} <Pill kind={open ? "warn" : "ok"}>{open ? t("plat.settings.outageOpenPill") : t("plat.settings.outageClosedPill")}</Pill></b>
+                  {open && <span className="sub">{t("plat.settings.outageUntil", { time: new Date(row.sso_outage_until as string).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) })}</span>}
+                  {canWrite && (open
+                    ? <span><button className="btn ghost" disabled={busy} onClick={() => void endOutage(row)}>{t("plat.settings.outageEnd")}</button></span>
+                    : <span className="form-row">
+                        <input aria-label={t("plat.settings.outageMinutesFor", { name: row.name })} type="number" min={1} max={240} value={f.minutes} style={{ width: 90 }}
+                          onChange={(e) => setOutage({ ...outage, [row.id]: { ...f, minutes: e.target.value } })} />
+                        <input aria-label={t("plat.settings.outageReasonFor", { name: row.name })} maxLength={300} value={f.reason} placeholder={t("plat.settings.outageReasonHint")}
+                          onChange={(e) => setOutage({ ...outage, [row.id]: { ...f, reason: e.target.value } })} />
+                        <button className="btn" disabled={busy || f.reason.trim().length < 10} onClick={() => void openOutage(row)}>{t("plat.settings.outageOpen")}</button>
+                      </span>)}
+                </div>
+              </div>
+            );
+          })}
         </Card>
         <Suspensions tenants={tenants} canWrite={canWrite} onChanged={onChanged} />
       </div>

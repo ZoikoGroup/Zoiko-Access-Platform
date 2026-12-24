@@ -149,3 +149,48 @@ def test_the_drift_script_writes_a_report_the_gate_reads(tmp_path):
     done = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)  # noqa: S603
     assert done.returncode == 0 and json.loads(out.read_text())["result"] == "differs"
     assert checks.drift_problems(out, dt.datetime.now(dt.timezone.utc))[0].startswith("held:")
+
+
+# ---- H-06: the accessibility scan must be in the build's robot report (DEV-764) ----------------
+def _junit(tmp_path, *cases):
+    p = tmp_path / "junit.xml"
+    p.write_text('<testsuites><testsuite>' + "".join(cases) + "</testsuite></testsuites>")
+    return p
+
+
+def _scan(inner="", cls="10-accessibility.spec.ts"):
+    return f'<testcase name="a" classname="{cls}">{inner}</testcase>'
+
+
+def test_a_passing_scan_lets_the_release_through(tmp_path):
+    assert checks.accessibility_problems(_junit(tmp_path, _scan(), _scan())) == []
+
+
+def test_no_report_no_scan_or_a_bad_scan_holds_the_release(tmp_path):
+    assert checks.accessibility_problems(None)[0].startswith("held:")
+    assert checks.accessibility_problems(tmp_path / "none.xml")[0].startswith("held:")
+    assert "holds no accessibility scan" in checks.accessibility_problems(
+        _junit(tmp_path, _scan(cls="11-other.spec.ts")))[0]
+    for inner in ('<failure message="x"/>', "<skipped/>", '<error message="x"/>'):
+        assert "failed or did not run" in checks.accessibility_problems(
+            _junit(tmp_path, _scan(), _scan(inner)))[0]
+    bad = tmp_path / "bad.xml"
+    bad.write_text("not xml")
+    assert "cannot be read" in checks.accessibility_problems(bad)[0]
+
+
+def test_the_gate_script_asks_for_the_report_with_an_image_and_ci_passes_it():
+    root = Path(__file__).resolve().parents[2]
+    assert "--robot-report" in (root / "scripts" / "release_gate.py").read_text()
+    assert "--robot-report robot-report/junit.xml" in (
+        root / ".github" / "workflows" / "ci.yml").read_text()
+
+
+# ---- A-07: a difference opens one ticket (DEV-764) ---------------------------------------------
+def test_the_drift_workflow_opens_one_ticket_and_comments_on_a_later_difference():
+    root = Path(__file__).resolve().parents[2]
+    text = (root / ".github" / "workflows" / "drift.yml").read_text()
+    assert "issues: write" in text and "labels: 'drift'" in text
+    assert "if (code !== '2') { return; }" in text          # only a real difference
+    assert "createComment" in text and "issues.create" in text
+    assert "10-release-gate-failed.md" in text

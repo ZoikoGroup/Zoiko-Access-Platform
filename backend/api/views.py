@@ -18,7 +18,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from foundation import fhir, metrics, pagination, synthetic
+from foundation import fhir, key_outage, metrics, pagination, synthetic
 from foundation.cell_context import bind_context, require_context, tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.idempotency import IdempotentOutcome
@@ -2367,6 +2367,8 @@ def platform_overview(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                     "status": t["status"],
                     "self_registration": t["self_registration"] == "true",
                     "country": t["country"],
+                    "staff_sso_required": t["staff_sso_required"] == "true",
+                    "sso_outage_until": t["sso_outage_until"],
                     "capabilities": caps,
                     "created_at": t["created_at"],
                     "counts": trust.counts(),
@@ -2402,6 +2404,7 @@ def platform_overview(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
             "pack_gating": gating_mode(),
             "outbox": backlog_stats(),
             "mail": mail_stats(),
+            "key_service": key_outage.status(),
             "work": platform_work,
             "tenants": rows,
         }
@@ -2457,6 +2460,118 @@ def texts_health() -> dict[str, Any]:
     from foundation.texts import circuit_state
 
     return circuit_state()
+
+
+def _restore_gap_reply(plan: dict[str, Any]) -> HttpResponse:
+    import datetime as dt
+
+    from django.conf import settings as django_settings
+
+    from foundation import recovery_plan
+
+    try:
+        asked = dt.datetime.fromisoformat(str(plan["asked_for"]).replace("Z", "+00:00"))
+        reach = dt.datetime.fromisoformat(str(plan["logs_reach"]).replace("Z", "+00:00"))
+        if asked.tzinfo is None or reach.tzinfo is None:
+            raise ValueError
+    except (KeyError, ValueError):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["asked_for", "logs_reach"]) from None
+    objective = int(getattr(django_settings, "ZOIKO_RPO_SECONDS", 300))
+    return JsonResponse({"restore": recovery_plan.restore_gap(asked, reach, objective)})
+
+
+@endpoint("POST")
+def platform_recovery_check(
+    request: HttpRequest, auth: trust.Authenticated
+) -> HttpResponse:
+    """A dry run: would this failover be allowed, or vetoed (GHE-18 A-08, D-04, D-05; GHE-12
+    WF-T52, DEV-755). Changes nothing; the verdict is audited so a veto leaves a record."""
+    from django.conf import settings as django_settings
+
+    from foundation import recovery_plan, residency
+
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    plan = json_body(request)
+    if "asked_for" in plan:                          # D-03: how far did a restore fall short?
+        return _restore_gap_reply(plan)
+    source = str(plan.get("source_country") or "").strip().upper()
+
+    def corridor_open(src: str, dst: str) -> bool:
+        return jurisdiction.transfers.authorized(src, dst, "disaster_recovery")
+
+    vendors = frozenset(v.strip().lower() for v in str(
+        getattr(django_settings, "ZOIKO_DR_VENDORS", "")).split(",") if v.strip())
+    with tenant_transaction():
+        verdict = recovery_plan.failover_verdict(
+            plan, allowed=residency.allowed, corridor_open=corridor_open,
+            source_policy=residency.countries() if source else frozenset(), vendors=vendors)
+        evidence.record(
+            actor_ref=auth.actor_public_id, action="recovery.failover_checked",
+            object_type="failover_plan", object_ref=auth.actor_public_id,
+            outcome=(evidence.AuditOutcome.ALLOWED if verdict["allowed"]
+                     else evidence.AuditOutcome.DENIED),
+            reason_code=(verdict["vetoes"] or ["allowed"])[0])
+    return JsonResponse({"verdict": verdict, "vetoes_known": list(recovery_plan.VETOES)})
+
+
+@endpoint("GET")
+def platform_telemetry_filter(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """What the telemetry export filter allows and what it has refused since this process started
+    (GHE-18 A-03, DEV-754). Kinds and counts only: never a value, a label name or a source."""
+    from foundation import telemetry_export
+
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    refused = telemetry_export.refused_since_start()
+    return JsonResponse({
+        "allowed_labels": sorted(telemetry_export.ALLOWED_LABELS),
+        "max_characters": telemetry_export.MAX_VALUE, "max_words": telemetry_export.MAX_WORDS,
+        "refused": [{"kind": k, "count": refused.get(k, 0)} for k in telemetry_export.KINDS],
+        "refused_total": sum(refused.values()),
+    })
+
+
+@endpoint("GET")
+def platform_control_plane(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Whether this cell is running without the global control plane (GHE-04 AT-18, DEV-757):
+    in that mode it grants nothing new and keeps what it has."""
+    from foundation import control_plane
+
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    return JsonResponse(control_plane.status())
+
+
+@endpoint("GET")
+def platform_aggregates(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Totals across every customer, split by country, with small groups hidden (GHE-18 E-09,
+    DEV-763). Counts only: never a name, a person, or a trace; a group of fewer than five is
+    hidden, and so is anything that would let it be worked out."""
+    from foundation import small_numbers
+
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    measures = ("customers", "patients", "bookings_requested", "bookings_confirmed")
+    by_country: dict[str, dict[str, int]] = {m: {} for m in measures}
+    with tenant_transaction():
+        tenants = [t for t in trust.list_tenants() if t["type"] != "platform"]
+    for t in tenants:
+        place = t["country"] or "not set"
+        with tenant_transaction(trust.context_for(t["public_id"])):
+            counts, booked = trust.counts(), scheduling.booking_counts()
+        for m, n in (("customers", 1), ("patients", counts["patients"]),
+                     ("bookings_requested", booked["requested"]),
+                     ("bookings_confirmed", booked["confirmed"])):
+            by_country[m][place] = by_country[m].get(place, 0) + n
+    places = sorted({p for m in measures for p in by_country[m]})
+    out = []
+    for m in measures:
+        full = {p: by_country[m].get(p, 0) for p in places}
+        shown, total = small_numbers.protect(full)
+        out.append({"measure": m, "total": total, "groups": [
+            {"country": p, "count": shown[p]} for p in places]})
+    return JsonResponse({"minimum_group": small_numbers.K, "measures": out})
 
 
 @endpoint("GET")
@@ -3895,6 +4010,27 @@ def platform_customer_country(
         platform_organization_public_id=org,
         decision=decision,
     )
+    return JsonResponse({"customer": made})
+
+
+@endpoint("POST")
+def platform_customer_sso_outage(
+    request: HttpRequest, auth: trust.Authenticated, customer_id: str
+) -> HttpResponse:
+    """Support opens (`{"minutes", "reason"}`) or ends (`{"end": true}`) the staff password form for
+    a customer whose outside identity provider is down (GHE-06 AT-38, DEV-761)."""
+    org = _platform_only(auth)
+    body = json_body(request)
+    decision = _authorize(auth, "write:platform", organization_public_id=org)
+    if body.get("end") is True:
+        made = trust.end_sso_outage(
+            customer_public_id=customer_id, actor_public_id=auth.actor_public_id,
+            platform_organization_public_id=org, decision=decision)
+    else:
+        made = trust.declare_sso_outage(
+            customer_public_id=customer_id, minutes=body.get("minutes"), reason=body.get("reason"),
+            actor_public_id=auth.actor_public_id, platform_organization_public_id=org,
+            decision=decision)
     return JsonResponse({"customer": made})
 
 

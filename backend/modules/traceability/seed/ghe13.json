@@ -124,8 +124,8 @@
   "req_id": "T-16",
   "group": "Authentication and authorization",
   "title": "Cross-border API request is denied without explicit GHE-04/05 transfer authority.",
-  "status": "partly",
-  "evidence": "No outgoing destination outside the allowed countries (test_residency.py). There is no cross-border transfer authority to record, because no transfer is allowed."
+  "status": "met",
+  "evidence": "An outgoing address in a country patient data may not normally go to is approved only over an open transfer corridor (both countries approved, platform/transfers), and is checked again before every send, so ending the corridor stops the next send; refused sends are audited (test_transfer_corridors.py, test_egress.py, test_residency.py). Corridors cover partner messages only so far; other flows still stay in the allowed countries."
  },
  {
   "source": "GHE-13",
@@ -292,8 +292,8 @@
   "req_id": "T-37",
   "group": "Idempotency and consistency",
   "title": "Out-of-order old event never regresses source version or overrides clinical correction.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: a late event cannot move a workflow backwards. There are no source versions or corrections."
+  "status": "met",
+  "evidence": "test_orchestration.py: a late event cannot move a workflow backwards. A partner's workflow message may also carry a source version that only goes up in its own system: the workflow keeps the newest one used, a message naming an older or the same version is held with the reason and changes nothing, and once versions are named a message without one is held too (test_source_versions.py, DEV-746). A person's clinical correction is never undone: a partner can only move a workflow forward one state, never into a review, handoff or closing. Staff see the held message and why on the Integrations page."
  },
  {
   "source": "GHE-13",
@@ -397,7 +397,7 @@
   "group": "Observability, incident and offboarding",
   "title": "Global logs, support tickets and metric labels reveal no patient identifiers or clinical data.",
   "status": "partly",
-  "evidence": "test_metrics.py: metric labels are route patterns only. Logs record error type and place, never messages. Support tickets do not exist."
+  "evidence": "Metric labels are route patterns only (test_metrics.py), logs have secrets and clinical values replaced (test_log_redaction.py), and anything leaving as telemetry passes a filter that refuses identifiers, emails, phone numbers, NHS numbers, secrets and free text (test_telemetry_export.py). Support tickets do not exist, so that part cannot be tested."
  },
  {
   "source": "GHE-13",

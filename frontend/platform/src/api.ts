@@ -9,7 +9,7 @@ import { friendlyPasswordError } from "@shared/ChangePassword";
 import type { Health, Overview } from "./types";
 
 export class ApiError extends Error {
-  constructor(message: string, readonly code?: string) {
+  constructor(message: string, readonly code?: string, readonly fields?: string[]) {
     super(message);
   }
 }
@@ -114,7 +114,7 @@ async function v1<T>(path: string, init: RequestInit = {}, retried = false): Pro
       return v1<T>(path, init, true);
     }
     if (needsSetUp(res.status, sent)) throw new ApiError(SET_UP_FIRST, "STEP_UP_REQUIRED");
-    throw new ApiError(readOnlyMessage(res.status, body) ?? (isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`), body.code);
+    throw new ApiError(readOnlyMessage(res.status, body) ?? (isNotSwitchedOn(body.code) ? NOT_SWITCHED_ON : body.title ?? `Request failed (${res.status})`), body.code, sent.fields);
   }
   return body;
 }
@@ -162,6 +162,12 @@ export const setCustomerSignUp = (customerId: string, enabled: boolean) =>
   v1<{ customer: { id: string; name: string; self_registration: boolean } }>(
     `platform/customers/${encodeURIComponent(customerId)}/sign-up`,
     { method: "POST", body: JSON.stringify({ enabled }) });
+
+/** Support opens the staff password form while a customer's identity provider is down, or ends it (AT-38, DEV-761). */
+export const setSsoOutage = (customerId: string, change: { minutes: number; reason: string } | { end: true }) =>
+  v1<{ customer: { id: string; name: string; until: string } }>(
+    `platform/customers/${encodeURIComponent(customerId)}/sso-outage`,
+    { method: "POST", body: JSON.stringify(change) });
 
 /** Support records the country a customer operates in (an ISO code, or "" to clear it). */
 export const setCustomerCountry = (customerId: string, country: string) =>
@@ -764,7 +770,7 @@ export interface SupportAccessRow {
   id: string; requester: string; ticket: string; reason: string; scopes: string[]; minutes: number;
   state: "requested" | "lapsed" | "active" | "expired" | "refused" | "ended";
   asked_at: string; decided_by: string; decided_at: string | null; ends_at: string | null;
-  ended_by: string; ended_at: string | null; uses: number; last_used_at: string | null;
+  ended_by: string; ended_at: string | null; uses: number; last_used_at: string | null; working_from?: string;
   customer: { id: string; name: string };
 }
 export interface SupportAccessData {
@@ -776,7 +782,7 @@ export interface SupportAccessData {
 /** The plain-words message for a refused support-access call. */
 function supportError(e: unknown): Error {
   const err = e as { code?: string } | null;
-  if (err?.code === "POLICY_DENIED") return new Error("Not allowed: support access needs the support role and two-step sign-in on (My account). A look also needs the grant to be active and to include that view.");
+  if (err?.code === "POLICY_DENIED") return new Error("Not allowed: support access needs the support role and two-step sign-in on (My account). A look also needs the grant to be active and to include that view. If you work from another country, that country also needs an open transfer corridor.");
   if (err?.code === "CONFLICT_VERSION") return new Error("You already have an open request or grant at this customer, or it has already ended.");
   if (err?.code === "VALIDATION_FAILED") return new Error("Check the request: a ticket number, a reason of at least 10 characters, at least one view and a length.");
   return e instanceof Error ? e : new Error("That did not work");
@@ -785,7 +791,7 @@ async function supportCall<T>(run: () => Promise<T>): Promise<T> {
   try { return await run(); } catch (e) { throw supportError(e); }
 }
 export const getSupportAccess = () => supportCall(() => v1<SupportAccessData>("platform/support-access"));
-export const askSupportAccess = (body: { customer: string; ticket: string; reason: string; scopes: string[]; minutes: number }) =>
+export const askSupportAccess = (body: { customer: string; ticket: string; reason: string; scopes: string[]; minutes: number; working_from?: string }) =>
   supportCall(() => v1<{ access: SupportAccessRow }>("platform/support-access", { method: "POST", body: JSON.stringify(body) }));
 export const endSupportAccess = (customer: string, id: string) =>
   supportCall(() => v1<{ access: SupportAccessRow }>(`platform/support-access/${encodeURIComponent(customer)}/${encodeURIComponent(id)}/end`, { method: "POST", body: "{}" }));
@@ -829,8 +835,8 @@ export interface EgressData {
 export const getEgress = () => v1<EgressData>("platform/egress");
 export const proposeEgress = (customer: string, host: string, purpose: string) =>
   v1<{ state: string }>("platform/egress", { method: "POST", body: JSON.stringify({ customer, host, purpose }) });
-export const decideEgress = (id: string, step: "approve" | "refuse" | "revoke", reason: string) =>
-  v1<{ permit: EgressPermit }>(`platform/egress/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify({ reason }) });
+export const decideEgress = (id: string, step: "approve" | "refuse" | "revoke", reason: string, dataCountry = "GB") =>
+  v1<{ permit: EgressPermit }>(`platform/egress/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify({ reason, data_country: dataCountry }) });
 
 // ------------------------------------------------------------------ message templates (DEV-386)
 export interface MessageTemplate {
@@ -891,3 +897,47 @@ export const proposeEscalation = (wait_hours: number, basis: string) =>
   v1<{ protocol: EscalationProtocolRow }>("platform/escalation-protocols", { method: "POST", body: JSON.stringify({ wait_hours, basis }) });
 export const decideEscalation = (id: string, decision: "approve" | "reject", reason = "") =>
   v1<{ protocol: EscalationProtocolRow }>(`platform/escalation-protocols/${encodeURIComponent(id)}/${decision}`, { method: "POST", body: JSON.stringify({ reason }) });
+
+// Moving patient data between two countries: each country approves on its own (AT-23, DEV-751).
+export interface TransferCorridor {
+  public_id: string; source_country: string; receiving_country: string; purpose: string;
+  state: "requested" | "approved" | "refused" | "revoked"; requested_by: string | null; reason: string;
+  source_approved_by: string | null; receiving_approved_by: string | null; created_at: string;
+}
+export interface TransferData { corridors: TransferCorridor[]; purposes: string[]; can_write: boolean; can_attest: boolean }
+export const getTransfers = () => v1<TransferData>("platform/transfers");
+export const askTransfer = (body: { source: string; receiving: string; purpose: string; reason: string }) =>
+  v1<{ corridor: TransferCorridor }>("platform/transfers", { method: "POST", body: JSON.stringify(body) });
+export const stepTransfer = (id: string, step: "approve-source" | "approve-receiving" | "end", reason = "") =>
+  v1<{ corridor: TransferCorridor }>(`platform/transfers/${encodeURIComponent(id)}/${step}`, { method: "POST", body: JSON.stringify({ reason }) });
+
+// What the telemetry export filter allows and has refused (A-03, DEV-754): kinds and counts only.
+export interface TelemetryFilterData {
+  allowed_labels: string[]; max_characters: number; max_words: number;
+  refused: { kind: string; count: number }[]; refused_total: number;
+}
+export const getTelemetryFilter = () => v1<TelemetryFilterData>("platform/telemetry-filter");
+
+// Totals across every customer with small groups hidden (E-09, DEV-763): counts only.
+export interface AggregatesData {
+  minimum_group: number;
+  measures: { measure: string; total: number | null; groups: { country: string; count: number | null }[] }[];
+}
+export const getAggregates = () => v1<AggregatesData>("platform/aggregates");
+
+// Whether the cell is running without the global control plane (AT-18, DEV-757).
+export interface ControlPlaneState { lost: boolean; mode: string; refused: { kind: string; label: string }[]; still_works: string[] }
+export const getControlPlane = () => v1<ControlPlaneState>("platform/control-plane");
+
+// A dry-run check of a proposed failover or restore (A-08, D-03, D-04, D-05; DEV-755).
+export interface FailoverPlan {
+  source_country: string; target_country: string; target_policy: string[]; vendor: string;
+  witnesses_total: number; witnesses_down: number; old_primary_fenced: boolean;
+  fence_epoch: number; last_fence_epoch: number;
+}
+export interface FailoverVerdict { allowed: boolean; vetoes: string[]; continuity: boolean }
+export interface RestoreGap { restored_to: string; gap_seconds: number; objective_seconds: number; within_objective: boolean }
+export const checkFailover = (plan: FailoverPlan) =>
+  v1<{ verdict: FailoverVerdict }>("platform/recovery-check", { method: "POST", body: JSON.stringify(plan) });
+export const checkRestore = (asked_for: string, logs_reach: string) =>
+  v1<{ restore: RestoreGap }>("platform/recovery-check", { method: "POST", body: JSON.stringify({ asked_for, logs_reach }) });

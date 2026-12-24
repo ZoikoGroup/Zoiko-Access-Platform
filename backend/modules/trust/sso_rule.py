@@ -42,9 +42,17 @@ def enforced(tenant: Tenant) -> bool:
     return bool(tenant.staff_sso_required) and bool(providers())
 
 
+def outage_open(tenant: Tenant, now: Any = None) -> bool:
+    """Has Zoiko support opened the password form while the provider is down (AT-38, DEV-761)?"""
+    from foundation.timeutil import utc_now  # noqa: PLC0415
+
+    until = tenant.sso_outage_until
+    return until is not None and until > (now or utc_now())
+
+
 def refuses_password(tenant: Tenant, actor: Actor) -> bool:
     """Must this login use an outside provider instead of its password?"""
-    return enforced(tenant) and _is_staff(actor.actor_type)
+    return enforced(tenant) and _is_staff(actor.actor_type) and not outage_open(tenant)
 
 
 def _patient_types() -> tuple[str, ...]:
@@ -144,6 +152,8 @@ def status(actor_public_id: str) -> dict[str, Any]:
     tenant = _tenant()
     return {
         "required": bool(tenant.staff_sso_required),
+        "outage_until": tenant.sso_outage_until.isoformat() if outage_open(tenant) and (
+            tenant.sso_outage_until) else "",
         "enforced": enforced(tenant),
         "providers_offered": len(providers()),
         "mine_linked": has_active_link(actor_public_id),

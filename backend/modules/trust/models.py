@@ -59,6 +59,11 @@ class Tenant(models.Model):
     # The email domains staff organization sign-ins must come from (GHE-06 AT-06, DEV-674); a
     # Google account must also belong to one of them as a Workspace. Empty: any, as before.
     staff_sso_domains = models.JSONField(default=list, blank=True)
+    # GHE-06 AT-38 (DEV-761): while the outside identity provider is down, Zoiko support may open
+    # the password form to this customer's staff until this moment (at most four hours). Empty:
+    # not open. Declared by support with a reason, audited in both chains, an incident opens.
+    sso_outage_until = models.DateTimeField(null=True, blank=True)
+    sso_outage_reason = models.CharField(max_length=300, blank=True, default="", db_default="")
     created_at = models.DateTimeField(default=utc_now, editable=False)
 
     class Meta:
@@ -1006,6 +1011,8 @@ class SupportAccess(CellScopedModel):
     ended_at = models.DateTimeField(null=True, blank=True)
     uses = models.PositiveIntegerField(default=0)
     last_used_at = models.DateTimeField(null=True, blank=True)
+    # AT-29 (DEV-752): the country support works from. Empty means the customer's own country.
+    working_from = models.CharField(max_length=2, blank=True, default="", db_default="")
 
     class Meta(CellScopedModel.Meta):
         indexes = [models.Index(fields=["cell_id", "tenant_id"], name="supportaccess_scope_idx")]
