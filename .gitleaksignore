@@ -37,3 +37,5 @@ f5dad9671a9314378adcad71bad29af0a990f656:backend/tests/test_release_check.py:gen
 693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:jwt:87
 # maruthi branch, 19 Dec 2026: fake API_KEY and APP_SECRET values in the secret scanner's own test
 8c1880d74aacb4faeef54a7c397fac899843de6f:backend/tests/test_secret_scan.py:generic-api-key:59
+# venky branch, 24 Dec 2026: a made-up appointment-link token in robot 87 (DEV-898), not a key
+fac1553aadd4e897b5f4dc8d08171432d1486e28:frontend/e2e/tests/87-appointment-link.spec.ts:generic-api-key:9
