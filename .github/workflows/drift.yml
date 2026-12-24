@@ -32,5 +32,16 @@ jobs:
           set +e
           terraform plan -detailed-exitcode -lock=false -input=false
           code=$?
+          echo "$code" > ../../plan-exit-code.txt
           if [ "$code" = "2" ]; then echo "::error::The infrastructure differs from the files. Reconcile it before the next release."; fi
           exit "$code"
+      # B-09 (DEV-753): leave a dated record the release gate reads. A difference, or a plan that
+      # could not run, holds the next release until a later check finds the infrastructure the same.
+      - name: Write the drift report
+        if: always()
+        run: python scripts/drift_report.py --exit-code "$(cat plan-exit-code.txt 2>/dev/null || echo 1)" --out drift-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drift-report
+          path: drift-report.json
