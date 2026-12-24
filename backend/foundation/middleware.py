@@ -17,7 +17,7 @@ from collections.abc import Callable
 
 from django.http import Http404, HttpRequest, HttpResponse
 
-from . import api_versions, cell_context, log_redaction, metrics, read_only, sli
+from . import api_versions, cell_context, log_redaction, metrics, read_only, sli, telemetry_export
 from .errors import ErrorCode, ZoikoError
 from .problem import problem_response
 from .request_context import (
@@ -90,6 +90,7 @@ class RequestIdMiddleware:
             reset_request_id(token)
             # A secret caught in this request's logs becomes a security incident (B-05, DEV-625).
             log_redaction.report_caught()
+            telemetry_export.report_refused()
             # Work refused for another cell is audited locally (AT-22, DEV-635).
             cell_context.report_refused()
         response["X-Request-ID"] = request_id
