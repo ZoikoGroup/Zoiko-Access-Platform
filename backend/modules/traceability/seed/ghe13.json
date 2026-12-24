@@ -68,8 +68,8 @@
   "req_id": "T-09",
   "group": "Authentication and authorization",
   "title": "Interactive OAuth flow enforces PKCE and exact registered redirect URI.",
-  "status": "partly",
-  "evidence": "Single sign-on uses PKCE and a one-time state when Zoiko signs people in through an outside provider (test_sso.py). Zoiko offers no interactive OAuth flow of its own."
+  "status": "met",
+  "evidence": "Single sign-on uses PKCE and a one-time state when Zoiko signs people in through an outside provider (test_sso.py). Zoiko now offers its own interactive OAuth flow for partner apps (DEV-765, test_oauth_partner.py): authorization-code with PKCE S256 only (a plain challenge is refused), a clinic manager approves in the operations app, the redirect address must match one registered for the app exactly (https only, no wildcard), the single-use code lasts 60 seconds, and a code used twice revokes the token it made. The token lasts one hour and carries only the agreed scopes."
  },
  {
   "source": "GHE-13",

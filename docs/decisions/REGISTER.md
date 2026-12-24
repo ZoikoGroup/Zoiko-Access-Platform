@@ -7311,3 +7311,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Choice made:** a scan that did not run counts as a failure, never a pass. The ticket holds no part of the plan, which can show resource names and settings.
 - **Needs attention:** no migration and no screen (pipeline). The ticket step has never run: nothing has been applied to a cloud account, and the workflow needs the repository's Issues feature on. A-07 and H-06 stay partly.
 - **Checked:** `test_rollout_checks.py` (the 4 new cases, as text checks of the workflow files and real parsing of the report).
+
+### DEV-765: partner apps can ask a clinic for access with OAuth and PKCE (T-09)
+
+- **What was found:** the only OAuth in Zoiko was for signing people in through an outside provider. A partner app had no interactive way to be given access except a key handed over by hand.
+- **What:** authorization-code flow for partner apps. A person who manages partners approves in the operations app (`/authorize`); the app swaps the single-use code (60 seconds) and its PKCE verifier at `POST /oauth/token` for a one-hour token. Tokens and codes are kept only as hashes. The public API accepts such a token for the agreed scopes only, never more than the app's own key allows. A clinic registers up to five return addresses per app on the Partners page.
+- **Choice made:** S256 only; return address must match exactly (https only, http on localhost only in development, no wildcard, fragment or login in it); no refresh token (the app asks again each hour); a code used twice revokes the token it made; every failure gives the same answer.
+- **Needs attention:** migration `integration/0020_oauth` (restart needed). T-09 is now met. AT-24 stays partly (no global registry or notification service).
+- **Checked:** `test_oauth_partner.py` (12 cases); browser robot 108 (axe, 320 px).
