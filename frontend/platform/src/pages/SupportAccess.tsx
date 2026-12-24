@@ -73,13 +73,14 @@ function Ask({ data, onAsked }: { data: SupportAccessData; onAsked: () => void }
   const [reason, setReason] = useState("");
   const [scopes, setScopes] = useState<string[]>([]);
   const [minutes, setMinutes] = useState(data.minutes[0] ?? 10);
+  const [workingFrom, setWorkingFrom] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      await askSupportAccess({ customer, ticket: ticket.trim(), reason: reason.trim(), scopes, minutes });
+      await askSupportAccess({ customer, ticket: ticket.trim(), reason: reason.trim(), scopes, minutes, working_from: workingFrom.trim().toUpperCase() });
       setTicket(""); setReason(""); setScopes([]);
       onAsked();
     } catch (err) { setError(err instanceof Error ? err.message : t("common.didNotWork")); }
@@ -108,6 +109,9 @@ function Ask({ data, onAsked }: { data: SupportAccessData; onAsked: () => void }
             </label>
           ))}
         </fieldset>
+        <label>{t("plat.supportAccess.workingFrom")}<input className="field" value={workingFrom} onChange={(e) => setWorkingFrom(e.target.value)} placeholder="GB" maxLength={2} aria-describedby="working-from-hint" />
+          <small id="working-from-hint" style={{ display: "block" }}>{t("plat.supportAccess.workingFromHint")}</small>
+        </label>
         <label>{t("plat.supportAccess.forHowLong")}<select className="field" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
             {data.minutes.map((m) => <option key={m} value={m}>{m} minutes</option>)}
           </select>

@@ -242,6 +242,9 @@ class EgressPermit(CellScopedModel):
     decided_by_ref = models.CharField(max_length=22, blank=True, default="")
     decided_at = models.DateTimeField(null=True, blank=True)
     reason = models.CharField(max_length=300, blank=True, default="")
+    # AT-23 (DEV-752): where the destination keeps the data, as named when it was approved. Empty
+    # for a permit approved before this was recorded (those were all in an allowed country).
+    data_country = models.CharField(max_length=2, blank=True, default="", db_default="")
 
     class Meta(CellScopedModel.Meta):
         constraints = [
