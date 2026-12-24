@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getIncomingPage, getOrderSystem, getRequestHistory, incomingStep, setOrderSystem, type OrderSystem } from "../api";
+import { ApiError, getIncomingPage, getOrderSystem, getRequestHistory, incomingStep, setOrderSystem, type OrderSystem } from "../api";
 import { ValuesEditor, toValues, type ValueRow } from "./ResultValues";
 import { ReportPdf } from "./ReportPdf";
 import { StepHistory } from "@shared/StepHistory";
@@ -182,13 +182,20 @@ function RequestsInner({ tasks, onChanged }: { tasks: boolean; onChanged: () => 
 export function OrderSystemCard() {
   const [data, setData] = useState<OrderSystem | null>(null);
   const [error, setError] = useState("");
-  const load = () => getOrderSystem().then(setData).catch((e: unknown) => setError(e instanceof Error ? e.message : t("common.couldNotLoad")));
+  // A role that may not see the partner's settings (a home-care partner, R09) gets no card at all,
+  // rather than a refusal on the first screen it opens.
+  const [hidden, setHidden] = useState(false);
+  const load = () => getOrderSystem().then(setData).catch((e: unknown) => {
+    if (e instanceof ApiError && e.code === "POLICY_DENIED") setHidden(true);
+    else setError(e instanceof Error ? e.message : t("common.couldNotLoad"));
+  });
   useEffect(() => { void load(); }, []);
   async function choose(system: string) {
     setError("");
     try { setData(await setOrderSystem(system)); }
     catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
   }
+  if (hidden) return null;
   return (
     <div className="card" style={{ marginBottom: 12 }}>
       <label>{t("part.req.receiveIn")}{" "}
