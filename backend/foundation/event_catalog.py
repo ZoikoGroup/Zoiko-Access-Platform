@@ -83,6 +83,9 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "claim.consent_needed.v1": ("claim", ("claim_ref", "person_ref"), ()),
     "exchange.consent_needed.v1": ("exchange_request", ("request_ref", "person_ref", "kind"), ()),
     "exchange.reviewed.v1": ("exchange_request", ("request_ref", "person_ref", "kind"), ()),
+    # DEV-810: a follow-up the doctor asked for is near and not booked: remind the patient.
+    # Only the patient and the clinic: a note's id never leaves the cell.
+    "note.follow_up_due.v1": ("person", ("person_ref", "organization_ref"), ()),
     # GHE-16 TC39 (DEV-449): a patient must be contacted another way, and someone did.
     "comms.contact_needed.v1": ("contact_fallback", ("fallback_ref", "organization_ref"), ()),
     "comms.contact_done.v1": ("contact_fallback", ("fallback_ref", "actor_ref"), ()),
@@ -90,6 +93,10 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
                                       ("notice_ref", "person_ref", "notice", "kind"), ()),
     "integration.partner_workflow.v1": ("inbound_event", ("message_ref", "kind"), ()),
     "workflow.changed.v1": ("workflow", ("instance_ref", "kind", "state", "overlay"), ()),
+    # DEV-827 (WF-T27): a workflow a partner's key acted on was cancelled; sent only to that
+    # partner's own webhook addresses (receiver kind "partner").
+    "partner_workflow.cancelled.v1": ("workflow", ("instance_ref", "partner_client_ref", "state"),
+                                      ()),
     "access.denied.v1": ("access_decision", ("operation", "purpose", "reason"), ()),
     # Possible duplicate patients (DEV-180) and merging them (DEV-365). Published since DEV-180 but
     # missed by the catalogue (the type is built with an f-string); listed now.

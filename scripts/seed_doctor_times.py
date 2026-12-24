@@ -16,6 +16,10 @@ import urllib.request
 
 DEV = "http://127.0.0.1:8000/dev/api/"
 API = "http://127.0.0.1:8000/api/v1/"
+
+from seed_guard import local_only  # DEV-834: local backends only
+
+local_only(DEV, API)
 PASSWORD = "demo@123"
 PLAN = (
     # organization, doctor login, receptionist login, create the doctor here?

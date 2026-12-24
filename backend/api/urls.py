@@ -185,6 +185,7 @@ urlpatterns = [
     path("messages/threads/<str:thread_id>/draft-reply", views.message_draft_reply),
     path("messages/attachments/<str:attachment_id>", views.message_attachment),
     path("messages/threads/<str:thread_id>/close", views.message_close),
+    path("messages/threads/<str:thread_id>/evidence", views.message_evidence),   # TC53
     path("family", views.family_members),
     path("family/<str:grant_id>/withdraw", views.family_withdraw),
     path("staff/family-requests", views.staff_family_requests),
@@ -219,6 +220,8 @@ urlpatterns = [
     path("referrals/<str:referral_id>/stages", views.referral_stages),
     path("clinician/referral-inbox", views.clinician_referral_inbox),
     path("staff/referral-inbox", views.staff_referral_inbox),
+    path("staff/follow-ups", views.staff_follow_ups),                       # DEV-809
+    path("staff/follow-ups/<str:note_id>/close", views.staff_follow_up_close),
     path("rights", views.rights_requests),
     path("rights/<str:case_id>/withdraw", views.rights_withdraw),
     path("staff/rights", views.staff_rights),
@@ -443,6 +446,7 @@ urlpatterns = [
     path("notifications/<str:notification_id>/read", views.notification_read),
     path("bookings", views.bookings),
     path("bookings/<str:booking_id>/confirm", views.booking_confirm),
+    path("bookings/<str:booking_id>/doctor", views.booking_doctor),
     path("bookings/<str:booking_id>/cancel", views.booking_cancel),
     path("bookings/<str:booking_id>/keep", views.booking_keep),
     path("bookings/<str:booking_id>/history", views.booking_history),
@@ -472,6 +476,7 @@ urlpatterns = [
     path("billing/invoices/<str:invoice_id>/payments", views.my_invoice_payments),
     path("billing/payments/<str:payment_id>/refresh", views.my_payment_refresh),
     path("staff/billing/payments", views.staff_billing_payments),
+    path("staff/billing/payments-to-reconcile", views.staff_billing_payments_to_reconcile),
     path("staff/billing/ledger", ledger.staff_ledger),                     # DEV-572
     path("staff/billing/ledger/journal", ledger.staff_ledger_journal),
     path("staff/billing/ledger/apply", ledger.staff_ledger_apply),

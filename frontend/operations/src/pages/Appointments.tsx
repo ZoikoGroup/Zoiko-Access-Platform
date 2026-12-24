@@ -3,9 +3,10 @@ import { t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { BookingHistory } from "@shared/BookingHistory";
 import { CLINIC_REASONS, reasonText } from "@shared/cancelReasons";
-import { askProvider, cancelBooking, confirmBooking, getBookingHistory, getBookingSystem, listBookings, listFreeTimes, markAttendance, rescheduleBooking, type Staff } from "../api";
+import { askProvider, assignDoctor, cancelBooking, confirmBooking, getProviders, getBookingHistory, getBookingSystem, listBookings, listFreeTimes, markAttendance, rescheduleBooking, type Staff } from "../api";
 import type { BookingRow, FreeTime } from "../types";
 import { BookingStage } from "./BookingStage";
+import { FollowUps } from "./FollowUps";
 import { Card, Patient, Pill, Table, shortId, type PillKind } from "../ui";
 
 const STATUS: Record<BookingRow["status"], { textKey: MessageKey; kind: PillKind }> = {
@@ -52,6 +53,14 @@ export function Appointments({ staff, windDown = false }: { staff: Staff | null;
     }).catch(() => { setPartner(""); setPartnerDown(false); setOffReason(""); });
   }, [staff]);
   const handConfirm = !partner || partnerDown;
+
+  // DEV-803: the clinic's doctors, so reception can choose or change a booking's doctor.
+  const [doctors, setDoctors] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (!staff) return;
+    getProviders().then((p) => setDoctors(p.providers.map((d) => ({ id: d.id, name: d.name }))))
+      .catch(() => setDoctors([]));
+  }, [staff]);
 
   useEffect(() => {
     setRows(null);
@@ -159,12 +168,17 @@ export function Appointments({ staff, windDown = false }: { staff: Staff | null;
         </div>
       )}
       <div className="grid">
+        {staff && <FollowUps />}
         <Card title={t(shown.length === 1 ? "ops.appts.bookingCountOne" : "ops.appts.bookingCountMany", { count: shown.length })}>
           {rows === null ? <div className="empty">{t("common.loading")}</div> : (
             <Table headers={[t("ops.appts.colWhen"), t("ops.services.colService"), t("ops.appts.colLocation"), t("ops.lists.colPatient"), t("ops.services.colStatus"), t("ops.services.colActions")]}
               empty={t("ops.appts.empty")}
               rows={shown.map((b) => [
-                when(b.local_start, b.local_zone), b.service.name, b.location.name,
+                when(b.local_start, b.local_zone),
+                <span key="svc">{b.service.name}{b.follow_up_note && <> <Pill kind="info">{t("appts.followUp")}</Pill></>}
+                  <small style={{ display: "block" }}>{b.provider ? t("ops.appts.withDoctor", { name: b.provider.name || shortId(b.provider.id) })
+                    : b.status !== "cancelled" ? <Pill kind="warn">{t("ops.appts.noDoctor")}</Pill> : null}</small></span>,
+                b.location.name,
                 <span key="p"><Patient name={b.patient_name} id={b.person} />
                   {b.interpreter && (  /* TC39, DEV-620: someone must book the interpreter */
                     <small style={{ display: "block" }}><Pill kind="warn">{b.interpreter.language
@@ -197,6 +211,13 @@ export function Appointments({ staff, windDown = false }: { staff: Staff | null;
                           onClick={() => void run(b.id, (id) => markAttendance(id, "no_show"))}>{t("ops.appts.didNotCome")}</button>
                       )}{" "}
                     </>
+                  )}
+                  {b.status !== "cancelled" && !windDown && b.starts_at > new Date().toISOString() && doctors.length > 0 && (
+                    <><select aria-label={t("ops.appts.chooseDoctorFor", { when: when(b.local_start, b.local_zone) })} disabled={busy === b.id}
+                      value={b.provider?.id ?? ""} onChange={(ev) => { const id = ev.target.value; if (id) void run(b.id, (bid) => assignDoctor(bid, id)); }}>
+                      <option value="">{t("ops.appts.chooseDoctor")}</option>
+                      {doctors.map((d) => <option key={d.id} value={d.id}>{d.name || shortId(d.id)}</option>)}
+                    </select>{" "}</>
                   )}
                   {b.status === "requested" && handConfirm && !windDown && (
                     <button className="btn" disabled={busy === b.id} onClick={() => void run(b.id, confirmBooking)}>{partner ? t("ops.appts.confirmByHand") : t("ops.appts.confirm")}</button>

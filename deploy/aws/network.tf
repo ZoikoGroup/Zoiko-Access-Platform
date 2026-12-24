@@ -141,7 +141,7 @@ resource "aws_vpc_security_group_ingress_rule" "app_from_alb" {
 resource "aws_vpc_security_group_egress_rule" "app_out" {
   security_group_id = aws_security_group.app.id
   # approved: HTTPS to AWS services, SES and the partner addresses the egress list allows
-  cidr_ipv4   = "0.0.0.0/0"
+  cidr_ipv4   = "0.0.0.0/0" # egress-approved: the containers call Stripe, PagerDuty and partner webhooks over HTTPS
   ip_protocol = "tcp"
   from_port   = 443
   to_port     = 443
@@ -194,7 +194,7 @@ resource "aws_vpc_security_group_ingress_rule" "scanner_from_app" {
 resource "aws_vpc_security_group_egress_rule" "scanner_out" {
   security_group_id = aws_security_group.scanner.id
   # approved: it downloads virus definitions over HTTPS, and nothing else leaves it
-  cidr_ipv4   = "0.0.0.0/0"
+  cidr_ipv4   = "0.0.0.0/0" # egress-approved: ClamAV downloads its virus definitions over HTTPS
   ip_protocol = "tcp"
   from_port   = 443
   to_port     = 443

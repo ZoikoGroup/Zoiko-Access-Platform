@@ -29,6 +29,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 
+from foundation import crypto
 from foundation.cell_context import require_context, tenant_transaction
 from foundation.chain import GENESIS, chain_digest, verify_chain
 from foundation.errors import ErrorCode, ZoikoError
@@ -36,6 +37,7 @@ from foundation.outbox import emit
 from foundation.timeutil import UTC, Clock, utc_now
 from modules.catalog import api as catalog
 from modules.evidence.api import AuditOutcome, record
+from modules.integration import api as integration
 from modules.jurisdiction import api as jurisdiction
 from modules.policy import api as policy
 from modules.trust import api as trust
@@ -84,6 +86,12 @@ REFUSED_KINDS = frozenset({
     "transport_ack", "email_sent", "tcp_ok", "read_receipt", "viewed", "download",
     "elapsed_time", "payment_received", "partner_silent", "notification_delivered"})
 MAX_EVIDENCE = 8
+# GHE-08 AT18 (DEV-821): a clinical review's attestation is signed by Zoiko for the signed-in
+# reviewer, with a key kept outside the database, over the reviewer, the workflow, the time and
+# every piece of evidence given with it. A caller can never send a signature (check_evidence
+# refuses the keys), and a review step without a valid one fails replay: the workflow is frozen,
+# cannot close, and check_workflow_history raises the safety incident.
+REVIEW_SEAL = "review-attestation-v1"
 _REF = re.compile(r"^[A-Za-z0-9._:-]{4,64}$")
 _SUBJECT = re.compile(r"^[A-Za-z0-9_-]{4,40}$")
 _IDEM = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
@@ -162,6 +170,46 @@ def check_evidence(items: Any, required: str | None, now: dt.datetime | None = N
     return clean
 
 
+def _review_payload(inst_ref: str, actor: str, at: dt.datetime,
+                    evidence: list[dict[str, Any]]) -> tuple[str, ...]:
+    unsigned = [{k: v for k, v in e.items() if k not in ("signer", "signature")}
+                for e in evidence]
+    return (REVIEW_SEAL, inst_ref, actor, at.astimezone(UTC).isoformat(),
+            json.dumps(unsigned, sort_keys=True))
+
+
+def _sign_review(inst: WorkflowInstance, actor: str, clean: list[dict[str, Any]],
+                 now: dt.datetime) -> list[dict[str, Any]]:
+    signature = crypto.seal(*_review_payload(inst.public_id, actor, now, clean))
+    return [dict(e, signer=actor, signature=signature) if e["kind"] == "review_attestation"
+            else e for e in clean]
+
+
+def review_signed(row: Transition) -> bool:
+    """True when this clinical review step carries Zoiko's valid signature for its own reviewer."""
+    items = [e for e in row.evidence if e.get("kind") == "review_attestation"]
+    if not items:
+        return False
+    payload = _review_payload(row.instance.public_id, row.actor_ref, row.occurred_at,
+                              row.evidence)
+    return all(e.get("signer") == row.actor_ref and isinstance(e.get("signature"), str)
+               and crypto.seal_ok(e["signature"], *payload) for e in items)
+
+
+def _tell_partners_cancelled(inst: WorkflowInstance) -> None:
+    """GHE-12 WF-T27 (DEV-827, decided 21 Dec 2026): a cancelled workflow is announced to every
+    partner key that acted on it (moved it or marked its outcome unknown), one event each, by
+    reference. The webhook sender gives it only to that partner's own addresses."""
+    actors = set(Transition.objects.filter(instance=inst, **_scope())
+                 .values_list("actor_ref", flat=True))
+    for client_ref in sorted(integration.partner_keys_among(actors)):
+        emit(event_type="partner_workflow.cancelled.v1", aggregate_type="workflow",
+             aggregate_ref=inst.public_id,
+             payload={"instance_ref": inst.public_id, "partner_client_ref": client_ref,
+                      "state": "cancelled"},
+             ordering_key=inst.public_id)
+
+
 # ------------------------------------------------------------------ the chain of steps
 def _parts(row: Transition) -> list[Any]:
     return [row.instance.public_id, row.kind, row.from_state, row.to_state, row.overlay_after,
@@ -217,6 +265,9 @@ def replay(inst: WorkflowInstance) -> dict[str, Any]:
             problems.append("owner")
         if len(rows) != inst.entity_version:
             problems.append("version")
+        if any(r.kind == "transition" and r.to_state == "clinical_reviewed"
+               and not review_signed(r) for r in rows):
+            problems.append("unsigned_review")                # AT18 (DEV-821)
     else:
         problems.append("history")
     return {"ok": not problems, "problems": problems, "first_bad_step": bad, "steps": len(rows)}
@@ -584,6 +635,8 @@ def move_on_record(
     when = {"at": at.astimezone(UTC).isoformat()} if at else {}
     targets = (["cancelled"] if to_state == "cancelled"
                else path[path.index(inst.state) + 1: path.index(to_state) + 1])
+    if set(targets) & OWNER_ONLY_TARGETS:
+        return None, "needs_a_person"            # a review or handoff is a person's own act
     for target in targets:
         idem = f"{idem_prefix}.{target}"[:64]
         if _seen(inst, idem) is not None:
@@ -598,6 +651,8 @@ def move_on_record(
                 note=_clean_note(note) if target == "cancelled" else "", idem=idem, now=now)
         if target not in TERMINAL:
             _start_timers(inst, now)
+        if target == "cancelled":
+            _tell_partners_cancelled(inst)                # WF-T27 (DEV-827)
         record(actor_ref=actor, action=f"orchestration.{target}_automatically",
                object_type="workflow_instance", object_ref=inst.public_id,
                outcome=AuditOutcome.ALLOWED, source_ref=_audit_ref(evidence_ref))
@@ -744,6 +799,7 @@ def advance(
         clean = check_evidence(evidence, required, now)
         if to_state == "clinical_reviewed":
             _review_names_the_output(inst, clean)
+            clean = _sign_review(inst, actor_public_id, clean, now)
         text = ""
         if to_state in ("cancelled", "blocked"):
             text = _clean_note(note, low=3)
@@ -774,6 +830,8 @@ def advance(
                 idem=idempotency_key, decision_ref=decision.decision_public_id, now=now)
         if to_state not in TERMINAL and to_state != "blocked":
             _start_timers(inst, now)
+        if to_state == "cancelled":
+            _tell_partners_cancelled(inst)                # WF-T27 (DEV-827)
         record(actor_ref=actor_public_id, action=f"orchestration.{to_state}",
                object_type="workflow_instance", object_ref=inst.public_id,
                outcome=AuditOutcome.ALLOWED,

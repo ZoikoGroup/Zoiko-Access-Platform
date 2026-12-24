@@ -23,6 +23,13 @@ class ClinicalNoteConfig(AppConfig):
         periodic.register(
             "clinicalnote.scan_attachments", 60.0, scan_attachments_all_tenants
         )
+        # DEV-810: remind patients to book a follow-up their doctor asked for.
+        from .jobs import FOLLOW_UP_EVERY_SECONDS, follow_up_reminders_all_tenants
+
+        periodic.register(
+            "clinicalnote.follow_up_reminders", FOLLOW_UP_EVERY_SECONDS,
+            follow_up_reminders_all_tenants,
+        )
 
         # A patient-record merge (DEV-365): these rows never move, they are only counted.
         from foundation import person_refs

@@ -14,6 +14,7 @@ class ExchangeConfig(AppConfig):
         from .jobs import (
             chase_critical_all,
             erase_expired_all,
+            escalate_critical_all,
             escalate_holds_all,
             scan_attachments_all,
         )
@@ -23,6 +24,8 @@ class ExchangeConfig(AppConfig):
         periodic.register("exchange.scan_attachments", 60.0, scan_attachments_all)
         # An unreviewed critical result is chased (T-59, DEV-606); checked every 5 minutes.
         periodic.register("exchange.chase_critical", 300.0, chase_critical_all)
+        # ... and if still unreviewed an hour later, to the duty doctors and admins (DEV-829).
+        periodic.register("exchange.escalate_critical", 300.0, escalate_critical_all)
 
         # A patient-record merge (DEV-365): these rows never move, they are only counted.
         from foundation import person_refs

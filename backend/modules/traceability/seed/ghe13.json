@@ -12,8 +12,8 @@
   "req_id": "T-02",
   "group": "Contract and version",
   "title": "AsyncAPI definition validates and matches approved event topic catalog and payload schema hashes.",
-  "status": "partly",
-  "evidence": "An AsyncAPI 3.0 document of the 19 events (18 published, 1 sent straight to a partner) is built from a catalogue and served at /api/v1/asyncapi.json, each with a schema hash; a test fails if the code publishes an event the catalogue lacks or the reverse, and a checked-in snapshot shows any change (test_event_catalog.py). Payloads are listed by field name only; there is no approved topic review and no external validator."
+  "status": "met",
+  "evidence": "An AsyncAPI 3.0 document of the events is built from a catalogue and served at /api/v1/asyncapi.json, each event with a schema hash; a test fails if the code publishes an event the catalogue lacks or the reverse, and a checked-in snapshot shows any change (test_event_catalog.py). Every field is typed: references follow the outbox's identifier rule, states list their model's own values, other fields are short text; the envelope is described too. The outbox checks every published value, and the document passes the official AsyncAPI 3.0.0 JSON Schema. Every new or changed event needs a recorded approval from the integration lead, and from the clinical safety officer too when it is about a person; `foundation/event_approvals.json` keeps the 21 December catalogue as its baseline, `python manage.py approve_event` adds approvals, and a test fails on an event without them (DEV-830, test_event_approvals.py)."
  },
  {
   "source": "GHE-13",

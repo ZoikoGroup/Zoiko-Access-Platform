@@ -789,6 +789,52 @@ def refresh_by_provider_ref(provider_ref: str, clock: Clock | None = None) -> bo
     return True
 
 
+# G-03 (DEV-800): a provider's answer that never came, or that we could not read, is asked again by
+# the worker, never guessed. Asking again uses the same reference or the same idempotency key, so a
+# second charge cannot happen. What is still open a day later goes to finance to settle with the
+# provider by hand: the bill stays open until then, and money that turns up for a bill paid another
+# way meanwhile is kept apart in the ledger (DEV-572), never applied twice.
+RECHECK_AFTER_MINUTES = 15
+RECONCILE_AFTER_HOURS = 24
+RECHECK_BATCH = 50
+
+
+def recheck_open_payments(clock: Clock | None = None) -> int:
+    """Ask the provider again about this customer's attempts left pending or unknown for
+    RECHECK_AFTER_MINUTES, as "system". Needs the tenant bound, and no transaction around it: the
+    provider is called between short transactions. Returns how many were asked about."""
+    provider = payments.active()
+    if provider is None:
+        return 0
+    now = utc_now(clock)
+    with tenant_transaction():
+        due = list(
+            PaymentAttempt.objects.select_related("invoice").filter(
+                status__in=_OPEN, provider=provider.key,
+                updated_at__lte=now - dt.timedelta(minutes=RECHECK_AFTER_MINUTES), **_scope())
+            .order_by("updated_at")[:RECHECK_BATCH])
+    for a in due:
+        if a.provider_ref:
+            ref, status = "", _ask_status(provider, a.provider_ref)
+        else:                                           # the first answer never came: same key
+            ref, status = _ask_start(provider, a.invoice.public_id, a.amount_minor, a.currency,
+                                     a.idempotency_key)
+        _apply_answer(a.public_id, ref, status, "system", now)
+    return len(due)
+
+
+def payments_to_reconcile(
+    organization_ref: str, clock: Clock | None = None,
+) -> list[dict[str, Any]]:
+    """For finance: this clinic's attempts still pending or unknown RECONCILE_AFTER_HOURS after they
+    started. Each must be settled with the provider by hand; the bill stays open meanwhile."""
+    cutoff = utc_now(clock) - dt.timedelta(hours=RECONCILE_AFTER_HOURS)
+    rows = PaymentAttempt.objects.select_related("invoice").filter(
+        invoice__organization_ref=organization_ref, status__in=_OPEN, created_at__lte=cutoff,
+        **_scope()).order_by("created_at")[:200]
+    return [payment_dict(a, a.invoice) for a in rows]
+
+
 def payer_payments(invoice_ref: str, person_ref: str) -> list[dict[str, Any]]:
     """The attempts to pay one of the patient's own invoices, newest first."""
     inv = Invoice.objects.filter(public_id=invoice_ref, person_ref=person_ref, **_scope()).exclude(

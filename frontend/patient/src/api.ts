@@ -79,6 +79,7 @@ export interface Booking {
   local_zone: string;
   provider: { id: string; name: string; verified?: boolean } | null;
   rescheduled_from: string | null;     // the appointment this one replaced
+  follow_up_note?: string | null;      // DEV-812: the visit note whose follow-up this is
   attendance: "attended" | "no_show" | null;   // recorded by the clinic after the visit time
   // A change the patient asked for that the clinic has not answered yet: the appointment stays.
   pending_change: "cancel" | "rebook" | null;
@@ -437,13 +438,13 @@ export const getReferrals = async () => (await request<{ referrals: Referral[] }
 
 export const getBookings = async () => (await request<{ bookings: Booking[] }>("bookings")).body.bookings;
 
-export async function createBooking(slot: string, person?: string): Promise<Booking> {
+export async function createBooking(slot: string, person?: string, followUpNote?: string): Promise<Booking> {
   // One key per click: retrying the SAME click can never book twice.
   const key = crypto.randomUUID().replace(/-/g, "");
   const { body } = await request<{ booking: Booking }>("bookings", {
     method: "POST",
     headers: { "Idempotency-Key": key },
-    body: JSON.stringify({ slot, ...(person ? { person } : {}) }),
+    body: JSON.stringify({ slot, ...(person ? { person } : {}), ...(followUpNote ? { follow_up_note: followUpNote } : {}) }),
   });
   return body.booking;
 }
@@ -760,6 +761,9 @@ export interface MyRequest {
   consent: "pending" | "granted" | "declined" | "withdrawn" | "expired"; consent_expires_at: string | null;
   created_at: string; result_at: string | null; reviewed_at: string | null;
   values_ready?: boolean;
+  fulfilment?: string | null;           // a pharmacy request: dispensed, partly or not
+  /** The result has measured values (false: a report only, such as an X-ray; DEV-806). */
+  has_values?: boolean;
   /** Held from you (DEV-385): while your records are being checked, while your dispute is open,
    *  or because your clinic agreed it is not yours. */
   held?: "identity_check" | "identity_unverified" | "dispute" | "not_theirs" | null;
@@ -811,6 +815,11 @@ export interface MyNote {
   held?: string;
   diagnoses?: { code: string; text: string; status: string }[];
   medications?: MyMedication[];
+  vitals?: import("@shared/Vitals").Vitals;
+  follow_up?: import("@shared/FollowUp").FollowUp;
+  follows_up_date?: string | null;                       // DEV-813: this visit follows up that one
+  follows_up?: string | null; has_follow_up?: boolean;   // DEV-815: for the episode view
+  followed_up_by?: { id: string; note_date: string }[];  // later visits that followed this one up
   attachments?: MyNoteAttachment[];
   addenda?: { id: string; added_at: string; body: string }[];
 }
@@ -870,6 +879,7 @@ export interface MyResultDetail extends MyRequest {
   reviewed_version: number | null; reviewed_by: string;
   versions: { version: number; received_at: string | null; correction: string | null; preliminary: boolean; current: boolean }[];
   values: MyValue[] | null;
+  doctor_message?: string | null;       // DEV-811: the reviewing doctor's words, a day after review
 }
 export const getMyResult = async (id: string) =>
   (await request<{ result: MyResultDetail }>(`exchange/mine/${encodeURIComponent(id)}`)).body.result;

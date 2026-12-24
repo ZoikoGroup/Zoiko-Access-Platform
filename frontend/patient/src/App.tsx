@@ -102,8 +102,10 @@ export default function App() {
   const setPage = useCallback((id: PageId) => go(id), [go]);
   const [findQuery, setFindQuery] = useState("");        // set by the top-bar search
   const [findService, setFindService] = useState("");    // a service to open straight away (DEV-357)
-  const openPage = (id: PageId) => { setFindQuery(""); setFindService(""); setPage(id); };
-  const bookAgain = (serviceId: string) => { setFindQuery(""); setFindService(serviceId); setPage("find"); };
+  const [findFrom, setFindFrom] = useState("");          // a follow-up date to list its times from (DEV-808)
+  const [findNote, setFindNote] = useState("");          // the note whose follow-up is being booked (DEV-812)
+  const openPage = (id: PageId) => { setFindQuery(""); setFindService(""); setFindFrom(""); setFindNote(""); setPage(id); };
+  const bookAgain = (serviceId: string, from = "", note = "") => { setFindQuery(""); setFindService(serviceId); setFindFrom(from); setFindNote(note); setPage("find"); };
   const [error, setError] = useState("");
   const [asOf, setAsOf] = useState<number | null>(null);   // when the data on screen last loaded
   const [link, setLink] = useState(readLinkAction);
@@ -187,7 +189,7 @@ export default function App() {
   if (!me) body = <div className="notice">Loading…</div>;
   else if (!LIVE.includes(page)) body = <Planned title={item.label} waitsFor={item.waitsFor ?? ""} />;
   else if (item.capability && off.includes(item.capability) && !item.windDown) body = <SwitchedOff label={item.label} />;
-  else if (page === "find") body = <FindCare key={`${findQuery}|${findService}`} initialQuery={findQuery} initialService={findService} me={me} waiting={waiting} profiles={profiles} onBooked={refresh} goTo={setPage} />;
+  else if (page === "find") body = <FindCare key={`${findQuery}|${findService}|${findFrom}`} initialQuery={findQuery} initialService={findService} initialFrom={findFrom} followUpNote={findNote} me={me} waiting={waiting} profiles={profiles} onBooked={refresh} goTo={setPage} />;
   else if (page === "doctors") body = <Doctors onFind={(q) => { setFindQuery(q); setPage("find"); }} />;
   else if (page === "appointments") body = <Appointments bookings={bookings} waiting={waiting} onChanged={refresh} onBookAgain={bookAgain} windDown={off.includes("booking")} />;
   else if (page === "messages") body = <Messages onChanged={refresh} />;
@@ -202,7 +204,7 @@ export default function App() {
   else if (page === "referrals") body = <Referrals referrals={referrals} />;
   else if (page === "requests") body = <MyRequests />;
   else if (page === "results") body = <Results openId={recordId} onOpen={(id) => go("results", id)} />;
-  else if (page === "notes") body = <MyNotes />;
+  else if (page === "notes") body = <MyNotes onBook={bookAgain} />;
   else if (page === "claims") body = <MyClaims />;
   else if (page === "programme") body = <MyProgramme />;
   else if (page === "notifications") body = <Notifications notices={notices} unread={unread} onChanged={refresh} goToProfile={() => setPage("profile")} />;

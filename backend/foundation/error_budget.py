@@ -157,13 +157,13 @@ def journey(clock: Clock | None = None) -> dict[str, Any]:
     by itself, because a run that fails once in a while is a probe problem as often as an outage
     (two in a row already page on-call)."""
     now = utc_now(clock)
-    runs = JourneyRun.objects.filter(at__gte=now - WINDOW)
+    runs = JourneyRun.objects.filter(at__gte=now - WINDOW, journey="")   # the whole walk only
     total = runs.count()
     failed = runs.filter(ok=False)
     steps: dict[str, int] = {}
     for step in failed.values_list("failed_step", flat=True):
         steps[step] = steps.get(step, 0) + 1
-    last = JourneyRun.objects.order_by("-at").first()
+    last = JourneyRun.objects.filter(journey="").order_by("-at").first()
     return {**_budget(failed.count(), total, JOURNEY_TARGET, minimum=JOURNEY_MIN_RUNS),
             "runs": total, "failed_by_step": steps,
             "last_run": None if last is None else {"at": last.at.isoformat(), "ok": last.ok,

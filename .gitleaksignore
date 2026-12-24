@@ -35,3 +35,5 @@ f5dad9671a9314378adcad71bad29af0a990f656:backend/tests/test_release_check.py:gen
 693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:aws-access-token:89
 693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:private-key:90
 693c4ffb88e3b00166673308e60bf4b51beae19c:backend/tests/test_log_redaction.py:jwt:87
+# maruthi branch, 19 Dec 2026: fake API_KEY and APP_SECRET values in the secret scanner's own test
+8c1880d74aacb4faeef54a7c397fac899843de6f:backend/tests/test_secret_scan.py:generic-api-key:59

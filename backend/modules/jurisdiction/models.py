@@ -35,6 +35,8 @@ class CountryPack(CellScopedModel):
     # Set when the pack is signed; checked on every read (DEV-210). Empty means "not signed".
     signature = models.CharField(max_length=100, blank=True, default="")    # base64 Ed25519
     signing_key_id = models.CharField(max_length=16, blank=True, default="")
+    # F-02 (DEV-802): exactly what was signed, so content changed afterwards can be put back.
+    signed_copy = models.JSONField(null=True, blank=True)
 
     class Meta(CellScopedModel.Meta):
         constraints = [

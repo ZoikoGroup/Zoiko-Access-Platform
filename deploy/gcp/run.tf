@@ -133,7 +133,7 @@ resource "google_cloud_run_v2_job" "worker" {
           network    = google_compute_network.main.id
           subnetwork = google_compute_subnetwork.main.id
         }
-        egress = "ALL_TRAFFIC" # it must reach the mail server, Twilio and webhooks
+        egress = "ALL_TRAFFIC" # egress-approved: it must reach the mail server, Twilio and webhooks
       }
       containers {
         image   = var.image

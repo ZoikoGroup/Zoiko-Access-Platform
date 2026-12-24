@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { billingAction, createInvoice, getBillingFees, getInvoice, getInvoices, getPatients, setFee, getPaymentAttempts, type ListFilter, type PaymentAttempt } from "../api";
+import { billingAction, createInvoice, getBillingFees, getInvoice, getInvoices, getPatients, setFee, getPaymentAttempts, getPaymentsToReconcile, type ListFilter, type PaymentAttempt } from "../api";
 import { FilterBar } from "../FilterBar";
 import { allRows, saveCsv } from "../listCsv";
 import type { FeeRow, InvoiceRow, PatientRow } from "../types";
@@ -188,6 +188,30 @@ function Attempts() {
   );
 }
 
+/** Payments the provider has left unclear for a day: finance settles each with the provider. Shown
+ *  only when there is one. */
+function ToSettle() {
+  const [rows, setRows] = useState<PaymentAttempt[]>([]);
+  const [hours, setHours] = useState(24);
+  useEffect(() => {
+    getPaymentsToReconcile().then((got) => { setRows(got.payments); setHours(got.after_hours); })
+      .catch(() => setRows([]));
+  }, []);
+  if (rows.length === 0) return null;
+  return (
+    <Card title={t("ops.pay.settleTitle", { count: rows.length })} sub={t("ops.pay.settleSub", { hours })}>
+      {rows.map((p) => (
+        <div key={p.public_id} className="appt">
+          <div className="info">
+            <b>{p.invoice_number} <Pill kind="warn">{t(ATTEMPT[p.status].text)}</Pill></b>
+            <small>{(p.amount_minor / 100).toFixed(2)} {p.currency} · {formatWhen(p.created_at)}{p.provider_ref ? t("ops.pay.reference", { ref: p.provider_ref }) : ""}</small>
+          </div>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
 export function Billing() {
   const [fees, setFees] = useState<FeeRow[]>([]);
   const [canSet, setCanSet] = useState(false);
@@ -247,6 +271,7 @@ export function Billing() {
             ? <div className="empty">{searching ? t("ops.find.noBill") : t("ops.billing.noInvoiceYet")}</div> : invoices.map((i) => <Row key={i.public_id} inv={i} canAdmin={canAdmin} onDone={load} />)}
           {more && <div style={{ marginTop: 8 }}><button className="btn ghost" onClick={() => void older()}>{t("ops.billing.showOlderInvoices")}</button></div>}
         </Card>
+        <ToSettle />
         <Attempts />
       </div>
     </>

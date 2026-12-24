@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 
-from foundation import error_budget, ratelimit
+from foundation import error_budget, journeys, ratelimit
 from foundation.cell_context import tenant_transaction
 from modules.readiness import api as readiness
 from modules.trust import api as trust
@@ -25,6 +25,7 @@ def platform_error_budget(request: HttpRequest, auth: trust.Authenticated) -> Ht
     return JsonResponse({
         **error_budget.summary(),
         "rate_limits": ratelimit.throttled_summary(),
+        "journeys": journeys.summary(),                  # GHE-20 E-04 (DEV-823)
         "runbooks": sorted(set(error_budget.RUNBOOKS.values()) | set(OTHER_RUNBOOKS)),
     })
 

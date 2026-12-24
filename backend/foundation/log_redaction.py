@@ -11,6 +11,12 @@ A catch is also a leak to look into (B-05, DEV-625): the filter counts what it r
 only (never the secret, the line or where it came from). `report_caught()` hands the counts to the
 reporter a module registered (trust opens one security incident) and is called after every web
 request and by a worker job each minute. A reporter that fails gets the counts back next time.
+
+Clinical payload is scrubbed the same way (GHE-20 E-05, DEV-819): the value after a field that
+names clinical or identifying content (a diagnosis, a complaint, symptoms, a note's text, a date of
+birth, an NHS number...) and an NHS number written with its context or in its 3-3-4 form with a
+valid check digit. Those kinds are in PRIVACY_KINDS, and the reporter raises them as a privacy
+issue, not a security one. A bare ten-digit number is left alone: timestamps look the same.
 """
 from __future__ import annotations
 
@@ -43,6 +49,37 @@ _PAIR = re.compile(
     r"[\"']?\s*[:=]\s*[\"']?)"
     r"(?!\[redacted\])[^\s\"',;&})]{3,}"
 )
+# key=value, key: value and "key": "value" for words that name clinical or identifying content.
+# The whole value goes: a quoted one up to its closing quote, an unquoted one up to a separator.
+_CLINICAL = re.compile(
+    r"(?i)(\b[\w-]*(?:diagnos|complaint|symptom|clinical|medication|prescri|allerg|"
+    r"note_?text|note_?body|consultation|date_of_birth|birth_?date|\bdob\b|nhs_?(?:no|number))"
+    r"[\w-]*[\"']?\s*[:=]\s*)"
+    r"(?!\[redacted\])(?:\"[^\"]*\"|'[^']*'|[^\s,;&})\]][^,;&})\]\n]*)"
+)
+# An NHS number: after the words "NHS number" (or "nhs no"), or alone in its 3-3-4 form.
+_NHS_CONTEXT = re.compile(
+    r"(?i)(\bnhs[ _-]?(?:no|number|num)\.?\s*[:=#]?\s*)(\d{3}[ -]?\d{3}[ -]?\d{4})\b")
+_NHS_SPACED = re.compile(r"(?<![\d.:/-])(\d{3})([ -])(\d{3})\2(\d{4})(?![\d.:/-])")
+
+CLINICAL_FIELD = "clinical or identifying field"
+NHS_NUMBER = "NHS number"
+PRIVACY_KINDS = frozenset({CLINICAL_FIELD, NHS_NUMBER})
+
+
+def nhs_check_digit_ok(digits: str) -> bool:
+    """The NHS number's modulus 11 check: the tenth digit must match the first nine."""
+    if len(digits) != 10 or not digits.isdigit():
+        return False
+    total = sum(int(d) * w for d, w in zip(digits[:9], range(10, 1, -1), strict=True))
+    check = 11 - total % 11
+    check = 0 if check == 11 else check
+    return check != 10 and check == int(digits[9])
+
+
+def _spaced_nhs(match: re.Match[str]) -> str:
+    digits = match.group(1) + match.group(3) + match.group(4)
+    return REDACTED if nhs_check_digit_ok(digits) else match.group(0)
 
 
 _lock = threading.Lock()
@@ -78,6 +115,13 @@ def redact_counted(text: str) -> tuple[str, Counter[str]]:
     kinds["named secret"] += n
     text, n = _TOKENS.subn(REDACTED, text)
     kinds["issued secret or sealed value"] += n
+    text, n = _CLINICAL.subn(lambda m: f"{m.group(1)}{REDACTED}", text)
+    kinds[CLINICAL_FIELD] += n
+    text, n = _NHS_CONTEXT.subn(lambda m: f"{m.group(1)}{REDACTED}", text)
+    kinds[NHS_NUMBER] += n
+    before = text.count(REDACTED)
+    text = _NHS_SPACED.sub(_spaced_nhs, text)
+    kinds[NHS_NUMBER] += text.count(REDACTED) - before
     return text, +kinds
 
 
