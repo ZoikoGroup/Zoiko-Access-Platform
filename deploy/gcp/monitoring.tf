@@ -48,6 +48,41 @@ resource "google_monitoring_alert_policy" "not_ready" {
   notification_channels = [google_monitoring_notification_channel.oncall.id]
 }
 
+# A backup that never ran (A-09's neighbour, D-01, DEV-758): a count of backups Cloud SQL logs as
+# finished, and an e-mail when none has been seen for 26 hours (the daily 02:00 backup plus two
+# hours' slack). Like the error filter above, the log text must be checked against the real
+# instance once it exists.
+resource "google_logging_metric" "backup_finished" {
+  name   = "${local.name}-backup-finished"
+  filter = join(" AND ", [
+    "resource.type=\"cloudsql_database\"",
+    "resource.labels.database_id=\"${var.project_id}:${google_sql_database_instance.main.name}\"",
+    "(textPayload:\"backup\" OR protoPayload.methodName:\"backup\")",
+    "severity<ERROR",
+  ])
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+  }
+}
+
+resource "google_monitoring_alert_policy" "backup_missing" {
+  display_name = "${local.name}: no database backup in 26 hours"
+  combiner     = "OR"
+  conditions {
+    display_name = "No finished backup seen"
+    condition_absent {
+      filter   = "metric.type=\"logging.googleapis.com/user/${google_logging_metric.backup_finished.name}\" AND resource.type=\"cloudsql_database\""
+      duration = "93600s"
+      aggregations {
+        alignment_period   = "3600s"
+        per_series_aligner = "ALIGN_SUM"
+      }
+    }
+  }
+  notification_channels = [google_monitoring_notification_channel.oncall.id]
+}
+
 # Database backups (DEV-201): an e-mail when Cloud SQL logs an error about a backup. The filter must
 # be checked against the instance's real logs once it exists; a backup that is silently MISSING
 # (no run at all) is not caught by this and still needs the restore drill in the guide.

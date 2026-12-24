@@ -17,7 +17,10 @@ what it found. `scripts/check_synthetic_data.py` scans the seed and robot files 
 """
 from __future__ import annotations
 
+import gzip
 import re
+import shutil
+from pathlib import Path
 
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
 # Not inside a longer code: a hex digest or a cloud id ("Z0123456789ABC") is not an NHS number.
@@ -62,3 +65,52 @@ def findings(text: str) -> list[tuple[int, str]]:
             if len(digits) in (9, 10) and not digits.startswith(OFCOM_PREFIXES):
                 found.append((n, "UK phone number outside Ofcom's drama ranges"))
     return found
+
+
+# ---- a copy of data headed for staging (A-09, DEV-758) -------------------------------------
+class CopyVerdict:
+    """What scanning a data copy found. Lines and kinds only, never a value."""
+
+    def __init__(self, path: Path, found: list[tuple[int, str]], unreadable: str = "") -> None:
+        self.path, self.found, self.unreadable = path, found, unreadable
+
+    @property
+    def clean(self) -> bool:
+        return not self.found and not self.unreadable
+
+
+def scan_copy(path: Path) -> CopyVerdict:
+    """Scan a text export (SQL, CSV, JSON, optionally gzipped). Anything it cannot read as text,
+    such as a pg_dump custom-format archive, is NOT passed: a copy nobody could check is refused."""
+    try:
+        head = path.open("rb").read(5)
+        opener = gzip.open if head[:2] == b"\x1f\x8b" else open
+        with opener(path, "rt", encoding="utf-8", errors="strict") as fh:
+            if fh.read(5) == "PGDMP":
+                return CopyVerdict(path, [], "a binary database archive cannot be scanned")
+            fh.seek(0)
+            found: list[tuple[int, str]] = []
+            for n, line in enumerate(fh, start=1):
+                found += [(n, kind) for _, kind in findings(line)]
+        return CopyVerdict(path, found)
+    except (UnicodeDecodeError, OSError, EOFError) as exc:
+        return CopyVerdict(path, [], f"could not be read as text ({type(exc).__name__})")
+
+
+def quarantine(verdict: CopyVerdict, folder: Path) -> Path:
+    """Move a refused copy into the quarantine folder, with a note of what stopped it (lines and
+    kinds only). Never overwrites: a second copy of the same name gets a number."""
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / verdict.path.name
+    n = 1
+    while target.exists():
+        target = folder / f"{verdict.path.name}.{n}"
+        n += 1
+    shutil.move(str(verdict.path), target)
+    lines = [f"line {n}: {kind}" for n, kind in verdict.found[:200]]
+    if verdict.unreadable:
+        lines.append(verdict.unreadable)
+    Path(str(target) + ".refused.txt").write_text(
+        f"Refused for staging: {len(verdict.found)} finding(s)\n" + "\n".join(lines) + "\n",
+        encoding="utf-8")
+    return target
