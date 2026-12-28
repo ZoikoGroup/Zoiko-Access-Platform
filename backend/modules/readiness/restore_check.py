@@ -111,6 +111,14 @@ def queue_differences(at_backup: dict[str, int], restored: dict[str, int]) -> li
             if at_backup.get(name, 0) != restored.get(name, 0)]
 
 
+def evidence_failing() -> int:
+    """D-06 (DEV-745): the bound customer's stored files that no longer match their recorded hash
+    (each is marked an integrity exception)."""
+    from . import evidence_check
+
+    return evidence_check.check_here()[1]
+
+
 def workflows_disagreeing() -> int:
     """The bound customer's live workflows whose state no longer agrees with their history."""
     return int(orchestration.integrity.broken_here().get("workflows", 0))

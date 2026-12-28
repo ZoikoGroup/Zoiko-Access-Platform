@@ -29,6 +29,11 @@ EVIDENCE_KINDS = ("legal", "dpia", "cyber", "clinical")
 EVIDENCE_STATES = ("PENDING", "PROVIDED", "NOT_APPLICABLE_REVIEW_NEEDED")
 REQUIRED_TO_SIGN = ("legal", "dpia", "cyber")      # clinical may be "needs review", never PENDING
 SCHEMA_VERSION = 1
+# GHE-04 AT-03 (DEV-740): a pack may be for one part of a country instead of all of it. Only the
+# four UK nations are modelled, the same list a site's nation is chosen from.
+REGIONS = ("GB-ENG", "GB-SCT", "GB-WLS", "GB-NIR")
+_CELL = re.compile(r"^[A-Z0-9][A-Z0-9-]{1,30}$")
+MAX_CELLS = 10
 _COUNTRY = re.compile(r"^[A-Z]{2}$")
 _SLUG = re.compile(r"^[a-z][a-z0-9-]{2,60}$")
 _SERVICE = re.compile(r"^[a-z][a-z0-9_]{2,40}$")
@@ -108,6 +113,22 @@ def _quiet(given: Any, zone: str) -> dict[str, str]:
     return {"start": given["start"], "end": given["end"]}
 
 
+def _cells(given: Any) -> list[str]:
+    """GHE-04 AT-09 (DEV-743): the cells a pack is written for, upper case, each once. Empty means
+    it is not tied to a cell. A pack names the cells so a pack made for one cell is never signed or
+    counted in another."""
+    bad = _bad("settings.cells")
+    if not isinstance(given, list) or len(given) > MAX_CELLS:
+        raise bad
+    out: list[str] = []
+    for one in given:
+        cell = one.strip().upper() if isinstance(one, str) else ""
+        if not _CELL.match(cell) or cell in out:
+            raise bad
+        out.append(cell)
+    return sorted(out)
+
+
 def _evidence_until(given: Any) -> dict[str, str]:
     """The day each kind of evidence stops being good (GHE-04 AT-28, DEV-643), for the kinds that
     have one: a legal opinion, a DPIA or a penetration test is dated. The pack stops counting on
@@ -139,6 +160,8 @@ def normalize(raw: Any) -> dict[str, Any]:
         "data_request_days", "emergency_number", "default_language", "time_zone", "emergency_text",
         "min_group",                    # GHE-16 TC55 (DEV-652): smallest group a count may show
         "emergency_alternatives", "quiet_hours",
+        "region",                       # GHE-04 AT-03 (DEV-740): one UK nation, not all of GB
+        "cells",                        # GHE-04 AT-09 (DEV-743): the cells this pack is for
     }:
         raise _bad("settings")
     alternatives = _alternatives(settings.get("emergency_alternatives") or [])
@@ -158,6 +181,10 @@ def normalize(raw: Any) -> dict[str, Any]:
         raise _bad("settings.default_language")
     wordings = _wordings(settings.get("emergency_text") or {})
     alternatives = _alternatives(settings.get("emergency_alternatives") or [])
+    cells = _cells(settings.get("cells") or [])
+    region = settings.get("region") or ""
+    if region and region not in REGIONS:
+        raise _bad("settings.region")
     zone = settings.get("time_zone") or ""
     if zone:
         try:
@@ -208,6 +235,15 @@ def normalize(raw: Any) -> dict[str, Any]:
         kept["emergency_alternatives"] = alternatives
     if quiet:           # likewise
         kept["quiet_hours"] = quiet
+    if cells:           # likewise: a pack for any cell has no such key
+        kept["cells"] = cells
+    if region:          # likewise: a pack for the whole country has no such key
+        kept["region"] = region
+        # A regional pack can only tighten the data-request deadline. It states nothing else and
+        # switches nothing on, so it can never stand in for, or widen, the country's own pack.
+        if (days is None or any(capabilities.values()) or number or language or wordings
+                or alternatives or quiet or group is not None):
+            raise _bad("settings.region")
     return {
         "settings": kept,
         "capabilities": capabilities, "evidence": evidence,
@@ -215,16 +251,17 @@ def normalize(raw: Any) -> dict[str, Any]:
     }
 
 
-def ready_to_sign(manifest: dict[str, Any]) -> list[str]:
-    """What is still missing before a pack may be signed (empty = nothing missing)."""
+def ready_to_sign(manifest: dict[str, Any], today: dt.date | None = None) -> list[str]:
+    """What is still missing before a pack may be signed (empty = nothing missing). `today` is the
+    UTC date, as `_expired` and `days_left` use; by default the current UTC date."""
     missing = [f"evidence.{k}" for k in REQUIRED_TO_SIGN if manifest["evidence"][k] != "PROVIDED"]
     if manifest["evidence"]["clinical"] == "PENDING":
         missing.append("evidence.clinical")
     if not manifest["validity"]["expires_on"]:
         missing.append("validity.expires_on")       # expiry must be machine-enforced
-    today = dt.date.today().isoformat()
+    day_now = (today or dt.datetime.now(dt.timezone.utc).date()).isoformat()
     for kind, day in sorted((manifest["validity"].get("evidence_until") or {}).items()):
-        if day < today:                              # AT-28: evidence already out of date
+        if day < day_now:                            # AT-28: evidence already out of date
             missing.append(f"validity.evidence_until.{kind}")
     settings = manifest["settings"]
     wordings = settings.get("emergency_text") or {}

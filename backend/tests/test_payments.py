@@ -246,3 +246,72 @@ def test_an_attempt_holds_references_only(p, on):
     with connection.cursor() as c:
         c.execute("SELECT relrowsecurity FROM pg_class WHERE relname = 'billing_paymentattempt'")
         assert c.fetchone() == (True,)
+
+
+# ------------------------------------------------------------------ Finance checks (DEV-737, G-03)
+def to_check(p, who="ops"):
+    r = p.get("staff/billing/payments/to-check", subject=who)
+    assert r.status_code == 200, r.content
+    return json.loads(r.content)
+
+
+def make_it_old(p, made, minutes=60):
+    import datetime as dt
+
+    from django.utils import timezone
+
+    with tenant_transaction(p.clinic.ctx):
+        PaymentAttempt.objects.filter(public_id=made["public_id"]).update(
+            created_at=timezone.now() - dt.timedelta(minutes=minutes))
+
+
+def test_an_unanswered_payment_reaches_the_finance_list_only_after_a_wait(p, settings):
+    payments.register(Flaky())
+    settings.BILLING_PAYMENT_PROVIDER = "flaky"
+    inv = open_bill(p)
+    made = json.loads(pay_online(p, inv).content)["payment"]
+    assert made["status"] == "unknown"
+    assert to_check(p)["payments"] == []                        # too soon to worry
+    make_it_old(p, made)
+    got = to_check(p)
+    assert [a["public_id"] for a in got["payments"]] == [made["public_id"]]
+    assert got["payments"][0]["waiting_minutes"] >= 59 and got["after_minutes"] == 15
+
+
+def test_finance_asks_again_with_the_same_key_and_the_payment_leaves_the_list(p, settings):
+    flaky = Flaky()
+    payments.register(flaky)
+    settings.BILLING_PAYMENT_PROVIDER = "flaky"
+    inv = open_bill(p)
+    made = json.loads(pay_online(p, inv).content)["payment"]
+    make_it_old(p, made)
+    r = p.post(f"staff/billing/payments/{made['public_id']}/check", {}, subject="ops")
+    assert r.status_code == 200, r.content
+    assert json.loads(r.content)["payment"]["status"] == "succeeded"
+    assert flaky.calls == ["key-00000001", "key-00000001"]      # never a second charge
+    assert bill_of(p, inv)["status"] == "paid" and to_check(p)["payments"] == []
+    with tenant_transaction(p.clinic.ctx):
+        assert AuditEvent.objects.filter(action="billing.payment_checked").count() == 1
+
+
+def test_a_final_payment_is_returned_as_it_is_and_not_asked_about(p, on):
+    inv = open_bill(p)
+    made = json.loads(pay_online(p, inv).content)["payment"]
+    r = p.post(f"staff/billing/payments/{made['public_id']}/check", {}, subject="ops")
+    assert r.status_code == 200 and json.loads(r.content)["payment"]["attempts"] == made["attempts"]
+
+
+def test_only_this_clinics_finance_staff_may_use_the_list_and_the_check(p, settings):
+    payments.register(Flaky())
+    settings.BILLING_PAYMENT_PROVIDER = "flaky"
+    made = json.loads(pay_online(p, open_bill(p)).content)["payment"]
+    make_it_old(p, made)
+    for who in ("pat", "doc"):
+        assert p.get("staff/billing/payments/to-check", subject=who).status_code == 403
+        assert p.post(f"staff/billing/payments/{made['public_id']}/check", {},
+                      subject=who).status_code == 403
+    outsider = Web()
+    outsider.login("admin2", trust.ActorType.FACILITY_USER, "R13")
+    assert to_check(outsider, "admin2")["payments"] == []        # another customer sees nothing
+    assert outsider.post(f"staff/billing/payments/{made['public_id']}/check", {},
+                         subject="admin2").status_code == 404

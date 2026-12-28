@@ -20,7 +20,7 @@ from foundation.errors import ErrorCode, ZoikoError
 from foundation.identifiers import contains_nhs_number
 from foundation.outbox import emit
 from foundation.timeutil import Clock, utc_now
-from modules.evidence.api import AuditOutcome, record
+from modules.evidence.api import AuditOutcome, flag_integrity, integrity_flagged, record
 
 from .models import (
     MAX_AMOUNT_MINOR,
@@ -106,6 +106,8 @@ def clinic_dict(c: Claim) -> dict[str, Any]:
         "payer_ref": c.to_tenant_ref,
         "patient": c.person_ref,
         "invoice_ref": c.invoice_ref,
+        "coverage_ref": c.coverage_ref,
+        "policy_checked": bool(c.coverage_ref),
         "member_tail": c.member_tail,
         "category": c.category,
         "label": c.label,
@@ -330,6 +332,8 @@ def open_attachment(
         if a.scan_state == ClaimScanState.INFECTED:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED)
         raise ZoikoError(ErrorCode.CONFLICT_VERSION)
+    if integrity_flagged("claim_attachment", a.public_id):       # D-06: not opened until looked at
+        raise ZoikoError(ErrorCode.CONFLICT_VERSION)
 
     try:
         data = base64.b64decode(
@@ -343,6 +347,30 @@ def open_attachment(
         raise ZoikoError(ErrorCode.NOT_FOUND) from None
     _audit(actor_ref, "claim.attachment_opened", claim)
     return a.filename, a.content_type, data
+
+
+def check_attachment_hashes() -> tuple[int, int]:
+    """D-06 (DEV-745): compare every stored claim file of the bound customer with the hash kept
+    when it was uploaded; one that differs or cannot be read is marked an integrity exception.
+    Returns (files checked, files that failed)."""
+    import base64
+    import hashlib
+
+    checked = failed = 0
+    for a in (ClaimAttachment.objects.select_related("claim").filter(**_scope())
+              .exclude(content_enc="").order_by("created_at").iterator()):
+        checked += 1
+        try:
+            data = base64.b64decode(decrypt(
+                a.content_enc, tenant_id=require_context().tenant_id,
+                context=f"claim:{a.claim.public_id}:attachment:{a.public_id}"))
+            reason = "" if hashlib.sha256(data).hexdigest() == a.sha256 else "hash_differs"
+        except (CryptoError, ValueError):
+            reason = "unreadable"
+        if reason:
+            failed += 1
+            flag_integrity("claim_attachment", a.public_id, reason)
+    return checked, failed
 
 
 def scan_pending_attachments(limit: int = 20, clock: Clock | None = None) -> int:
@@ -388,6 +416,7 @@ def send(
     authorization_ref: Any = "",
     organization_ref: str = "",
     invoice_ref: str = "",
+    coverage_ref: str = "",
 ) -> dict[str, Any]:
     if not isinstance(person_ref, str) or not _PERSON.match(person_ref):
         raise _bad("patient")
@@ -419,7 +448,7 @@ def send(
         problem = usable(auth_ref=str(authorization_ref), tenant_ref=from_tenant_ref,
                          to_tenant_ref=to_tenant_ref, category=category, on=day)
         if problem:
-            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[f"authorization:{problem}"])
+            raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=[f"authorization_{problem}"])
     with transaction.atomic():
         base = Claim.objects.filter(from_tenant_ref=from_tenant_ref, **_scope())
         if (
@@ -439,6 +468,7 @@ def send(
             to_name=to_name,
             organization_ref=organization_ref,
             invoice_ref=invoice_ref,
+            coverage_ref=coverage_ref,
             person_ref=person_ref,
             member_enc="",
             member_tail=member_id[-4:],

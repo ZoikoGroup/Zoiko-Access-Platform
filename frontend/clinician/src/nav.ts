@@ -1,5 +1,5 @@
 // The doctor app menu. `live` screens show real backend data; the rest say what they wait for.
-export type PageId = "schedule" | "patients" | "notes" | "referrals" | "messages" | "results" | "credentials" | "handoffs" | "medicines" | "careplans" | "emergency" | "account";
+export type PageId = "schedule" | "times" | "patients" | "notes" | "referrals" | "messages" | "results" | "credentials" | "handoffs" | "medicines" | "careplans" | "emergency" | "account";
 
 export interface NavItem {
   id: PageId;
@@ -12,6 +12,7 @@ export interface NavItem {
 
 export const NAV: NavItem[] = [
   { id: "schedule", label: "My schedule", icon: "appointments", live: true, capability: "booking" },
+  { id: "times", label: "My free times", icon: "appointments", live: true, capability: "booking" },
   { id: "patients", label: "My patients", icon: "patients", live: true },
   { id: "notes", label: "Notes", icon: "services", live: true },
   { id: "referrals", label: "Referrals", icon: "referrals", live: true, capability: "referrals" },

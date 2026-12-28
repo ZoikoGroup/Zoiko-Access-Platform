@@ -128,3 +128,19 @@ class Disclosure(CellScopedModel):
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         raise PermissionError("the disclosure log is append-only")
+
+
+class IntegrityException(CellScopedModel):
+    """A stored piece of evidence that no longer matches what was recorded about it (GHE-15 D-06,
+    DEV-745). Found after a restore: the file's hash differs from the hash kept when it was
+    stored, or it can no longer be read. Opening it is refused until a person has looked. Holds
+    only what kind of record, which one and why: never the content."""
+
+    kind = models.CharField(max_length=24)           # e.g. note_attachment, claim_attachment
+    object_ref = models.CharField(max_length=22)
+    reason = models.CharField(max_length=20)         # hash_differs | unreadable
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [models.UniqueConstraint(
+            fields=["tenant_id", "kind", "object_ref"], name="evidence_one_exception_per_record")]
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="integrity_exc_scope_idx")]

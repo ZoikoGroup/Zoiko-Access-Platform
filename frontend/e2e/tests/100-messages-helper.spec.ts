@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { API, apiToken, bearer, LOGINS, signIn } from "../helpers";
 
-// Robot 83: the Messages helper (DEV-892). Reception asks for a suggested next step on a patient's
+// Robot 100: the Messages helper (DEV-892). Reception asks for a suggested next step on a patient's
 // message, sees what it is about, the step, the free time to offer and why, and "Use this draft"
 // only fills the reply box: nothing is sent. The server's answer is given by the robot, as the
 // helper is off without a permit; its rules are covered by tests/test_messages_assist.py.

@@ -24,6 +24,7 @@ from modules.catalog import api as catalog
 from modules.evidence.api import AuditOutcome, record
 from modules.policy import api as policy
 from modules.trust import api as trust
+from modules.waitlist import api as waitlist
 
 from .models import OPEN_STATES, Referral, ReferralInbox, ReferralState, Urgency
 
@@ -65,6 +66,7 @@ def referral_dict(r: Referral) -> dict[str, Any]:
         "acknowledged_by_ref": r.acknowledged_by_ref,
         "acknowledged_at": r.acknowledged_at.isoformat() if r.acknowledged_at else None,
         "responsible_ref": r.responsible_ref or r.referrer_ref,
+        "waitlist_ref": r.waitlist_ref,
         # Past the receiving clinic's target, counting only its opening hours when set (DEV-367).
         "escalated": r.state in OPEN_STATES and catalog.is_late(
             r.destination_organization_ref, r.created_at),
@@ -308,8 +310,15 @@ def decide(
         referral.decision_reason = reason
         referral.decided_at = utc_now(clock)
         referral.entity_version += 1
+        if outcome == "accepted":              # DEV-750: reception has a patient to book
+            waiting = waitlist.add_for_referral(
+                person_ref=referral.person_ref, service_ref=referral.service_ref,
+                referral_ref=referral.public_id, urgent=referral.urgency == Urgency.URGENT,
+                actor_public_id=actor_public_id)
+            referral.waitlist_ref = waiting["public_id"]
         referral.save(update_fields=["state", "decided_by_ref", "decision_reason", "decided_at",
-                                     "responsible_ref", "entity_version", "updated_at"])
+                                     "responsible_ref", "waitlist_ref", "entity_version",
+                                     "updated_at"])
         record(actor_ref=actor_public_id, action=f"referral.{outcome}", object_type="referral",
                object_ref=referral.public_id, outcome=AuditOutcome.ALLOWED)
         if outcome in ("accepted", "declined") and inbox is not None:

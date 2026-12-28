@@ -2,7 +2,7 @@
 
 This is the ONLY module other domain modules may import from `modules.jurisdiction`.
 """
-from . import drift, expiry
+from . import drift, expiry, transfers
 from .manifest import CAPABILITIES
 from .services import (
     age_limits,
@@ -20,6 +20,7 @@ from .services import (
     enabled_capabilities,
     get_pack,
     list_packs,
+    owner_of,
     pack_covers,
     preflight,
     quiet_hours,
@@ -27,6 +28,7 @@ from .services import (
     restore_approved,
     retire,
     revalidate,
+    set_owner,
     specialties_required,
     submit,
     suspend,
@@ -34,7 +36,7 @@ from .services import (
     validate,
 )
 
-__all__ = ["CAPABILITIES", "drift", "expiry",
+__all__ = ["CAPABILITIES", "drift", "expiry", "transfers",
            "approve", "approved_markets", "create_pack", "customer_capabilities",
            "customer_quiet_hours", "customer_min_group", "quiet_hours", "specialties_required",
            "age_limits",
@@ -42,6 +44,7 @@ __all__ = ["CAPABILITIES", "drift", "expiry",
            "data_request_days",
            "edit_pack",
            "emergency_alternatives", "emergency_number", "emergency_text",
-           "enabled_capabilities", "get_pack", "list_packs", "pack_covers",
-           "preflight", "reject", "restore_approved", "retire", "revalidate", "submit", "suspend",
+           "enabled_capabilities", "get_pack", "list_packs", "owner_of", "pack_covers",
+           "preflight", "reject", "restore_approved", "retire", "revalidate", "set_owner", "submit",
+           "suspend",
            "validate"]

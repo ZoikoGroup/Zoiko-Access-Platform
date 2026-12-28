@@ -8,6 +8,7 @@ from .insurers import register_adapter, reset_adapters
 from .services import (
     add_coverage,
     check_cover,
+    claim_policy,
     end_coverage,
     get_coverage,
     list_checks,
@@ -18,6 +19,7 @@ from .services import (
 
 __all__ = [
     "check_cover",
+    "claim_policy",
     "list_checks",
     "register_adapter",
     "reset_adapters",

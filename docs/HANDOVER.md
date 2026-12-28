@@ -119,11 +119,11 @@ date, time, name or amount, and urgent words always give "call now". Four points
 
 ## Doctor "I'm running behind" (DEV-902, built 24 December)
 
-On My schedule the doctor picks a delay (10 to 90 minutes) and presses "Tell my patients"; their confirmed appointments still to see today show it, the patient sees it on the appointment (messages to patients wait for the event `booking.delayed.v1` to be approved by the integration lead and safety officer: see DEV-902 in the register), and reception's Today board shows "Doctor about N min behind". "I'm on time again" clears it. Times never change. Route `POST clinician/running-behind`; migration `scheduling 0014`; new in-app template `booking_delayed` needs its two approvals. Robot 90.
+On My schedule the doctor picks a delay (10 to 90 minutes) and presses "Tell my patients"; their confirmed appointments still to see today show it, the patient sees it on the appointment (messages to patients wait for the event `booking.delayed.v1` to be approved by the integration lead and safety officer: see DEV-902 in the register), and reception's Today board shows "Doctor about N min behind". "I'm on time again" clears it. Times never change. Route `POST clinician/running-behind`; migration `scheduling 0014`; new in-app template `booking_delayed` needs its two approvals. Robot 107.
 
 ## Front-desk check-in (DEV-901, built 24 December)
 
-Reception's Today page shows a daily QR per place ("Show check-in code"). A patient scans it, signs in (code by default) and is checked in for their confirmed appointment there, from an hour before to an hour after; the Today board shows "Checked in: confirm arrival" and reception presses Arrived. Routes `GET locations/{id}/check-in-code`, `POST check-in`; migration `scheduling 0013`; new dependency `segno` (rebuild the backend image). Robot 89.
+Reception's Today page shows a daily QR per place ("Show check-in code"). A patient scans it, signs in (code by default) and is checked in for their confirmed appointment there, from an hour before to an hour after; the Today board shows "Checked in: confirm arrival" and reception presses Arrived. Routes `GET locations/{id}/check-in-code`, `POST check-in`; migration `scheduling 0013`; new dependency `segno` (rebuild the backend image). Robot 106.
 
 ## Matching the review site (DEV-900, built 24 December)
 
@@ -131,7 +131,7 @@ Checked against zoikoaccess.com: the Messages helper says it is a word check and
 
 ## Appointment links (DEV-898, built 24 December)
 
-Confirmations, moved appointments and reminders carry a link (`/a/{token}`) that opens that appointment after the patient signs in (a 6-digit code by default). The link names nothing, lasts 14 days and works only for the patient or a guardian who may see that appointment. Route `POST appointment-links/open`; new templates `appointment_update` (email) and `appointment` (text) need their two approvals before production sends them. Robot 87.
+Confirmations, moved appointments and reminders carry a link (`/a/{token}`) that opens that appointment after the patient signs in (a 6-digit code by default). The link names nothing, lasts 14 days and works only for the patient or a guardian who may see that appointment. Route `POST appointment-links/open`; new templates `appointment_update` (email) and `appointment` (text) need their two approvals before production sends them. Robot 104.
 
 ## Home care opens on "My tasks" (DEV-897, built 23 December)
 
@@ -185,7 +185,7 @@ If another project holds those ports, use others (for example 5183 to 5187) and 
 sign-in links for them: `E2E_STAFF=http://localhost:5183 E2E_PATIENT=http://localhost:5184
 E2E_PLATFORM=http://localhost:5185 E2E_DOCTOR=http://localhost:5186 E2E_PARTNERS=http://localhost:5187
 python scripts/dev_links.py` writes and opens `dev-links.html`, with an "Open signed in" button per login. One-click test sign-in links for 12 logins: `docs/LOGIN-LINKS.md`.
-Test accounts only. Browser tests: `frontend/e2e/README.md` (robots 1 to 90; on 22 December 189 passed, 2 skipped; robots 83 and 84 passed on their own). Run the backend tests in a
+Test accounts only. Browser tests: `frontend/e2e/README.md` (robots 1 to 90; on 22 December 189 passed, 2 skipped; robots 100 and 101 passed on their own). Run the backend tests in a
 one-off container with your own database name: `docker compose run --rm --no-deps -e POSTGRES_DB=<name> backend ...`.
 
 ## Working notes for the next developer
@@ -201,4 +201,4 @@ one-off container with your own database name: `docker compose run --rm --no-dep
 - New jobs: register them in the module's `apps.py` with a lazy import to avoid circular imports.
 - Settings added this week: `PARTNER_SECRET_DAYS` (365), `PARTNER_DELIVERY_TARGET` (0.99), `ZOIKO_READ_ONLY`, `ZOIKO_BACKUP_RETENTION_DAYS` (30), `ZOIKO_SYNTHETIC_BASE_URL`, `ZOIKO_SYNTHETIC_ORG`, `ZOIKO_SYNTHETIC_LOGIN`, `ZOIKO_SYNTHETIC_PASSWORD`, `ZOIKO_TEXT_MONTHLY_CAP` (0 = no budget).
 - `migrate` refuses to go backwards when DEBUG is off (DEV-865); add `--allow-backwards "<why>"` when you really must.
-- After restoring any backup, run `python manage.py reapply_retention`, then `python manage.py check_workflow_history` (it fails, and raises a safety incident, if any live workflow disagrees with its history). Before tearing down a customer or the cell, `python manage.py decommission_check` must pass.
+- After restoring any backup, run `python manage.py reapply_retention`, then `python manage.py check_workflow_history` (it fails, and raises a safety incident, if any live workflow disagrees with its history). Then `python manage.py check_evidence_hashes` (it fails, and raises a safety incident, if any stored file no longer matches its recorded hash; each such file is marked an integrity exception and is not opened). Before tearing down a customer or the cell, `python manage.py decommission_check` must pass.

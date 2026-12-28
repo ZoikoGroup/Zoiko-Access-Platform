@@ -41,7 +41,7 @@ from collections import defaultdict
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import F, OuterRef, Q, QuerySet, Subquery, Sum
 
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
@@ -59,6 +59,7 @@ from .models import (
 
 A = LedgerAccount
 DESK, ONLINE = "desk", "online"
+_CURRENCY = re.compile(r"^[A-Z]{3}$")
 
 
 def _scope() -> dict[str, Any]:
@@ -87,6 +88,8 @@ def _post(
     scope = _scope()
     org = inv.organization_ref if inv else organization_ref     # an entry with no bill names both
     money = inv.currency if inv else currency
+    if not _CURRENCY.match(money or ""):                        # DEV-739: never write a bad unit
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["currency"])
     if LedgerEntry.objects.filter(kind=kind, document_ref=document_ref, **scope).exists():
         return False
     for _ in range(5):
@@ -255,8 +258,31 @@ def _claim_problems(organization_ref: str, claims: list[dict[str, Any]]) -> list
 
 
 # ------------------------------------------------------------------ reading
+def _quarantine_q(organization_ref: str) -> QuerySet[LedgerEntry]:
+    """Entries whose money cannot be trusted (DEV-739, H-04): a currency that is not a three-letter
+    code, or one that differs from the currency of the bill the entry is for. They are left out of
+    every total and shown as a check, never mixed in with the rest."""
+    bill = (Invoice.objects.filter(public_id=OuterRef("invoice_ref"), **_scope())
+            .values("currency")[:1])
+    return (LedgerEntry.objects.filter(organization_ref=organization_ref, **_scope())
+            .annotate(bill_currency=Subquery(bill))
+            .filter(~Q(currency__regex=r"^[A-Z]{3}$")
+                    | (Q(bill_currency__isnull=False) & ~Q(bill_currency=F("currency")))))
+
+
+def quarantined(organization_ref: str) -> list[dict[str, Any]]:
+    """The entries held apart, oldest first, with why (`unknown` currency or `differs` from the
+    bill's)."""
+    rows = _quarantine_q(organization_ref).order_by("number")[:200]
+    return [{"number": e.number, "entry_kind": e.kind, "currency": e.currency,
+             "bill_currency": getattr(e, "bill_currency", None) or "",
+             "reason": "unknown" if not _CURRENCY.match(e.currency or "") else "differs"}
+            for e in rows]
+
+
 def _lines(organization_ref: str) -> Any:
-    return LedgerLine.objects.filter(entry__organization_ref=organization_ref, **_scope())
+    return (LedgerLine.objects.filter(entry__organization_ref=organization_ref, **_scope())
+            .exclude(entry_id__in=_quarantine_q(organization_ref).values("pk")))
 
 
 def trial_balance(organization_ref: str) -> dict[str, Any]:
@@ -422,6 +448,8 @@ def reconcile(organization_ref: str, claims: list[dict[str, Any]] | None = None)
             problems.append({"kind": "payment_not_posted", "payment_ref": a.public_id,
                              "number": a.invoice.number, "amount_minor": a.amount_minor,
                              "currency": a.currency})
+    for q in quarantined(organization_ref):
+        problems.append({"kind": "quarantined", **q})
     problems += _claim_problems(organization_ref, claims or [])
     return {"ok": not problems, "problems": problems, "balanced": tb["balanced"]}
 

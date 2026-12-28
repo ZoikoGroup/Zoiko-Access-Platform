@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { getEmailNotices, markNotificationRead, setEmailNotices, confirmPhoneCode, reportNumberNotMine, sendPhoneCode, setQuietHours, setTexts, type EmailNotices, type Notice } from "../api";
+import { getMessageLanguage, getEmailNotices, markNotificationRead, setEmailNotices, confirmPhoneCode, reportNumberNotMine, sendPhoneCode, setQuietHours, setTexts, type EmailNotices, type Notice } from "../api";
 import { language, t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
 import { Card, Pill, type PillKind } from "../ui";
+import { MessageLanguage } from "./MessageLanguage";
 import { PushCard, type PushApi } from "@shared/PushCard";
 import { getPush, setPushSubscription, turnPushOff } from "../api";
 
@@ -133,6 +134,34 @@ function EmailSwitch({ goToProfile }: { goToProfile: () => void }) {
   );
 }
 
+/** Everything the platform sends this patient, and how, in one place (the controls are in the cards
+ *  below). Read-only: it gathers what the cards already show. */
+function Glance() {
+  const [email, setEmail] = useState<EmailNotices | null>(null);
+  const [devices, setDevices] = useState<number | null>(null);
+  const [lang, setLang] = useState("");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    getEmailNotices().then(setEmail).catch(() => setFailed(true));
+    getPush().then((p) => setDevices(p.devices.length)).catch(() => setDevices(0));
+    getMessageLanguage().then((r) => setLang(r.available.find((l) => l.code === (r.language || "en"))?.name ?? "")).catch(() => setLang(""));
+  }, []);
+  const on = (v: boolean) => <Pill kind={v ? "ok" : "info"}>{t(v ? "common.on" : "common.off")}</Pill>;
+  return (
+    <Card title={t("notices.glanceTitle")} sub={t("notices.glanceSub")}>
+      {email === null ? <div className="empty">{failed ? t("common.couldNotLoad") : t("common.loading")}</div> : (
+        <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
+          <li>{t("notices.glanceEmail")} {on(email.enabled)}{email.enabled && !email.can_email && <> <Pill kind="warn">{t("notices.noAddress")}</Pill></>}</li>
+          <li>{t("notices.glanceText")} {on(email.enabled && email.texts)}{email.enabled && email.texts && !email.phone_verified && <> <Pill kind="warn">{t("notices.glanceNumberNotProved")}</Pill></>}</li>
+          <li>{t("notices.glancePush")} {devices ? <Pill kind="ok">{t(devices === 1 ? "notices.glanceDeviceOne" : "notices.glanceDeviceMany", { count: devices })}</Pill> : on(false)}</li>
+          <li>{t("notices.glanceQuiet")} {email.quiet ? <Pill kind="info">{t("notices.glanceQuietRange", { start: email.quiet.start, end: email.quiet.end })}</Pill> : on(false)}</li>
+          {lang && <li>{t("notices.glanceLanguage")} <b>{lang}</b></li>}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 export function Notifications({ notices, unread, onChanged, goToProfile }: {
   notices: Notice[]; unread: number; onChanged: () => Promise<void>; goToProfile: () => void;
 }) {
@@ -167,8 +196,10 @@ export function Notifications({ notices, unread, onChanged, goToProfile }: {
       </div>
       {error && <div className="error">{error}</div>}
       <div className="grid">
+        <Glance />
         <EmailSwitch goToProfile={goToProfile} />
         <PushCard api={pushApi} />
+        <MessageLanguage />
         <Card title={t(notices.length === 1 ? "notices.countOne" : "notices.countMany", { count: notices.length })}>
           {notices.length === 0 ? <div className="empty">{t("notices.empty")}</div> : notices.map((n) => (
             <div key={n.id} className={`appt note ${n.read ? "" : "unread"}`}>

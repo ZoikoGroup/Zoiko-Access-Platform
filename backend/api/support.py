@@ -83,6 +83,15 @@ def require_feature(capability: str) -> None:
     capability_gate.require(capability, require_context().tenant_id)
 
 
+def require_user_fit(capability: str, auth: Any) -> None:
+    """The roles, specialties and age limit of a capability's approved statement, for the person
+    asking (GHE-08 AT07). Call it beside `require_feature` where a new booking, thread, referral or
+    exchange is started: those routes are not in the route table, which would apply it."""
+    from . import capability_gate
+
+    capability_gate.require_user_fit(capability, auth)
+
+
 def require_patient_age(capability: str, person_ref: str) -> None:
     """The age limit of a capability's approved statement, for the patient a request is about
     (GHE-08 AT07, DEV-704). Call it once the caller is allowed to act for that patient."""

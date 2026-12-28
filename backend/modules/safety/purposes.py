@@ -13,7 +13,7 @@ from django.db import transaction
 
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
-from modules.evidence.api import AuditOutcome, record
+from modules.evidence.api import AuditOutcome, record, search_events
 
 from . import care_operators, manufacturers
 from .models import Classification, IntendedPurpose, PurposeStatus
@@ -98,6 +98,31 @@ def purpose_dict(p: IntendedPurpose) -> dict[str, Any]:
         "reviews_needed": 2 if p.reclassifies else 1,
         "note": p.note, "rto_minutes": p.rto_minutes, "created_at": p.created_at.isoformat(),
     }
+
+
+_TRAIL = {"safety.purpose_proposed": "proposed", "safety.purpose_first_review": "first_review",
+          "safety.purpose_approved": "approved", "safety.purpose_retired": "retired"}
+
+
+def claim_history(capability: str) -> list[dict[str, Any]]:
+    """Every version of one capability's statement, oldest first, with its marketing claim, whether
+    that claim differs from the version before it, and who proposed, reviewed and approved it and
+    when, from the audit trail (GHE-08 AT02, DEV-732). Read-only."""
+    rows = list(IntendedPurpose.objects.filter(
+        capability=capability, **_scope()).order_by("version"))
+    out: list[dict[str, Any]] = []
+    before = ""
+    for row in rows:
+        events = search_events(object_ref=row.public_id, limit=50)["events"]
+        trail = sorted(
+            ({"what": _TRAIL[e["action"]], "at": e["at"], "by": e["actor"]}
+             for e in events if e["action"] in _TRAIL), key=lambda e: e["at"])
+        out.append({
+            "public_id": row.public_id, "version": row.version, "status": row.status,
+            "marketing_claim": row.marketing_claim, "changed": row.marketing_claim != before,
+            "reclassifies": row.reclassifies, "trail": trail})
+        before = row.marketing_claim
+    return out
 
 
 def list_purposes() -> list[dict[str, Any]]:

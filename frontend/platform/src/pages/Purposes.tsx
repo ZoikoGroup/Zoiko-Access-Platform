@@ -1,6 +1,34 @@
 import { useCallback, useEffect, useState } from "react";
-import { addCareOperator, addManufacturer, ApiError, getCareOperators, getManufacturers, getPurposes, proposePurpose, purposeStep, retireCareOperator, retireManufacturer, type CareOperatorRow, type ManufacturerRow, type PurposeRow } from "../api";
+import { addCareOperator, addManufacturer, ApiError, getCareOperators, getManufacturers, getClaimHistory, getPurposes, proposePurpose, purposeStep, retireCareOperator, retireManufacturer, type CareOperatorRow, type ManufacturerRow, type PurposeRow } from "../api";
 import { Card, Pill } from "../ui";
+import type { ClaimVersion } from "../api";
+
+function ClaimHistory({ capability }: { capability: string }) {
+  const [open, setOpen] = useState(false);
+  const [versions, setVersions] = useState<ClaimVersion[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  async function toggle() {
+    if (open) { setOpen(false); return; }
+    setOpen(true); setFailed(false);
+    try { setVersions((await getClaimHistory(capability)).versions); } catch { setFailed(true); }
+  }
+  return (
+    <span className="sub">
+      <button className="btn ghost" aria-expanded={open} onClick={() => void toggle()}>{open ? t("plat.purposes.claimsHide") : t("plat.purposes.claimsShow")}</button>
+      {open && (failed ? <span className="error" role="alert">{t("plat.purposes.claimsFailed")}</span> : versions === null ? t("common.loading") : (
+        <ol aria-label={t("plat.purposes.claimsFor", { capability })} style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+          {versions.map((v) => (
+            <li key={v.public_id} style={{ overflowWrap: "anywhere" }}>
+              <b>{t("plat.purposes.claimVersion", { version: v.version })}</b> {v.marketing_claim ? `“${v.marketing_claim}”` : t("plat.purposes.claimNone")}
+              {v.changed && <> <Pill kind="warn">{t("plat.purposes.claimChanged")}</Pill></>}
+              <small style={{ display: "block" }}>{v.trail.map((e) => `${e.what.replace("_", " ")} ${new Date(e.at).toLocaleDateString()}${e.by ? ` · ${e.by}` : ""}`).join(" → ")}</small>
+            </li>
+          ))}
+        </ol>
+      ))}
+    </span>
+  );
+}
 
 import { t, translated } from "@shared/i18n";
 const CLASS = translated({
@@ -129,6 +157,7 @@ export function Purposes({ canPropose, canDecide }: { canPropose: boolean; canDe
               <span style={{ whiteSpace: "pre-wrap" }}>{r.statement}</span>
               {r.status === "draft" && r.reclassifies && <span className="sub">This changes what the capability is classed as or claims, so two different safety officers must review it. Reviews so far: {r.reviews} of {r.reviews_needed}.</span>}
               <span className="sub">For {r.intended_users}.{r.allowed_roles?.length ? t("plat.purposes.limitedTo", { roles: r.allowed_roles.map(roleName).join(", ") }) : ""}{r.allowed_specialties?.length ? t("plat.purposes.specialtiesNeeded", { names: r.allowed_specialties.join(", ") }) : ""}{r.min_age != null || r.max_age != null ? t("plat.purposes.ages", { range: r.min_age != null && r.max_age != null ? `${r.min_age} to ${r.max_age}` : r.min_age != null ? `${r.min_age} and over` : `up to ${r.max_age}` }) : ""}{r.legal_manufacturer ? t("plat.purposes.legalManufacturerLegalManufacturer", { legal_manufacturer: r.legal_manufacturer }) : ""}{r.marketing_claim ? t("plat.purposes.marketingClaimShown", { claim: r.marketing_claim }) : ""}{r.care_operator_required ? t("plat.purposes.careOperatorShown", { name: r.care_operator ?? "" }) : ""}{r.note ? t("plat.purposes.withdrawnNote", { note: r.note }) : ""}{r.rto_minutes ? t("plat.purposes.rtoShown", { minutes: r.rto_minutes }) : ""}</span>
+              <ClaimHistory capability={r.capability} />
               {canDecide && (r.status === "draft" || r.status === "approved") && (reason?.id === r.public_id ? (
                 <span className="form-row">
                   <input aria-label={t("plat.purposes.whyWithdrawCapabilityVersion", { capability: r.capability, version: r.version })} placeholder={t("plat.purposes.why3To300")} maxLength={300} value={reason.value} onChange={(e) => setReason({ id: r.public_id, value: e.target.value })} />

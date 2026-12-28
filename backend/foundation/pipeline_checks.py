@@ -160,6 +160,8 @@ def image_problems(reference: str, registry: str) -> list[str]:
     """An image is released by its digest, from our own registry, never by a tag that can move."""
     if not _DIGEST.match(reference or ""):
         return ["the image is not named by its digest (repository@sha256:...)"]
+    if not registry.strip():
+        return ["no registry was given to check the image against (use --registry)"]
     if not reference.startswith(registry.rstrip("/") + "/"):
         return [f"the image is not from our registry ({registry})"]
     return []

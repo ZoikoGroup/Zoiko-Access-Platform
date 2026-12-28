@@ -118,3 +118,19 @@ def test_the_console_handler_is_configured_with_the_filter():
     assert "secrets" in handler["filters"]
     wanted = "foundation.log_redaction.SecretRedactionFilter"
     assert conf["filters"]["secrets"]["()"] == wanted
+
+
+@pytest.mark.parametrize("line", [
+    "Patient not found for NHS number 943 476 5919.", "id.9434765919", "NHS 9434765919, ok"])
+def test_a_national_number_next_to_a_full_stop_is_still_redacted(line):
+    assert "5919" not in redact(line)
+
+
+@pytest.mark.parametrize("line", ["version 1.9434765919.5", "price 9434765919.50"])
+def test_a_number_inside_a_longer_dotted_number_is_left_alone(line):
+    assert redact(line) == line
+
+
+def test_a_key_cut_off_before_its_end_marker_loses_only_the_rest_of_its_line():
+    line = "key -----BEGIN PRIVATE KEY-----MIIEvQIBADANBg\nnext line: the disk is full"
+    assert redact(line) == f"key {REDACTED}\nnext line: the disk is full"

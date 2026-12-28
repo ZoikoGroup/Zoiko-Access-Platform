@@ -107,7 +107,7 @@ h1, h2, h3 { margin: 0; }
 .dot.checking { background: #e0a93a; }
 
 /* relative: hidden screen-reader text deep in a list must scroll with the page, not grow the window */
-main.content { position: relative; padding: 20px 24px 32px; overflow-y: auto; }
+main.content { position: relative; padding: 20px 24px 32px; overflow-y: auto; scrollbar-gutter: stable; }
 
 /* ---------- content ---------- */
 .hero {

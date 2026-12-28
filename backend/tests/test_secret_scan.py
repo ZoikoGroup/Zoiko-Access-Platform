@@ -53,3 +53,9 @@ def test_the_check_reads_files_and_reports_where(tmp_path):
     (tmp_path / "ok.txt").write_text("nothing here\n", encoding="utf-8")
     found = scan.repository_problems(tmp_path, [tmp_path / "a.py", tmp_path / "ok.txt"])
     assert found == ["a.py:2: looks like a cloud access key"]
+
+
+@pytest.mark.parametrize("text", [
+    "DB_PASSWORD=xK93mQ7vLp2Rt8Zw", "API_KEY=devA1b2C3d4E5f6G7", "APP_SECRET=testing9Kq2Lm8Xz4"])
+def test_a_real_looking_value_that_only_starts_like_a_placeholder_is_found(text):
+    assert scan.findings(text, "deploy/app.env")

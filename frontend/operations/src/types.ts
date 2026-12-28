@@ -250,7 +250,7 @@ export interface Reports {
 
 export interface WorkItem {
   id: string;
-  kind: "confirm_booking" | "decide_referral" | "answer_message" | "answer_data_request" | "settle_partner_op" | "tell_cancelled" | "contact_patient" | "follow_up_result";
+  kind: "confirm_booking" | "decide_referral" | "answer_message" | "answer_data_request" | "settle_partner_op" | "tell_cancelled" | "contact_patient" | "follow_up_result" | "escalated_handoff";
   label: string;
   subject: string;
   created_at: string;
@@ -293,6 +293,7 @@ export interface QuietHours { start: string; end: string }
 export interface BusinessHoursData {
   business_hours: BusinessHours | null; zone: string; zone_source: string; can_set: boolean;
   quiet_hours: QuietHours | null; country_quiet_hours: (QuietHours & { zone: string }) | null;
+  urgent_channels: string[];                 // GHE-13 T-59 (DEV-730): email, text, push
 }
 
 export interface NameCheck {
@@ -338,6 +339,8 @@ export interface WaitingRow {
   priority?: 0 | 1 | 2;
   /** A code from the fixed list (never free text), or "" when routine. */
   priority_reason?: string;
+  /** DEV-750: this entry came from an accepted referral (clinic staff only). */
+  from_referral?: boolean;
 }
 
 export interface FreeTime {
@@ -588,6 +591,8 @@ export interface IncomingReferral {
   timeline?: TimelineStep[];
   patient: string;                       // an id: names are not stored yet
   state: "issued" | "accepted" | "needs_info" | "declined";
+  /** DEV-750: accepting it put the patient on this clinic's waiting list for a time. */
+  on_waiting_list?: boolean;
   urgency: "routine" | "urgent";
   reason: string;
   decision_reason: string;
@@ -631,6 +636,8 @@ export interface Claim {
   member_tail: string; category: string; label: string; amount_minor: number; currency: string; service_date: string;
   /** The patient's bill this claim covers, if one was named (DEV-578). */
   invoice_ref?: string; invoice_number?: string;
+  /** DEV-749: made against one of the patient's policies on file, or typed in by hand. */
+  coverage_ref?: string; policy_checked?: boolean;
   state: ClaimState; decision_reason: string | null; payment_ref: string | null; created_at: string;
   amount_paid_minor?: number | null; paid_on?: string | null; remittance_advice?: string | null;
   decided_at: string | null; paid_at: string | null;

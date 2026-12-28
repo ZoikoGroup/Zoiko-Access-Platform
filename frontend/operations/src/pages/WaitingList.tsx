@@ -150,6 +150,7 @@ export function WaitingList({ staff }: { staff: Staff | null }) {
                 e.service.name, `#${e.place}`,
                 <span key="p">
                   <Patient name={e.patient_name} id={e.patient} />
+                  {e.from_referral && <small style={{ display: "block" }}><Pill kind="info">{t("ops.waitlist.fromReferral")}</Pill></small>}
                   {(e.priority ?? 0) > 0 && (
                     <small style={{ display: "block" }}>
                       <Pill kind={e.priority === 2 ? "bad" : "warn"}>{t(LEVELS[e.priority ?? 0])}</Pill> {REASONS[e.priority_reason ?? ""] ? t(REASONS[e.priority_reason ?? ""]) : ""}

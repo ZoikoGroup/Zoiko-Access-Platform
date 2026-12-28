@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { LOGINS, signIn } from "../helpers";
 
-// Robot 84: "Care near you" on the patient's home page (DEV-893). Zoiko's own notice comes before
+// Robot 101: "Care near you" on the patient's home page (DEV-893). Zoiko's own notice comes before
 // the browser is asked for the location; "Not now" asks nothing; after "Allow" the map and the
 // numbered list show the clinic's places, nearest first, and "Book" opens Find care. The server's
 // answer is given by the robot (the test clinic's sites have no map positions); the route itself is

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { APPS, LOGINS, ORG, PASSWORD, signIn } from "../helpers";
 
-// Robot 89: front-desk check-in (DEV-901). Reception shows today's QR on the Today page (a real code
+// Robot 106: front-desk check-in (DEV-901). Reception shows today's QR on the Today page (a real code
 // from the server); a patient who opens the scanned address signs in and is checked in, and the Today
 // board shows "Checked in: confirm arrival" with Arrived to press. The patient's appointment and the
 // check-in answer are given by the robot; the code, the time window and who may check in are covered

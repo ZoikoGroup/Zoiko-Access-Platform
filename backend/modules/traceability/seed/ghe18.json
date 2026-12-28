@@ -12,8 +12,8 @@
   "req_id": "A-02",
   "group": "Isolation, jurisdiction and IaC",
   "title": "Cell requested in unapproved geographic location -> Fail closed; policy reason and approval missing are explicit.",
-  "status": "not_built",
-  "evidence": "A release is refused for any cell other than the one it was signed for, and a development or test cell id is refused in production (test_named_roles.py, test_release_check.py). There is no list of approved places for a cell, so a cell asked for in an unapproved location is not refused for that reason."
+  "status": "met",
+  "evidence": "A release is refused for any cell other than the one it was signed for, and a development or test cell id is refused in production (test_named_roles.py, test_release_check.py). A real server also refuses to start unless its location is stated and an approval is recorded for its cell in the list of approved places (ZOIKO_APPROVED_CELLS); it names which: location not stated, no approval for the cell, the cell approved for another country, or a country patient data may not be held in (test_release_check.py, DEV-742). The deploy files carry the location and the approvals."
  },
  {
   "source": "GHE-18",
@@ -284,8 +284,8 @@
   "req_id": "D-06",
   "group": "Backups, DR and lawful failover",
   "title": "Critical evidence hash differs after restore -> Case/record marked integrity exception.",
-  "status": "partly",
-  "evidence": "The audit and history chains detect a changed or missing step (test_orchestration.py). There is no restore to compare against."
+  "status": "met",
+  "evidence": "The audit and history chains detect a changed or missing step (test_orchestration.py). Every stored file (a note's, a claim's, a lab report) keeps the SHA-256 of what was uploaded; after a restore `manage.py check_evidence_hashes` re-reads each one: a file whose hash differs, or that cannot be read, is marked an integrity exception, is no longer opened, is audited, and raises one platform safety incident with counts only, and the command exits with an error so the restore runbook stops. The recovery drill fails on any such file in the restored copy (test_evidence_hashes.py, DEV-745)."
  },
  {
   "source": "GHE-18",
@@ -396,8 +396,8 @@
   "req_id": "E-10",
   "group": "E",
   "title": "Clinical handoff unresolved beyond local timer -> CSO-approved escalation fires regardless of API availability.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: an overdue step opens an escalation from the worker whether or not the API is used. No approved clinical-safety officer protocol exists."
+  "status": "met",
+  "evidence": "test_orchestration.py: an overdue step opens an escalation from the worker whether or not the API is used. Safety officers write an escalation protocol (how long a clinical handoff may wait unaccepted, 1 to 24 hours) and a different officer approves it; the worker then gives any handoff that has waited that long to the clinic administrator as work, once, and the work closes when the handoff is accepted or withdrawn (test_escalation_protocol.py, DEV-741). With no approved protocol nothing is escalated by it."
  },
  {
   "source": "GHE-18",
@@ -501,7 +501,7 @@
   "group": "G",
   "title": "PSP callback state unknown -> No duplicate capture, separate Finance reconciliation.",
   "status": "met",
-  "evidence": "An unknown payment answer leaves the bill open and asking again uses the same key, so nothing is charged twice (test_payments.py). An unclear payment is never treated as paid or failed. The worker asks the provider again every 5 minutes with the same reference or the same idempotency key, so it is never charged twice. One still unclear after 24 hours is listed for finance to settle by hand (`staff/billing/payments-to-reconcile`, Billing page), and the bill stays open. Money that arrives for a bill paid another way meanwhile is held in the ledger, not applied twice (DEV-800, test_payment_reconciliation.py)."
+  "evidence": "An unknown payment answer leaves the bill open and asking again uses the same key, so nothing is charged twice (test_payments.py). An unclear payment is never treated as paid or failed. The worker asks the provider again every 5 minutes with the same reference or the same idempotency key, so it is never charged twice. One still unclear after 24 hours is listed for finance to settle by hand (`staff/billing/payments-to-reconcile`, Billing page), and the bill stays open. Money that arrives for a bill paid another way meanwhile is held in the ledger, not applied twice (DEV-800, test_payment_reconciliation.py) Finance also has a Payments to check list from 15 minutes, where staff ask the provider again by hand with the same key; each check is audited (DEV-737, test_payments.py, browser robot 89)."
  },
  {
   "source": "GHE-18",
@@ -589,7 +589,7 @@
   "group": "H",
   "title": "Regional metering records wrong currency -> FinOps aggregation quarantines inconsistent units.",
   "status": "partly",
-  "evidence": "Every ledger amount carries its currency and the ledger is totalled per currency, never across them (test_ledger.py, test_claim_ledger.py). There is no regional metering, and a record with the wrong currency is not quarantined by a separate check."
+  "evidence": "Every ledger amount carries its currency and the ledger is totalled per currency, never across them (test_ledger.py, test_claim_ledger.py). A ledger entry in a currency that is not a three-letter code, or that differs from its bill's, is held apart: left out of every total, named in the ledger checks, and the ledger refuses to write one (test_ledger_quarantine.py, browser robot 91). There is still no regional metering, so the case as written is not run."
  },
  {
   "source": "GHE-18",

@@ -41,6 +41,8 @@ locals {
     POSTGRES_PORT          = "5432"
     POSTGRES_USER          = "zoiko_app"
     ZOIKO_CELL_ID          = var.cell_id
+    ZOIKO_CELL_LOCATION    = var.cell_location
+    ZOIKO_APPROVED_CELLS   = var.approved_cells
     ZOIKO_BUILD            = var.build
     ZOIKO_FIELD_KEY_ID     = "k1"
     # DEV-894: the field keys are stored wrapped by Cloud KMS and unwrapped by it, as this service's

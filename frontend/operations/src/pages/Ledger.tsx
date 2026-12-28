@@ -28,6 +28,9 @@ function problemText(p: LedgerProblem): string {
       return t("ops.ledger.problem.claimMismatch", { number: p.number ?? "", expected: money(p.expected_minor ?? 0, cur), ledger: money(p.ledger_minor ?? 0, cur) });
     case "payment_not_posted":
       return t("ops.ledger.problem.notPosted", { amount: money(p.amount_minor ?? 0, cur), number: p.number ?? "" });
+    case "quarantined":
+      return t(p.reason === "differs" ? "ops.ledger.problem.heldDiffers" : "ops.ledger.problem.heldUnknown",
+        { number: p.number ?? "", currency: p.currency ?? "", bill: p.bill_currency ?? "" });
     default: return t("ops.ledger.problem.other");
   }
 }

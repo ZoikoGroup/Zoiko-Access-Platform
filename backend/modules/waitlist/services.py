@@ -57,6 +57,7 @@ def entry_dict(e: WaitEntry) -> dict[str, Any]:
         "offered_at": e.offered_at.isoformat() if e.offered_at else None,
         "closed_reason": e.closed_reason, "created_at": e.created_at.isoformat(),
         "priority": int(e.priority), "priority_reason": e.priority_reason,
+        "referral_ref": e.referral_ref,
     }
 
 
@@ -104,6 +105,43 @@ def join(
             return entry_dict(entry)
     except IntegrityError:
         raise ZoikoError(ErrorCode.CONFLICT_VERSION) from None            # already on the list
+
+
+def add_for_referral(
+    *, person_ref: str, service_ref: str, referral_ref: str, urgent: bool, actor_public_id: str,
+) -> dict[str, Any]:
+    """The receiving clinic accepted a referral (DEV-750): the patient waits for a time at that
+    service, urgent ahead of routine, and is offered open times like anyone else on the list. Unlike
+    `join` this is not refused when a time is free: the offer goes to them, and reception sees why
+    they are here. Already waiting for it: that entry is kept (raised to urgent if this one is).
+    The caller is the referral module, after an authorised clinician accepted."""
+    service = catalog.get_service(service_ref)
+    priority = WaitPriority.URGENT if urgent else WaitPriority.ROUTINE
+    reason = PriorityReason.CLINICAL_URGENCY if urgent else ""
+    with transaction.atomic():
+        entry = (WaitEntry.objects.select_for_update()
+                 .filter(person_ref=person_ref, service_ref=service_ref,
+                         state__in=[s.value for s in OPEN_STATES], **_scope()).first())
+        if entry is None:
+            entry = WaitEntry.objects.create(
+                person_ref=person_ref, service_ref=service_ref,
+                organization_ref=service["organization_ref"], joined_by_ref=actor_public_id,
+                priority=priority, priority_reason=reason, prioritized_by_ref=(
+                    actor_public_id if urgent else ""),
+                referral_ref=referral_ref, **_scope())
+            trust.link_person_to_site(person_ref, service["organization_ref"], "waitlist")
+            _audit(actor_public_id, "waitlist.join_for_referral", entry.public_id)
+            emit(event_type="waitlist.joined.v1", aggregate_type="waitlist",
+                 aggregate_ref=entry.public_id,
+                 payload={"entry_ref": entry.public_id, "state": entry.state})
+        elif urgent and entry.priority < priority:
+            entry.priority, entry.priority_reason = priority, reason
+            entry.prioritized_by_ref = actor_public_id
+            entry.referral_ref = entry.referral_ref or referral_ref
+            entry.entity_version += 1
+            entry.save(update_fields=["priority", "priority_reason", "prioritized_by_ref",
+                                      "referral_ref", "entity_version", "updated_at"])
+        return entry_dict(entry)
 
 
 def leave(

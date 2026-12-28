@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { t } from "@shared/i18n";
-import { getProviders, verifyProviderName, withdrawProviderCheck, type Staff } from "../api";
+import { ApiError, getProviders, verifyProviderName, withdrawProviderCheck, type Staff } from "../api";
 import type { ProviderRow } from "../types";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Pill, Table } from "../ui";
@@ -26,8 +26,18 @@ export function Providers({ staff }: { staff: Staff | null }) {
   async function run(work: () => Promise<unknown>, success: string) {
     setBusy(true); setError(""); setNote("");
     try { await work(); setNote(success); setOpen(""); setText(""); setVersion((v) => v + 1); }
-    catch (e) { setError(e instanceof Error ? e.message : t("common.didNotWork")); }
+    catch (e) { setError(problem(e)); }
     finally { setBusy(false); }
+  }
+
+  /** The plain reason a name check was refused, from the field the server named. */
+  function problem(e: unknown): string {
+    if (e instanceof ApiError && e.fields.length > 0) {
+      if (e.fields.includes("name")) return t("ops.providers.err.name");
+      if (e.fields.includes("note")) return t("ops.providers.err.note");
+      if (e.fields.includes("basis")) return t("ops.providers.err.basis");
+    }
+    return e instanceof Error ? e.message : t("common.didNotWork");
   }
 
   function mark(p: ProviderRow) {

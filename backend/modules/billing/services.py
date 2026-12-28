@@ -761,6 +761,12 @@ def refresh_payment(
             raise ZoikoError(ErrorCode.NOT_FOUND)
         if a.status not in _OPEN:
             return payment_dict(a, inv)
+    return _ask_again(a, inv, actor_public_id, now)
+
+
+def _ask_again(a: PaymentAttempt, inv: Invoice, actor: str, now: dt.datetime) -> dict[str, Any]:
+    """Ask the provider about one open attempt: its own reference if it has one, else the first
+    request again with the SAME key, so there is never a second charge."""
     provider = _provider()
     if provider.key != a.provider:
         raise _bad("payment_provider")                  # started with a provider no longer in use
@@ -769,7 +775,42 @@ def refresh_payment(
     else:                                               # the first answer never came: same key
         ref, status = _ask_start(provider, inv.public_id, a.amount_minor, a.currency,
                                  a.idempotency_key)
-    return _apply_answer(a.public_id, ref, status, actor_public_id, now)
+    return _apply_answer(a.public_id, ref, status, actor, now)
+
+
+# DEV-737 (G-03): a payment still pending or unknown after this long is Finance's to check.
+CHECK_AFTER = dt.timedelta(minutes=15)
+
+
+def payments_to_check(
+    organization_ref: str, clock: Clock | None = None,
+) -> list[dict[str, Any]]:
+    """This clinic's online payments with no final answer after CHECK_AFTER, oldest first, each
+    with how long it has waited. The invoice stays open and nothing is charged again."""
+    now = utc_now(clock)
+    rows = PaymentAttempt.objects.select_related("invoice").filter(
+        invoice__organization_ref=organization_ref, status__in=_OPEN,
+        created_at__lte=now - CHECK_AFTER, **_scope()).order_by("created_at")[:200]
+    return [{**payment_dict(a, a.invoice),
+             "waiting_minutes": int((now - a.created_at).total_seconds() // 60)} for a in rows]
+
+
+def check_payment(
+    *, payment_ref: str, organization_ref: str, actor_public_id: str, clock: Clock | None = None,
+) -> dict[str, Any]:
+    """Finance asks the provider again about one of THIS clinic's open payments. Another clinic's
+    payment is NOT_FOUND. A final one is returned as it is. Runs its own transactions."""
+    now = utc_now(clock)
+    with tenant_transaction():
+        a = PaymentAttempt.objects.filter(public_id=payment_ref, **_scope()).first()
+        inv = Invoice.objects.filter(pk=a.invoice_id, **_scope()).first() if a else None
+        if a is None or inv is None or inv.organization_ref != organization_ref:
+            raise ZoikoError(ErrorCode.NOT_FOUND)
+        if a.status not in _OPEN:
+            return payment_dict(a, inv)
+        record(actor_ref=actor_public_id, action="billing.payment_checked", object_type="payment",
+               object_ref=a.public_id, outcome=AuditOutcome.ALLOWED, reason_code=a.provider)
+    return _ask_again(a, inv, actor_public_id, now)
 
 
 def refresh_by_provider_ref(provider_ref: str, clock: Clock | None = None) -> bool:

@@ -230,3 +230,12 @@ def test_a_routine_reminder_waits_for_the_clinics_hours_but_a_cancellation_does_
     cancelled = next(m for b, m in mails.items() if "was cancelled" in b)
     assert reminder.next_attempt_at > now + dt.timedelta(minutes=30)
     assert cancelled.next_attempt_at <= utc_now()
+
+
+def test_a_clinic_whose_zone_cannot_be_found_falls_back_to_the_countrys_window(c, monkeypatch):
+    clinic_quiet(c)
+    from modules.comms import services
+
+    monkeypatch.setattr(services.catalog, "organization_zone", lambda ref: {"zone": ""})
+    seen = window(c)
+    assert seen is None or seen["source"] != "clinic"

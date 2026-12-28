@@ -130,6 +130,7 @@ export function Referrals() {
                 <span key="s"><Pill kind={STATE[r.state].kind}>{t(STATE[r.state].textKey)}</Pill>
                   {r.lifecycle && <small style={{ display: "block" }} title={(r.timeline ?? []).map((s) => s.label).join(" → ")}>{r.lifecycle.label}</small>}
                   {r.escalated && <small style={{ display: "block", color: "var(--bad)" }}>{t("ops.referrals.escalatedHint")}</small>}
+                  {r.state === "accepted" && r.on_waiting_list && <small style={{ display: "block" }}>{t("ops.referrals.onWaitingList")}</small>}
                   {r.state === "declined" && <small style={{ display: "block" }}>{t("ops.referrals.staysWith", { who: r.responsible.name || t("ops.referrals.sendingDoctor") })}</small>}
                   {r.journey && <small style={{ display: "block" }}>{t("ops.referrals.journeyStep", { step: JOURNEY[r.journey] ? t(JOURNEY[r.journey]) : r.journey })}</small>}</span>,
                 r.owner ? (r.owner.name || r.owner.id) : <Pill key="o" kind="warn">{t("ops.referrals.nobodyNamedPill")}</Pill>,

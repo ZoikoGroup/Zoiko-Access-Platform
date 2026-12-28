@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { LOGINS, signIn } from "../helpers";
 
-// Robot 90: the doctor's "I'm running behind" (DEV-902). The doctor picks a delay on My schedule and
+// Robot 107: the doctor's "I'm running behind" (DEV-902). The doctor picks a delay on My schedule and
 // tells today's patients; the patient's appointment and reception's Today board show it. The schedule
 // and bookings are given by the robot; who may say it, which appointments it reaches and who is told
 // are covered by tests/test_doctor_running_behind.py.

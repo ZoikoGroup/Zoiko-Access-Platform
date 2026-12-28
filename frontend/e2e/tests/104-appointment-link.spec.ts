@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { APPS, LOGINS, ORG, PASSWORD } from "../helpers";
 
-// Robot 87: the link in an appointment message (DEV-898). Opened signed out, it shows the sign-in
+// Robot 104: the link in an appointment message (DEV-898). Opened signed out, it shows the sign-in
 // with "Sign in to see your appointment"; after signing in, the app opens Appointments with that one
 // appointment marked. An expired link says so. The server's answers for the appointment are given by
 // the robot; the token, its 14 days and who may open it are covered by tests/test_appointment_links.py.

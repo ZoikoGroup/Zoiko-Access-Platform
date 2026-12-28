@@ -57,6 +57,9 @@ class Claim(CellScopedModel):
     organization_ref = models.CharField(max_length=22, blank=True, default="", db_default="")
     # The patient's bill this claim covers, if the clinic named one (DEV-578). Clinic only.
     invoice_ref = models.CharField(max_length=22, blank=True, default="", db_default="")
+    # DEV-749: the patient's policy this claim was made against ("" = typed in by hand, no policy
+    # on file was checked).
+    coverage_ref = models.CharField(max_length=22, blank=True, default="", db_default="")
     person_ref = models.CharField(max_length=22)  # the clinic's patient (clinic only)
     member_enc = models.TextField()  # the payer's member id, sealed
     member_tail = models.CharField(max_length=4)  # its last four characters

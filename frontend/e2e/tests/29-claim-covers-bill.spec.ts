@@ -27,7 +27,7 @@ test("an approved claim takes its amount off the patient's bill", async ({ page,
   // staff send the claim, naming the bill
   await signIn(page, "staff", LOGINS.admin);
   await page.locator(".nav-item", { hasText: "Claims" }).click();
-  await expect(page.getByLabel("Member id", { exact: false })).toBeVisible();
+  await expect(page.getByLabel(/^Member id/)).toBeVisible();
   await page.locator("label", { hasText: /^Payer/ }).locator("select").selectOption({ label: payer.org });
   await page.locator("label", { hasText: /^Patient/ }).locator("select").selectOption(me);
   const covers = page.getByLabel("Covers bill (optional)");
@@ -35,7 +35,7 @@ test("an approved claim takes its amount off the patient's bill", async ({ page,
   await covers.selectOption(bill.public_id);
   await expect(page.getByLabel("Amount")).toHaveValue((bill.total_minor / 100).toFixed(2));
   await page.getByLabel("Amount").fill("30.00");
-  await page.getByLabel("Member id", { exact: false }).fill(`RB-${Date.now()}`);
+  await page.getByLabel(/^Member id/).fill(`RB-${Date.now()}`);
   await page.getByLabel(/What was done/).fill(label);
   await page.getByLabel(/Kind of service/).fill(`rb_${Date.now()}`);
   await covers.scrollIntoViewIfNeeded();

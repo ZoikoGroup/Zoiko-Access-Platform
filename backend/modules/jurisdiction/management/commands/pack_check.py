@@ -27,6 +27,9 @@ class Command(BaseCommand):
     def handle(self, *args: Any, **options: Any) -> None:
         platforms = [t for t in trust.list_tenants()
                      if t["type"] == "platform" and t["status"] == "active"]
+        if not platforms:               # a first deploy: nothing is set up, so nothing is signed
+            self.stdout.write("packs ok (no platform record yet, so no packs)")
+            return
         if len(platforms) != 1:
             raise CommandError("refused: no single Zoiko platform record in this cell")
         with tenant_transaction(trust.context_for(platforms[0]["public_id"])):

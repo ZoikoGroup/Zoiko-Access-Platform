@@ -4,6 +4,7 @@ import {
   proposeHazardControl, retireHazard, reviewHazard, type HazardControlRow, type HazardRow, type HazardTrace,
 } from "../api";
 import { Card, Pill } from "../ui";
+import { EscalationProtocol } from "./EscalationProtocol";
 
 import { t, translated } from "@shared/i18n";
 const STATUS = translated({
@@ -176,6 +177,7 @@ export function Hazards() {
       {done && <div className="success" role="status">{done}</div>}
       <TraceSummary version={version} />
       <div className="grid">
+        <EscalationProtocol />
         <Card title={`${library === "product" ? t("plat.hazards.productHazardsH01To") : t("plat.hazards.aiHazardsHai01")}: ${shown.length}`}
           sub={`${count("OPEN")} open, ${count("VERIFIED")} verified, ${count("ACCEPTED")} accepted, ${count("REJECTED")} rejected, ${count("RETIRED")} retired`}>
           <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>

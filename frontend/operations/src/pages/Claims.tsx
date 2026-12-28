@@ -4,10 +4,10 @@ import { OlderButton, mergeUnique } from "@shared/paging";
 import type { MessageKey } from "@shared/locales/en";
 import { Authorizations } from "./SafetyCards";
 import { StepHistory } from "@shared/StepHistory";
-import { deleteClaimAttachment, downloadClaimAttachmentSent, getPatients, listClaimPayers, getInvoices, listClaimsPage, sendClaim, uploadClaimAttachment, withdrawClaim, getClaimHistory, type ListFilter } from "../api";
+import { deleteClaimAttachment, downloadClaimAttachmentSent, getPatients, listClaimPayers, getInvoices, listClaimsPage, sendClaim, listPatientCoverage, uploadClaimAttachment, withdrawClaim, getClaimHistory, type ListFilter } from "../api";
 import { FilterBar } from "../FilterBar";
 import { allRows, saveCsv } from "../listCsv";
-import type { Claim, ClaimState, InvoiceRow, PatientRow } from "../types";
+import type { Claim, ClaimState, CoverageRow, InvoiceRow, PatientRow } from "../types";
 import { Card, Pill, type PillKind } from "../ui";
 
 const STATE: Record<ClaimState, { textKey: MessageKey; kind: PillKind }> = {
@@ -68,6 +68,7 @@ function Row({ c, onDone }: { c: Claim; onDone: () => Promise<void> }) {
       <div className="info">
         <b>{c.label} <Pill kind={state.kind}>{t(state.textKey)}</Pill></b>
         {c.invoice_number && <small>{t("ops.claims.forBill", { number: c.invoice_number })}</small>}
+        <small>{c.policy_checked ? t("ops.claims.policyChecked") : t("ops.claims.policyNotChecked")}</small>
         <small>{t("ops.claims.metaLine", { payer: c.payer, patient: c.patient_name || c.patient, tail: c.member_tail, money: money(c.amount_minor, c.currency), date: c.service_date, claimNo: c.claim_no })}</small>
         {c.state === "declined" && c.decision_reason && <small>{t("ops.claims.reasonGiven", { reason: REASON[c.decision_reason] ? t(REASON[c.decision_reason]) : c.decision_reason })}</small>}
         {c.state === "paid" && c.payment_ref && <small>{t("ops.claims.paymentRef", {
@@ -127,6 +128,19 @@ function Send({ payers, patients, onDone }: { payers: { id: string; name: string
   const [bills, setBills] = useState<InvoiceRow[]>([]);
   // The chosen patient's bills a claim can cover. Someone who may not see bills simply gets none.
   const [billsAsked, setBillsAsked] = useState(0);
+  // DEV-749: the patient's policies on file; a claim made against one takes its member id.
+  const [policies, setPolicies] = useState<CoverageRow[]>([]);
+  const [cover, setCover] = useState("");
+  useEffect(() => {
+    let current = true;
+    setCover(""); setPolicies([]);
+    if (f.patient) {
+      listPatientCoverage(f.patient)
+        .then((r) => { if (current) { const live = r.coverage.filter((c) => c.status === "active"); setPolicies(live); } })
+        .catch(() => undefined);
+    }
+    return () => { current = false; };
+  }, [f.patient]);
   useEffect(() => {
     let current = true;
     setBill(""); setBills([]);
@@ -147,12 +161,15 @@ function Send({ payers, patients, onDone }: { payers: { id: string; name: string
     setBusy(true); setError("");
     const pence = Math.round(Number(f.amount) * 100);
     try {
-      await sendClaim({ ...f, amount: pence, ...(bill ? { invoice: bill } : {}) });
+      await sendClaim({ ...f, amount: pence, ...(bill ? { invoice: bill } : {}), ...(cover ? { coverage: cover, member_id: "" } : {}) });
       setF((cur) => ({ ...cur, label: "", amount: "", member_id: "" })); setBillsAsked((n) => n + 1); await onDone();
     } catch (err) {
       const code = (err as { code?: string }).code;
       const fields = (err as { fields?: string[] }).fields ?? [];
-      setError(fields.includes("amount_over_bill") ? t("ops.claims.overBill")
+      const why = fields.find((x) => x === "coverage" || x.startsWith("coverage_"));
+      setError(why ? t(POLICY_PROBLEM[why] ?? "ops.claims.policyProblem")
+        : fields.includes("member_id") && cover ? t("ops.claims.policyMemberDiffers")
+        : fields.includes("amount_over_bill") ? t("ops.claims.overBill")
         : code === "VALIDATION_FAILED" ? t("ops.claims.validationFailed")
         : code === "CONFLICT_VERSION" ? t("ops.claims.conflictOpen")
         : code === "POLICY_DENIED" || code === "SUBJECT_LINK_UNVERIFIED" ? t("ops.claims.cannotClaimPatient")
@@ -177,7 +194,15 @@ function Send({ payers, patients, onDone }: { payers: { id: string; name: string
           {bills.map((i) => <option key={i.public_id} value={i.public_id}>{`${i.number} · ${money(coverable(i), i.currency)}${i.status === "paid" ? ` · ${t("ops.billing.statusPaid")}` : ""}`}</option>)}
         </select>
       </label>
-      <label>{t("ops.claims.memberId")}<input value={f.member_id} onChange={(e) => set("member_id", e.target.value)} required maxLength={40} /></label>
+      <label>{t("ops.claims.policyOnFile")}
+        <select value={cover} onChange={(e) => setCover(e.target.value)}>
+          <option value="">{policies.length ? t("ops.claims.noPolicyChosen") : t("ops.claims.noPolicyOnFile")}</option>
+          {policies.map((p) => <option key={p.id} value={p.id}>{`${p.insurer}${p.plan ? ` · ${p.plan}` : ""} · ····${p.member_last4}`}</option>)}
+        </select>
+      </label>
+      {cover
+        ? <small>{t("ops.claims.memberFromPolicy")}</small>
+        : <label>{t("ops.claims.memberId")}<input value={f.member_id} onChange={(e) => set("member_id", e.target.value)} required maxLength={40} /></label>}
       <label>{t("ops.claims.serviceKind")}<input value={f.category} onChange={(e) => set("category", e.target.value)} required maxLength={40} /></label>
       <label>{t("ops.claims.whatWasDone")}<input value={f.label} onChange={(e) => set("label", e.target.value)} required maxLength={80} /></label>
       <label>{t("ops.claims.amount")}<input type="number" min="0.01" step="0.01" value={f.amount} onChange={(e) => set("amount", e.target.value)} required /></label>
@@ -185,10 +210,15 @@ function Send({ payers, patients, onDone }: { payers: { id: string; name: string
       <label>{t("ops.claims.serviceDate")}<input type="date" value={f.service_date} max={today()} onChange={(e) => set("service_date", e.target.value)} required /></label>
       <small>{t("ops.claims.privacyNote")}</small>
       {error && <div className="error" role="alert">{error}</div>}
-      <div><button className="btn" type="submit" disabled={busy || !f.payer || !f.patient || !f.member_id.trim() || !f.label.trim() || !f.amount}>{busy ? t("ops.messages.sending") : t("ops.claims.sendClaim")}</button></div>
+      <div><button className="btn" type="submit" disabled={busy || !f.payer || !f.patient || (!cover && !f.member_id.trim()) || !f.label.trim() || !f.amount}>{busy ? t("ops.messages.sending") : t("ops.claims.sendClaim")}</button></div>
     </form>
   );
 }
+
+const POLICY_PROBLEM: Record<string, MessageKey> = {
+  coverage: "ops.claims.policyMustSay", "coverage_payer": "ops.claims.policyOtherInsurer",
+  "coverage_not_in_force": "ops.claims.policyNotInForce", "coverage_not_shared": "ops.claims.policyNotShared",
+};
 
 const claimKey = (c: Claim) => c.id;
 

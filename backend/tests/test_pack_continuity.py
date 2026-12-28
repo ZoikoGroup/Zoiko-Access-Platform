@@ -301,3 +301,15 @@ def test_there_is_no_hold_while_booking_is_on(world, p, settings):
     set_country(world, p, "GB")
     booking_pack(world)
     assert json.loads(p.get("staff/dashboard", subject="ops").content)["market_hold"] is None
+
+
+def test_an_evidence_date_is_judged_on_the_date_it_is_given_not_the_servers():
+    import datetime as dt
+
+    from modules.jurisdiction.manifest import normalize, ready_to_sign
+
+    manifest = full()
+    manifest["validity"]["evidence_until"] = {"legal": "2027-06-30"}
+    clean = normalize(manifest)
+    assert ready_to_sign(clean, dt.date(2027, 6, 30)) == []             # the last good day
+    assert "validity.evidence_until.legal" in ready_to_sign(clean, dt.date(2027, 7, 1))

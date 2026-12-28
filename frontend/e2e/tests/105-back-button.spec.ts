@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { LOGINS, SERVICE, signIn } from "../helpers";
 
-// Robot 88: the browser's Back button in the patient app goes back ONE step. In Find care it steps
+// Robot 105: the browser's Back button in the patient app goes back ONE step. In Find care it steps
 // from the chosen time to the chosen service, then to the list, then out; coming back to Find care
 // with Back reopens what was chosen. A result's own Back button does not leave a step behind that
 // the browser's Back would open again.

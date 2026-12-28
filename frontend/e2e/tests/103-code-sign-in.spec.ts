@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { API, APPS, LOGINS, ORG, PASSWORD } from "../helpers";
 
-// Robot 86: a patient signs in with only an email or mobile number and a code (DEV-896). No
+// Robot 103: a patient signs in with only an email or mobile number and a code (DEV-896). No
 // clinic name, no password. The robot cannot read the email, so it answers the two code steps
 // itself; to finish with a REAL session it signs the same test patient in with the password behind
 // the scenes and hands that answer back. The server side (who gets a code, tries, expiry, shared

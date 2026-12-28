@@ -30,7 +30,7 @@ from modules.safety import api as safety
 
 from . import signing
 from .manifest import check_identity, fingerprint, normalize, ready_to_sign
-from .models import CountryPack, PackApproval, PackStatus, SignedPackCopy
+from .models import CountryPack, PackApproval, PackOwner, PackStatus, SignedPackCopy
 
 WRITE = "write:platform"
 ATTEST = "attest:platform"
@@ -74,14 +74,53 @@ def days_left(pack: CountryPack, today: dt.date) -> int | None:
     return (end[0] - today).days
 
 
+def for_this_cell(manifest: dict[str, Any]) -> bool:
+    """GHE-04 AT-09 (DEV-743): a pack that names cells is for those cells only. One that names none
+    is for any cell, as packs signed before this were."""
+    from django.conf import settings
+
+    cells = (manifest.get("settings") or {}).get("cells") or []
+    return not cells or str(settings.ZOIKO_CELL_ID).upper() in cells
+
+
 def _in_force(pack: CountryPack, today: dt.date) -> bool:
     """A SIGNED pack counts only while unexpired AND its signature checks out against the exact row
-    (DEV-210). A row edited or marked signed in the database by hand counts for nothing."""
-    return not _expired(pack, today) and signing.is_valid(pack)
+    (DEV-210) AND it is for this cell. A row edited or marked signed in the database by hand counts
+    for nothing."""
+    return (not _expired(pack, today) and for_this_cell(pack.manifest)
+            and signing.is_valid(pack))
 
 
 def _asked(pack: CountryPack) -> list[str]:
     return sorted(n for n, v in pack.manifest.get("capabilities", {}).items() if v)
+
+
+def owner_of(pack_ref: str) -> str:
+    """Public id of the person who owns this pack, or "" while nobody does."""
+    found = PackOwner.objects.filter(pack_ref=pack_ref, **_scope()).first()
+    return found.owner_ref if found else ""
+
+
+def set_owner(
+    *, pack_ref: str, owner_public_id: str, actor_public_id: str, decision: policy.Decision,
+    organization_ref: str | None,
+) -> dict[str, Any]:
+    """Name the person answerable for a pack (GHE-18 F-02, DEV-733). `pack_ref` is the id of any
+    revision. The owner must be an active login of the platform. Support or a safety officer."""
+    from modules.trust import api as trust
+
+    _check(decision, actor_public_id, ATTEST if decision.role_code == "R12" else WRITE,
+           organization_ref)
+    if decision.role_code not in ("R11", "R12"):
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    if owner_public_id not in trust.actor_labels() or owner_public_id in trust.inactive_actors():
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["owner"])
+    with transaction.atomic():
+        row = _own(pack_ref)
+        PackOwner.objects.update_or_create(
+            pack_ref=row.pack_ref, **_scope(), defaults={"owner_ref": owner_public_id})
+        _audit(actor_public_id, "set_owner", row, extra={"owner_ref": owner_public_id})
+        return pack_dict(row)
 
 
 def pack_dict(pack: CountryPack, clock: Clock | None = None) -> dict[str, Any]:
@@ -91,12 +130,13 @@ def pack_dict(pack: CountryPack, clock: Clock | None = None) -> dict[str, Any]:
         "public_id": pack.public_id, "pack_ref": pack.pack_ref, "country": pack.country,
         "service": pack.service, "revision": pack.revision, "status": pack.status,
         "manifest": pack.manifest, "content_hash": pack.content_hash,
-        "author": pack.author_ref, "note": pack.note, "created_at": pack.created_at.isoformat(),
+        "author": pack.author_ref, "owner": owner_of(pack.pack_ref), "note": pack.note,
+        "created_at": pack.created_at.isoformat(),
         "approvals": {r: {"by": a.approver_ref, "at": a.created_at.isoformat()}
                       for r, a in approvals.items()},
         # Capabilities it asks for whose purpose has no approved statement (DEV-612).
         "no_purpose": safety.missing_for(_asked(pack)),
-        "missing": ready_to_sign(pack.manifest) if pack.status in (
+        "missing": ready_to_sign(pack.manifest, today) if pack.status in (
             PackStatus.DRAFT, PackStatus.VALIDATED) else [],
         "expired": pack.status == PackStatus.SIGNED and _expired(pack, today),
         "days_left": days_left(pack, today),                 # AT-28 (DEV-604)
@@ -146,11 +186,13 @@ def create_pack(
     if decision.role_code != "R11":
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     check_identity(pack_ref, country, service)
+    _check_region(country, manifest)
     from foundation.residency import allowed
 
     if not allowed(country):                     # DEV-418: no pack for a market we do not serve
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["country_not_allowed"])
     clean = normalize(manifest or {})
+    _check_cells(clean)
     with transaction.atomic():
         if CountryPack.objects.filter(pack_ref=pack_ref, **_scope()).exists():
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
@@ -162,6 +204,20 @@ def create_pack(
         return pack_dict(row)
 
 
+def _check_region(country: str, manifest: Any) -> None:
+    """AT-03 (DEV-740): a pack for one UK nation can only be a Great Britain pack."""
+    region = ((manifest or {}).get("settings") or {}).get("region") if isinstance(
+        manifest, dict) else None
+    if region and country != "GB":
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["settings.region"])
+
+
+def _check_cells(manifest: dict[str, Any]) -> None:
+    """AT-09 (DEV-743): a manifest whose cell mapping leaves out this cell is refused."""
+    if not for_this_cell(manifest):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["settings.cells"])
+
+
 def edit_pack(
     *, pack_ref: str, manifest: Any, actor_public_id: str, decision: policy.Decision,
     organization_ref: str | None,
@@ -171,8 +227,10 @@ def edit_pack(
     if decision.role_code != "R11":
         raise ZoikoError(ErrorCode.POLICY_DENIED)
     clean = normalize(manifest or {})
+    _check_cells(clean)
     with transaction.atomic():
         row = _own(pack_ref)
+        _check_region(row.country, clean)
         if row.status != PackStatus.DRAFT:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         row.manifest = clean
@@ -260,6 +318,8 @@ def validate(
         if row.status != PackStatus.DRAFT:
             raise ZoikoError(ErrorCode.CONFLICT_VERSION)
         missing = ready_to_sign(row.manifest)
+        if not for_this_cell(row.manifest):
+            missing.append("settings.cells")
         if missing:
             raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=missing)
         _move(row, PackStatus.VALIDATED, actor_public_id, "validated")
@@ -424,10 +484,15 @@ def revalidate(
         return pack_dict(newer)
 
 
-def data_request_days(country: str, clock: Clock | None = None) -> tuple[int, str] | None:
+def data_request_days(
+    country: str, clock: Clock | None = None, region: str = ""
+) -> tuple[int, str] | None:
     """The data-request deadline in days set by a SIGNED, unexpired pack for this country, with the
     pack and revision it came from, or None when no such pack exists. If several disagree, the
-    strictest (smallest) wins. Call with the PLATFORM tenant bound: packs live there (DEV-133)."""
+    strictest (smallest) wins. Call with the PLATFORM tenant bound: packs live there (DEV-133).
+
+    GHE-04 AT-03 (DEV-740): a pack for one UK nation counts only for a site in that nation
+    (`region`, its code), and where it is stricter than the country's own it wins there."""
     if not country:
         return None
     today = utc_now(clock).date()
@@ -435,6 +500,7 @@ def data_request_days(country: str, clock: Clock | None = None) -> tuple[int, st
         (p.manifest["settings"]["data_request_days"], f"{p.pack_ref}@{p.revision}")
         for p in CountryPack.objects.filter(country=country, status=PackStatus.SIGNED, **_scope())
         if p.manifest["settings"]["data_request_days"] and _in_force(p, today)
+        and p.manifest["settings"].get("region", region) == region
     ]
     return min(found) if found else None
 
@@ -592,7 +658,7 @@ def enabled_capabilities(country: str, clock: Clock | None = None) -> frozenset[
     approved = (PackStatus.SIGNED, PackStatus.SUSPENDED, PackStatus.RETIRED)
     for p in CountryPack.objects.filter(
             country=country, status__in=approved,
-            **_scope()).order_by("created_at"):
+            **_scope()).exclude(manifest__settings__has_key="region").order_by("created_at"):
         newest[p.service] = p
     on: set[str] = set()
     for p in newest.values():

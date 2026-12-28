@@ -43,7 +43,7 @@ from modules.readiness.api import restore_check
 
 out = {"database": connection.settings_dict["NAME"], "chains": [], "skipped": 0,
        "names_readable": 0, "names_stored": 0, "keys_in_use": {}, "queues": {},
-       "workflows_disagreeing": 0}
+       "workflows_disagreeing": 0, "evidence_failing": 0}
 with connection.cursor() as c:
     c.execute("select distinct tenant_id from evidence_auditevent")
     tenants = [r[0] for r in c.fetchall()]
@@ -59,6 +59,7 @@ for tenant in tenants:
                 out["keys_in_use"][key_id] = out["keys_in_use"].get(key_id, 0) + n
             out["queues"][str(tenant)] = restore_check.queue_state()
             out["workflows_disagreeing"] += restore_check.workflows_disagreeing()
+            out["evidence_failing"] += restore_check.evidence_failing()
     except Exception as error:
         out["skipped"] += 1
 out["keys_missing"] = restore_check.missing_keys(out["keys_in_use"])
@@ -200,6 +201,11 @@ def run() -> int:
                    bool(verify) and disagreeing == 0,
                    f"{disagreeing} workflow(s) frozen: run manage.py check_workflow_history after a real "
                    "restore" if disagreeing else ""))
+    failing = verify.get("evidence_failing", 0)
+    checks.append(("Every stored file in the restored copy still matches its recorded hash (D-06)",
+                   bool(verify) and failing == 0,
+                   f"{failing} file(s) failed: run manage.py check_evidence_hashes after a real "
+                   "restore" if failing else ""))
     names_ok = bool(verify) and verify.get("names_readable") == verify.get("names_stored")
     checks.append((f"All {verify.get('names_stored', '?')} encrypted display names still decrypt with our keys",
                    names_ok, ""))

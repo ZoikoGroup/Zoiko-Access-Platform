@@ -88,6 +88,11 @@ ZOIKO_PROXY_HOPS = int(env("ZOIKO_PROXY_HOPS", "0"))
 # release check refuses it). A customer, a country pack and an outgoing destination outside
 # this list are refused.
 ZOIKO_DATA_COUNTRIES = env("ZOIKO_DATA_COUNTRIES", "GB")
+# GHE-18 A-02 (DEV-742): where this cell runs (an ISO code) and the places the business approved
+# for each cell ("UK-01=GB,UK-02=GB"). A real server whose cell has no approval, or is asked for
+# somewhere else, refuses to start and says which.
+ZOIKO_CELL_LOCATION = env("ZOIKO_CELL_LOCATION", "")
+ZOIKO_APPROVED_CELLS = env("ZOIKO_APPROVED_CELLS", "")
 # Clinical workflow paths (review, handoff) stay unpublishable until this is "true" (DEV-132).
 WORKFLOW_CLINICAL_ENABLED = env("ZOIKO_WORKFLOW_CLINICAL", "").lower() == "true"
 # DEV-304: off unless set (DEV-324: development turns it on; production needs a safety sign-off)

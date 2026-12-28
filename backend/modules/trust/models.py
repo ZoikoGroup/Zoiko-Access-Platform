@@ -95,6 +95,11 @@ class Organization(CellScopedModel):
     # own clock: {"start": "21:00", "end": "08:00"}. A patient's own hours come first; a country
     # pack's come after this. Empty means the clinic sets none.
     quiet_hours = models.JSONField(null=True, blank=True)
+    # The channels this clinic counts as approved for an urgent (critical-result) alert to its
+    # doctors: a list drawn from "email", "text", "push" (GHE-13 T-59, DEV-730). Empty (null) means
+    # all three, as before the clinic chose. At least one of "email" and "text" must stay: a push
+    # is never confirmed as seen, so it cannot be the only route.
+    urgent_channels = models.JSONField(null=True, blank=True)
     # The partner connector that confirms this clinic's bookings (modules/bookingflow). Empty means
     # the clinic's own staff confirm them by hand, as before.
     booking_system = models.CharField(max_length=32, blank=True, default="")
