@@ -290,6 +290,33 @@ class PartnerNotice(CellScopedModel):
         ]
 
 
+class ImagingEvidence(CellScopedModel):
+    """Imaging evidence a partner filed for one order, by identity only (GHE-13 T-28, DEV-774): the
+    study's DICOM UID, its version, the UIDs of its series, and the order and person it is for. No
+    image and no description. One row per (study, version); the newest version is `current`, the
+    ones it replaced are `superseded`."""
+
+    client = models.ForeignKey(PartnerClient, on_delete=models.PROTECT, related_name="+")
+    partner_ref = models.CharField(max_length=64)             # the ImagingStudy's id
+    study_uid = models.CharField(max_length=64, db_index=True)
+    version = models.PositiveIntegerField(default=1)
+    request_ref = models.CharField(max_length=22)             # exchange request (the order)
+    person_ref = models.CharField(max_length=22)              # trust Person.public_id
+    series = models.JSONField(default=list)                   # the series UIDs
+    state = models.CharField(max_length=12, default="current")
+    digest = models.CharField(max_length=64)                  # of the message, for idempotence
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["cell_id", "tenant_id", "study_uid", "version"],
+                                    name="imaging_one_row_per_version"),
+        ]
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="imaging_scope_idx"),
+            models.Index(fields=["request_ref"], name="imaging_request_idx"),
+        ]
+
+
 class OAuthGrant(CellScopedModel):
     """One interactive authorization (GHE-13 T-09, DEV-765): a person who manages partners agreed
     that a partner app may act with some of its scopes. It is first a single-use CODE (kept only as

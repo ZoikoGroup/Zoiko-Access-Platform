@@ -18,6 +18,7 @@ from .fhir import (
 from .hl7 import ACK_MEDIA_TYPE as HL7_ACK_MEDIA_TYPE
 from .hl7 import ack as hl7_ack
 from .hl7 import commit_code as hl7_commit_code
+from .imaging import list_studies as list_imaging_evidence
 from .inbound import (
     create_client,
     hold_workflow_message,
@@ -90,6 +91,7 @@ __all__ = [
     "support_attempts",
     "list_endpoints",
     "list_events",
+    "list_imaging_evidence",
     "list_partner_notices",
     "list_quarantined",
     "pending_for_platform",

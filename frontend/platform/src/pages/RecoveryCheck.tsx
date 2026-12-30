@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { checkFailover, checkRestore, type FailoverVerdict, type RestoreGap } from "../api";
+import { checkBackup, checkFailover, checkRestore, type BackupCoverage, type FailoverVerdict, type RestoreGap } from "../api";
 import { Card, Pill } from "../ui";
 
 import { t } from "@shared/i18n";
@@ -14,6 +14,8 @@ export function RecoveryCheck() {
   const [gap, setGap] = useState<RestoreGap | null>(null);
   const [f, setF] = useState({ from: "", to: "", policy: "", vendor: "", total: "3", down: "", fenced: false, epoch: "", last: "" });
   const [r, setR] = useState({ asked: "", reach: "" });
+  const [b, setB] = useState({ last: "" });
+  const [backup, setBackup] = useState<BackupCoverage | null>(null);
   const whole = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v) : -1);
 
   async function run(work: () => Promise<void>) {
@@ -55,6 +57,19 @@ export function RecoveryCheck() {
             <p><Pill kind={verdict.allowed ? "ok" : "bad"}>{verdict.allowed ? t("plat.recovery.allowed") : t("plat.recovery.vetoed")}</Pill></p>
             {verdict.vetoes.map((v) => <p key={v}>{VETO(v)}</p>)}
             {verdict.continuity && <p><b>{t("plat.recovery.continuity")}</b></p>}
+          </div>
+        )}
+      </Card>
+      <Card title={t("plat.recovery.backupTitle")} sub={t("plat.recovery.backupSub")}>
+        <form onSubmit={(e) => { e.preventDefault(); void run(async () => { setBackup((await checkBackup(b.last.trim())).backup); }); }}
+          style={{ display: "grid", gap: 8, maxWidth: 520 }}>
+          <label>{t("plat.recovery.lastBackup")}<input className="field" value={b.last} onChange={(e) => setB({ last: e.target.value })} /></label>
+          <div><button className="btn" type="submit" disabled={busy || !b.last.trim()}>{t("plat.recovery.checkBackup")}</button></div>
+        </form>
+        {backup && (
+          <div role="status" style={{ marginTop: 12 }}>
+            <p><Pill kind={backup.covered ? "ok" : "bad"}>{backup.covered ? t("plat.recovery.backupCovered") : t("plat.recovery.backupAtRisk")}</Pill></p>
+            <p>{t(backup.covered ? "plat.recovery.backupOk" : "plat.recovery.backupBad", { hours: backup.age_hours, allowed: backup.allowed_hours })}</p>
           </div>
         )}
       </Card>

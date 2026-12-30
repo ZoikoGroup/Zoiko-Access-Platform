@@ -16,6 +16,9 @@ reasons to VETO, and when there is any, the service stays where it is and the co
 
 `restore_gap` (D-03) measures how far a point-in-time restore fell short: the time asked for
 against the time the logs actually reach. A gap larger than the recovery point objective fails it.
+
+`backup_coverage` (D-01) says whether a scheduled backup is missing: the last finished backup is
+older than the allowed age, so the recovery objective is marked at risk until one finishes.
 """
 from __future__ import annotations
 
@@ -86,3 +89,13 @@ def restore_gap(asked_for: dt.datetime, logs_reach: dt.datetime, objective_secon
     gap = max(0, int((asked_for - logs_reach).total_seconds()))
     return {"restored_to": min(asked_for, logs_reach).isoformat(), "gap_seconds": gap,
             "objective_seconds": objective_seconds, "within_objective": gap <= objective_seconds}
+
+
+def backup_coverage(last_backup: dt.datetime, now: dt.datetime, max_age_hours: int
+                    ) -> dict[str, Any]:
+    """D-01: how old the last finished backup is. Older than the allowed age means a scheduled
+    backup is missing, so the recovery objective is at risk."""
+    age = max(0.0, (now - last_backup).total_seconds() / 3600)
+    covered = age <= max_age_hours
+    return {"last_backup_at": last_backup.isoformat(), "age_hours": round(age, 1),
+            "allowed_hours": max_age_hours, "covered": covered, "objective_at_risk": not covered}

@@ -140,6 +140,36 @@ def test_the_restore_check_reports_the_gap(zoiko, settings):
     assert check(zoiko, no_zone).status_code == 422
 
 
+def test_a_missing_scheduled_backup_marks_the_objective_at_risk_and_audits(zoiko, settings):
+    settings.ZOIKO_BACKUP_MAX_AGE_HOURS = 26
+    now = dt.datetime.now(dt.UTC)
+    fresh = check(zoiko, {"last_backup_at": (now - dt.timedelta(hours=3)).isoformat()})
+    ok = json.loads(fresh.content)["backup"]
+    assert ok["covered"] is True and ok["objective_at_risk"] is False
+    stale = check(zoiko, {"last_backup_at": (now - dt.timedelta(hours=30)).isoformat()})
+    body = json.loads(stale.content)["backup"]
+    assert body["objective_at_risk"] is True and body["age_hours"] >= 30
+    assert body["allowed_hours"] == 26
+    from foundation.cell_context import tenant_transaction
+    from modules.evidence.models import AuditEvent
+    with tenant_transaction(zoiko.ctx):
+        events = AuditEvent.objects.filter(action="recovery.backup_coverage_checked")
+        assert sorted((e.outcome, e.reason_code) for e in events) == [
+            ("allowed", "covered"), ("denied", "objective_at_risk")]
+
+
+def test_a_backup_time_that_is_unclear_or_in_the_future_is_refused(zoiko):
+    future = (dt.datetime.now(dt.UTC) + dt.timedelta(hours=2)).isoformat()
+    for bad in ("yesterday", "2026-12-24T12:00:00", future, ""):
+        assert check(zoiko, {"last_backup_at": bad}).status_code == 422
+
+
+def test_backup_age_is_measured_in_hours():
+    out = rp.backup_coverage(at(0), at(26 * 60), 26)
+    assert out["covered"] is True and out["age_hours"] == 26.0
+    assert rp.backup_coverage(at(0), at(26 * 60 + 1), 26)["objective_at_risk"] is True
+
+
 def test_customers_and_unauthenticated_callers_cannot_use_it():
     from django.test import Client
     r = Client().post("/api/v1/platform/recovery-check", "{}", content_type="application/json")

@@ -2462,6 +2462,33 @@ def texts_health() -> dict[str, Any]:
     return circuit_state()
 
 
+def _backup_coverage_reply(plan: dict[str, Any], actor: str) -> HttpResponse:
+    """D-01: is the last finished backup recent enough? Audited, so an at-risk answer is kept."""
+    import datetime as dt
+
+    from django.conf import settings as django_settings
+
+    from foundation import recovery_plan
+
+    now = dt.datetime.now(dt.timezone.utc)
+    try:
+        last = dt.datetime.fromisoformat(str(plan["last_backup_at"]).replace("Z", "+00:00"))
+        if last.tzinfo is None or last > now:
+            raise ValueError
+    except (KeyError, ValueError):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["last_backup_at"]) from None
+    allowed = int(getattr(django_settings, "ZOIKO_BACKUP_MAX_AGE_HOURS", 26))
+    out = recovery_plan.backup_coverage(last, now, allowed)
+    with tenant_transaction():
+        evidence.record(
+            actor_ref=actor, action="recovery.backup_coverage_checked",
+            object_type="backup", object_ref=actor,
+            outcome=(evidence.AuditOutcome.DENIED if out["objective_at_risk"]
+                     else evidence.AuditOutcome.ALLOWED),
+            reason_code="objective_at_risk" if out["objective_at_risk"] else "covered")
+    return JsonResponse({"backup": out})
+
+
 def _restore_gap_reply(plan: dict[str, Any]) -> HttpResponse:
     import datetime as dt
 
@@ -2493,6 +2520,8 @@ def platform_recovery_check(
     org = _platform_only(auth)
     _authorize(auth, "read:platform", organization_public_id=org)
     plan = json_body(request)
+    if "last_backup_at" in plan:                     # D-01: is a scheduled backup missing?
+        return _backup_coverage_reply(plan, auth.actor_public_id)
     if "asked_for" in plan:                          # D-03: how far did a restore fall short?
         return _restore_gap_reply(plan)
     source = str(plan.get("source_country") or "").strip().upper()
@@ -10252,6 +10281,17 @@ def staff_partner_notices(request: HttpRequest, auth: trust.Authenticated) -> Ht
     _authorize(auth, "read:integration", organization_public_id=org)
     with tenant_transaction():
         items = integration.list_partner_notices(request.GET.get("request") or None)
+    return JsonResponse({"items": items})
+
+
+@endpoint("GET")
+def staff_imaging(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The imaging evidence partners filed for this clinic's orders, by identity only (GHE-13 T-28,
+    DEV-774). `?request=<order>` for one order. The same people as the held FHIR list."""
+    org = _manager(auth)
+    _authorize(auth, "read:integration", organization_public_id=org)
+    with tenant_transaction():
+        items = integration.list_imaging_evidence(request.GET.get("request") or None)
     return JsonResponse({"items": items})
 
 

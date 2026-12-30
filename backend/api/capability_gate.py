@@ -174,7 +174,7 @@ UNGATED: dict[str, str] = {
         "exchange/requests/<str:request_id>/history", "exchange/requests/<str:request_id>/result",
         "exchange/requests/<str:request_id>/trend", "fhir", "hl7", "staff/fhir/quarantine",
         "staff/fhir/quarantine/<str:quarantine_id>/<str:step>",
-        "staff/fhir/partner-notices")},                                  # GHE-16 TC57-58
+        "staff/fhir/partner-notices", "staff/fhir/imaging")},            # GHE-16 TC57-58, T-28
     **{r: _SAFETY for r in (
         "people/<str:person_id>/coverage", "people/<str:person_id>/death",
         "people/<str:person_id>/contact-problems",

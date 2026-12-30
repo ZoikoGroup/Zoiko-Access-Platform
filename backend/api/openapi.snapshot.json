@@ -21916,6 +21916,7 @@
        "schema": {
         "properties": {
          "asked_for": {},
+         "last_backup_at": {},
          "logs_reach": {},
          "source_country": {}
         },
@@ -21931,6 +21932,7 @@
        "application/json": {
         "schema": {
          "properties": {
+          "backup": {},
           "restore": {},
           "verdict": {},
           "vetoes_known": {}
@@ -33768,6 +33770,62 @@
      }
     ],
     "summary": "staff family suspend"
+   }
+  },
+  "/staff/fhir/imaging": {
+   "get": {
+    "operationId": "get_staff_imaging",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "items": {}
+         },
+         "required": [
+          "items"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The imaging evidence partners filed for this clinic's orders, by identity only (GHE-13 T-28,     DEV-774). `?request=<order>` for one order. The same people as the held FHIR list."
    }
   },
   "/staff/fhir/partner-notices": {

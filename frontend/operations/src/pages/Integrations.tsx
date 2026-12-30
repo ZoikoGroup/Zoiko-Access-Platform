@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatWhen, t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
-import { addWebhook, listPartners, offboardIntegrations, fhirQuarantineStep, listFhirQuarantine, listPartnerNotices, listWebhookDeliveries, listWebhooks, redriveDelivery, webhookStep } from "../api";
+import { addWebhook, listPartners, offboardIntegrations, fhirQuarantineStep, listFhirQuarantine, listImagingEvidence, listPartnerNotices, listWebhookDeliveries, listWebhooks, redriveDelivery, webhookStep } from "../api";
 import type { FhirQuarantineItem, FhirQuarantineState, PartnerClient, WebhookDelivery, WebhookEndpoint } from "../types";
-import type { OffboardReason, OffboardResult, PartnerNotice } from "../api";
+import type { ImagingEvidence, OffboardReason, OffboardResult, PartnerNotice } from "../api";
 import { Card, Pill, Table, type PillKind } from "../ui";
 import { Partners } from "./Partners";
 
@@ -296,6 +296,31 @@ function PartnerNoticesCard() {
   );
 }
 
+/** GHE-13 T-28: studies a partner filed by identity only. A refused one is in the held list above. */
+function ImagingEvidenceCard() {
+  const [items, setItems] = useState<ImagingEvidence[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    listImagingEvidence().then(setItems).catch((e) => setError(e instanceof Error ? e.message : t("ops.integ.imgCouldNotLoad")));
+  }, []);
+  return (
+    <Card title={t("ops.integ.imgTitle")} sub={t("ops.integ.imgSub")}>
+      {error && <div className="error">{error}</div>}
+      {items === null ? (!error && <div className="empty">{t("common.loading")}</div>) : (
+        <Table headers={[t("ops.integ.imgColWhen"), t("ops.integ.imgColPartner"), t("ops.integ.imgColStudy"), t("ops.integ.imgColSeries"), t("ops.integ.imgColState")]}
+          empty={t("ops.integ.imgEmpty")}
+          rows={items.map((s) => [
+            formatWhen(s.received_at),
+            s.partner,
+            <span key="u" style={{ overflowWrap: "anywhere" }}>{s.study_uid} · {t("ops.integ.imgVersion", { n: String(s.version) })}</span>,
+            String(s.series),
+            <Pill key="s" kind={s.state === "current" ? "ok" : "info"}>{t(s.state === "current" ? "ops.integ.imgCurrent" : "ops.integ.imgSuperseded")}</Pill>,
+          ])} />
+      )}
+    </Card>
+  );
+}
+
 function EndpointRow({ e, onDone }: { e: WebhookEndpoint; onDone: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -474,6 +499,7 @@ export function Integrations() {
         </Card>
         <FhirQuarantineCard />
         <PartnerNoticesCard />
+        <ImagingEvidenceCard />
         <Partners />
         <OffboardCard onDone={load} />
       </div>

@@ -9,6 +9,9 @@ test("a vetoed failover says why and a restore gap is measured", async ({ page }
   let sent: Record<string, unknown> | null = null;
   await page.route("**/api/v1/platform/recovery-check", async (r) => {
     const body = JSON.parse(r.request().postData() ?? "{}");
+    if ("last_backup_at" in body) {
+      return r.fulfill({ json: { backup: { last_backup_at: body.last_backup_at, age_hours: 30.5, allowed_hours: 26, covered: false, objective_at_risk: true } } });
+    }
     if ("asked_for" in body) {
       return r.fulfill({ json: { restore: { restored_to: "2026-12-24T11:30:00+00:00", gap_seconds: 1800, objective_seconds: 300, within_objective: false } } });
     }
@@ -34,6 +37,10 @@ test("a vetoed failover says why and a restore gap is measured", async ({ page }
   await page.getByLabel(/^Logs reach until/).fill("2026-12-24T11:30:00Z");
   await page.getByRole("button", { name: "Measure it" }).click();
   await expect(page.getByText("Gap 1800 s, past the 300 s objective: the objective fails.")).toBeVisible();
+  await page.getByLabel(/^Last backup finished/).fill("2026-12-23T03:00:00Z");
+  await page.getByRole("button", { name: "Check coverage" }).click();
+  await expect(page.getByText("Recovery objective at risk").first()).toBeVisible();
+  await expect(page.getByText(/30.5 hours ago, past the 26 hours allowed/)).toBeVisible();
   const found = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
   expect(found.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
   await page.setViewportSize({ width: 320, height: 640 });

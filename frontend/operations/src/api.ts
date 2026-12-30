@@ -1029,6 +1029,14 @@ export interface PartnerNotice {
 export const listPartnerNotices = async () =>
   (await v1<{ items: PartnerNotice[] }>("staff/fhir/partner-notices")).items;
 
+/** GHE-13 T-28: imaging studies a partner filed by identity, which passed Zoiko's checks. */
+export interface ImagingEvidence {
+  id: string; request: string; study_uid: string; version: number; series: number;
+  state: "current" | "superseded"; partner: string; received_at: string;
+}
+export const listImagingEvidence = async () =>
+  (await v1<{ items: ImagingEvidence[] }>("staff/fhir/imaging")).items;
+
 /** GHE-06 AT40 (DEV-452): what Zoiko told this clinic about an incident that affects it. */
 export interface IncidentNotice {
   public_id: string; title: string; severity: string; message: string; sent_at: string;

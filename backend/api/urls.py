@@ -272,6 +272,7 @@ urlpatterns = [
     path("hl7", views.hl7_inbound),
     path("staff/fhir/quarantine", views.staff_fhir_quarantine),
     path("staff/fhir/partner-notices", views.staff_partner_notices),          # TC57, TC58
+    path("staff/fhir/imaging", views.staff_imaging),                          # T-28
     path("staff/fhir/quarantine/<str:quarantine_id>/<str:step>", views.staff_fhir_quarantine_step),
     path("webhooks/twilio/status", views.twilio_status),
     path("webhooks/sendgrid/events", views.sendgrid_events),

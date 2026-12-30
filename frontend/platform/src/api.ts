@@ -939,5 +939,8 @@ export interface FailoverVerdict { allowed: boolean; vetoes: string[]; continuit
 export interface RestoreGap { restored_to: string; gap_seconds: number; objective_seconds: number; within_objective: boolean }
 export const checkFailover = (plan: FailoverPlan) =>
   v1<{ verdict: FailoverVerdict }>("platform/recovery-check", { method: "POST", body: JSON.stringify(plan) });
+export interface BackupCoverage { last_backup_at: string; age_hours: number; allowed_hours: number; covered: boolean; objective_at_risk: boolean }
+export const checkBackup = (last_backup_at: string) =>
+  v1<{ backup: BackupCoverage }>("platform/recovery-check", { method: "POST", body: JSON.stringify({ last_backup_at }) });
 export const checkRestore = (asked_for: string, logs_reach: string) =>
   v1<{ restore: RestoreGap }>("platform/recovery-check", { method: "POST", body: JSON.stringify({ asked_for, logs_reach }) });
