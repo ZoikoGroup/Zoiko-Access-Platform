@@ -84,8 +84,8 @@
   "req_id": "T-11",
   "group": "Authentication and authorization",
   "title": "Partner whose read scope exists but lacks relationship/purpose cannot fetch patient resources.",
-  "status": "partly",
-  "evidence": "The public API holds no patient data and no scope opens any (only events:send and catalog:read exist). A key holding every scope fetches nothing about a patient, no such scope can be requested, and a new scope or route that reads patient data fails test_partner_patient_reads.py until it carries a relationship and purpose check. There is no check to fail today because there is nothing to read."
+  "status": "met",
+  "evidence": "The one patient-related read, the status of an order (scope orders:read), shows no patient detail and works only for a partner the order was sent to, while it is open and the patient agrees to share with that partner, with the purpose stated; every other failure is the same 404 and is audited (test_order_reads.py, DEV-778). Any other scope or route that reads patient data, and any patient-record read by a key holding every scope, fails test_partner_patient_reads.py."
  },
  {
   "source": "GHE-13",

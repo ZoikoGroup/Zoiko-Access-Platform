@@ -7405,3 +7405,17 @@ These entries were written on the maruthi branch while main used the same number
 - **What:** matrix text corrected, T-52 moves to met. No code changed.
 - **Needs attention:** nothing. No migration, no screen.
 - **Checked:** `test_review_signature.py`, `test_workflow_integrity.py`, `test_forged_signatures.py`, matrix document tests.
+
+### DEV-777: one command lists everything still to do before launch
+
+- **What was decided:** a read-only script, `scripts/launch_readiness.py`, lists every launch gap at once with what to do about it. It reads the same registers as the release gate, so the two cannot disagree. It checks six things: the approved launch estimate, two current offline runbook copies, deploy credentials in date, the infrastructure policy, the release public key, and an on-call contacts file kept outside the repository.
+- **What:** each item shows "ready" or "TO DO" with the reason and the step; exit code 1 while any item is not ready. It never prints a secret: the release key is only checked for being a usable public key, and the contacts file is only checked for existing and not being empty.
+- **Needs attention:** no migration and no screen (tooling). Today it shows 1 of 6 ready; the other five need the team's own details.
+- **Checked:** `test_launch_readiness.py` (4 tests, including running the script).
+
+### DEV-778: a partner may read the status of one order it was given (GHE-13 T-11, GHE-06 AT-24)
+
+- **What was decided:** until now no partner key could read anything about a patient. We add exactly one read, and keep it narrow: `GET /api/public/v1/orders/<id>` with the scope `orders:read`. It returns the order's reference, kind, status and whether the result is preliminary. It never returns a name, a patient reference or a result value.
+- **What:** it works only when the call states its purpose (`Zoiko-Purpose: fulfil_order`; anything else is refused before any lookup), the order is the key's own clinic's, it was sent to the organisation this partner speaks for, it is still open, and the patient agreed to share with that partner. Every other failure is the same 404, so a partner cannot learn whether an order exists. Each read and each refusal is audited in the clinic's chain. A sandbox key sees a made-up order. A clinic can give a key the scope on the API keys screen, and a person approving an app sees it named in plain words.
+- **Needs attention:** no migration. The guard test `test_partner_patient_reads.py` now lists `orders:read` as the one allowed patient scope and still fails for any other.
+- **Checked:** `test_order_reads.py` (10), the guard tests, public API and OAuth tests, OpenAPI and matrix tests; browser robot 113 (screenshot at 320 px).

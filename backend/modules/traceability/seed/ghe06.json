@@ -188,8 +188,8 @@
   "req_id": "AT-24",
   "group": "Acceptance",
   "title": "Approved OAuth scope with missing lawful-purpose flow",
-  "status": "partly",
-  "evidence": "A doctor states a purpose that the rules check against their role (test_purpose.py). There is no OAuth."
+  "status": "met",
+  "evidence": "A doctor states a purpose that the rules check against their role (test_purpose.py). A partner app agrees scopes through OAuth (DEV-765), and the one scope that touches an order, orders:read, is refused unless the call states its lawful purpose (Zoiko-Purpose: fulfil_order), before anything is looked up, and then needs the relationship and the patient's agreement (test_order_reads.py, DEV-778)."
  },
  {
   "source": "GHE-06",

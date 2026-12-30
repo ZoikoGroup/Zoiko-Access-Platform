@@ -2,7 +2,7 @@
 
 Updated 2026-12-01 (originally written 2026-11-12 by the developer, from the specification's own acceptance cases). Each row is a judgement made by reading the case and the code, not an automatic result; "Met" means one of our own automated tests proves the behaviour. The cases have **not** been run as written. This is the developer's reading and nobody else has reviewed it.
 
-**Totals: 36 met, 4 partly, 0 not built (of 40).**
+**Totals: 37 met, 3 partly, 0 not built (of 40).**
 
 What exists is per-customer sign-in, roles with default-deny rules, guardians with scoped and revocable access, doctors tied to a clinic site, expiring clinician registration records (DEV-417), break-glass emergency access with step-up and admin review (DEV-415), two-person suspension of a customer, and an audit trail. The "not built" rows are single sign-on, external regulator lookups, cross-cell consent and OAuth purposes.
 
@@ -31,7 +31,7 @@ What exists is per-customer sign-in, roles with default-deny rules, guardians wi
 | AT-21 | Facility license or provider contract suspended | Met | test_suspensions.py: a suspended customer's staff are refused at once, and it takes two different support people. |
 | AT-22 | Nurse has staff role but no current care assignment | Met | test_site_patients.py: staff reach only the patients who have dealings with their own site. |
 | AT-23 | Support agent tries emergency clinical access | Met | test_prohibitions.py: support is barred from patient data and messages, and no emergency access exists. |
-| AT-24 | Approved OAuth scope with missing lawful-purpose flow | Partly | A doctor states a purpose that the rules check against their role (test_purpose.py). There is no OAuth. |
+| AT-24 | Approved OAuth scope with missing lawful-purpose flow | Met | A doctor states a purpose that the rules check against their role (test_purpose.py). A partner app agrees scopes through OAuth (DEV-765), and the one scope that touches an order, orders:read, is refused unless the call states its lawful purpose (Zoiko-Purpose: fulfil_order), before anything is looked up, and then needs the relationship and the patient's agreement (test_order_reads.py, DEV-778). |
 | AT-25 | Revocation store unavailable | Met | Every request re-checks the session in the database; when that check fails nothing is answered (test_identity_failures.py). |
 | AT-26 | Old country pack with broader policy than current | Met | DEV-677: for each service only the newest approved pack decides what is switched on; an older, broader pack never widens it and never stands in while the newest is suspended, retired or expired. Deadlines and groups already take the strictest. test_packs.py |
 | AT-27 | Cross-tenant user reuses patient link | Met | A sign-in is bound to its customer and cannot be re-pointed at another (test_auth.py::test_a_token_from_one_organization_never_opens_another); row-level security and the rules keep another customer's patients and links unreachable (test_rls.py, test_db_role.py, test_clinic_notices.py, test_family_access.py). |
