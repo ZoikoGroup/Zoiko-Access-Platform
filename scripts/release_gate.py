@@ -5,7 +5,7 @@ Usage, from the repository root:
         [--image <registry>/<repository>@sha256:<digest> --registry <registry>]
         [--attestation attestation.json --release-public-key <base64>]
         [--robot-report junit.xml] [--drift-report drift.json] [--canary canary.json --envelope deploy/capacity_envelope.json]
-        [--credentials deploy/deploy_credentials.json] [--require-credentials]
+        [--credentials deploy/deploy_credentials.json] [--require-credentials] [--region uk]
         [--burst-report burst.json --require-burst-test]
 
 Checks that every part has a software bill of materials, that the image is named by its digest and
@@ -14,7 +14,8 @@ comes from our registry, that a signed attestation ties that image to those bill
 same as the files (B-09: otherwise the release is held), that the canary reported no safety
 violation (F-01: halt) and stayed inside the capacity envelope (F-09: pause), that the build's robot
 report shows the accessibility scan ran and passed (H-06: otherwise held), and that no deploy
-credential has run out, and (with --require-burst-test) that a recent burst test at the approved
+credential has run out, that every credential that can deploy into --region is regional there or
+global under a delegated grant of at most 30 days (A-05), and (with --require-burst-test) that a recent burst test at the approved
 launch estimate times its burst kept every essential function working (H-01). Prints
 every problem; exit 1 on any. Warnings (a credential that runs out within 14 days) do not fail it.
 """
@@ -46,6 +47,7 @@ def main() -> int:
     ask.add_argument("--envelope", type=Path, default=ROOT / "deploy/capacity_envelope.json")
     ask.add_argument("--credentials", type=Path, default=ROOT / "deploy/deploy_credentials.json")
     ask.add_argument("--require-credentials", action="store_true")
+    ask.add_argument("--region", default="")
     ask.add_argument("--offline-copies", type=Path, default=ROOT / "deploy/runbook_copies.json")
     ask.add_argument("--require-offline-copies", action="store_true")
     ask.add_argument("--burst-report", type=Path)
@@ -66,7 +68,8 @@ def main() -> int:
         problems += burst_check.report_problems(
             args.burst_report, args.launch_estimate, dt.datetime.now(dt.timezone.utc))
     more, warnings = pipeline_checks.credential_problems(
-        args.credentials, dt.date.today(), require_any=args.require_credentials)
+        args.credentials, dt.date.today(), require_any=args.require_credentials,
+        region=args.region)
     problems += more
     copy_problems, copy_warnings = offline_copies.problems(
         args.offline_copies, offline_copies.runbook_fingerprint(ROOT / "docs" / "runbooks"),

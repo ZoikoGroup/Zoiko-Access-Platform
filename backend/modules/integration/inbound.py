@@ -63,7 +63,11 @@ LICENCE_KINDS = ("partner.pharmacy.",)
 # GHE-13 T-64 (DEV-766): a LIVE partner also needs proof that its interface was tested by someone
 # other than the person who recorded the sandbox test run, naming the report that proves it.
 INDEPENDENT = "independent_test"
+# GHE-13 T-46 (DEV-770): a LIVE partner also needs its data-protection impact assessment (DPIA)
+# recorded as reviewed, naming it, before it has a secret. Sandbox keys see only synthetic data.
+DPIA = "dpia"
 CHECK_WORDS = {"identity": "Identity checked", INDEPENDENT: "Independent test proof",
+               DPIA: "Privacy impact assessment reviewed",
                "legal": "Signed contract",
                "security": "Security questionnaire", "sandbox_test": "Passed sandbox test run",
                LICENCE: "Local licence seen"}
@@ -75,7 +79,7 @@ def checks_needed(c: PartnerClient) -> tuple[str, ...]:
     needs_licence = c.environment == "live" and any(
         str(t).startswith(LICENCE_KINDS) for t in (c.allowed_types or []))
     needs = CHECKS + (LICENCE,) if needs_licence else CHECKS
-    return needs + (INDEPENDENT,) if c.environment == "live" else needs
+    return needs + (INDEPENDENT, DPIA) if c.environment == "live" else needs
 # R10: a partner developer manages its own keys and webhooks (DEV-161)
 MANAGING_ROLES = frozenset({"R13", "R10"})
 MAX_BODY = 4096
@@ -398,7 +402,7 @@ def record_check(
     no secret yet. Nothing is checked automatically: this is a person's statement."""
     policy.check_receipt(decision, actor_public_id=actor_public_id, operation=WRITE_PLATFORM,
                          organization_public_id=platform_organization_ref)
-    if check not in CHECKS + (LICENCE, INDEPENDENT):
+    if check not in CHECKS + (LICENCE, INDEPENDENT, DPIA):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     clean = " ".join(str(note or "").split())
     if not 3 <= len(clean) <= 300 or any(ord(ch) < 32 for ch in clean):

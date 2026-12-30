@@ -1,6 +1,14 @@
 {
   "agreed_in": "DEV-830",
-  "approvals": [],
+  "approvals": [
+    {
+      "event": "partner_workflow.update_requested.v1",
+      "schema_hash": "f0289f5858db452a",
+      "integration_lead": "Maruthi",
+      "safety_officer": "Maruthi",
+      "approved_on": "2026-12-30"
+    }
+  ],
   "baseline": {
     "access.denied.v1": "1e381033e366a194",
     "booking.attendance.v1": "b5a4728fe274fd78",

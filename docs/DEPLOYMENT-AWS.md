@@ -37,7 +37,7 @@ us-east-1 holds only what AWS requires to be there: the CloudFront certificate a
 2. **Check, then create.** In `deploy/aws`, run `terraform init`, `terraform validate` and `terraform plan -out plan`. Have the plan reviewed by a second engineer, and name them in the release note. Then run `terraform apply plan`.
 
    The web tasks will not start yet. That is expected: there is no image (step 3) and no field key (step 5).
-3. **Build and push the image** from `backend/`, tagged with the same value as `image_tag`:
+3. **Build and push the image** from `backend/`, tagged with the same value as `image_tag`. ECS starts tasks from the digest, so put what `docker push` printed (`sha256:...`) into `image_digest`; a tag is refused at `terraform plan`:
 
    ```
    aws ecr get-login-password --region eu-west-2 | docker login --username AWS --password-stdin <image_repository>
@@ -109,7 +109,7 @@ us-east-1 holds only what AWS requires to be there: the CloudFront certificate a
 ## Every later release
 
 1. Build and push the image with a new tag.
-2. Set `image_tag` and `build` to it, then run `terraform plan` and `terraform apply`. ECS rolls the services one at a time, and the circuit breaker rolls back a release that does not become healthy.
+2. Set `image_tag`, `image_digest` (what `docker push` printed) and `build`, then run `terraform plan` and `terraform apply`. ECS rolls the services one at a time, and the circuit breaker rolls back a release that does not become healthy.
 3. Run the migration task before the new web tasks take traffic. Migrations only ever add (DEV-212), so the old version keeps working during the roll.
 4. Release signing (DEV-397) still applies: the deploy step refuses anything not signed by the CTO and the clinical safety lead.
 

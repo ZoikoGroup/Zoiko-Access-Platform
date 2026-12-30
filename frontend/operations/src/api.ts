@@ -444,6 +444,9 @@ export const startWorkflow = (body: {
 }) => post("staff/workflows", body);
 export const workflowStep = (id: string, step: "advance" | "resume" | "overlay" | "reassign", body: Record<string, unknown>) =>
   post(`staff/workflows/${encodeURIComponent(id)}/${step}`, body);
+/** Ask every partner that worked on this workflow for an update (by reference only; once an hour each). */
+export const askPartnersForUpdate = (id: string) =>
+  post<{ asked: number; already_asked: number }>(`staff/workflows/${encodeURIComponent(id)}/ask-partner`, {});
 
 /** One request to a payment provider to pay one of the clinic's invoices. */
 export interface PaymentAttempt {

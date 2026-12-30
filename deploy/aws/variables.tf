@@ -60,8 +60,18 @@ variable "first_run" {
 }
 
 variable "image_tag" {
-  description = "The tag of the production image (backend/Dockerfile.production) pushed to the ECR repository this makes."
+  description = "The tag the production image (backend/Dockerfile.production) is pushed under to the ECR repository this makes. A label for people: tasks start from image_digest."
   type        = string
+}
+
+variable "image_digest" {
+  description = "The digest docker push printed for that image (sha256:...). Tasks start from this, so only the image the release gate checked and the attestation signed can run (GHE-18 B-02)."
+  type        = string
+
+  validation {
+    condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))
+    error_message = "image_digest must be a full sha256 digest (sha256:, then 64 hexadecimal characters), not a tag."
+  }
 }
 
 variable "domain" {

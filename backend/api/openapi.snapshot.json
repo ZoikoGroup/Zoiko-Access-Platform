@@ -40416,12 +40416,10 @@
       "content": {
        "application/json": {
         "schema": {
+         "description": "Only the fields the code names are listed; the answer can carry others.",
          "properties": {
           "instance": {}
          },
-         "required": [
-          "instance"
-         ],
          "type": "object"
         }
        }
@@ -40460,7 +40458,7 @@
       "bearerAuth": []
      }
     ],
-    "summary": "advance | resume | overlay | reassign. Every one names the version it expects."
+    "summary": "advance | resume | overlay | reassign name the version they expect; ask-partner does not."
    }
   },
   "/version": {

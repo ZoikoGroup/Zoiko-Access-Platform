@@ -9514,10 +9514,17 @@ def staff_workflow_closure_export(
 def staff_workflow_step(
     request: HttpRequest, auth: trust.Authenticated, instance_id: str, step: str
 ) -> HttpResponse:
-    """advance | resume | overlay | reassign. Every one names the version it expects."""
+    """advance | resume | overlay | reassign name the version they expect; ask-partner does not."""
     org = _staff_only(auth)
-    if org is None or step not in ("advance", "resume", "overlay", "reassign"):
+    if org is None or step not in ("advance", "resume", "overlay", "reassign", "ask-partner"):
         raise ZoikoError(ErrorCode.NOT_FOUND if org else ErrorCode.POLICY_DENIED)
+    if step == "ask-partner":                 # GHE-16 TC57 (DEV-769): changes no state, no version
+        decision = _authorize(auth, "write:workflow", organization_public_id=org)
+        with tenant_transaction():
+            asked = orchestration.ask_partners_for_update(
+                instance_ref=instance_id, organization_ref=org,
+                actor_public_id=auth.actor_public_id, decision=decision)
+        return JsonResponse(asked)
     body = json_body(request)
     version = body.get("expected_version")
     if isinstance(version, bool) or not isinstance(version, int):

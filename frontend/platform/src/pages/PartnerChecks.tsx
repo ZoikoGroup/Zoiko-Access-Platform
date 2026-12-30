@@ -9,6 +9,7 @@ const NAMES: { id: PartnerCheckName; label: string; hint: string }[] = translate
   { id: "security", label: "plat.partnerChecks.securityQuestionnaire", hint: "plat.partnerChecks.didTheyCompleteZoiko" },
   { id: "sandbox_test", label: "plat.partnerChecks.passedSandboxTest", hint: "plat.partnerChecks.didTheirSystemPass" },
   { id: "independent_test", label: "plat.partnerChecks.independentTest", hint: "plat.partnerChecks.independentHint" },
+  { id: "dpia", label: "plat.partnerChecks.dpia", hint: "plat.partnerChecks.dpiaHint" },
   { id: "licence", label: "plat.partnerChecks.localLicence", hint: "plat.partnerChecks.haveYouSeenTheir" },
 ]);
 

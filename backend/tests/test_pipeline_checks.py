@@ -3,6 +3,8 @@ import datetime as dt
 import json
 from pathlib import Path
 
+import pytest
+
 from foundation import pipeline_checks as checks
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -284,3 +286,84 @@ def test_the_gate_script_requires_the_attestation_when_an_image_is_given(tmp_pat
     args = base + ["--attestation", str(file), "--release-public-key", public]
     full = subprocess.run(args, capture_output=True, text=True)  # noqa: S603
     assert "attestation" not in full.stdout.replace("problem: there is no register", "")
+
+
+# ------------- a global deployer needs a delegated, time-limited grant for a region (A-05, DEV-771)
+def global_cred(**delegation):
+    grant = {"region": "uk", "granted_by": "platform lead", "granted_on": "2026-12-10",
+             "expires_on": "2026-12-30", **delegation}
+    return {"name": "global deployer", "owner": "platform lead", "expires_on": "2027-06-01",
+            "scope": "global", "delegation": grant}
+
+
+def region_problems(tmp_path, *entries, region="uk"):
+    return checks.credential_problems(register(tmp_path, *entries), TODAY, region=region)[0]
+
+
+def test_a_global_deployer_with_a_current_regional_grant_may_deploy(tmp_path):
+    assert region_problems(tmp_path, global_cred()) == []
+
+
+def test_a_global_deployer_with_no_grant_is_denied(tmp_path):
+    bare = global_cred()
+    del bare["delegation"]
+    assert "no delegated, time-limited grant for uk" in region_problems(tmp_path, bare)[0]
+
+
+@pytest.mark.parametrize(("change", "words"), [
+    ({"region": "us"}, "not for uk"),
+    ({"granted_by": ""}, "who granted"),
+    ({"granted_on": "soon"}, "no valid start and end"),
+    ({"expires_on": "2026-12-14"}, "ended on 2026-12-14"),
+    ({"granted_on": "2026-10-01", "expires_on": "2026-12-30"}, "no more than 30 days"),
+    ({"granted_on": "2026-12-20", "expires_on": "2026-12-25"}, "no more than 30 days"),
+])
+def test_a_grant_that_is_wrong_or_over_long_or_ended_is_denied(tmp_path, change, words):
+    assert words in region_problems(tmp_path, global_cred(**change))[0]
+
+
+def test_a_regional_credential_must_name_its_region_and_one_for_elsewhere_is_ignored(tmp_path):
+    here = {"name": "uk role", "owner": "lead", "expires_on": "2027-06-01", "scope": "regional",
+            "region": "uk"}
+    elsewhere = {**here, "name": "us role", "region": "us"}
+    nameless = {**here, "name": "no region role"}
+    del nameless["region"]
+    assert region_problems(tmp_path, here, elsewhere) == []
+    assert "names no region" in region_problems(tmp_path, nameless)[0]
+
+
+def test_a_credential_that_does_not_say_its_scope_is_refused_for_a_region(tmp_path):
+    old = {"name": "deploy role", "owner": "lead", "expires_on": "2027-06-01"}
+    assert "global or regional" in region_problems(tmp_path, old)[0]
+    asked_for_none = checks.credential_problems(register(tmp_path, old), TODAY)
+    assert asked_for_none == ([], [])                        # no region asked
+
+
+def test_the_gate_script_takes_the_region():
+    text = (ROOT / "scripts" / "release_gate.py").read_text(encoding="utf-8")
+    assert "--region" in text and "region=args.region" in text
+
+
+# ----------------- tasks start from a digest, never a tag, in both clouds (B-02, DEV-772)
+def test_the_aws_tasks_start_from_a_digest_and_a_tag_is_refused_at_plan():
+    app = (ROOT / "deploy/aws/app.tf").read_text(encoding="utf-8")
+    assert "${var.image_digest}" in app and "${var.image_tag}" not in app
+    variables = (ROOT / "deploy/aws/variables.tf").read_text(encoding="utf-8")
+    block = variables[variables.index('variable "image_digest"'):]
+    assert "sha256:[0-9a-f]{64}" in block and "not a tag" in block
+
+
+def test_the_gcp_image_must_be_named_by_its_digest():
+    variables = (ROOT / "deploy/gcp/variables.tf").read_text(encoding="utf-8")
+    block = variables[variables.index('variable "image"'):]
+    assert "@sha256:[0-9a-f]{64}" in block and "not by a tag" in block
+    for example in ("deploy/aws/terraform.tfvars.example", "deploy/gcp/terraform.tfvars.example"):
+        assert "sha256:" in (ROOT / example).read_text(encoding="utf-8")
+
+
+def test_the_registry_still_refuses_a_tag_that_moves_and_the_example_digests_are_well_formed():
+    import re
+    assert 'image_tag_mutability = "IMMUTABLE"' in (ROOT / "deploy/aws/app.tf").read_text("utf-8")
+    for example in ("deploy/aws/terraform.tfvars.example", "deploy/gcp/terraform.tfvars.example"):
+        text = (ROOT / example).read_text(encoding="utf-8")
+        assert re.search(r"sha256:[0-9a-f]{64}", text)

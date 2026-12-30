@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  ApiError, createDefinition, definitionStep, getDirectory, listDefinitions, startWorkflow, withdrawSafetyPlan,
+  ApiError, askPartnersForUpdate, createDefinition, definitionStep, getDirectory, listDefinitions, startWorkflow, withdrawSafetyPlan,
   workflowStep, writeSafetyPlan, type WorkflowDefinition,
 } from "../api";
 import type { Directory, WorkflowInstance } from "../types";
@@ -128,11 +128,22 @@ export function InstanceActions({ w, people, onDone }: {
   const [health, setHealth] = useState("at_risk");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [told, setTold] = useState("");
   if (w.state === "closed" || w.state === "cancelled") return null;
   const blocked = w.state === "blocked";
   const next = blocked ? "" : w.path[w.path.indexOf(w.state) + 1] ?? "";
   const clearing = health === "clear" && (w.overlay === "exception" || w.overlay === "reconciling");
   const open = (a: Action) => { setAction(action === a ? "" : a); setRef(""); setNote(""); setWho(""); setError(""); };
+
+  async function askPartner() {
+    setBusy(true); setError(""); setTold("");
+    try {
+      const r = await askPartnersForUpdate(w.public_id);
+      setTold(r.asked > 0 ? t("ops.wf.partnerAsked", { n: r.asked })
+        : r.already_asked > 0 ? t("ops.wf.partnerAlreadyAsked") : t("ops.wf.partnerNone"));
+    } catch (err) { setError(problem(err)); }
+    finally { setBusy(false); }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -165,8 +176,10 @@ export function InstanceActions({ w, people, onDone }: {
         {!blocked && <button type="button" className="btn ghost" aria-expanded={action === "block"} onClick={() => open("block")}>{t("ops.wf.block")}</button>}
         <button type="button" className="btn ghost" aria-expanded={action === "health"} onClick={() => open("health")}>{t("ops.wf.setHealth")}</button>
         <button type="button" className="btn ghost" aria-expanded={action === "owner"} onClick={() => open("owner")}>{t("ops.wf.changeOwner")}</button>
+        <button type="button" className="btn ghost" disabled={busy} onClick={() => void askPartner()}>{t("ops.wf.askPartner")}</button>
         <button type="button" className="btn ghost" aria-expanded={action === "cancel"} onClick={() => open("cancel")}>{t("ops.wf.cancelIt")}</button>
       </div>
+      {told && <div className="muted" role="status">{told}</div>}
       {action && (
         <form className="profile-form" style={{ marginTop: 12 }} onSubmit={(e) => void submit(e)}>
           {action === "health" && (

@@ -452,8 +452,8 @@
   "req_id": "TC57",
   "group": "Acceptance",
   "title": "Map FHIR CommunicationRequest to dispatched intent",
-  "status": "partly",
-  "evidence": "A partner can ask Zoiko to tell a patient something about an order with a FHIR CommunicationRequest and a fixed notice code; Zoiko words it and sends it by the patient's own choices (test_partner_notices.py, DEV-450). Zoiko sending its own request to a partner is not built."
+  "status": "met",
+  "evidence": "A partner can ask Zoiko to tell a patient something about an order with a FHIR CommunicationRequest and a fixed notice code; Zoiko words it and sends it by the patient's own choices (test_partner_notices.py, DEV-450). Zoiko now sends its own too: staff press Ask partner for an update on a workflow and every partner key that worked on it is sent, at its own registered webhook address, a FHIR CommunicationRequest (code `update-requested`) that names the workflow by reference and holds nothing about a person, at most once an hour per partner and only for a workflow still open (DEV-769, test_partner_update_request.py). The new event was approved by the integration lead and clinical safety officer (event_approvals.json)."
  },
  {
   "source": "GHE-16",

@@ -24,6 +24,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 APPS = ("backend", "operations", "patient", "platform", "clinician", "partners")
 WARN_DAYS = 14
@@ -238,7 +239,40 @@ def image_problems(reference: str, registry: str) -> list[str]:
     return []
 
 
-def credential_problems(path: Path, today: dt.date, *, require_any: bool = False
+MAX_DELEGATION_DAYS = 30
+
+
+def delegation_problems(entry: dict[str, Any], today: dt.date, region: str) -> list[str]:
+    """GHE-18 A-05 (DEV-771): a credential for deploying into ONE region's account. A regional one
+    must name that region; a global one may deploy there only under a delegation naming the region,
+    who granted it, the day, and an end day no more than 30 days later that has not passed."""
+    name = str(entry.get("name", "")).strip() or "(unnamed)"
+    scope = entry.get("scope")
+    if scope == "regional":
+        return [] if entry.get("region") else [f"{name}: a regional credential names no region"]
+    if scope != "global":
+        return [f"{name}: does not say whether it is global or regional (scope)"]
+    given = entry.get("delegation")
+    if not isinstance(given, dict):
+        return [f"{name}: a global credential has no delegated, time-limited grant for {region}"]
+    if given.get("region") != region:
+        return [f"{name}: its delegation is not for {region}"]
+    if not str(given.get("granted_by", "")).strip():
+        return [f"{name}: its delegation does not say who granted it"]
+    try:
+        start = dt.date.fromisoformat(str(given.get("granted_on", "")))
+        end = dt.date.fromisoformat(str(given.get("expires_on", "")))
+    except ValueError:
+        return [f"{name}: its delegation has no valid start and end day"]
+    if end < today:
+        return [f"{name}: its delegation to {region} ended on {end.isoformat()}"]
+    if start > today or end <= start or (end - start).days > MAX_DELEGATION_DAYS:
+        return [f"{name}: its delegation must run no more than {MAX_DELEGATION_DAYS} days and "
+                "not start in the future"]
+    return []
+
+
+def credential_problems(path: Path, today: dt.date, *, require_any: bool = False, region: str = ""
                         ) -> tuple[list[str], list[str]]:
     """(problems, warnings) for the register of credentials the pipeline deploys with."""
     if not path.is_file():
@@ -257,6 +291,10 @@ def credential_problems(path: Path, today: dt.date, *, require_any: bool = False
             continue
         if not name or not str(entry.get("owner", "")).strip():
             problems.append(f"{name or '(unnamed)'}: needs a name and an owner")
+        elsewhere = (entry.get("scope") == "regional"
+                     and entry.get("region") not in ("", None, region))
+        if region and not elsewhere:                    # A-05: only what can deploy to this region
+            problems.extend(delegation_problems(entry, today, region))
         if expires < today:
             problems.append(f"{name}: expired on {expires.isoformat()}")
         elif (expires - today).days <= WARN_DAYS:

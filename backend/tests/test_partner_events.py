@@ -310,6 +310,8 @@ def test_changes_are_audited_without_the_secret(p):
         "integration.partner_created", "integration.partner_check_identity",
         "integration.partner_check_legal", "integration.partner_check_security",
         "integration.partner_check_sandbox_test",                       # DEV-401
+        "integration.partner_check_independent_test",                   # DEV-766
+        "integration.partner_check_dpia",                               # DEV-770
         "integration.partner_secret_issued", "integration.partner_suspend",
         "integration.partner_resume", "integration.partner_secret_rotated"]
     dump = json.dumps([e.details for e in found])
@@ -354,7 +356,8 @@ def test_a_new_partner_has_no_secret_and_cannot_send_until_zoiko_has_checked_it(
     made = json.loads(add(p).content)["client"]
     assert made["state"] == "pending" and "secret" not in made
     assert made["checks"] == {"identity": False, "legal": False, "security": False,
-                              "sandbox_test": False}
+                              "sandbox_test": False, "independent_test": False,
+                              "dpia": False}
     with tenant_transaction(p.clinic.ctx):
         assert PartnerClient.objects.get(public_id=made["public_id"]).secret_enc == ""
     r = p.post(f"staff/integrations/partners/{made['public_id']}/issue-secret", subject="boss")
@@ -369,6 +372,10 @@ def test_all_four_checks_are_needed_before_a_secret_is_issued(p):
         assert check(p, made["public_id"], which).status_code == 200
         assert p.post(url, subject="boss").status_code == 403           # still one missing
     assert check(p, made["public_id"], "sandbox_test").status_code == 200
+    assert p.post(url, subject="boss").status_code == 403               # DEV-766: a live partner
+    assert check(p, made["public_id"], "independent_test", subject="ztess").status_code == 200
+    assert p.post(url, subject="boss").status_code == 403               # DEV-770: and its DPIA
+    assert check(p, made["public_id"], "dpia").status_code == 200
     r = p.post(url, subject="boss")
     got = json.loads(r.content)["client"]
     assert r.status_code == 200 and got["state"] == "active" and got["secret"].startswith("pcsec_")
@@ -401,7 +408,8 @@ def test_only_zoiko_support_records_a_check_and_it_needs_a_note(p):
     assert check(p, "no-such-partner", "identity").status_code == 404
     assert check(p, made["public_id"], "identity").status_code == 200
     assert clients(p)[0]["checks"] == {"identity": True, "legal": False, "security": False,
-                                       "sandbox_test": False}
+                                       "sandbox_test": False, "independent_test": False,
+                                       "dpia": False}
 
 
 def test_support_sees_waiting_partners_without_notes_or_secrets_and_a_clinic_does_not(p):

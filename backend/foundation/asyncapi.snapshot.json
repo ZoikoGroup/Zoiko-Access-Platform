@@ -233,6 +233,14 @@
     }
    }
   },
+  "partner_workflow_update_requested_v1": {
+   "address": "partner_workflow.update_requested.v1",
+   "messages": {
+    "partner_workflow_update_requested_v1": {
+     "$ref": "#/components/messages/partner_workflow_update_requested_v1"
+    }
+   }
+  },
   "patient_link_corrected_v1": {
    "address": "patient.link.corrected.v1",
    "messages": {
@@ -1423,6 +1431,35 @@
     },
     "x-schema-hash": "4eddbf1fe186216c"
    },
+   "partner_workflow_update_requested_v1": {
+    "contentType": "application/json",
+    "name": "partner_workflow.update_requested.v1",
+    "payload": {
+     "additionalProperties": false,
+     "properties": {
+      "instance_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "type": "string"
+      },
+      "partner_client_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "type": "string"
+      },
+      "request_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "instance_ref",
+      "partner_client_ref",
+      "request_ref"
+     ],
+     "type": "object",
+     "x-aggregate": "workflow"
+    },
+    "x-schema-hash": "f0289f5858db452a"
+   },
    "patient_link_corrected_v1": {
     "contentType": "application/json",
     "name": "patient.link.corrected.v1",
@@ -2302,6 +2339,13 @@
     "$ref": "#/channels/partner_workflow_cancelled_v1"
    },
    "summary": "Zoiko publishes partner_workflow.cancelled.v1"
+  },
+  "publish_partner_workflow_update_requested_v1": {
+   "action": "send",
+   "channel": {
+    "$ref": "#/channels/partner_workflow_update_requested_v1"
+   },
+   "summary": "Zoiko publishes partner_workflow.update_requested.v1"
   },
   "publish_patient_link_corrected_v1": {
    "action": "send",

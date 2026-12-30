@@ -97,7 +97,9 @@ resource "aws_iam_role_policy" "task" {
 
 # ------------------------------------------------------------------ task definitions
 locals {
-  image = "${aws_ecr_repository.app.repository_url}:${var.image_tag}"
+  # Started by DIGEST, never by tag (GHE-18 B-02, DEV-772): a tag can be pushed again by someone else,
+  # a digest names exactly the image the release gate checked and the attestation signed.
+  image = "${aws_ecr_repository.app.repository_url}@${var.image_digest}"
 
   # The migration task runs the readiness check first and stops there if the register does not
   # approve this release, this build and this cell (GHE-18 F-05, F-08, H-08, H-10; DEV-634).

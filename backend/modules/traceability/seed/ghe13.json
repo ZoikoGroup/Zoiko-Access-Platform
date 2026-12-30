@@ -364,8 +364,8 @@
   "req_id": "T-46",
   "group": "Sandbox and certification",
   "title": "Failed privacy/DPIA/country pack check blocks production enablement.",
-  "status": "partly",
-  "evidence": "A real partner's booking system can be switched on for a clinic only while a signed, current, unsuspended country pack for the customer's country allows partner bookings, and only once the partner's interface is live: it goes sandbox, certified, live with three different people, and a clinic cannot use one that is not live even with a pack (test_partner_pack_gate.py, DEV-224, DEV-229; test_connector_certification.py, DEV-230). A pack is signed only with legal, privacy (DPIA) and security evidence recorded. When the pack lapses later, the partner is no longer asked and staff confirm by hand. Other kinds of partner (a laboratory or pharmacy) are held back by their go-live checklist (test_partner_checklist.py), not by the country pack."
+  "status": "met",
+  "evidence": "A real partner's booking system can be switched on for a clinic only while a signed, current, unsuspended country pack for the customer's country allows partner bookings, and only once the partner's interface is live: it goes sandbox, certified, live with three different people, and a clinic cannot use one that is not live even with a pack (test_partner_pack_gate.py, DEV-224, DEV-229; test_connector_certification.py, DEV-230). A pack is signed only with legal, privacy (DPIA) and security evidence recorded. When the pack lapses later, the partner is no longer asked and staff confirm by hand. Other kinds of partner (a laboratory or pharmacy) are held back by their go-live checklist (test_partner_checklist.py), not by the country pack. A live partner now also cannot get its secret until its own privacy impact assessment (DPIA) is recorded as reviewed, naming it (DEV-770, test_partner_checklist.py); a sandbox key, which sees only synthetic data, needs none."
  },
  {
   "source": "GHE-13",

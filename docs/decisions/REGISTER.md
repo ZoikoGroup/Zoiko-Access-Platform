@@ -7343,3 +7343,43 @@ These entries were written on the maruthi branch while main used the same number
 - **Choice made:** the essentials are the three that need no data, so the test can run on a staging copy with synthetic data. Sending at least the approved burst is required, so a gentler test does not count. The gate asks for the check only when told to, until the numbers are approved.
 - **Needs attention:** no migration and no screen (tooling). The placeholder numbers (peak 10 a second, factor 5) and the approver must be filled in by the team, then `--require-burst-test` added to the release job. The test has never run against a real server. H-01 is now partly.
 - **Checked:** `test_burst_check.py` (pure rules, plus the real script against a stand-in server).
+
+### DEV-769: Zoiko can ask a partner for an update with a FHIR CommunicationRequest (TC57)
+
+- **What was found:** a partner could ask Zoiko to tell a patient something, but Zoiko had no way to start a request to a partner.
+- **What:** on a running workflow, staff press "Ask partner for an update". Every partner key that worked on it is sent, at its own registered webhook address, a FHIR CommunicationRequest (code `update-requested`) naming the workflow by reference, with no subject and no text. A partner is asked at most once an hour per workflow, and a closed or cancelled workflow cannot be asked about. The ask is audited. The new event `partner_workflow.update_requested.v1` carries only references.
+- **Choice made:** the request is built from the event when it is delivered, so the event itself stays flat references (the payload rule). It goes only through the partner's own signed, approved address, as the cancellation notice does (DEV-827). Staff roles R04 and R13 may ask.
+- **Approval (DEV-830):** the new event was approved on 30 December 2026 by Maruthi, as integration lead and as clinical safety officer, recorded in `foundation/event_approvals.json`. Replace or add to it when those roles are filled by others.
+- **Needs attention:** no migration. A partner must have a verified webhook address subscribed to `partner_workflow.` to receive it. TC57 is now met.
+- **Checked:** `test_partner_update_request.py` (6 cases); browser robot 110 (axe, 320 px).
+
+### DEV-770: a live partner needs its privacy impact assessment reviewed before it goes live (T-46)
+
+- **What was found:** the country pack could only be signed with privacy (DPIA) evidence, but a partner's own assessment was not part of its go-live checks, so a laboratory or pharmacy could go live with no assessment of what it would handle.
+- **What:** a live partner needs a seventh check, `dpia`, with a note naming the assessment and where it is kept, recorded by a Zoiko support person like the other checks. A sandbox partner needs none. The Zoiko partner-checks page and the clinic's Partners page show it.
+- **Choice made:** the check records that a person reviewed the assessment; it does not read the assessment. It needs no second person (the independent proof of DEV-766 already does).
+- **Needs attention:** no migration. Every live partner still waiting for its secret now has one more check. T-46 is now met.
+- **Checked:** `test_partner_checklist.py` (3 new cases, 3 updated); the partner and public API tests that issue secrets; browser robot 109 extended.
+
+### DEV-771: a global deployer needs a time-limited regional grant (A-05)
+
+- **What was found:** the deploy credentials register named who may deploy and when each credential ends, but not where, so nothing stopped a global credential from deploying into a region's account.
+- **What:** `release_gate.py --region <region>` checks every credential that can deploy there. A regional credential must name its region (one for another region is ignored). A global one needs a delegation naming that region, who granted it, and start and end days at most 30 days apart, not ended and not starting in the future. A credential that does not say global or regional is refused. Without `--region` the old checks run unchanged.
+- **Choice made:** 30 days is the longest a grant may run, held in code; a longer need is renewed by a person, not widened. Nothing in the file is a secret.
+- **Needs attention:** no migration and no screen (tooling). There are no regional cloud accounts yet, so it has never been checked against a real one; add `--region` to the release job when the first regional account exists. A-05 is now partly.
+- **Checked:** `test_pipeline_checks.py` (6 new cases, including a parametrised set of wrong grants).
+
+### DEV-772: production tasks start from an image digest, never a tag (B-02)
+
+- **What was found:** the release gate required a digest, but the AWS setup started tasks from `repository:tag`, so a person releasing by hand could deploy something other than the image that was checked and signed.
+- **What:** AWS takes a new variable `image_digest` (a full `sha256:` and 64 hex characters, refused at `terraform plan` otherwise) and starts every task from `repository@digest`. GCP's `image` must now end in `@sha256:` and 64 hex characters. The image tag stays as a label for people, and the registry still refuses to move a tag. The deployment guides and example files are updated.
+- **Choice made:** the platform-side check is the digest rule itself (a tag cannot be planned). A signature check at the platform (binary authorization) was left out because it cannot be tested here and would be wrong to claim.
+- **Needs attention:** no migration and no screen (infrastructure). Releasers now copy the digest from `docker push` into `image_digest` (or `image`). None of it has been applied to a real account. B-02 stays partly.
+- **Checked:** `test_pipeline_checks.py` (3 new text checks); the existing infrastructure checks still pass.
+
+### DEV-773: two-column and three-column cards no longer overflow a 320 px screen (H-06 polish)
+
+- **What was found:** the grid used by the cards on every app's pages asked for columns at least 380 px (or 300 px) wide, wider than the room on a 320 px phone. The platform overview's "Needs attention" card ran past the screen edge, so the text and its "Open" buttons were cut off. The page-width check did not see it because the page scrolls inside its own panel.
+- **What:** a column is now never wider than the space it has (`min(380px, 100%)`, `min(300px, 100%)`) in all five apps, and a list row may wrap its button below its text. Wider screens look the same.
+- **Needs attention:** no migration and no backend change. H-06 stays partly (it still needs a person on a real device).
+- **Checked:** new browser robot 111 (the button is inside its card and on the screen at 320 px, axe, screenshot looked at); robots 104, 107, 108 and 110 still pass.

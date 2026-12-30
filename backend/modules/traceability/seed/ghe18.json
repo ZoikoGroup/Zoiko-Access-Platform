@@ -36,8 +36,8 @@
   "req_id": "A-05",
   "group": "Isolation, jurisdiction and IaC",
   "title": "Regional account project state opened by global deployer -> Access denied unless delegated, time-bound regional grant.",
-  "status": "not_built",
-  "evidence": "The deploy credentials register names who may deploy and when each credential runs out (test_pipeline_checks.py). There are no regional cloud accounts or delegated, time-limited access between a global and a regional deployer."
+  "status": "partly",
+  "evidence": "The deploy credentials register names who may deploy and when each credential runs out (test_pipeline_checks.py). When a release names its region (`--region`), every credential that can deploy there must be regional for it, or global under a delegation naming the region, who granted it, and a start and end day at most 30 days apart that has not ended; a credential with no grant, a wrong region, an over-long or ended grant, or no stated scope holds the release (DEV-771, test_pipeline_checks.py). There are still no regional cloud accounts, so nothing has been checked against a real account."
  },
  {
   "source": "GHE-18",
@@ -93,7 +93,7 @@
   "group": "Keys, access and release supply chain",
   "title": "Untrusted container digest -> Admission gate denies deployment.",
   "status": "partly",
-  "evidence": "The release gate refuses an image named by a tag, or from a registry that is not ours, and CI fails on a critical flaw that has a fix; release tags in the registry cannot move (DEV-633, test_pipeline_checks.py, deploy/aws/app.tf). There is no admission controller at the platform that checks a digest when a task starts, and nothing proves the digest was built by this pipeline."
+  "evidence": "The release gate refuses an image named by a tag, or from a registry that is not ours, and CI fails on a critical flaw that has a fix; release tags in the registry cannot move (DEV-633, test_pipeline_checks.py, deploy/aws/app.tf). Both Terraform setups now start tasks only from a digest: AWS takes `image_digest` (a full sha256, a tag is refused at `terraform plan`) and builds the task image from it, GCP's `image` must end in `@sha256:` and 64 hex characters (DEV-772, test_pipeline_checks.py). A real admission check that the digest was signed by this pipeline is still not in the platform: the signature is checked by the release gate before deploy (DEV-747), and none of this has run against a real cloud account."
  },
  {
   "source": "GHE-18",

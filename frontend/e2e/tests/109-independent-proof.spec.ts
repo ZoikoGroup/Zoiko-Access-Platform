@@ -9,7 +9,7 @@ test("a support person records independent test proof and is told when it must b
   test.setTimeout(150_000);
   const lab = { public_id: "lab1", label: "City Lab", key_id: "pc.lab1.0001", allowed_types: ["partner.lab."],
     state: "pending", customer_ref: "cust1", customer_name: "Robot Clinic", created_at: "2026-12-18T09:00:00Z",
-    checks: { identity: true, legal: true, security: true, sandbox_test: true, independent_test: false } };
+    checks: { identity: true, legal: true, security: true, sandbox_test: true, independent_test: false, dpia: false } };
   let attempts = 0;
   const sent: Record<string, unknown>[] = [];
   await page.route("**/api/v1/platform/partner-checks", (r) => r.fulfill({ json: { partners: [lab] } }));
@@ -33,6 +33,9 @@ test("a support person records independent test proof and is told when it must b
   await record.click();
   await expect(page.getByText("Recorded").first()).toBeVisible();
   expect(sent).toEqual([{ note: "Report ITR-7 by an outside tester" }]);
+  // A live partner also waits for its privacy impact assessment (DEV-770).
+  await expect(page.getByLabel(/Privacy impact assessment check note for City Lab/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Record privacy impact assessment check/i })).toBeVisible();
   const found = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
   expect(found.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
   await page.setViewportSize({ width: 320, height: 640 });
