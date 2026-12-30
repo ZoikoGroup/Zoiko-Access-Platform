@@ -7327,3 +7327,19 @@ These entries were written on the maruthi branch while main used the same number
 - **Choice made:** independence means a second Zoiko person, not an outside company, because the report itself cannot be verified by the system; the note names where it is kept.
 - **Needs attention:** no migration. Every live partner still waiting for its secret now has one more check to wait for. T-64 stays partly.
 - **Checked:** `test_partner_checklist.py` (4 new cases, 3 updated); browser robot 109 (axe, 320 px).
+
+### DEV-767: patients and the administrator of a suspended customer can reset their password (AT-30)
+
+- **What was found:** suspending a customer left its patients and administrator able to sign in for data requests, but a forgotten password could not be reset, so anyone who forgot theirs lost access to their rights until reinstatement.
+- **What:** the forgot-password request and the reset link now work for a suspended customer, only for a patient or an administrator (the same people who may sign in while suspended). Other staff get the same quiet answer and no email, and a link sent to them before the suspension no longer works. An ended customer still gets nothing.
+- **Choice made:** the answer to the request is identical in every case, so it still reveals nothing about the account. Outside sign-in stays unavailable during a suspension.
+- **Needs attention:** no migration and no new screen: the existing forgot-password and reset pages are used. AT-30 stays partly (no other controlling entities or cells).
+- **Checked:** `test_suspended_reset.py` (5 cases), with `test_suspended_rights.py` and `test_email.py` as regression.
+
+### DEV-768: the launch estimate times a stress burst, with named essential functions (H-01)
+
+- **What was found:** rate limits and the error budget protect the service, but nothing said how much load to expect at launch, which functions must survive a burst, or tested it.
+- **What:** `deploy/launch_estimate.json` holds the peak load, the burst factor (peak times factor is the test rate), and the essential functions: liveness, readiness, and refusing an unsigned caller. `scripts/burst_check.py` sends that rate at a running copy and writes a report. `release_gate.py --require-burst-test` holds a release unless the estimate is approved by a named person and a burst test no more than 30 days old reached the full burst, kept every essential function at 99% or better, and made everything else fail only by refusing (429 or 503), never by crashing.
+- **Choice made:** the essentials are the three that need no data, so the test can run on a staging copy with synthetic data. Sending at least the approved burst is required, so a gentler test does not count. The gate asks for the check only when told to, until the numbers are approved.
+- **Needs attention:** no migration and no screen (tooling). The placeholder numbers (peak 10 a second, factor 5) and the approver must be filled in by the team, then `--require-burst-test` added to the release job. The test has never run against a real server. H-01 is now partly.
+- **Checked:** `test_burst_check.py` (pure rules, plus the real script against a stand-in server).

@@ -237,7 +237,7 @@
   "group": "Verification",
   "title": "Provider/tenant offboarding prevents new care, preserves required lawful records/rights.",
   "status": "partly",
-  "evidence": "Suspension is the offboarding step: it takes two different support people and stops all new care. While a customer is suspended its patients can still sign in to file data requests and download their data, and its administrator can answer them; nothing else answers and other staff cannot sign in (DEV-603, test_suspended_rights.py). Records are kept. Password reset and outside sign-in are not available during a suspension. (updated 2026-12-15)"
+  "evidence": "Suspension is the offboarding step: it takes two different support people and stops all new care. While a customer is suspended its patients can still sign in to file data requests and download their data, and its administrator can answer them; nothing else answers and other staff cannot sign in (DEV-603, test_suspended_rights.py). Records are kept. A patient or the administrator of a suspended customer can also reset a forgotten password from the usual link, so they can still reach their rights; other staff get no link, and a link sent before the suspension stops working for them (DEV-767, test_suspended_reset.py). Outside sign-in is not available during a suspension. (updated 2026-12-15)"
  },
  {
   "source": "GHE-04",

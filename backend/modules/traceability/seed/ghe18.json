@@ -564,8 +564,8 @@
   "req_id": "H-01",
   "group": "H",
   "title": "Approved launch estimate multiplied by stress burst -> Cell maintains tested essential safety functions or controlled degradation.",
-  "status": "not_built",
-  "evidence": "Rate limits and the error budget protect the service under load (test_error_budget.py). There is no launch estimate, no stress test and no statement of which safety functions must survive a burst."
+  "status": "partly",
+  "evidence": "Rate limits and the error budget protect the service under load (test_error_budget.py). A launch estimate file (`deploy/launch_estimate.json`: peak load, burst factor, and the functions that must survive: liveness, readiness and refusing an unsigned caller) waits for a named approver. `scripts/burst_check.py` sends peak times burst at a running copy and writes a report. With `--require-burst-test` the release gate holds a release unless the estimate is approved and a burst test under 30 days old reached the full burst, kept every essential function working (halt otherwise) and degraded everything else only by refusing with 429 or 503, never by crashing (DEV-768, test_burst_check.py). The test has never been run against a real server, and the estimate's numbers are placeholders until the team approves them."
  },
  {
   "source": "GHE-18",
