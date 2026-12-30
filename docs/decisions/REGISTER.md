@@ -7419,3 +7419,11 @@ These entries were written on the maruthi branch while main used the same number
 - **What:** it works only when the call states its purpose (`Zoiko-Purpose: fulfil_order`; anything else is refused before any lookup), the order is the key's own clinic's, it was sent to the organisation this partner speaks for, it is still open, and the patient agreed to share with that partner. Every other failure is the same 404, so a partner cannot learn whether an order exists. Each read and each refusal is audited in the clinic's chain. A sandbox key sees a made-up order. A clinic can give a key the scope on the API keys screen, and a person approving an app sees it named in plain words.
 - **Needs attention:** no migration. The guard test `test_partner_patient_reads.py` now lists `orders:read` as the one allowed patient scope and still fails for any other.
 - **Checked:** `test_order_reads.py` (10), the guard tests, public API and OAuth tests, OpenAPI and matrix tests; browser robot 113 (screenshot at 320 px).
+
+### DEV-779: the mail server gets a circuit breaker (GHE-08 AT26)
+
+- **What was decided:** the text provider and partner connectors already pause themselves when their outside service stops answering. Email did not: a mail outage used up each email's tries one by one. It now behaves like texts.
+- **What:** five failures in a row to reach the mail server pause sending for five minutes. Mail waits in the queue with every try intact, including sign-in and reset links, and goes out when the server answers. A server that refuses one email (a bad address, for example) counts as an answer, not an outage. While paused, one platform incident says so, with counts only and no address, and the Service levels page shows "paused after repeated failures" and how many emails wait.
+- **Also fixed:** "Ask partner for an update" (DEV-769) shared the generic workflow-step route, whose answer the frozen API promises always holds the instance. It has its own route now. The consumer contract files were refreshed for the new screens.
+- **Needs attention:** no migration (it reuses the existing breaker table). AT26 stays partly: push notifications, the database and a partition inside Zoiko are not covered.
+- **Checked:** `test_mail_breaker.py` (5), mail, contract, OpenAPI and capability tests, browser robot 114 (screenshot at 320 px).
