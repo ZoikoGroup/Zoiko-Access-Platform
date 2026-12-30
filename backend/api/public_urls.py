@@ -6,6 +6,7 @@ from . import public
 urlpatterns = [
     path("ping", public.ping),
     path("services", public.services),
+    path("orders/<str:order_id>", public.order_status),
     path("subprocessors", public.subprocessors),
     path("oauth/token", public.oauth_token),
     path("openapi.json", public.openapi),

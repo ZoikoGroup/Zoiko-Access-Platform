@@ -42,6 +42,7 @@ from .oauth import describe as describe_oauth
 from .oauth import exchange as exchange_oauth
 from .oauth import set_redirects as set_client_redirects
 from .offboarding import offboard
+from .order_reads import read_order as read_order_status  # DEV-778
 from .public_keys import ApiCaller
 from .public_keys import authenticate as authenticate_api_key
 from .public_keys import require_scope as require_api_scope
@@ -73,6 +74,7 @@ __all__ = [
     "partner_slo",
     "subprocessors",
     "ApiCaller", "authenticate_api_key", "require_api_scope",          # DEV-393
+    "read_order_status",                                                 # DEV-778
     "ask_egress", "decide_egress", "egress_mode", "egress_permits",     # DEV-384
     "retry_all_tenants",
     "retry_code_held",

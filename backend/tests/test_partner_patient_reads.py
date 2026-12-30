@@ -1,6 +1,7 @@
-"""A partner key cannot fetch patient resources (GHE-13 T-11). The public API holds no patient
-data, and no scope opens any: the protection is that nothing exists to ask for. These tests fail
-the day that changes, so a patient read cannot be added without a relationship and purpose check.
+"""A partner key cannot fetch patient resources (GHE-13 T-11). The one read there is, the status of
+an order the partner was given (scope orders:read, DEV-778), has its relationship, purpose and
+consent checks tested in test_order_reads.py. These tests fail the day any OTHER patient read is
+added, so it cannot arrive without the same checks.
 """
 import json
 
@@ -14,7 +15,7 @@ from tests.test_public_api import get, key
 p = base.p                       # the fixture of the public API tests, used as it is
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.usefixtures("rls_probe")]
-PATIENTISH = ("patients", "patient", "orders", "results", "referrals", "records", "people",
+PATIENTISH = ("patients", "patient", "results", "referrals", "records", "people",
               "persons", "appointments", "observations", "fhir")
 
 
@@ -29,10 +30,11 @@ def dev_login(settings):
 def test_the_only_scopes_are_ones_that_open_no_patient_resource():
     # Add a scope that reads patient data and this fails: give it a relationship check (the key's
     # customer must be the party to that order) and a stated purpose first, then update this list.
-    assert set(inbound.SCOPES) == {"events:send", "catalog:read"}
+    # orders:read is such a scope: see test_order_reads.py (relationship, purpose, consent).
+    assert set(inbound.SCOPES) == {"events:send", "catalog:read", "orders:read"}
 
 
-@pytest.mark.parametrize("scope", ["patients:read", "patient:read", "orders:read", "results:read",
+@pytest.mark.parametrize("scope", ["patients:read", "patient:read", "results:read",
                                    "fhir:read", "records:read", "*", "read"])
 def test_a_scope_that_reads_patient_resources_cannot_be_requested(p, scope):
     r = p.post("staff/integrations/partners", {
@@ -43,7 +45,8 @@ def test_a_scope_that_reads_patient_resources_cannot_be_requested(p, scope):
 
 def test_the_public_api_has_no_route_for_a_patient_resource():
     paths = [str(u.pattern) for u in urlpatterns]
-    assert sorted(paths) == ["openapi.json", "ping", "services", "subprocessors"]
+    assert sorted(paths) == ["oauth/token", "openapi.json", "orders/<str:order_id>", "ping",
+                             "services", "subprocessors"]
     assert not [x for x in paths if any(w in x for w in PATIENTISH)]
 
 

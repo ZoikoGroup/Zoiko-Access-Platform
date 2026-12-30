@@ -27,7 +27,7 @@ function Row({ k, onChanged }: { k: PartnerKey; onChanged: (secret?: string) => 
         {k.state === "pending" && (
           <small data-testid="checks">{t("part.key.threeChecks")} {(Object.keys(CHECK_NAME) as (keyof typeof CHECK_NAME)[]).filter((c) => c !== "licence" || "licence" in k.checks).map((c) => `${t(CHECK_NAME[c])} ${k.checks[c] ? t("part.key.done") : t("part.hook.waiting")}`).join(", ")}.</small>
         )}
-        <small>{k.environment === "sandbox" ? t("part.key.sandboxKey") : t("part.key.liveKey")} · {t("part.key.may", { what: (k.scopes ?? ["events:send"]).map((x) => x === "catalog:read" ? t("part.key.readServices") : t("part.key.sendEvents")).join(t("part.key.and")) })}</small>
+        <small>{k.environment === "sandbox" ? t("part.key.sandboxKey") : t("part.key.liveKey")} · {t("part.key.may", { what: (k.scopes ?? ["events:send"]).map((x) => x === "catalog:read" ? t("part.key.readServices") : x === "orders:read" ? t("part.key.readOrders") : t("part.key.sendEvents")).join(t("part.key.and")) })}</small>
         <small>{t("part.key.idLine", { id: k.key_id, types: k.allowed_types.join(", ") || t("part.key.nothing"), rate: k.rate_per_minute })}{k.last_used_at ? ` · ${t("part.key.lastUsed", { when: k.last_used_at.slice(0, 16).replace("T", " ") })}` : ` · ${t("part.key.neverUsed")}`}</small>
         {error && <div className="error" role="alert">{error}</div>}
       </div>
@@ -74,7 +74,7 @@ function Add({ onDone }: { onDone: (secret?: string) => void }) {
       <label>{t("part.key.types")}<input className="field" value={types} onChange={(e) => setTypes(e.target.value)} required /></label>
       <fieldset style={{ border: 0, padding: 0 }}>
         <legend>{t("part.key.mayDo")}</legend>
-        {([["events:send", "part.key.scopeSend"], ["catalog:read", "part.key.scopeRead"]] as [string, MessageKey][]).map(([code, text]) => (
+        {([["events:send", "part.key.scopeSend"], ["catalog:read", "part.key.scopeRead"], ["orders:read", "part.key.scopeOrders"]] as [string, MessageKey][]).map(([code, text]) => (
           <label key={code} style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <input type="checkbox" checked={scopes.includes(code)}
               onChange={(e) => setScopes((cur) => e.target.checked ? [...cur, code] : cur.filter((x) => x !== code))} />

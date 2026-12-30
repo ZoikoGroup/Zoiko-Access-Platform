@@ -11,6 +11,8 @@ is at /api/public/v1/openapi.json.
   GET ping           who am I: the key, its customer, environment and scopes
   GET services       published services of the key's customer (scope catalog:read; the
                      customer's country pack must switch the provider directory on, DEV-383)
+  GET orders/<id>    the status of one order the partner was given (scope orders:read, and a
+                     stated purpose: header Zoiko-Purpose: fulfil_order; DEV-778)
   GET openapi.json   this contract (open: it describes the API and holds nothing about anyone)
 """
 from __future__ import annotations
@@ -66,6 +68,10 @@ OPENAPI: dict[str, Any] = {
     "paths": {
         "/ping": {"get": {"summary": "Who am I: the key, its customer, environment and scopes"}},
         "/services": {"get": {"summary": "Published services (scope catalog:read)"}},
+        "/orders/{id}": {"get": {
+            "summary": "Status of one order this partner was given (scope orders:read). Needs the "
+                       "header Zoiko-Purpose: fulfil_order. Holds no patient detail; an order that "
+                       "is not yours, not open or not consented to is 404."}},
         "/oauth/token": {"post": {"summary": "Swap an authorization code and PKCE verifier for a "
                                              "one-hour access token (T-09). S256 only."}},
         "/subprocessors": {
@@ -128,6 +134,18 @@ def _audit(caller: integration.ApiCaller, action: str) -> None:
         evidence.record(actor_ref=caller.client_ref, action=action, object_type="api_key",
                         object_ref=caller.client_ref, outcome=evidence.AuditOutcome.ALLOWED,
                         reason_code=caller.environment)
+
+
+@key_endpoint(scope="orders:read")
+def order_status(request: HttpRequest, caller: integration.ApiCaller, order_id: str
+                 ) -> HttpResponse:
+    with tenant_transaction():
+        out = integration.read_order_status(
+            client_ref=caller.client_ref, environment=caller.environment, order_ref=order_id,
+            purpose=request.headers.get("Zoiko-Purpose"))
+    if "refused" in out:                       # audited and committed above; the same 404 for all
+        raise ZoikoError(ErrorCode.NOT_FOUND)
+    return JsonResponse(out)
 
 
 @csrf_exempt

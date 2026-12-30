@@ -214,7 +214,7 @@ def _clean_types(types: Any) -> list[str]:
 
 
 # What a key may do on the public API (DEV-393). events:send is what every key always did.
-SCOPES = ("events:send", "catalog:read")
+SCOPES = ("events:send", "catalog:read", "orders:read")
 ENVIRONMENTS = ("live", "sandbox")
 
 
