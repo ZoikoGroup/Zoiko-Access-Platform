@@ -220,8 +220,8 @@
   "req_id": "T-28",
   "group": "Healthcare interoperability",
   "title": "DICOM UIDs, study identity and version are verified before viewing or forwarding imaging evidence.",
-  "status": "not_built",
-  "evidence": "No imaging."
+  "status": "partly",
+  "evidence": "A partner can file a FHIR ImagingStudy by identity only (study UID, version, series UIDs, the order and patient); no image or description is accepted. Zoiko checks UID format, that one study belongs to one order, a series never moves between studies, a new version is newer and keeps every series, and a filed version is never overwritten. Failures are held in the FHIR quarantine with a reason. Verified studies are listed for staff. Not built: viewing or forwarding images."
  },
  {
   "source": "GHE-13",
@@ -412,8 +412,8 @@
   "req_id": "T-52",
   "group": "Observability, incident and offboarding",
   "title": "Spoofed source or forged source-review attestation is rejected and alerted.",
-  "status": "partly",
-  "evidence": "A forged or unknown signature is refused (test_partner_events.py). Five wrong signatures for one real key within a minute also open one platform incident that names the key and holds no message; a key that does not exist counts for nothing, so guessing cannot flood the log (test_partner_forgery.py, DEV-599). A forged source-review attestation is not modelled."
+  "status": "met",
+  "evidence": "A forged or unknown signature is refused (test_partner_events.py). Five wrong signatures for one real key within a minute also open one platform incident that names the key and holds no message; a key that does not exist counts for nothing, so guessing cannot flood the log (test_forged_signatures.py, DEV-599). A clinical review attestation is signed by Zoiko with a key kept outside the database; a caller cannot send a signature, and a review step without a valid one freezes the workflow and raises the safety incident (test_review_signature.py, test_workflow_integrity.py, DEV-821)."
  },
  {
   "source": "GHE-13",

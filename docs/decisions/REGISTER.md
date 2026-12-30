@@ -7383,3 +7383,25 @@ These entries were written on the maruthi branch while main used the same number
 - **What:** a column is now never wider than the space it has (`min(380px, 100%)`, `min(300px, 100%)`) in all five apps, and a list row may wrap its button below its text. Wider screens look the same.
 - **Needs attention:** no migration and no backend change. H-06 stays partly (it still needs a person on a real device).
 - **Checked:** new browser robot 111 (the button is inside its card and on the screen at 320 px, axe, screenshot looked at); robots 104, 107, 108 and 110 still pass.
+
+### DEV-774: imaging evidence is checked by identity only (GHE-13 T-28)
+
+- **What was decided:** a partner may file a FHIR `ImagingStudy` that carries only identity: the study UID, a version, the series UIDs, the order and the patient. Zoiko never accepts an image or a description. This is the part of T-28 that can be checked without an image viewer.
+- **What:** a study UID and series UIDs must be well-formed DICOM UIDs (digits and dots, at most 64 characters, no leading zeros). One study belongs to one order, and a series never moves to another study. A new version must be newer than the filed one, must keep every earlier series, and a filed version is never overwritten. A study that fails is held in the FHIR quarantine with the reason; a good one is listed for staff on the Integrations page ("Imaging evidence from partners"). The order and patient checks are the same as for partner messages.
+- **Needs attention:** one new table (`integration/0021`, with row-level security), so a migration and a backend restart. No event was added, so no approval was needed. T-28 is partly: viewing or forwarding images is not built.
+- **Checked:** `test_imaging_identity.py`; the FHIR, partner-notice and capability-gate tests still pass; browser robot 112 (screenshot looked at at 320 px).
+
+### DEV-775: a missing scheduled backup marks the recovery objective at risk (GHE-18 D-01)
+
+- **What was decided:** the person on call types the time the last backup finished (from the cloud console) into the existing Failover and restore check. Zoiko compares it with the allowed age, 26 hours (`ZOIKO_BACKUP_MAX_AGE_HOURS`), the same limit the cloud alert uses. Zoiko does not read the cloud account itself.
+- **What:** older than the limit shows "Recovery objective at risk" with the age and the limit; recent enough shows "Covered". A time with no zone, one in the future or one that cannot be read is refused. Each answer is audited (`recovery.backup_coverage_checked`), an at-risk one as denied.
+- **Also:** GHE-06 AT-10 moves to met. Its score was built in DEV-621 and a test already shows a rejection winning over a top score; the matrix text had not caught up.
+- **Needs attention:** no migration. D-01 stays partly: nothing reads the real backup time and the alert wording is not yet checked on a real instance.
+- **Checked:** `test_recovery_plan.py` (3 new tests), `test_cross_matching.py`, browser robot 102 extended (screenshot at 320 px).
+
+### DEV-776: a forged review attestation counts as covered (GHE-13 T-52)
+
+- **What was decided:** T-52 asks that a spoofed source or a forged source-review attestation is rejected and alerted. Spoofed sources were done in DEV-599. The review attestation was already protected in DEV-821 (a caller cannot send a signature; an unsigned review freezes the workflow and raises the safety incident) but the matrix still said "not modelled".
+- **What:** matrix text corrected, T-52 moves to met. No code changed.
+- **Needs attention:** nothing. No migration, no screen.
+- **Checked:** `test_review_signature.py`, `test_workflow_integrity.py`, `test_forged_signatures.py`, matrix document tests.

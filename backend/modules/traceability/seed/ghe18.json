@@ -245,7 +245,7 @@
   "group": "Backups, DR and lawful failover",
   "title": "Scheduled backup missing -> Backup coverage alert, recovery objective marked at risk.",
   "status": "partly",
-  "evidence": "The Google Cloud setup turns on daily Cloud SQL backups with point-in-time recovery and e-mails the on-call address when Cloud SQL logs an error about a backup (DEV-196, DEV-201). It now also counts backups logged as finished and e-mails when none is seen for 26 hours, so a backup that never ran is noticed (monitoring.tf, tested by file in test_staging_copy_scan.py, DEV-758). The log wording must be checked against a real instance, and nothing is applied: there is no live account. The recovery objective is not yet marked at risk on a screen."
+  "evidence": "The Google Cloud setup turns on daily Cloud SQL backups with point-in-time recovery and e-mails the on-call address when Cloud SQL logs an error about a backup (DEV-196, DEV-201). It now also counts backups logged as finished and e-mails when none is seen for 26 hours, so a backup that never ran is noticed (monitoring.tf, tested by file in test_staging_copy_scan.py, DEV-758). The log wording must be checked against a real instance, and nothing is applied: there is no live account. A platform check now says when the last finished backup is older than 26 hours, marks the recovery objective at risk on the Failover and restore check screen and audits it (test_recovery_plan.py, robot 102, DEV-775)."
  },
  {
   "source": "GHE-18",

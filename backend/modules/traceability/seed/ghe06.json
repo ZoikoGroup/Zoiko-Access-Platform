@@ -76,8 +76,8 @@
   "req_id": "AT-10",
   "group": "Acceptance",
   "title": "High probabilistic score but source rejects assignment",
-  "status": "partly",
-  "evidence": "One \"not the same person\" answer closes a match case (DEV-549, test_cross_matching.py); there is no probabilistic score. (updated 2026-12-08)"
+  "status": "met",
+  "evidence": "A pair gets a score in bits (Fellegi-Sunter style, a reason per detail, banded strong, possible or weak) and a weak pair is not suggested (scoring.py, DEV-621). The score only orders and explains: a top score links nothing, and one \"not the same person\" answer closes the case for good, so every later answer and suggestion is refused and audited (test_cross_matching.py, DEV-549, DEV-621). (updated 2026-12-31)"
  },
  {
   "source": "GHE-06",
