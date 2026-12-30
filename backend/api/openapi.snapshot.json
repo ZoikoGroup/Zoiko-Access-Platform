@@ -22731,6 +22731,7 @@
          "properties": {
           "email": {},
           "limits": {},
+          "push": {},
           "routes": {},
           "targets": {},
           "texts": {},
@@ -22739,6 +22740,7 @@
          "required": [
           "email",
           "limits",
+          "push",
           "routes",
           "targets",
           "texts",

@@ -405,6 +405,7 @@ export interface SloReport {
   targets: { availability: number; latency_seconds: number; latency_share: number };
   limits: string[];
   email?: { breaker: "open" | "closed"; failures_in_a_row: number; open_until: string | null; times_opened: number; waiting: number };
+  push?: { breaker: "open" | "closed"; failures_in_a_row: number; open_until: string | null; times_opened: number; waiting: number };
   texts: {
     provider: string; breaker: "open" | "closed"; failures_in_a_row: number; open_until: string | null;
     times_opened: number; queue: Record<string, number>; receipts: Record<string, number>; rejected?: number; unconfirmed?: number;

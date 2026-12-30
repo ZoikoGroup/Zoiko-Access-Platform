@@ -40,6 +40,7 @@ from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import Q
 
+from . import breaker
 from .crypto import CryptoError, decrypt, encrypt
 from .errors import ErrorCode, ZoikoError
 from .models import MailState, QueuedPush
@@ -48,6 +49,7 @@ from .timeutil import Clock, utc_now
 log = logging.getLogger("zoiko.push")
 
 MAX_ATTEMPTS = 5
+CIRCUIT = "push"                         # GHE-08 AT26 (DEV-780): see foundation/breaker.py
 CLAIM_FOR = dt.timedelta(minutes=5)
 TTL_SECONDS = 24 * 3600                  # a push not delivered within a day is no longer useful
 RECORD_SIZE = 4096
@@ -229,6 +231,22 @@ def _webpush(target: Target, body: bytes, urgency: str) -> None:
         raise PushError(f"status {exc.code}") from None
 
 
+def _unreachable(exc: Exception) -> bool:
+    """Did the push service fail to ANSWER (a timeout, no connection, a 5xx or "slow down")? Its
+    refusing one device, or our own bad data, is an answer and does not count."""
+    if isinstance(exc, (CryptoError, KeyError, ValueError)):
+        return False
+    if isinstance(exc, PushError):
+        return str(exc).startswith(("status 5", "status 429"))
+    return isinstance(exc, OSError)
+
+
+def circuit_state(clock: Clock | None = None) -> dict[str, Any]:
+    """For the platform screen: the breaker and how many pushes wait. Counts only."""
+    return {**breaker.state(CIRCUIT, utc_now(clock)), "waiting": QueuedPush.objects.filter(
+        state__in=[MailState.QUEUED, MailState.SENDING]).count()}
+
+
 def provider() -> Provider | None:
     return {"webpush": _webpush, "console": _console}.get(
         str(getattr(settings, "PUSH_PROVIDER", "") or ""))
@@ -247,6 +265,8 @@ def send_due_pushes(*, limit: int = 50, clock: Clock | None = None,
     if deliver is None:
         return 0
     now = utc_now(clock)
+    if breaker.is_open(CIRCUIT, now):
+        return 0                                   # the push service is resting: pushes wait
     with transaction.atomic():
         # due ones, and ones a worker took and never finished (it stopped), as for email
         rows = list(QueuedPush.objects.select_for_update(skip_locked=True).filter(
@@ -258,6 +278,10 @@ def send_due_pushes(*, limit: int = 50, clock: Clock | None = None,
             row.save(update_fields=["state", "attempts", "locked_until", "updated_at"])
     sent = 0
     for row in rows:
+        if breaker.is_open(CIRCUIT, now):          # it opened part-way: give the rest back intact
+            QueuedPush.objects.filter(pk=row.pk, state=MailState.SENDING).update(
+                state=MailState.QUEUED, attempts=row.attempts - 1, locked_until=None)
+            continue
         try:
             data = json.loads(decrypt(row.target_enc, tenant_id=row.tenant_id,
                                       context=_target_context(row.subscription_ref)))
@@ -265,9 +289,12 @@ def send_due_pushes(*, limit: int = 50, clock: Clock | None = None,
             payload = json.dumps({"title": row.title, "body": row.body}).encode()
             deliver(target, encrypt_for(target, payload), row.urgency)
         except Gone:
+            breaker.note(CIRCUIT, True, now)
             QueuedPush.objects.filter(pk=row.pk).update(
                 state=MailState.FAILED, last_error="gone", gone=True, **_wipe())
         except (CryptoError, KeyError, ValueError, PushError, OSError) as exc:
+            if not isinstance(exc, (CryptoError, KeyError, ValueError)):
+                breaker.note(CIRCUIT, not _unreachable(exc), now)
             error = type(exc).__name__[:64]
             if row.attempts >= MAX_ATTEMPTS or isinstance(exc, (CryptoError, KeyError)):
                 QueuedPush.objects.filter(pk=row.pk).update(
@@ -277,6 +304,7 @@ def send_due_pushes(*, limit: int = 50, clock: Clock | None = None,
                     state=MailState.QUEUED, last_error=error, locked_until=None,
                     next_attempt_at=now + dt.timedelta(seconds=min(3600, 30 * 2 ** row.attempts)))
         else:
+            breaker.note(CIRCUIT, True, now)
             QueuedPush.objects.filter(pk=row.pk).update(
                 state=MailState.SENT, sent_at=now, last_error="", **_wipe())
             sent += 1

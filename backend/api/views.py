@@ -2456,6 +2456,12 @@ def platform_releases(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
 
 
 # ------------------------------------------------------------------ service levels (DEV-130)
+def push_health() -> dict[str, Any]:
+    from foundation.push import circuit_state
+
+    return circuit_state()
+
+
 def email_health() -> dict[str, Any]:
     from foundation.mail import circuit_state
 
@@ -2626,6 +2632,7 @@ def platform_slo(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
             },
             "texts": texts_health(),
             "email": email_health(),
+            "push": push_health(),
             "limits": [
                 "One web process only; a restart resets the numbers.",
                 "The longest window is one hour: the 30-day budget needs a metrics store.",

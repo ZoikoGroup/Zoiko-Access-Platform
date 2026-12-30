@@ -12,6 +12,7 @@ test("service levels shows the mail server paused and how many emails wait", asy
     windows: [{ window_minutes: 5, requests: 100, availability: indicator, latency: indicator }],
     routes: [], targets: { availability: 0.99, latency_seconds: 1, latency_share: 0.95 }, limits: ["One web process only."],
     email: { breaker: "open", failures_in_a_row: 5, open_until: "2026-12-30T10:05:00+00:00", times_opened: 2, waiting: 14 },
+    push: { breaker: "closed", failures_in_a_row: 0, open_until: null, times_opened: 0, waiting: 3 },
     texts: { provider: "console", breaker: "closed", failures_in_a_row: 0, open_until: null, times_opened: 0,
       queue: { queued: 0, sent: 0, failed: 0 }, receipts: {} },
   } }));
@@ -21,6 +22,8 @@ test("service levels shows the mail server paused and how many emails wait", asy
   await expect(page.getByText("paused after repeated failures").first()).toBeVisible();
   await expect(page.getByText("14 waiting to be sent")).toBeVisible();
   await expect(page.getByText(/emails wait, including sign-in and reset links/)).toBeVisible();
+  await expect(page.getByText("Push service:")).toBeVisible();
+  await expect(page.getByText("3 waiting to be sent")).toBeVisible();
   const found = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
   expect(found.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
   await page.setViewportSize({ width: 320, height: 640 });

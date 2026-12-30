@@ -34,15 +34,16 @@ from django.conf import settings
 from django.core.mail import EmailMessage
 from django.db import IntegrityError, connection, transaction
 
+from . import breaker
 from .errors import ErrorCode, ZoikoError
-from .models import EmailAttempt, MailState, ProviderCircuit, QueuedEmail
+from .models import EmailAttempt, MailState, QueuedEmail
 from .timeutil import Clock, utc_now
 
 MAX_ATTEMPTS = 5
-# GHE-08 AT26: when the mail server cannot be reached, stop trying for a while instead of using up
-# every email's tries. The mail waits in the queue, untouched, and goes when the server answers.
-BREAK_AFTER = 5                                       # failures in a row
-BREAK_FOR = dt.timedelta(minutes=5)
+# GHE-08 AT26: when the mail server cannot be reached, foundation/breaker.py pauses sending; mail
+# waits in the queue, untouched, and goes when the server answers.
+BREAK_AFTER = breaker.BREAK_AFTER
+BREAK_FOR = breaker.BREAK_FOR
 CIRCUIT = "email"
 REJECTED = "rejected"          # last_error of an email the mail server refused (GHE-16 TC23)
 log = logging.getLogger("zoiko.mail")
@@ -162,41 +163,20 @@ def _backoff(attempts: int) -> dt.timedelta:
 
 
 def _breaker_open(now: dt.datetime) -> bool:
-    row = ProviderCircuit.objects.filter(name=CIRCUIT).first()
-    return bool(row and row.open_until and row.open_until > now)
+    return breaker.is_open(CIRCUIT, now)
 
 
 def _note(ok: bool, now: dt.datetime) -> None:
     """Record one outcome of reaching the mail server. A server refusing one email's content or
     address is an answer, so it counts as reached."""
-    with transaction.atomic():
-        row, _ = ProviderCircuit.objects.select_for_update().get_or_create(name=CIRCUIT)
-        if ok:
-            if row.failures or row.open_until:
-                row.failures, row.open_until, row.last_change = 0, None, now
-                row.save(update_fields=["failures", "open_until", "last_change"])
-            return
-        row.failures += 1
-        if row.failures >= BREAK_AFTER and not (row.open_until and row.open_until > now):
-            row.open_until, row.last_change = now + BREAK_FOR, now
-            row.opened_count += 1
-            log.warning("mail breaker opened after %d failures", row.failures)
-        row.save(update_fields=["failures", "open_until", "opened_count", "last_change"])
+    breaker.note(CIRCUIT, ok, now)
 
 
 def circuit_state(clock: Clock | None = None) -> dict[str, object]:
     """For the platform screen: the breaker and what is waiting. Counts only, never an address."""
     now = utc_now(clock)
-    row = ProviderCircuit.objects.filter(name=CIRCUIT).first()
-    is_open = bool(row and row.open_until and row.open_until > now)
-    return {
-        "breaker": "open" if is_open else "closed",
-        "failures_in_a_row": row.failures if row else 0,
-        "open_until": row.open_until.isoformat() if is_open and row and row.open_until else None,
-        "times_opened": row.opened_count if row else 0,
-        "waiting": QueuedEmail.objects.filter(
-            state__in=[MailState.QUEUED, MailState.SENDING]).count(),
-    }
+    return {**breaker.state(CIRCUIT, now), "waiting": QueuedEmail.objects.filter(
+        state__in=[MailState.QUEUED, MailState.SENDING]).count()}
 
 
 def send_due(*, limit: int = 20, clock: Clock | None = None) -> SendResult:

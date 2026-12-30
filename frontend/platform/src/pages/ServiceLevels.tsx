@@ -144,6 +144,15 @@ export function ServiceLevels() {
               </div></div>
             </Card>
           )}
+          {data.push && (
+            <Card title={t("plat.serviceLevels.pushTitle")} sub={t("plat.serviceLevels.countsOnlyNoAddress")}>
+              <div className="appt"><div className="info">
+                <b>{t("plat.serviceLevels.pushService")} <Pill kind={data.push.breaker === "open" ? "bad" : "ok"}>{data.push.breaker === "open" ? t("plat.serviceLevels.pausedAfterRepeatedFailures") : t("plat.serviceLevels.sendingNormally")}</Pill></b>
+                {data.push.breaker === "open" && data.push.open_until && <small>{t("plat.serviceLevels.pushPausedUntil", { v: data.push.open_until.slice(11, 16) })}</small>}
+                <small>{t("plat.serviceLevels.pushCounts", { waiting: data.push.waiting, opened: data.push.times_opened })}</small>
+              </div></div>
+            </Card>
+          )}
           <Card title={t("plat.serviceLevels.whatTheseNumbersDo")}>
             {data.limits.map((l) => <div key={l} className="appt"><div className="info"><small>{l}</small></div></div>)}
           </Card>
