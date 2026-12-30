@@ -38,6 +38,9 @@ class IntegrationConfig(AppConfig):
         # why: it stays on its record in a merge (counted for the reviewer), like a contact report.
         from foundation import person_refs
 
-        from .models import PartnerNotice
+        from .models import ImagingEvidence, PartnerNotice
 
         person_refs.keep("integration.PartnerNotice", PartnerNotice)
+        # GHE-13 T-28 (DEV-774): the identity of a scan a partner filed stays on its record in a
+        # merge, counted for the reviewer, like a result.
+        person_refs.keep("integration.ImagingEvidence", ImagingEvidence)
