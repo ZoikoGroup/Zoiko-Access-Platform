@@ -6,6 +6,7 @@ Usage, from the repository root:
         [--attestation attestation.json --release-public-key <base64>]
         [--robot-report junit.xml] [--drift-report drift.json] [--canary canary.json --envelope deploy/capacity_envelope.json]
         [--credentials deploy/deploy_credentials.json] [--require-credentials]
+        [--burst-report burst.json --require-burst-test]
 
 Checks that every part has a software bill of materials, that the image is named by its digest and
 comes from our registry, that a signed attestation ties that image to those bills of materials
@@ -13,7 +14,8 @@ comes from our registry, that a signed attestation ties that image to those bill
 same as the files (B-09: otherwise the release is held), that the canary reported no safety
 violation (F-01: halt) and stayed inside the capacity envelope (F-09: pause), that the build's robot
 report shows the accessibility scan ran and passed (H-06: otherwise held), and that no deploy
-credential has run out. Prints
+credential has run out, and (with --require-burst-test) that a recent burst test at the approved
+launch estimate times its burst kept every essential function working (H-01). Prints
 every problem; exit 1 on any. Warnings (a credential that runs out within 14 days) do not fail it.
 """
 from __future__ import annotations
@@ -27,7 +29,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
-from foundation import offline_copies, pipeline_checks, rollout_checks  # noqa: E402
+from foundation import burst_check, offline_copies, pipeline_checks, rollout_checks  # noqa: E402
 
 
 def main() -> int:
@@ -46,6 +48,9 @@ def main() -> int:
     ask.add_argument("--require-credentials", action="store_true")
     ask.add_argument("--offline-copies", type=Path, default=ROOT / "deploy/runbook_copies.json")
     ask.add_argument("--require-offline-copies", action="store_true")
+    ask.add_argument("--burst-report", type=Path)
+    ask.add_argument("--launch-estimate", type=Path, default=ROOT / "deploy/launch_estimate.json")
+    ask.add_argument("--require-burst-test", action="store_true")
     args = ask.parse_args()
     problems = pipeline_checks.sbom_problems(args.sbom, args.image_sbom)
     if args.image is not None:
@@ -56,6 +61,10 @@ def main() -> int:
             args.drift_report, dt.datetime.now(dt.timezone.utc))
         problems += rollout_checks.canary_problems(args.canary, args.envelope)
         problems += rollout_checks.accessibility_problems(args.robot_report)
+    if args.require_burst_test:
+        problems += burst_check.estimate_problems(args.launch_estimate)
+        problems += burst_check.report_problems(
+            args.burst_report, args.launch_estimate, dt.datetime.now(dt.timezone.utc))
     more, warnings = pipeline_checks.credential_problems(
         args.credentials, dt.date.today(), require_any=args.require_credentials)
     problems += more
