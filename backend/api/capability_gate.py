@@ -202,6 +202,7 @@ UNGATED: dict[str, str] = {
         "staff/work/<str:item_id>/partner-told",      # DEV-589: tidying up after a cancellation
         "staff/workflows", "staff/workflows/<str:instance_id>",
         "staff/workflows/<str:instance_id>/closure-export",                   # WF-T34
+        "staff/workflows/<str:instance_id>/ask-partner",                      # TC57
         "staff/workflows/<str:instance_id>/<str:step>", "staff/workflows/definitions",
         "staff/workflows/escalations", "staff/workflows/definitions/<str:definition_id>/<str:step>",
         "staff/workflows/escalations/<str:escalation_id>/record", "staff/ai/permits",

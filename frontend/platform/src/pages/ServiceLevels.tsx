@@ -135,6 +135,15 @@ export function ServiceLevels() {
               <small>{t("plat.serviceLevels.textCounts", { queued: data.texts.queue.queued ?? 0, sent: data.texts.queue.sent ?? 0, failed: data.texts.queue.failed ?? 0, rejected: data.texts.rejected ?? 0, unconfirmed: data.texts.unconfirmed ?? 0, delivered: data.texts.receipts.delivered ?? 0, undelivered: data.texts.receipts.undelivered ?? 0, lost: data.texts.receipts.failed ?? 0 })}</small>
             </div></div>
           </Card>
+          {data.email && (
+            <Card title={t("plat.serviceLevels.emailTitle")} sub={t("plat.serviceLevels.countsOnlyNoAddress")}>
+              <div className="appt"><div className="info">
+                <b>{t("plat.serviceLevels.emailServer")} <Pill kind={data.email.breaker === "open" ? "bad" : "ok"}>{data.email.breaker === "open" ? t("plat.serviceLevels.pausedAfterRepeatedFailures") : t("plat.serviceLevels.sendingNormally")}</Pill></b>
+                {data.email.breaker === "open" && data.email.open_until && <small>{t("plat.serviceLevels.emailPausedUntil", { v: data.email.open_until.slice(11, 16) })}</small>}
+                <small>{t("plat.serviceLevels.emailCounts", { waiting: data.email.waiting, opened: data.email.times_opened })}</small>
+              </div></div>
+            </Card>
+          )}
           <Card title={t("plat.serviceLevels.whatTheseNumbersDo")}>
             {data.limits.map((l) => <div key={l} className="appt"><div className="info"><small>{l}</small></div></div>)}
           </Card>

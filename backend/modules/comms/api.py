@@ -5,7 +5,11 @@ Everything else (models, services, domain rules) is private. Enforced by import-
 """
 
 from . import alert_phone, push
-from .breaker_alerts import check_text_breaker_alert, send_texts_and_alert
+from .breaker_alerts import (
+    check_email_breaker_alert,
+    check_text_breaker_alert,
+    send_texts_and_alert,
+)
 from .clinic_notices import NOTICES as CLINIC_NOTICES
 from .clinic_notices import check as check_clinic_notice
 from .clinic_notices import list_batches as list_notice_batches
@@ -66,6 +70,7 @@ __all__ = [
     "list_notice_batches", "recall_notice_batch",                         # TC24
     "stop_marketing",                                                     # TC51
     "check_text_breaker_alert", "send_texts_and_alert",                  # DEV-434, TC42
+    "check_email_breaker_alert",                                         # AT26 (DEV-779)
     "open_urgent_failures",
     "resolve_urgent_failure",
     "confirm_code",

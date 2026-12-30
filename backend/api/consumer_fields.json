@@ -249,6 +249,9 @@
    "approved",
    "requests"
   ],
+  "GET /staff/fhir/imaging": [
+   "items"
+  ],
   "GET /staff/fhir/partner-notices": [
    "items"
   ],
@@ -295,6 +298,9 @@
   "GET /staff/matches": [
    "can_decide",
    "cases"
+  ],
+  "GET /staff/oauth/authorize": [
+   "app"
   ],
   "GET /staff/on-call": [
    "can_manage",
@@ -588,6 +594,10 @@
    "display_name",
    "email"
   ],
+  "GET /platform/aggregates": [
+   "measures",
+   "minimum_group"
+  ],
   "GET /platform/ai-permits": [
    "permits"
   ],
@@ -609,6 +619,12 @@
    "can_attest",
    "can_write",
    "connectors"
+  ],
+  "GET /platform/control-plane": [
+   "lost",
+   "mode",
+   "refused",
+   "still_works"
   ],
   "GET /platform/delivery-attempts": [
    "customers"
@@ -729,6 +745,13 @@
   "GET /platform/suspensions": [
    "suspensions"
   ],
+  "GET /platform/telemetry-filter": [
+   "allowed_labels",
+   "max_characters",
+   "max_words",
+   "refused",
+   "refused_total"
+  ],
   "GET /platform/templates": [
    "may_sign_as",
    "mode",
@@ -738,6 +761,12 @@
    "can_write",
    "requirements",
    "summary"
+  ],
+  "GET /platform/transfers": [
+   "can_attest",
+   "can_write",
+   "corridors",
+   "purposes"
   ],
   "GET /platform/units": [
    "can_decide",

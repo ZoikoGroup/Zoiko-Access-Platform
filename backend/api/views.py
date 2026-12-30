@@ -2456,6 +2456,12 @@ def platform_releases(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
 
 
 # ------------------------------------------------------------------ service levels (DEV-130)
+def email_health() -> dict[str, Any]:
+    from foundation.mail import circuit_state
+
+    return circuit_state()
+
+
 def texts_health() -> dict[str, Any]:
     from foundation.texts import circuit_state
 
@@ -2619,6 +2625,7 @@ def platform_slo(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
                 "latency_share": metrics.LATENCY_TARGET,
             },
             "texts": texts_health(),
+            "email": email_health(),
             "limits": [
                 "One web process only; a restart resets the numbers.",
                 "The longest window is one hour: the 30-day budget needs a metrics store.",
@@ -9540,20 +9547,31 @@ def staff_workflow_closure_export(
 
 
 @endpoint("POST")
+def staff_workflow_ask_partner(
+    request: HttpRequest, auth: trust.Authenticated, instance_id: str
+) -> HttpResponse:
+    """GHE-16 TC57 (DEV-769): ask the partners that worked on this workflow for an update. It
+    changes no state and names no version, so it has its own route: the generic step route's
+    answer is promised to always hold the instance (the frozen API, DEV-597)."""
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    decision = _authorize(auth, "write:workflow", organization_public_id=org)
+    with tenant_transaction():
+        asked = orchestration.ask_partners_for_update(
+            instance_ref=instance_id, organization_ref=org,
+            actor_public_id=auth.actor_public_id, decision=decision)
+    return JsonResponse(asked)
+
+
+@endpoint("POST")
 def staff_workflow_step(
     request: HttpRequest, auth: trust.Authenticated, instance_id: str, step: str
 ) -> HttpResponse:
-    """advance | resume | overlay | reassign name the version they expect; ask-partner does not."""
+    """advance | resume | overlay | reassign each name the version they expect."""
     org = _staff_only(auth)
-    if org is None or step not in ("advance", "resume", "overlay", "reassign", "ask-partner"):
+    if org is None or step not in ("advance", "resume", "overlay", "reassign"):
         raise ZoikoError(ErrorCode.NOT_FOUND if org else ErrorCode.POLICY_DENIED)
-    if step == "ask-partner":                 # GHE-16 TC57 (DEV-769): changes no state, no version
-        decision = _authorize(auth, "write:workflow", organization_public_id=org)
-        with tenant_transaction():
-            asked = orchestration.ask_partners_for_update(
-                instance_ref=instance_id, organization_ref=org,
-                actor_public_id=auth.actor_public_id, decision=decision)
-        return JsonResponse(asked)
     body = json_body(request)
     version = body.get("expected_version")
     if isinstance(version, bool) or not isinstance(version, int):

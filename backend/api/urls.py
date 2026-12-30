@@ -258,6 +258,7 @@ urlpatterns = [
     path("staff/workflows/<str:instance_id>", views.staff_workflow_history),
     path("staff/workflows/<str:instance_id>/closure-export",
          views.staff_workflow_closure_export),
+    path("staff/workflows/<str:instance_id>/ask-partner", views.staff_workflow_ask_partner),
     path("staff/workflows/<str:instance_id>/<str:step>", views.staff_workflow_step),
     path("staff/integrations/webhooks", views.staff_webhooks),
     path("staff/integrations/webhooks/<str:endpoint_id>/<str:step>", views.staff_webhook_step),
