@@ -7427,3 +7427,11 @@ These entries were written on the maruthi branch while main used the same number
 - **Also fixed:** "Ask partner for an update" (DEV-769) shared the generic workflow-step route, whose answer the frozen API promises always holds the instance. It has its own route now. The consumer contract files were refreshed for the new screens.
 - **Needs attention:** no migration (it reuses the existing breaker table). AT26 stays partly: push notifications, the database and a partition inside Zoiko are not covered.
 - **Checked:** `test_mail_breaker.py` (5), mail, contract, OpenAPI and capability tests, browser robot 114 (screenshot at 320 px).
+
+### DEV-780: push notifications get the same circuit breaker (GHE-08 AT26)
+
+- **What was decided:** after email (DEV-779), push is the other outside service that could fail quietly. Partner webhook deliveries were left alone on purpose: they already back off and share fairly per endpoint, and a global pause would let one clinic's broken endpoint stop everyone else's.
+- **What:** email and push now share one breaker (`foundation/breaker.py`). Five failures in a row to reach the push service (a timeout, no connection, a 5xx or "slow down") pause pushing for five minutes; pushes wait with their tries intact, and one good send closes it. A service that turns one device away, or says a device is gone, is answering and does not count. One platform incident says so, with counts only, and the Service levels page has a "Push notifications" card.
+- **Also fixed (CI):** imaging evidence (DEV-774) is classified as "kept" in a patient merge, which a merge test requires of every table with a patient reference. A made-up link token in `origin/venky` was added to `.gitleaksignore`.
+- **Needs attention:** no migration. AT26 stays partly: the database and a partition inside Zoiko are not covered.
+- **Checked:** `test_push_breaker.py` (6), the mail and text breakers, 36 mail and push test files, OpenAPI, identity merge, matrix tests; browser robot 114 (both cards).
