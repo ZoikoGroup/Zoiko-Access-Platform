@@ -19,6 +19,8 @@ and run commands on the server, but may not know this code.
 | 09 | [Synthetic journey failing](09-synthetic-journey-failing.md) | `synthetic-journey`: the scheduled pretend user cannot get through (DEV-469) |
 | 10 | [Release gate failed](10-release-gate-failed.md) | CI `infrastructure`, `image` or `release-gate` is red, or the migration task refuses a release (DEV-633, DEV-634) |
 | 11 | [Cloud console down](11-cloud-console-down.md) | the cloud provider's console will not load or sign you in; keep an offline copy (DEV-700) |
+| 12 | [Email circuit open](12-email-circuit-open.md) | Service levels: email circuit open; incident "Email circuit breaker open" (DEV-779) |
+| 13 | [Push circuit open](13-push-circuit-open.md) | Service levels: push circuit open; incident "Push service circuit breaker open" (DEV-780) |
 
 ## Rules for every runbook
 
