@@ -1950,3 +1950,19 @@ def test_a_doctor_takes_on_the_next_step_and_the_patient_sees_it_without_a_name(
     assert mine["followup_accepted"] is True and mine["followup_by"] == ""   # no name
     steps = body(clinic.get(f"exchange/requests/{request_id}/history", subject="doc"))["history"]
     assert [s["what"] for s in steps].count("followup_accepted") == 1
+
+
+# ------------------------------------------------------------------ home care (DEV-790)
+def test_a_home_care_partner_answers_a_home_care_referral_all_the_way(world):
+    """The home-care role had no 'partner' right, so its Incoming requests page answered 'Not
+    permitted'. A home-care referral must reach it, be answered, and be reviewed by the doctor."""
+    _, clinic, _ = world
+    home = Partner("R09", "hc1")
+    request_id = made(clinic, home, kind="homecare_referral", label="Wound dressing visit")
+    seen = body(home.call("get", "exchange/incoming"))["requests"]
+    assert [r["id"] for r in seen] == [request_id] and seen[0]["kind"] == "homecare_referral"
+    deliver_all_the_way(home, request_id)
+    assert review_result(clinic, request_id).status_code == 200
+    # a lab cannot answer a home-care referral, and a home-care partner cannot answer a lab order
+    other = Partner("R05", "lab9")
+    assert step(other, request_id, "accept").status_code in (403, 404)

@@ -1,6 +1,7 @@
 """Fail the build when a tracked file holds something shaped like a secret (GHE-20 B-05, DEV-637).
 
-    python scripts/check_secrets.py
+    python scripts/check_secrets.py            # every tracked file
+    python scripts/check_secrets.py --staged   # what is staged to be committed (the pre-commit hook)
 
 Prints the file and line of each finding, never the value. Exit 1 on any.
 """
@@ -16,10 +17,11 @@ from foundation import secret_scan  # noqa: E402
 
 
 def main() -> int:
-    problems = secret_scan.repository_problems(ROOT)
+    staged = "--staged" in sys.argv[1:]
+    problems = secret_scan.staged_problems(ROOT) if staged else secret_scan.repository_problems(ROOT)
     for line in problems:
         print("problem:", line)
-    print(f"secret scan: {len(problems)} problem(s)")
+    print(f"secret scan{' (staged)' if staged else ''}: {len(problems)} problem(s)")
     return 1 if problems else 0
 
 

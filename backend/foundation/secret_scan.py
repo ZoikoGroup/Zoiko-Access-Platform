@@ -67,16 +67,60 @@ def findings(text: str, name: str = "") -> list[tuple[int, str]]:
     return found
 
 
+def _skipped(rel: str) -> bool:
+    return (any(part in rel for part in SKIP_PARTS) or rel.endswith(SKIP_SUFFIXES)
+            or rel.endswith(SELF))
+
+
 def repository_problems(root: Path, files: list[Path] | None = None) -> list[str]:
     problems: list[str] = []
     for path in files if files is not None else tracked_files(root):
         rel = path.relative_to(root).as_posix()
-        if any(part in rel for part in SKIP_PARTS) or rel.endswith(SKIP_SUFFIXES) \
-                or rel.endswith(SELF) or not path.is_file():
+        if _skipped(rel) or not path.is_file():
             continue
         try:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
+            continue
+        problems += [f"{rel}:{n}: looks like {kind}" for n, kind in findings(text, rel)]
+    return problems
+
+
+# Files that must never be committed, whatever they hold (DEV-789). Examples and templates are fine.
+_NEVER_NAMES = re.compile(
+    r"(?:^|/)(?:\.env(?:\.[\w.-]+)?|[^/]*\.(?:pem|p12|pfx|key)|id_(?:rsa|ed25519)"
+    r"|[^/]*private[_-]?key[^/]*|oncall[_-]contacts[^/]*\.json)$", re.I)
+_NEVER_OK = re.compile(r"\.(?:example|sample|template)$|\.pub$", re.I)
+
+
+def forbidden_name(rel: str) -> bool:
+    """A file name that holds secrets by nature: an environment file, a key or certificate, the
+    on-call contacts file (DEV-700). A public key (.pub) or an example is allowed."""
+    return bool(_NEVER_NAMES.search(rel)) and not _NEVER_OK.search(rel)
+
+
+def staged_problems(root: Path) -> list[str]:
+    """What is about to be committed (DEV-789): the STAGED content of each added or changed file,
+    not the working copy, so a secret removed after staging still counts. Names only, never the
+    value. Run by the pre-commit hook `scripts/install_hooks.py` sets up."""
+    names = subprocess.run(
+        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM", "-z"],  # noqa: S607
+        cwd=root, capture_output=True, check=True).stdout.decode("utf-8", "replace").split("\0")
+    problems: list[str] = []
+    for rel in (n for n in names if n):
+        if forbidden_name(rel):
+            problems.append(f"{rel}: this kind of file must not be committed")
+            continue
+        if _skipped(rel):
+            continue
+        shown = subprocess.run(  # noqa: S603 - git, with a file name that git itself listed
+            ["git", "show", f":{rel}"],  # noqa: S607
+            cwd=root, capture_output=True, check=False)
+        if shown.returncode != 0:
+            continue
+        try:
+            text = shown.stdout.decode("utf-8")
+        except UnicodeDecodeError:
             continue
         problems += [f"{rel}:{n}: looks like {kind}" for n, kind in findings(text, rel)]
     return problems

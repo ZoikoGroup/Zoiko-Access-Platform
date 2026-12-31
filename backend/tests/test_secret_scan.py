@@ -59,3 +59,59 @@ def test_the_check_reads_files_and_reports_where(tmp_path):
     "DB_PASSWORD=xK93mQ7vLp2Rt8Zw", "API_KEY=devA1b2C3d4E5f6G7", "APP_SECRET=testing9Kq2Lm8Xz4"])
 def test_a_real_looking_value_that_only_starts_like_a_placeholder_is_found(text):
     assert scan.findings(text, "deploy/app.env")
+
+
+# ------------------------------------------------------------------ before a commit (DEV-789)
+@pytest.mark.parametrize("name, banned", [
+    (".env", True), ("backend/.env.production", True), ("deploy/signing.pem", True),
+    ("keys/release_private_key.txt", True), ("id_ed25519", True),
+    ("ops/oncall_contacts.json", True),
+    (".env.example", False), ("release_public.pem.pub", False), ("docs/ENV.md", False),
+    ("frontend/src/Keyboard.tsx", False), ("deploy/launch_estimate.json", False),
+])
+def test_a_file_that_holds_secrets_by_nature_is_refused_by_name(name, banned):
+    assert scan.forbidden_name(name) is banned
+
+
+def _git(root, *args):
+    import subprocess
+    subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)  # noqa: S603, S607
+
+
+@pytest.fixture
+def repo(tmp_path):
+    import shutil
+    if shutil.which("git") is None:
+        pytest.skip("git is not installed here")
+    _git(tmp_path, "init", "-q")
+    return tmp_path
+
+
+def test_staged_content_is_scanned_and_only_the_name_and_line_are_reported(repo):
+    token = "AKIA" + "IOSFODNN7EXAMPLE"                     # built here so this file holds none
+    (repo / "app.py").write_text(f"x = 1\nkey = '{token}'\n", encoding="utf-8")
+    (repo / "fine.py").write_text("x = 1\n", encoding="utf-8")
+    _git(repo, "add", "app.py", "fine.py")
+    found = scan.staged_problems(repo)
+    assert found == ["app.py:2: looks like a cloud access key"]
+    assert token not in found[0]
+
+
+def test_a_secret_taken_out_after_staging_still_counts_until_it_is_restaged(repo):
+    token = "AKIA" + "IOSFODNN7EXAMPLE"
+    (repo / "app.py").write_text(f"key = '{token}'\n", encoding="utf-8")
+    _git(repo, "add", "app.py")
+    (repo / "app.py").write_text("key = None\n", encoding="utf-8")        # working copy is clean
+    assert scan.staged_problems(repo) == ["app.py:1: looks like a cloud access key"]
+    _git(repo, "add", "app.py")
+    assert scan.staged_problems(repo) == []
+
+
+def test_a_staged_environment_file_is_refused_without_reading_it(repo):
+    (repo / ".env").write_text("A=1\n", encoding="utf-8")
+    _git(repo, "add", "-f", ".env")
+    assert scan.staged_problems(repo) == [".env: this kind of file must not be committed"]
+
+
+def test_nothing_staged_is_clean(repo):
+    assert scan.staged_problems(repo) == []

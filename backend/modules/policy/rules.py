@@ -223,6 +223,7 @@ RULES: dict[str, dict[str, Rule]] = {
         "workflow": (_v("r"), "ORG"),
         "comms": (_v("rw"), "ORG"),
         "catalog": (_v("rw"), "ORG"),
+        "partner": (_v("rw"), "ORG"),      # the exchange: incoming requests (DEV-790)
     },
     "R10": {
         "integration": (_v("rw"), "ORG"),
