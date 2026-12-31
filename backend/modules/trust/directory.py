@@ -7,12 +7,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.db.models import Q
+
 from foundation.cell_context import require_context
+from foundation.errors import ErrorCode, ZoikoError
 from foundation.pagination import PageRequest
 from foundation.pagination import apply as apply_page
 
 from .display_names import display_names
-from .identity_match import linked_people, open_case_people
+from .identity_match import NAME_SEARCH_MIN, linked_people, open_case_people, people_named
 from .models import (
     Actor,
     CareRelationship,
@@ -103,11 +106,16 @@ def staff_directory() -> dict[str, Any]:
     }
 
 
-def patient_registry(pg: PageRequest | None = None) -> dict[str, Any]:
+def patient_registry(pg: PageRequest | None = None, search: str = "") -> dict[str, Any]:
     """Patients with who treats them and who may act for them. No emails. With a page request
     (DEV-794) only that page, newest first, and the next cursor is stored on the request;
-    without one, everyone, oldest first, as always."""
+    without one, everyone, oldest first, as always. `search` (DEV-796) keeps only patients whose
+    name has a word starting with each word typed, or whose reference starts with it; it needs
+    three letters or more."""
     scope = _scope()
+    search = " ".join(search.split())
+    if search and (len(search) < NAME_SEARCH_MIN or len(search) > 80):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["q"])
     labels = actor_labels()
     care: dict[Any, list[dict[str, Any]]] = {}
     links = CareRelationship.objects.filter(**scope).select_related("actor")
@@ -123,6 +131,8 @@ def patient_registry(pg: PageRequest | None = None) -> dict[str, Any]:
             "type": g.relationship_type, "status": g.status,
         })
     found = Person.objects.filter(**scope).select_related("merged_into")
+    if search:
+        found = found.filter(Q(pk__in=people_named(search)) | Q(public_id__istartswith=search))
     if pg is None:
         people = list(found.order_by("created_at"))
     else:

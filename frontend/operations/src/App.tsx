@@ -170,7 +170,7 @@ function Console({ session, onSignOut }: { session: Session; onSignOut: () => vo
       <Topbar displayName={shownName} tenantName={session.tenantName} login={session.login}
         roles={session.roles.map((r) => r.role)} onSignOut={onSignOut}
         onGo={(p, query) => { setPatientQuery(query ?? ""); setPage(p); }} />
-      <Sidebar page={page} onPage={(p) => { setPatientQuery(""); setPage(p); }} cell={me.data?.cell ?? ""} api={health.api} database={health.database} off={off} />
+      <Sidebar page={page} onPage={(p) => { setPatientQuery(""); setPage(p); }} cell={me.data?.cell ?? ""} api={health.api} database={health.database} off={off} admin={session.roles.some((r) => r.role === "R13")} />
       <main className="content" id="main" tabIndex={0}><ReadOnlyBanner /><LostLinkNotice />{body}</main>
     </div>
   );

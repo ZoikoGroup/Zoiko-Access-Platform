@@ -16,6 +16,8 @@ export interface NavItem {
   capability?: string;
   /** When its capability is off the screen stays, to finish work already in flight (AT-20). */
   windDown?: boolean;
+  /** Only the clinic's administrator (R13) can open it; a receptionist is not offered it (DEV-793). */
+  adminOnly?: boolean;
 }
 
 export const NAV: NavItem[] = [
@@ -24,7 +26,7 @@ export const NAV: NavItem[] = [
   { id: "matches", label: "Duplicates", icon: "shield", live: true },
   { id: "providers", label: "Providers", icon: "providers", live: true, capability: "provider_directory" },
   { id: "organizations", label: "Organizations", icon: "organizations", live: true },
-  { id: "team", label: "Team", icon: "providers", live: true },
+  { id: "team", label: "Team", icon: "providers", live: true, adminOnly: true },
   { id: "services", label: "Services", icon: "services", live: true, capability: "provider_directory" },
   { id: "appointments", label: "Appointments", icon: "appointments", live: true, capability: "booking", windDown: true },
   { id: "waitlist", label: "Waiting list", icon: "appointments", live: true, capability: "waiting_list" },
@@ -44,9 +46,9 @@ export const NAV: NavItem[] = [
   { id: "engine", label: "Workflow engine", icon: "workflows", live: true },
   { id: "reports", label: "Reports", icon: "reports", live: true },
   { id: "exceptions", label: "Exceptions", icon: "shield", live: true },
-  { id: "integrations", label: "Integrations", icon: "integrations", live: true },
+  { id: "integrations", label: "Integrations", icon: "integrations", live: true, adminOnly: true },
   { id: "partner-systems", label: "Partner systems", icon: "integrations", live: true },
-  { id: "ai", label: "AI permits", icon: "settings", live: true },
+  { id: "ai", label: "AI permits", icon: "settings", live: true, adminOnly: true },
   { id: "retention", label: "Keeping records", icon: "compliance", live: true },
   { id: "settings", label: "Settings", icon: "settings", live: true },
 ];

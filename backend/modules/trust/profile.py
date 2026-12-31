@@ -86,6 +86,7 @@ def store_profile(
     row.save(update_fields=["legal_name_enc", "birth_date_enc", "phone_enc", "birth_key",
                             "phone_key", "updated_by_ref", "entity_version", "updated_at"])
     _audit(by, "person.profile_update", "person", person.public_id)
+    identity_match.save_name_keys(person, clean["legal_name"])      # so staff can search by name
     identity_proof.refresh_status(person)       # a check made against other details lapses
     identity_match.scan_person(person)          # and records that might be this person are held
     return clean

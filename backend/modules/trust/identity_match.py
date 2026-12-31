@@ -47,6 +47,7 @@ from .models import (
     MergeState,
     Person,
     PersonMerge,
+    PersonNameKey,
     PersonProfile,
     PersonSite,
     ProxyGrant,
@@ -181,6 +182,50 @@ def birth_key(tenant_id: Any, birth_date: str) -> str:
 def phone_key(tenant_id: Any, phone: str) -> str:
     digits = _phone_digits(phone)
     return blind_index(digits, tenant_id=tenant_id, context="match:phone") if digits else ""
+
+
+# --------------------------------------------------------------------------- name search
+
+NAME_SEARCH_MIN = 3     # a search needs at least this many letters
+NAME_SEARCH_MAX = 20    # and only the first this many letters of a word count
+
+
+def _search_key(tenant_id: Any, text: str) -> str:
+    return blind_index(text, tenant_id=tenant_id, context="search:name")
+
+
+def name_search_keys(tenant_id: Any, name: str) -> set[str]:
+    """A fingerprint for every start of each word of the name, from three letters up."""
+    keys: set[str] = set()
+    for word in name_tokens(name):
+        word = word[:NAME_SEARCH_MAX]
+        for size in range(NAME_SEARCH_MIN, len(word) + 1):
+            keys.add(_search_key(tenant_id, word[:size]))
+    return keys
+
+
+def save_name_keys(person: Person, name: str) -> None:
+    """Replace this patient's name fingerprints with those of `name` (empty: none)."""
+    ctx = require_context()
+    PersonNameKey.objects.filter(person=person, **_scope()).delete()
+    PersonNameKey.objects.bulk_create([
+        PersonNameKey(person=person, key=k, cell_id=ctx.cell_id, tenant_id=ctx.tenant_id)
+        for k in sorted(name_search_keys(ctx.tenant_id, name))])
+
+
+def people_named(words: str) -> set[Any]:
+    """The patients (internal ids) whose name has a word starting with EACH word typed. Words
+    shorter than three letters are not searchable and are ignored; none left means no one."""
+    ctx = require_context()
+    found: set[Any] | None = None
+    for word in name_tokens(words):
+        if len(word) < NAME_SEARCH_MIN:
+            continue
+        key = _search_key(ctx.tenant_id, word[:NAME_SEARCH_MAX])
+        ids = set(PersonNameKey.objects.filter(key=key, **_scope()).values_list(
+            "person_id", flat=True))
+        found = ids if found is None else found & ids
+    return found or set()
 
 
 def _evidence_digest(tenant_id: Any, a: dict[str, str], b: dict[str, str]) -> str:
@@ -364,6 +409,7 @@ def rebuild_match_keys() -> int:
         row.birth_key = birth_key(ctx.tenant_id, plain["birth_date"])
         row.phone_key = phone_key(ctx.tenant_id, plain["phone"])
         row.save(update_fields=["birth_key", "phone_key", "updated_at"])
+        save_name_keys(row.person, plain["name"])
         count += 1
     return count
 

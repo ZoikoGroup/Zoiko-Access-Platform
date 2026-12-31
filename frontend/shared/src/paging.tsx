@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "./i18n";
 
 /** Build a cursor-paginated query string keeping any existing query parameters. */
@@ -19,11 +19,14 @@ export function usePagedLoad<T, P extends { next_cursor?: string | null }, L ext
   fetchPage: (cursor: string) => Promise<P>,
   itemsOf: (page: P) => T[],
   keyOf: (row: T) => string,
+  resetKey = "",
 ) {
   const [older, setOlder] = useState<T[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // A different search starts again from its own first page.
+  useEffect(() => { setOlder([]); setCursor(undefined); setError(""); }, [resetKey]);
   const next = older.length === 0 ? first.data?.next_cursor : cursor;
 
   async function more() {

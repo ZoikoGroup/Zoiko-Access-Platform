@@ -18,7 +18,7 @@ export function Topbar({ displayName = "", tenantName, login, roles, onSignOut, 
           <small>{t("ops.brand")}</small>
         </div>
       </div>
-      <QuickSearch pages={NAV.filter((n) => n.live)} onPage={(id) => onGo(id as PageId)}
+      <QuickSearch pages={NAV.filter((n) => n.live && (!n.adminOnly || roles.includes("R13")))} onPage={(id) => onGo(id as PageId)}
         fallback={{ icon: "patients", label: (q) => t("ops.search.findPatient", { query: q }), onChoose: (q) => onGo("patients", q) }} />
       <span className="spacer" />
       <span className="chip" title={t("ops.yourOrg")}><Icon name="organizations" size={16} />{tenantName}</span>
@@ -36,14 +36,16 @@ export function Topbar({ displayName = "", tenantName, login, roles, onSignOut, 
 
 const HEALTH_TEXT: Record<Health, MessageKey> = { ok: "shell.healthOk", down: "shell.healthDown", checking: "shell.healthChecking" };
 
-export function Sidebar({ page, onPage, cell, api, database, off = [] }: {
+export function Sidebar({ page, onPage, cell, api, database, off = [], admin = false }: {
   page: PageId; onPage: (id: PageId) => void; cell: string; api: Health; database: Health;
   /** Capabilities the organization's country pack has not switched on: their screens are hidden. */
   off?: string[];
+  /** The clinic's administrator (R13): the only one offered the screens marked `adminOnly`. */
+  admin?: boolean;
 }) {
   return (
     <nav className="sidebar" aria-label="Main">
-      {NAV.filter((item) => !item.capability || !off.includes(item.capability) || item.windDown).map((item) => (
+      {NAV.filter((item) => (admin || !item.adminOnly) && (!item.capability || !off.includes(item.capability) || item.windDown)).map((item) => (
         <button key={item.id} className={`nav-item ${page === item.id ? "active" : ""}`}
           onClick={() => onPage(item.id)} aria-current={page === item.id ? "page" : undefined}>
           <Icon name={item.icon} />

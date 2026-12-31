@@ -256,6 +256,22 @@ class PersonProfile(CellScopedModel):
         ]
 
 
+class PersonNameKey(CellScopedModel):
+    """Keyed fingerprints of the start of each word of a patient's name, so staff can SEARCH by
+    name without decrypting everyone (DEV-796). One row per word-start of three letters or more.
+    A fingerprint reveals only that two values are equal, never a name; the table is rebuilt
+    whenever the name is saved (`manage.py rebuild_match_keys` after a key rotation)."""
+
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="name_keys")
+    key = models.CharField(max_length=64)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="namekey_scope_idx"),
+            models.Index(fields=["tenant_id", "key"], name="namekey_lookup_idx"),
+        ]
+
+
 class ActorName(CellScopedModel):
     """The name a staff member, doctor or platform user chose to be shown by, stored ONLY as
     ciphertext (foundation/crypto.py), bound to this tenant and this person.

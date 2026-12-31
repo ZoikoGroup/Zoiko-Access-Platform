@@ -52,8 +52,8 @@
   "req_id": "AT07",
   "group": "Acceptance",
   "title": "Unapproved use population, clinician specialty or intended user blocked.",
-  "status": "partly",
-  "evidence": "An approved statement can name the roles that may use a capability, and a real server refuses everyone else (test_intended_users.py, DEV-620). It can also name the specialties a doctor must hold (a doctor without a checked, in-date one is refused; test_intended_specialties.py, DEV-701) and the age range of the patients it is approved for. A patient outside the range, or with no birth date on record, is refused whether they act for themselves (test_intended_population.py, DEV-702) or a doctor, a guardian or the clinic starts a booking, message thread, referral, accepts a referral or sends a lab order or record request for them (test_intended_population_clinicians.py, DEV-704). The safety officer's form has all three (browser robot 76). What is already open is never stopped by this, and no other population trait (a condition, say) is modelled."
+  "status": "met",
+  "evidence": "A statement can name the roles that may use a capability, and a real server refuses everyone else (test_intended_users.py, DEV-620), the specialties a doctor must hold (test_intended_specialties.py, DEV-701) and the age range of patients (test_intended_population.py, DEV-702; started by a doctor, guardian or the clinic: test_intended_population_clinicians.py, DEV-704). It can also name condition codes it is not approved for: a doctor flags a patient from a short fixed list (no text) and a flagged patient is refused, with the same answer as any refusal (test_condition_flags.py, DEV-786). The safety officer's form has all four (browser robots 76, 115). Only as good as what doctors record: an unflagged patient is not stopped. Work already open is not stopped, by design."
  },
  {
   "source": "GHE-08",

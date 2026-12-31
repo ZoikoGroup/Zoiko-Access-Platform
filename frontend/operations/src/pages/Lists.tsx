@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "@shared/i18n";
 import { getDirectory, getPatientsPage } from "../api";
 import { OlderButton, usePagedLoad } from "@shared/paging";
@@ -31,14 +31,21 @@ export function Patients({ initialSearch = "" }: { initialSearch?: string }) {
   const [editing, setEditing] = useState("");
   const [search, setSearch] = useState(initialSearch);
   const [filter, setFilter] = useState<ListFilter>({});
-  const first = useLoad(() => getPatientsPage(), 10_000, version);
-  const paged = usePagedLoad(first, getPatientsPage, (p) => p.patients, (p) => p.id);
+  // Three letters or more are searched on the server, across every patient, a moment after typing stops.
+  const [serverQ, setServerQ] = useState(initialSearch.trim().length >= 3 ? initialSearch.trim() : "");
+  useEffect(() => {
+    const wanted = search.trim().length >= 3 ? search.trim() : "";
+    const timer = setTimeout(() => setServerQ(wanted), 350);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const first = useLoad(() => getPatientsPage(null, serverQ), 10_000, version);
+  const paged = usePagedLoad(first, (cursor) => getPatientsPage(cursor, serverQ), (p) => p.patients, (p) => p.id, serverQ);
   const result = paged.result;
   return (
     <Gate result={result}>
       {(all) => {
         const word = search.trim().toLowerCase();
-        const named = word
+        const named = word && !serverQ                 // the server has already matched a longer search
           ? all.filter((p) => (p.patient_name ?? "").toLowerCase().includes(word) || p.id.toLowerCase().startsWith(word))
           : all;
         const patients = named.filter((p) =>
@@ -84,7 +91,7 @@ export function Patients({ initialSearch = "" }: { initialSearch?: string }) {
                   </button>,
                 ])} />
               <OlderButton hasMore={paged.hasMore} busy={paged.busy} error={paged.error} label={t("ops.lists.showMorePatients")} onMore={paged.more} />
-              {paged.hasMore && narrowed && <p className="muted" role="status">{t("ops.lists.loadedOnly", { count: all.length })}</p>}
+              {paged.hasMore && (Object.values(filter).some(Boolean) || (Boolean(word) && !serverQ)) && <p className="muted" role="status">{t("ops.lists.loadedOnly", { count: all.length })}</p>}
             </Card>
           </div>
           {editing && (

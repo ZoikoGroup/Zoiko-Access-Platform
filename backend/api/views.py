@@ -2196,7 +2196,7 @@ def staff_patients(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
     _authorize(auth, "read:person", organization_public_id=_staff_only(auth))
     pg = _page_req(request, auth, "staff_patients")
     with tenant_transaction():
-        registry = trust.patient_registry(pg)
+        registry = trust.patient_registry(pg, request.GET.get("q", ""))
     _add_names(auth, registry["patients"], "id")
     return JsonResponse(_with_cursor(registry, pg))
 
