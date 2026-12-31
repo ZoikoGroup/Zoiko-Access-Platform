@@ -4,6 +4,7 @@ formed, one study belongs to one order, a series never moves between studies, an
 newer, keeps every series and never overwrites one already filed. What fails is held, with the
 reason, and nothing is filed."""
 import json
+from typing import cast
 
 import pytest
 
@@ -77,8 +78,8 @@ def test_the_identity_rules_name_what_is_wrong():
     same = {**base, "series": [{"uid": "1.2.3"}]}
     assert "same UID as its study" in dicom.problems(same)[0][1]
     assert dicom.problems({**base, "numberOfSeries": 3})[0][0] == "numberOfSeries"
-    zero = {**base, "identifier": base["identifier"] + [
-        {"system": dicom.VERSION_SYSTEM, "value": "0"}]}
+    identifiers = cast(list[dict[str, str]], base["identifier"])
+    zero = {**base, "identifier": [*identifiers, {"system": dicom.VERSION_SYSTEM, "value": "0"}]}
     assert "whole number" in dicom.problems(zero)[0][1]
     assert dicom.version_of(base) == 1
 

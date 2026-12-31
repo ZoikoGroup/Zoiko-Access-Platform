@@ -142,7 +142,7 @@ def test_the_restore_check_reports_the_gap(zoiko, settings):
 
 def test_a_missing_scheduled_backup_marks_the_objective_at_risk_and_audits(zoiko, settings):
     settings.ZOIKO_BACKUP_MAX_AGE_HOURS = 26
-    now = dt.datetime.now(dt.UTC)
+    now = dt.datetime.now(dt.timezone.utc)
     fresh = check(zoiko, {"last_backup_at": (now - dt.timedelta(hours=3)).isoformat()})
     ok = json.loads(fresh.content)["backup"]
     assert ok["covered"] is True and ok["objective_at_risk"] is False
@@ -159,7 +159,7 @@ def test_a_missing_scheduled_backup_marks_the_objective_at_risk_and_audits(zoiko
 
 
 def test_a_backup_time_that_is_unclear_or_in_the_future_is_refused(zoiko):
-    future = (dt.datetime.now(dt.UTC) + dt.timedelta(hours=2)).isoformat()
+    future = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=2)).isoformat()
     for bad in ("yesterday", "2026-12-24T12:00:00", future, ""):
         assert check(zoiko, {"last_backup_at": bad}).status_code == 422
 

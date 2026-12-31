@@ -3,6 +3,7 @@
 AT-24; DEV-778): the scope, the stated purpose, the relationship, an open order and the patient's
 agreement are all needed, and every failure after the purpose check looks the same."""
 import json
+from typing import Any
 
 import pytest
 from django.test import Client
@@ -37,9 +38,10 @@ def reader(world, speaks_for, scopes=("orders:read",), environment="live"):
     return issue(clinic, body(r)["client"])
 
 
-def read(order, made_key, headers=HEADERS):
-    auth = {"HTTP_AUTHORIZATION": f"Bearer {made_key['key_id']}:{made_key['secret']}"}
-    return Client().get(BASE + order, **auth, **headers)
+def read(order, made_key, headers: dict[str, Any] = HEADERS):
+    extra: dict[str, Any] = {
+        "HTTP_AUTHORIZATION": f"Bearer {made_key['key_id']}:{made_key['secret']}", **headers}
+    return Client().get(BASE + order, **extra)
 
 
 def test_the_partner_given_the_order_reads_its_status_and_nothing_about_the_patient(world):
