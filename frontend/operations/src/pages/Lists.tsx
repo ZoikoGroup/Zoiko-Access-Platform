@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { t } from "@shared/i18n";
-import { getDirectory, getPatients } from "../api";
+import { getDirectory, getPatientsPage } from "../api";
+import { OlderButton, usePagedLoad } from "@shared/paging";
 import { Gate, useLoad } from "../useLoad";
 import { Card, Patient, Pill, Table } from "../ui";
 import { PatientDeath } from "./PatientDeath";
@@ -30,7 +31,9 @@ export function Patients({ initialSearch = "" }: { initialSearch?: string }) {
   const [editing, setEditing] = useState("");
   const [search, setSearch] = useState(initialSearch);
   const [filter, setFilter] = useState<ListFilter>({});
-  const result = useLoad(getPatients, 10_000, version);
+  const first = useLoad(() => getPatientsPage(), 10_000, version);
+  const paged = usePagedLoad(first, getPatientsPage, (p) => p.patients, (p) => p.id);
+  const result = paged.result;
   return (
     <Gate result={result}>
       {(all) => {
@@ -55,7 +58,7 @@ export function Patients({ initialSearch = "" }: { initialSearch?: string }) {
             style={{ padding: "9px 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--bg)", minWidth: 220 }} />
           </div>
           <div className="grid">
-            <Card title={narrowed ? `${patients.length} of ${all.length} patients` : `${all.length} patient${all.length === 1 ? "" : "s"}`}>
+            <Card title={narrowed ? `${patients.length} of ${all.length} patients` : `${all.length}${paged.hasMore ? "+" : ""} patient${all.length === 1 && !paged.hasMore ? "" : "s"}`}>
               <FilterBar label={t("ops.find.patientsLabel")} dates={false} applied={filter} onSearch={setFilter} downloading={false}
                 onDownload={() => downloadPatients(patients)}
                 choices={[
@@ -80,6 +83,8 @@ export function Patients({ initialSearch = "" }: { initialSearch?: string }) {
                     {p.patient_name ? t("ops.lists.edit") : t("ops.lists.addDetails")}
                   </button>,
                 ])} />
+              <OlderButton hasMore={paged.hasMore} busy={paged.busy} error={paged.error} label={t("ops.lists.showMorePatients")} onMore={paged.more} />
+              {paged.hasMore && narrowed && <p className="muted" role="status">{t("ops.lists.loadedOnly", { count: all.length })}</p>}
             </Card>
           </div>
           {editing && (

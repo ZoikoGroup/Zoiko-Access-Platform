@@ -153,6 +153,17 @@ export function ServiceLevels() {
               </div></div>
             </Card>
           )}
+          {data.breaker_history && (
+            <Card title={t("plat.serviceLevels.historyTitle")} sub={t("plat.serviceLevels.historySub")}>
+              {data.breaker_history.length === 0 ? <div className="empty">{t("plat.serviceLevels.historyNone")}</div>
+                : data.breaker_history.map((h) => (
+                  <div key={`${h.service}-${h.at}-${h.kind}`} className="appt"><div className="info">
+                    <b>{h.service === "email" ? t("plat.serviceLevels.histEmail") : h.service === "push" ? t("plat.serviceLevels.histPush") : t("plat.serviceLevels.histTexts")} <Pill kind={h.kind === "opened" ? "bad" : "ok"}>{h.kind === "opened" ? t("plat.serviceLevels.histOpened") : t("plat.serviceLevels.histClosed")}</Pill></b>
+                    <small>{h.at.slice(0, 16).replace("T", " ")} UTC{h.kind === "opened" ? t("plat.serviceLevels.histFailures", { n: h.failures }) : h.seconds_open != null ? t("plat.serviceLevels.histDown", { m: Math.max(1, Math.round(h.seconds_open / 60)) }) : ""}</small>
+                  </div></div>
+                ))}
+            </Card>
+          )}
           <Card title={t("plat.serviceLevels.whatTheseNumbersDo")}>
             {data.limits.map((l) => <div key={l} className="appt"><div className="info"><small>{l}</small></div></div>)}
           </Card>

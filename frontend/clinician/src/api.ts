@@ -202,6 +202,14 @@ export const addReference = (person: string, body: { system: string; external_id
   v1<unknown>(`clinician/patients/${encodeURIComponent(person)}/references`, { method: "POST", body: JSON.stringify(body) });
 export const withdrawReference = (id: string, reason: string) =>
   v1<unknown>(`clinician/references/${encodeURIComponent(id)}/withdraw`, { method: "POST", body: JSON.stringify({ reason }) });
+/** Coded condition flags on a patient (DEV-786): a code from a short list, never text. */
+export interface ConditionFlag { id: string; code: string; label: string; status: "active" | "cleared"; set_at: string }
+export const getConditions = (person: string) =>
+  v1<{ conditions: ConditionFlag[]; codes: Record<string, string> }>(`clinician/patients/${encodeURIComponent(person)}/conditions`);
+export const setCondition = (person: string, code: string) =>
+  v1<unknown>(`clinician/patients/${encodeURIComponent(person)}/conditions`, { method: "POST", body: JSON.stringify({ code }) });
+export const clearCondition = (id: string) =>
+  v1<unknown>(`clinician/conditions/${encodeURIComponent(id)}/clear`, { method: "POST", body: "{}" });
 export const getMyCredentials = () =>
   v1<{ qualifications: Qualification[]; privileges: Privilege[]; blocked?: boolean; registration_in_force?: boolean; registration_expires_soon?: string | null }>("clinician/qualifications");
 export const addQualification = (q: NewQualification) =>

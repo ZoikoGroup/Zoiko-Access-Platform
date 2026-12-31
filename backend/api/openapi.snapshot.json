@@ -5798,6 +5798,92 @@
     "summary": "The steps of a claim, for the clinic that sent it or the payer it went to."
    }
   },
+  "/clinician/conditions/{condition_id}/clear": {
+   "post": {
+    "operationId": "post_clinician_condition_clear",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "condition_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "condition": {}
+         },
+         "required": [
+          "condition"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Clear a condition flag. A doctor of the clinic that set it, treating the patient. The row     stays, marked cleared, with who cleared it."
+   }
+  },
   "/clinician/emergency-access": {
    "post": {
     "operationId": "post_clinician_emergency_access",
@@ -7166,6 +7252,170 @@
      }
     ],
     "summary": "GET: the patient's care plans, with earlier versions of the goals. POST {title, goals}:     a new plan (a doctor with a care link)."
+   }
+  },
+  "/clinician/patients/{person_id}/conditions": {
+   "get": {
+    "operationId": "get_clinician_patient_conditions",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "codes": {},
+          "conditions": {}
+         },
+         "required": [
+          "codes",
+          "conditions"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Coded condition flags on a patient (GHE-08 AT07). A flag is one code from a short fixed list,     no text. GET: every flag, cleared ones included, for a doctor with a care relationship. POST     `{\"co"
+   },
+   "post": {
+    "operationId": "post_clinician_patient_conditions",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "description": "16 to 128 letters, digits, dashes. Used where the operation says it repeats safely.",
+      "in": "header",
+      "name": "Idempotency-Key",
+      "required": false,
+      "schema": {
+       "maxLength": 128,
+       "minLength": 16,
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "code": {}
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": false
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "condition": {}
+         },
+         "required": [
+          "condition"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Created."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "Coded condition flags on a patient (GHE-08 AT07). A flag is one code from a short fixed list,     no text. GET: every flag, cleared ones included, for a doctor with a care relationship. POST     `{\"co"
    }
   },
   "/clinician/patients/{person_id}/prescriptions": {
@@ -12307,6 +12557,62 @@
      }
     ],
     "summary": "The patient's own active care plans: goals as the clinic wrote them, and the tasks."
+   }
+  },
+  "/my/conditions": {
+   "get": {
+    "operationId": "get_my_conditions",
+    "parameters": [],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "properties": {
+          "conditions": {}
+         },
+         "required": [
+          "conditions"
+         ],
+         "type": "object"
+        }
+       }
+      },
+      "description": "Success."
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "examples": {
+         "refused": {
+          "value": {
+           "code": "VALIDATION_FAILED",
+           "detail": "The request could not be processed as submitted.",
+           "fields": [
+            "name"
+           ],
+           "request_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+           "retryable": false,
+           "status": 422,
+           "title": "Validation failed",
+           "type": "urn:zoiko:error:VALIDATION_FAILED"
+          }
+         }
+        },
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      },
+      "description": "An error, in the standard shape."
+     }
+    },
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The patient's own active condition flags, so they can see (and ask a doctor to correct)     what a capability may be refusing them for. Codes and labels only."
    }
   },
   "/my/contact-problem": {
@@ -21145,10 +21451,12 @@
         "schema": {
          "properties": {
           "capabilities": {},
+          "conditions": {},
           "purposes": {}
          },
          "required": [
           "capabilities",
+          "conditions",
           "purposes"
          ],
          "type": "object"
@@ -21219,6 +21527,7 @@
          "care_operator": {},
          "care_operator_required": {},
          "classification": {},
+         "excluded_conditions": {},
          "intended_users": {},
          "legal_manufacturer": {},
          "marketing_claim": {},
@@ -22729,6 +23038,7 @@
        "application/json": {
         "schema": {
          "properties": {
+          "breaker_history": {},
           "email": {},
           "limits": {},
           "push": {},
@@ -22738,6 +23048,7 @@
           "windows": {}
          },
          "required": [
+          "breaker_history",
           "email",
           "limits",
           "push",

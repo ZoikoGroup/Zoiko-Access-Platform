@@ -688,6 +688,9 @@ export const searchAudit = (filter: AuditFilter, before?: string) => {
 };
 export const getAuditEntry = (seq: number) => v1<{ event: AuditEntry }>(`staff/audit/${seq}`);
 export const getPatients = async () => (await v1<{ patients: PatientRow[] }>("staff/patients")).patients;
+/** One page of the patient list, newest first (DEV-794). The pickers on other screens still read all. */
+export const getPatientsPage = (cursor?: string | null) =>
+  v1<{ patients: PatientRow[]; next_cursor?: string | null }>(pagePath("staff/patients", cursor));
 
 // ---- team management (administrators only; the server enforces it) ----
 export const inviteStaff = (email: string, role: string) => post("staff/members", { email, role });

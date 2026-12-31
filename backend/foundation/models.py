@@ -265,6 +265,25 @@ class ProviderCircuit(models.Model):
         return f"{self.name}: {self.failures} failures"
 
 
+class CircuitChange(models.Model):
+    """One time a circuit breaker opened or closed (GHE-08 AT26, DEV-787): the history behind the
+    live state, so on-call can see how often and how long a provider was down. Counts and times
+    only, never an address or a message. Only ever added to. Not tenant-scoped."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=32)                      # texts, email, push
+    kind = models.CharField(max_length=8)                       # opened or closed
+    at = models.DateTimeField(default=utc_now)
+    failures = models.PositiveIntegerField(default=0)           # in a row, when it opened
+    seconds_open = models.PositiveIntegerField(null=True, blank=True)    # on a close
+
+    class Meta:
+        indexes = [models.Index(fields=["name", "-at"], name="circuit_change_name_at_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.name} {self.kind} {self.at:%Y-%m-%d %H:%M}"
+
+
 class TemplateApproval(CellScopedModel):
     """One version of one message template, and who approved it (DEV-386, GHE-16 WF-15).
 

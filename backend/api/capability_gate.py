@@ -29,6 +29,7 @@ from django.http import HttpRequest
 from foundation.cell_context import tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from modules.jurisdiction import api as jurisdiction
+from modules.safety import api as safety
 from modules.trust import api as trust
 
 log = logging.getLogger("zoiko.pack_gating")
@@ -157,6 +158,8 @@ UNGATED: dict[str, str] = {
         "clinician/notes/<str:note_id>/attachments/<str:attachment_id>", "clinician/patients",
         "clinician/patients/<str:person_id>/references",
         "clinician/references/<str:reference_id>/withdraw", "my/notes",
+        "clinician/patients/<str:person_id>/conditions",
+        "clinician/conditions/<str:condition_id>/clear", "my/conditions",
         "my/notes/<str:note_id>", "my/notes/<str:note_id>/attachments/<str:attachment_id>",
         "my/references")},
     **{r: _UNDECIDED for r in (
@@ -361,12 +364,17 @@ def _within_population(capability: str, auth: trust.Authenticated) -> bool:
     (R02) is not judged by their own age here: they act for a dependant, and what they start for
     one is checked against that person's age in the view (`require_patient_age`, DEV-704/705)."""
     low, high = jurisdiction.age_limits(capability)
-    if (low is None and high is None) or "R01" not in auth.roles or "R02" in auth.roles:
+    barred = jurisdiction.excluded_conditions(capability)
+    if (low is None and high is None and not barred) or "R01" not in auth.roles \
+            or "R02" in auth.roles:
         return True
     with tenant_transaction(auth.context):
         person = trust.own_person_of(auth.actor_public_id)
         age = trust.patient_age(person) if person else None
-    return _age_in_range(age, low, high)
+        flagged = bool(barred & safety.conditions.active_codes(person)) if person else False
+    if flagged:                          # DEV-786: a clinician-recorded condition it is not for
+        return False
+    return (low is None and high is None) or _age_in_range(age, low, high)
 
 
 def _age_in_range(age: int | None, low: int | None, high: int | None) -> bool:
@@ -384,11 +392,13 @@ def require_patient_age(capability: str, person_ref: str) -> None:
     if current == OFF:
         return
     low, high = jurisdiction.age_limits(capability)
-    if low is None and high is None:
+    barred = jurisdiction.excluded_conditions(capability)
+    if low is None and high is None and not barred:
         return
     with tenant_transaction():
         age = trust.patient_age(person_ref)
-    if _age_in_range(age, low, high):
+        flagged = bool(barred & safety.conditions.active_codes(person_ref))
+    if not flagged and ((low is None and high is None) or _age_in_range(age, low, high)):
         return
     if current == REPORT:
         log.warning("pack_gating would_refuse patient age capability=%s", capability)

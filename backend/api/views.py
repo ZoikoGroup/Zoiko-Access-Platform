@@ -2194,10 +2194,11 @@ def staff_member_role_end(
 @endpoint("GET")
 def staff_patients(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
     _authorize(auth, "read:person", organization_public_id=_staff_only(auth))
+    pg = _page_req(request, auth, "staff_patients")
     with tenant_transaction():
-        registry = trust.patient_registry()
+        registry = trust.patient_registry(pg)
     _add_names(auth, registry["patients"], "id")
-    return JsonResponse(registry)
+    return JsonResponse(_with_cursor(registry, pg))
 
 
 @endpoint("GET")
@@ -2456,6 +2457,12 @@ def platform_releases(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
 
 
 # ------------------------------------------------------------------ service levels (DEV-130)
+def breaker_history() -> list[dict[str, Any]]:
+    from foundation import breaker
+
+    return breaker.history(20)
+
+
 def push_health() -> dict[str, Any]:
     from foundation.push import circuit_state
 
@@ -2633,6 +2640,7 @@ def platform_slo(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
             "texts": texts_health(),
             "email": email_health(),
             "push": push_health(),
+            "breaker_history": breaker_history(),
             "limits": [
                 "One web process only; a restart resets the numbers.",
                 "The longest window is one hour: the 30-day budget needs a metrics store.",
@@ -3338,12 +3346,14 @@ def platform_purposes(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                 care_operator_required=body.get("care_operator_required", False),
                 care_operator=body.get("care_operator", ""),
                 marketing_claim=body.get("marketing_claim", ""),
+                excluded_conditions=body.get("excluded_conditions"),
             )
         return JsonResponse({"purpose": made}, status=201)
     _authorize(auth, "read:platform", organization_public_id=org)
     with tenant_transaction():
         rows = safety.list_purposes()
-    return JsonResponse({"purposes": rows, "capabilities": list(jurisdiction.CAPABILITIES)})
+    return JsonResponse({"purposes": rows, "capabilities": list(jurisdiction.CAPABILITIES),
+                         "conditions": safety.conditions.CONDITIONS})
 
 
 @endpoint("GET")
@@ -11408,6 +11418,66 @@ def my_references(request: HttpRequest, auth: trust.Authenticated) -> HttpRespon
         ]
         orgs = trust.organization_names()
     return JsonResponse({"references": [_reference_json(r, orgs) for r in rows]})
+
+
+# ------------------------------------------------------------------ condition flags (DEV-786)
+@endpoint("GET", "POST")
+def clinician_patient_conditions(
+    request: HttpRequest, auth: trust.Authenticated, person_id: str
+) -> HttpResponse:
+    """Coded condition flags on a patient (GHE-08 AT07). A flag is one code from a short fixed list,
+    no text. GET: every flag, cleared ones included, for a doctor with a care relationship. POST
+    `{"code"}`: a doctor treating the patient sets one. A capability whose approved statement is
+    not for that condition then refuses the patient."""
+    _clinician_only(auth)
+    if request.method == "GET":
+        _authorize(auth, "read:diagnostic", subject_ref=person_id)
+        with tenant_transaction():
+            rows = safety.conditions.list_for_person(person_id)
+        return JsonResponse({"conditions": rows, "codes": safety.conditions.CONDITIONS})
+    org = _catalog_org(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    decision = _authorize(
+        auth, safety.conditions.OPERATION, organization_public_id=org, subject_ref=person_id)
+    with tenant_transaction():
+        made = safety.conditions.set_flag(
+            person_ref=person_id, organization_ref=org, code=json_body(request).get("code"),
+            by=auth.actor_public_id, decision=decision)
+    return JsonResponse({"condition": made}, status=201)
+
+
+@endpoint("POST")
+def clinician_condition_clear(
+    request: HttpRequest, auth: trust.Authenticated, condition_id: str
+) -> HttpResponse:
+    """Clear a condition flag. A doctor of the clinic that set it, treating the patient. The row
+    stays, marked cleared, with who cleared it."""
+    _clinician_only(auth)
+    with tenant_transaction():
+        found = safety.conditions.get(condition_id)
+    if found["organization"] not in held_organizations(auth):
+        raise ZoikoError(ErrorCode.NOT_FOUND)      # another clinic's flag: not theirs to see
+    decision = _authorize(
+        auth, safety.conditions.OPERATION, organization_public_id=found["organization"],
+        subject_ref=found["person"])
+    with tenant_transaction():
+        done = safety.conditions.clear_flag(
+            flag_ref=condition_id, by=auth.actor_public_id, decision=decision)
+    return JsonResponse({"condition": done})
+
+
+@endpoint("GET")
+def my_conditions(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The patient's own active condition flags, so they can see (and ask a doctor to correct)
+    what a capability may be refusing them for. Codes and labels only."""
+    people = _my_people(auth, "read:diagnostic")
+    with tenant_transaction():
+        rows = [r for person in people
+                for r in safety.conditions.list_for_person(person, only_active=True)]
+    return JsonResponse({"conditions": [
+        {"id": r["id"], "code": r["code"], "label": r["label"], "set_at": r["set_at"]}
+        for r in rows]})
 
 
 # ------------------------------------------------------------------ paying a bill online (skeleton)

@@ -567,6 +567,9 @@ export interface MyHealth {
   counts: { notes: number; results: number; values_ready: number; references: number };
 }
 export const getMyHealth = async () => (await request<MyHealth>("my/health")).body;
+/** The condition flags a doctor has recorded (DEV-786): a code and a label, nothing else. */
+export interface MyCondition { id: string; code: string; label: string; set_at: string }
+export const getMyConditions = async () => (await request<{ conditions: MyCondition[] }>("my/conditions")).body.conditions;
 export const getMyReferences = async () =>
   (await request<{ references: RecordReference[] }>("my/references")).body.references;
 

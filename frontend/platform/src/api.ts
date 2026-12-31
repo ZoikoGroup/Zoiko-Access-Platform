@@ -405,6 +405,7 @@ export interface SloReport {
   targets: { availability: number; latency_seconds: number; latency_share: number };
   limits: string[];
   email?: { breaker: "open" | "closed"; failures_in_a_row: number; open_until: string | null; times_opened: number; waiting: number };
+  breaker_history?: { service: string; kind: "opened" | "closed"; at: string; failures: number; seconds_open: number | null }[];
   push?: { breaker: "open" | "closed"; failures_in_a_row: number; open_until: string | null; times_opened: number; waiting: number };
   texts: {
     provider: string; breaker: "open" | "closed"; failures_in_a_row: number; open_until: string | null;
@@ -634,16 +635,17 @@ export interface PurposeRow {
   classification: "administrative" | "clinical_support" | "regulated";
   intended_users: string; legal_manufacturer: string; allowed_roles?: string[]; allowed_specialties?: string[];
   min_age?: number | null; max_age?: number | null; marketing_claim?: string;
+  excluded_conditions?: string[];          // DEV-786: condition codes it is NOT approved for
   care_operator_required?: boolean; care_operator?: string;
   status: "draft" | "approved" | "superseded" | "retired"; note: string; created_at: string;
   reclassifies: boolean; reviews: number; reviews_needed: number;
   rto_minutes: number | null;          // H-09 (DEV-471): recovery-time objective
 }
-export const getPurposes = async () => v1<{ purposes: PurposeRow[]; capabilities: string[] }>("platform/purposes");
+export const getPurposes = async () => v1<{ purposes: PurposeRow[]; capabilities: string[]; conditions?: Record<string, string> }>("platform/purposes");
 export const proposePurpose = (body: {
   capability: string; statement: string; classification: string; intended_users: string; legal_manufacturer: string;
   rto_minutes?: number | null; allowed_roles?: string[]; allowed_specialties?: string[];
-  min_age?: number | null; max_age?: number | null; marketing_claim?: string;
+  min_age?: number | null; max_age?: number | null; marketing_claim?: string; excluded_conditions?: string[];
   care_operator_required?: boolean; care_operator?: string;
 }) => v1<{ purpose: PurposeRow }>("platform/purposes", { method: "POST", body: JSON.stringify(body) });
 /** The legal manufacturers a safety officer has checked; a regulated statement may name only these (GHE-08 AT05, DEV-703). */

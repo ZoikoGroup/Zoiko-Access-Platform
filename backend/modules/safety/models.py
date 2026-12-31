@@ -156,6 +156,9 @@ class IntendedPurpose(CellScopedModel):
     # no limit on that side. Applies to a patient using it for themselves.
     min_age = models.PositiveSmallIntegerField(null=True, blank=True)
     max_age = models.PositiveSmallIntegerField(null=True, blank=True)
+    # GHE-08 AT07 (DEV-786): condition codes (see `conditions.CONDITIONS`) of patients it is NOT
+    # approved for. A patient with a clinician-recorded flag for any of them is refused.
+    excluded_conditions = models.JSONField(default=list, blank=True)
     # GHE-08 AT06 (DEV-707): the capability is used only with a care operator, who must be on the
     # register of care operators before the statement can be approved.
     care_operator_required = models.BooleanField(default=False)
@@ -269,3 +272,35 @@ class EscalationProtocol(CellScopedModel):
         ]
         indexes = [models.Index(fields=["cell_id", "tenant_id"],
                                 name="escalation_protocol_scope_idx")]
+
+
+class FlagStatus(models.TextChoices):
+    ACTIVE = "active", "Active"
+    CLEARED = "cleared", "Cleared"
+
+
+class PatientCondition(CellScopedModel):
+    """A coded condition flag a treating clinician sets on a patient (GHE-08 AT07, DEV-786).
+
+    Only a code from a short fixed list: no text, no date of diagnosis, no values. It exists so an
+    approved statement can say "not approved for patients with this" and the server can refuse.
+    Never deleted: clearing a flag keeps the row, marked cleared, with who cleared it."""
+
+    person_ref = models.CharField(max_length=22)
+    organization_ref = models.CharField(max_length=22)        # the clinic whose doctor set it
+    code = models.CharField(max_length=24)
+    status = models.CharField(max_length=8, choices=FlagStatus.choices, default=FlagStatus.ACTIVE)
+    set_by_ref = models.CharField(max_length=22)
+    cleared_by_ref = models.CharField(max_length=22, blank=True, default="")
+    cleared_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["tenant_id", "person_ref", "code"],
+                                    condition=models.Q(status="active"),
+                                    name="patient_condition_one_active"),
+        ]
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="patient_condition_scope_idx"),
+            models.Index(fields=["tenant_id", "person_ref"], name="patient_condition_person_idx"),
+        ]

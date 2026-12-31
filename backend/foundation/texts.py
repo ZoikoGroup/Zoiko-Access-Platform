@@ -29,6 +29,7 @@ from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import Count, Q
 
+from foundation import breaker
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.models import MailState, ProviderCircuit, QueuedText
 from foundation.timeutil import Clock, utc_now
@@ -341,14 +342,18 @@ def _note(ok: bool, now: dt.datetime) -> bool:
         row, _ = ProviderCircuit.objects.select_for_update().get_or_create(name=CIRCUIT)
         if ok:
             if row.failures or row.open_until:
+                was_open, opened_at = row.open_until is not None, row.last_change
                 row.failures, row.open_until, row.last_change = 0, None, now
                 row.save(update_fields=["failures", "open_until", "last_change"])
+                if was_open:
+                    breaker.record_change(CIRCUIT, "closed", now, opened_at=opened_at)
             return False
         row.failures += 1
         if row.failures >= BREAK_AFTER and not (row.open_until and row.open_until > now):
             row.open_until, row.last_change = now + BREAK_FOR, now
             row.opened_count += 1
             log.warning("text provider breaker opened after %d failures", row.failures)
+            breaker.record_change(CIRCUIT, "opened", now, failures=row.failures)
         row.save(update_fields=["failures", "open_until", "opened_count", "last_change"])
         return bool(row.open_until and row.open_until > now)
 

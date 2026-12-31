@@ -816,6 +816,20 @@ def age_limits(capability: str) -> tuple[int | None, int | None]:
         return safety.age_limits_of(capability)
 
 
+def excluded_conditions(capability: str) -> frozenset[str]:
+    """The condition codes a capability's approved statement is NOT approved for (GHE-08 AT07,
+    DEV-786). Empty: none. Read in the platform's space, like `users_allowed`."""
+    from foundation.cell_context import tenant_transaction
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    if platform is None:
+        return frozenset()
+    with tenant_transaction(trust.context_for(platform["public_id"])):
+        return safety.excluded_conditions_of(capability)
+
+
 def customer_capabilities(tenant_id: Any, clock: Clock | None = None) -> frozenset[str]:
     """What the signed, current country packs switch on for this customer's market (DEV-228):
     its recorded country, read in the platform's space where the packs live. Nothing when the

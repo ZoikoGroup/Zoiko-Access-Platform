@@ -530,6 +530,9 @@
   "GET /my/care-plans": [
    "plans"
   ],
+  "GET /my/conditions": [
+   "conditions"
+  ],
   "GET /my/email-notices": [
    "can_email",
    "enabled",

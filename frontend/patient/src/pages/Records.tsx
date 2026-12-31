@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CareCards } from "./CareCards";
-import { downloadMyData, getMyHealth, getMyValues, type MyHealth, type MyValue } from "../api";
+import { downloadMyData, getMyConditions, getMyHealth, getMyValues, type MyCondition, type MyHealth, type MyValue } from "../api";
 import { Card, Pill, StatCard } from "../ui";
 import { t } from "@shared/i18n";
 import type { MessageKey } from "@shared/locales/en";
@@ -55,6 +55,8 @@ export function Records({ goTo }: { goTo: (page: "notes" | "requests") => void }
   const [data, setData] = useState<MyHealth | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [conditions, setConditions] = useState<MyCondition[] | null>(null);
+  useEffect(() => { getMyConditions().then(setConditions).catch(() => setConditions([])); }, []);
   useEffect(() => {
     getMyHealth().then(setData).catch((e: unknown) => setError(e instanceof Error ? e.message : t("common.couldNotLoad")));
   }, []);
@@ -104,6 +106,16 @@ export function Records({ goTo }: { goTo: (page: "notes" | "requests") => void }
                   <div key={n.id} className="appt"><div className="info">
                     <b>{t("rec.visitOn", { date: n.note_date })} {n.corrected && <Pill kind="info">{t("rec.corrected")}</Pill>}</b>
                     <small>{n.author_name || t("rec.yourDoctor")}{n.for_name ? ` · ${t("rec.about", { name: n.for_name })}` : ""}</small>
+                  </div></div>
+                ))}
+            </Card>
+            <Card title={t("rec.condTitle")} sub={t("rec.condSub")}>
+              {conditions === null ? <div className="empty">{t("common.loading")}</div>
+                : conditions.length === 0 ? <div className="empty">{t("rec.condNone")}</div>
+                : conditions.map((c) => (
+                  <div key={c.id} className="appt"><div className="info">
+                    <b>{c.label}</b>
+                    <small>{t("rec.condSince", { date: c.set_at.slice(0, 10) })}</small>
                   </div></div>
                 ))}
             </Card>

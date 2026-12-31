@@ -15,7 +15,7 @@ from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from modules.evidence.api import AuditOutcome, record, search_events
 
-from . import care_operators, manufacturers
+from . import care_operators, conditions, manufacturers
 from .models import Classification, IntendedPurpose, PurposeStatus
 
 
@@ -65,6 +65,14 @@ def age_limits_of(capability: str) -> tuple[int | None, int | None]:
     return (row.min_age, row.max_age) if row else (None, None)
 
 
+def excluded_conditions_of(capability: str) -> frozenset[str]:
+    """The condition codes the APPROVED statement says it is NOT approved for (GHE-08 AT07,
+    DEV-786). Empty: none. Needs a bound tenant."""
+    row = IntendedPurpose.objects.filter(
+        capability=capability, status=PurposeStatus.APPROVED, **_scope()).first()
+    return frozenset(row.excluded_conditions) if row else frozenset()
+
+
 def _age(value: object, field: str) -> int | None:
     if value in (None, ""):
         return None
@@ -91,7 +99,8 @@ def purpose_dict(p: IntendedPurpose) -> dict[str, Any]:
         "statement": p.statement, "classification": p.classification,
         "intended_users": p.intended_users, "legal_manufacturer": p.legal_manufacturer,
         "allowed_roles": p.allowed_roles, "allowed_specialties": p.allowed_specialties,
-        "min_age": p.min_age, "max_age": p.max_age, "marketing_claim": p.marketing_claim,
+        "min_age": p.min_age, "max_age": p.max_age,
+        "excluded_conditions": p.excluded_conditions, "marketing_claim": p.marketing_claim,
         "care_operator_required": p.care_operator_required, "care_operator": p.care_operator,
         "status": p.status, "author_ref": p.author_ref, "approved_by_ref": p.approved_by_ref,
         "reclassifies": p.reclassifies, "reviews": 1 if p.first_reviewer_ref else 0,
@@ -136,7 +145,7 @@ def propose(
     allowed_roles: object = None, allowed_specialties: object = None,
     min_age: object = None, max_age: object = None,
     care_operator_required: object = False, care_operator: object = "",
-    marketing_claim: object = "",
+    marketing_claim: object = "", excluded_conditions: object = None,
 ) -> dict[str, Any]:
     """A new version of the statement for one capability, as a proposal. The caller has checked
     that `capability` is a real one."""
@@ -148,6 +157,7 @@ def propose(
     if not isinstance(roles, list) or not all(r in USER_ROLES for r in roles):
         raise _bad("allowed_roles")
     specialties = _specialties(allowed_specialties)
+    excluded = conditions.clean_codes(excluded_conditions)
     lowest, highest = _age(min_age, "min_age"), _age(max_age, "max_age")
     if lowest is not None and highest is not None and lowest > highest:
         raise _bad("max_age")
@@ -178,7 +188,7 @@ def propose(
             statement=clean, classification=classification, intended_users=users,
             legal_manufacturer=maker, author_ref=actor_ref, rto_minutes=rto_minutes,
             allowed_roles=sorted(set(roles)), allowed_specialties=specialties,
-            min_age=lowest, max_age=highest,
+            min_age=lowest, max_age=highest, excluded_conditions=excluded,
             care_operator_required=care_operator_required, care_operator=operator,
             marketing_claim=claim,
             reclassifies=approved is not None and (

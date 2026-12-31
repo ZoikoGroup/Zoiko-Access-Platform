@@ -3,6 +3,7 @@
 This is the ONLY module other domain modules may import from `modules.safety`.
 """
 
+from . import conditions
 from .care_operators import add as add_care_operator
 from .care_operators import list_all as list_care_operators
 from .care_operators import retire as retire_care_operator
@@ -28,6 +29,7 @@ from .manufacturers import retire as retire_manufacturer
 from .purposes import (
     age_limits_of,
     claim_history,
+    excluded_conditions_of,
     list_purposes,
     missing_for,
     missing_recovery_for,
@@ -55,6 +57,7 @@ from .services import (
 )
 
 __all__ = [
+    "conditions",
     "approve_escalation", "escalation_wait_hours", "list_escalation_protocols",
     "propose_escalation", "reject_escalation",
     "control_in_force", "verified_controls",
@@ -64,7 +67,7 @@ __all__ = [
     "add_care_operator", "list_care_operators", "retire_care_operator",
     "claim_history",
     "list_purposes",
-    "missing_for", "age_limits_of", "specialties_of", "users_of",
+    "missing_for", "age_limits_of", "excluded_conditions_of", "specialties_of", "users_of",
     "retired_for",
     "missing_recovery_for",
     "propose",

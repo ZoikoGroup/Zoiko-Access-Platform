@@ -8,6 +8,8 @@ from __future__ import annotations
 from typing import Any
 
 from foundation.cell_context import require_context
+from foundation.pagination import PageRequest
+from foundation.pagination import apply as apply_page
 
 from .display_names import display_names
 from .identity_match import linked_people, open_case_people
@@ -101,8 +103,10 @@ def staff_directory() -> dict[str, Any]:
     }
 
 
-def patient_registry() -> dict[str, Any]:
-    """Patients with who treats them and who may act for them. No emails."""
+def patient_registry(pg: PageRequest | None = None) -> dict[str, Any]:
+    """Patients with who treats them and who may act for them. No emails. With a page request
+    (DEV-794) only that page, newest first, and the next cursor is stored on the request;
+    without one, everyone, oldest first, as always."""
     scope = _scope()
     labels = actor_labels()
     care: dict[Any, list[dict[str, Any]]] = {}
@@ -118,8 +122,11 @@ def patient_registry() -> dict[str, Any]:
             "id": g.public_id, "guardian": labels.get(g.delegate.public_id, ""),
             "type": g.relationship_type, "status": g.status,
         })
-    people = list(Person.objects.filter(**scope).select_related("merged_into").order_by(
-        "created_at"))
+    found = Person.objects.filter(**scope).select_related("merged_into")
+    if pg is None:
+        people = list(found.order_by("created_at"))
+    else:
+        people = apply_page(found, pg)
     refs = [p.public_id for p in people]
     under_review = open_case_people(refs)
     same_as_another = linked_people(refs)
