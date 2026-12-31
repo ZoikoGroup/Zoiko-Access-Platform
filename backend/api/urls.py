@@ -258,11 +258,13 @@ urlpatterns = [
     path("staff/workflows/<str:instance_id>", views.staff_workflow_history),
     path("staff/workflows/<str:instance_id>/closure-export",
          views.staff_workflow_closure_export),
+    path("staff/workflows/<str:instance_id>/ask-partner", views.staff_workflow_ask_partner),
     path("staff/workflows/<str:instance_id>/<str:step>", views.staff_workflow_step),
     path("staff/integrations/webhooks", views.staff_webhooks),
     path("staff/integrations/webhooks/<str:endpoint_id>/<str:step>", views.staff_webhook_step),
     path("staff/integrations/deliveries", views.staff_webhook_deliveries),
     path("staff/integrations/partners", views.staff_partners),
+    path("staff/oauth/authorize", views.staff_oauth_authorize),                    # DEV-765
     path("staff/integrations/partners/<str:client_id>/<str:step>", views.staff_partner_step),
     path("staff/integrations/inbound", views.staff_inbound_events),
     path("staff/integrations/offboard", views.staff_integrations_offboard),       # DEV-594
@@ -271,6 +273,7 @@ urlpatterns = [
     path("hl7", views.hl7_inbound),
     path("staff/fhir/quarantine", views.staff_fhir_quarantine),
     path("staff/fhir/partner-notices", views.staff_partner_notices),          # TC57, TC58
+    path("staff/fhir/imaging", views.staff_imaging),                          # T-28
     path("staff/fhir/quarantine/<str:quarantine_id>/<str:step>", views.staff_fhir_quarantine_step),
     path("webhooks/twilio/status", views.twilio_status),
     path("webhooks/sendgrid/events", views.sendgrid_events),
@@ -285,6 +288,7 @@ urlpatterns = [
     path("platform/completeness", views.platform_completeness),
     path("platform/customers/<str:customer_id>/sign-up", views.platform_customer_sign_up),
     path("platform/customers/<str:customer_id>/country", views.platform_customer_country),
+    path("platform/customers/<str:customer_id>/sso-outage", views.platform_customer_sso_outage),
     path("platform/purposes", views.platform_purposes),
     path("platform/escalation-protocols", views.platform_escalation_protocols),      # DEV-741
     path("platform/escalation-protocols/<str:protocol_id>/<str:decision>",
@@ -324,6 +328,12 @@ urlpatterns = [
     path("platform/error-budget", error_budget.platform_error_budget),
     path("platform/decommission-check", decommission.platform_decommission_check),   # DEV-465
     path("platform/readiness/<str:release_id>/<str:step>", views.platform_readiness_step),
+    path("platform/telemetry-filter", views.platform_telemetry_filter),
+    path("platform/control-plane", views.platform_control_plane),
+    path("platform/aggregates", views.platform_aggregates),
+    path("platform/recovery-check", views.platform_recovery_check),
+    path("platform/transfers", views.platform_transfers),
+    path("platform/transfers/<str:corridor_id>/<str:step>", views.platform_transfer_step),
     path("platform/packs", views.platform_packs),
     path("platform/packs/<str:pack_id>/preflight", views.platform_pack_preflight),
     path("platform/packs/<str:pack_id>/<str:step>", views.platform_pack_step),

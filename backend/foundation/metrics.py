@@ -108,8 +108,27 @@ def routes_summary() -> list[dict[str, Any]]:
     return sorted(rows, key=lambda r: -r["requests"])[:25]
 
 
+def records() -> list[dict[str, Any]]:
+    """Every labelled number, as the export gate reads them (DEV-754)."""
+    out: list[dict[str, Any]] = []
+    with _lock:
+        for route, e in sorted(_routes.items()):
+            for cls, n in sorted(e["classes"].items()):
+                out.append({"name": "zoiko_http_requests_total",
+                            "labels": {"route": route, "class": cls}, "value": n})
+            for edge in BUCKETS:
+                out.append({"name": "zoiko_http_request_seconds_bucket",
+                            "labels": {"route": route, "le": str(edge)}, "value": 0})
+    return out
+
+
 def prometheus_text() -> str:
-    """The cumulative numbers in the standard text format for a monitoring system to collect."""
+    """The cumulative numbers in the standard text format for a monitoring system to collect.
+    Nothing leaves without passing the telemetry gate (A-03, DEV-754): a label holding an
+    identifier or free text refuses the whole batch."""
+    from foundation import telemetry_export
+
+    telemetry_export.export("metrics", records())
     lines = ["# HELP zoiko_http_requests_total Requests served, by route and status class.",
              "# TYPE zoiko_http_requests_total counter"]
     with _lock:

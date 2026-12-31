@@ -19,6 +19,7 @@ from typing import Any
 
 from django.db import transaction
 
+from foundation import control_plane
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.mail import queue_email
@@ -71,7 +72,7 @@ def as_dict(
         "ends_at": row.ends_at.isoformat() if row.ends_at else None,
         "ended_by": _ended_by(row, names),
         "ended_at": row.ended_at.isoformat() if row.ended_at else None,
-        "uses": row.uses,
+        "uses": row.uses, "working_from": row.working_from,
         "last_used_at": row.last_used_at.isoformat() if row.last_used_at else None,
     }
 
@@ -114,7 +115,7 @@ def requester_label(actor_public_id: str) -> str:
 # ------------------------------------------------------------------ support asks
 def request(
     *, requester_ref: str, requester_label: str, ticket: object, reason: object,
-    scopes: object, minutes: object, clock: Clock | None = None,
+    scopes: object, minutes: object, working_from: object = "", clock: Clock | None = None,
 ) -> dict[str, Any]:
     """Ask this customer for access. One open request or grant per person per customer."""
     bad: list[str] = []
@@ -130,6 +131,9 @@ def request(
         bad.append("scopes")
     if minutes not in MINUTES or isinstance(minutes, bool):
         bad.append("minutes")
+    place = working_from.strip().upper() if isinstance(working_from, str) else ""
+    if place and not (len(place) == 2 and place.isalpha()):
+        bad.append("working_from")
     if bad:
         raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=bad)
     now = _now(clock)
@@ -140,7 +144,8 @@ def request(
             raise ZoikoError(ErrorCode.CONFLICT_VERSION, fields=["open_request"])
         row = SupportAccess.objects.create(
             requester_ref=requester_ref, requester_label=requester_label[:128],
-            ticket_ref=ticket_ref, reason=why, scopes=wanted, minutes=int(minutes))  # type: ignore[call-overload]
+            ticket_ref=ticket_ref, reason=why, scopes=wanted, minutes=int(minutes),  # type: ignore[call-overload]
+            working_from=place)
         _audit(requester_ref, "support.access_requested", row, scopes=",".join(wanted),
                minutes=row.minutes)
         for address in _admin_emails():
@@ -162,6 +167,8 @@ def _get(grant_ref: str, *, lock: bool = True) -> SupportAccess:
 def decide(grant_ref: str, *, approve: bool, by: str, clock: Clock | None = None) -> dict[str, Any]:
     """The customer's administrator approves (the clock starts now) or refuses."""
     now = _now(clock)
+    if approve:
+        control_plane.refuse_if_lost("support_access_approval")
     with transaction.atomic():
         row = _get(grant_ref)
         if state_of(row, now) != "requested":
@@ -210,7 +217,8 @@ def can_decide(actor_public_id: str) -> bool:
 
 
 # ------------------------------------------------------------------ support looks
-def use(grant_ref: str, *, requester_ref: str, scope: str, clock: Clock | None = None) -> str:
+def use(grant_ref: str, *, requester_ref: str, scope: str, transfer_ok: bool = True,
+        clock: Clock | None = None) -> str:
     """Record one look. "" when allowed; otherwise why not (requested, lapsed, expired, refused,
     ended, scope, not_found). A refusal is RECORDED too: the caller must let this transaction
     commit before refusing the request."""
@@ -224,6 +232,8 @@ def use(grant_ref: str, *, requester_ref: str, scope: str, clock: Clock | None =
         why = "" if state == ACTIVE else state
         if not why and scope not in row.scopes:
             why = "scope"
+        if not why and not transfer_ok:
+            why = "transfer"          # AT-29: working from a country with no open corridor
         if why:
             _audit(requester_ref, "support.access_used", row, AuditOutcome.DENIED, why,
                    scope=scope if scope in SCOPES else "unknown")

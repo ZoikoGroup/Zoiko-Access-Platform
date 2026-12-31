@@ -20,7 +20,14 @@ from .auth import (
 from .clinic_oncall import add_clinic_shift, clinic_people, clinic_rota
 from .death import death_dates, death_of, record_death, withdraw_death
 from .dev_auth import Authenticated, authenticate
-from .directory import actor_labels, counts, inactive_actors, patient_registry, staff_directory
+from .directory import (
+    actor_labels,
+    counts,
+    inactive_actors,
+    patient_registry,
+    permission_counts,
+    staff_directory,
+)
 from .display_names import (
     clear_display_name,
     display_name_of,
@@ -223,6 +230,8 @@ from .services import (
 from .sso import finish as sso_finish
 from .sso import public_providers as sso_providers
 from .sso import start as sso_start
+from .sso_outage import declare as declare_sso_outage
+from .sso_outage import end as end_sso_outage
 from .sso_rule import set_staff_domains as set_staff_sso_domains
 from .sso_rule import set_staff_requirement as set_staff_sso_requirement
 from .sso_rule import status as staff_sso_status
@@ -275,7 +284,7 @@ __all__ = [
     "add_member_role", "end_member_role", "roles_allowed_here",
     "ActorType", "Authenticated", "CareBasis", "INVITABLE_ROLES", "LoginResult", "Status",
     "TenantType", "active_roles", "actor_labels", "approve_proxy_grant", "assign_role",
-    "inactive_actors", "incident_dict",
+    "inactive_actors", "incident_dict", "permission_counts",
     "authenticate", "care_patients", "care_team_of", "context_for", "counts", "create_organization",
     "tenant_public_id",
     "create_person", "create_tenant", "email_status", "login_email_of_actor",
@@ -293,7 +302,8 @@ __all__ = [
     "record_handoff", "set_affected",
     "record_system_incident", "resolve_incident", "serious_incident_summary", "still_owed",
     "cancel_change", "change_target", "decide_change", "list_changes", "request_change",
-    "onboard_customer", "organization_names", "set_customer_country", "set_customer_sign_up",
+    "declare_sso_outage", "end_sso_outage", "onboard_customer", "organization_names",
+    "set_customer_country", "set_customer_sign_up",
     "sso_finish", "sso_providers", "sso_start", "set_staff_sso_requirement", "staff_sso_status",
     "set_records_identity_requirement", "set_staff_sso_domains", "records_identity_status",
     "records_unverified",

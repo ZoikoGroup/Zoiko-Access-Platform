@@ -36,18 +36,26 @@ def check(world: Any, client_id: str, which: str, note: str = "Looked at it in t
         **z.header(z.tenant_public_id, subject))
 
 
-def record_all_checks(world: Any, client_id: str) -> None:
+def record_all_checks(world: Any, client_id: str, needs: Any = None) -> None:
+    """Record every check. `needs` (the client's own `checks`) says which extra ones it has, so a
+    caller that knows can skip the calls that would only answer 404 (the platform's write limit
+    counts them)."""
     for which in CHECKS:
         r = check(world, client_id, which)
         assert r.status_code == 200, r.content
-    # A live pharmacy also needs its licence seen (DEV-719); any other partner has no such check.
-    r = check(world, client_id, "licence")
-    assert r.status_code in (200, 404), r.content
+    extras = (("licence", "zsam"),            # a live pharmacy's licence seen (DEV-719)
+              ("independent_test", "ztess"),  # a live partner's independent proof (DEV-766)
+              ("dpia", "zsam"))               # and its privacy impact assessment (DEV-770)
+    for which, who in extras:
+        if needs is not None and which not in needs:
+            continue
+        r = check(world, client_id, which, subject=who)
+        assert r.status_code in (200, 404), r.content
 
 
 def issue(world: Any, client: dict[str, Any], subject: str = "boss") -> dict[str, Any]:
     """Record the three checks, then issue the secret: returns the client with `secret`."""
-    record_all_checks(world, client["public_id"])
+    record_all_checks(world, client["public_id"], needs=client.get("checks"))
     r = world.post(f"staff/integrations/partners/{client['public_id']}/issue-secret", {},
                    subject=subject)
     assert r.status_code == 200, r.content

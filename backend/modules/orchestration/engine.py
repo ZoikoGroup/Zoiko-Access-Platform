@@ -33,6 +33,7 @@ from foundation import crypto
 from foundation.cell_context import require_context, tenant_transaction
 from foundation.chain import GENESIS, chain_digest, verify_chain
 from foundation.errors import ErrorCode, ZoikoError
+from foundation.models import OutboxEvent
 from foundation.outbox import emit
 from foundation.timeutil import UTC, Clock, utc_now
 from modules.catalog import api as catalog
@@ -208,6 +209,41 @@ def _tell_partners_cancelled(inst: WorkflowInstance) -> None:
              payload={"instance_ref": inst.public_id, "partner_client_ref": client_ref,
                       "state": "cancelled"},
              ordering_key=inst.public_id)
+
+
+def ask_partners_for_update(
+    *, instance_ref: str, organization_ref: str, actor_public_id: str,
+    decision: policy.Decision, clock: Clock | None = None,
+) -> dict[str, Any]:
+    """GHE-16 TC57 (DEV-769): staff ask every partner key that acted on this workflow for an
+    update. One request each, by reference; the webhook sender gives it, as a FHIR
+    CommunicationRequest, only to that partner's own addresses. The same partner is asked at most
+    once an hour for the same workflow. Returns who was asked and who had just been asked."""
+    _receipt(decision, actor_public_id, organization_ref)
+    now = utc_now(clock)
+    with transaction.atomic():
+        inst = _find(instance_ref, organization_ref)
+        if inst.state in (State.CLOSED, State.CANCELLED):
+            raise _conflict()
+        actors = set(Transition.objects.filter(instance=inst, **_scope())
+                     .values_list("actor_ref", flat=True))
+        asked = already = 0
+        hour = now.strftime("%Y%m%d%H")
+        for client_ref in sorted(integration.partner_keys_among(actors)):
+            key = f"update-request:{inst.public_id}:{client_ref}:{hour}"
+            fresh = not OutboxEvent.objects.filter(dedupe_key=key).exists()
+            emit(
+                event_type="partner_workflow.update_requested.v1", aggregate_type="workflow",
+                aggregate_ref=inst.public_id,
+                payload={"instance_ref": inst.public_id, "partner_client_ref": client_ref,
+                         "request_ref": hashlib.sha256(key.encode()).hexdigest()[:20]},
+                ordering_key=inst.public_id, dedupe_key=key)
+            asked += int(fresh)
+            already += int(not fresh)
+        record(actor_ref=actor_public_id, action="orchestration.partner_update_requested",
+               object_type="workflow_instance", object_ref=inst.public_id,
+               outcome=AuditOutcome.ALLOWED)
+        return {"asked": asked, "already_asked": already}
 
 
 # ------------------------------------------------------------------ the chain of steps

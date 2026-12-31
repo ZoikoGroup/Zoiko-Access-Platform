@@ -52,6 +52,7 @@ function SsoRule() {
           {t(r.staff_without_sso === 1 ? "ops.settings.withoutSsoOne" : "ops.settings.withoutSsoMany", { count: r.staff_without_sso })}
           {r.required && r.staff_without_sso > 0 ? t("ops.settings.ssoLinkNextSignIn") : ""}.</p>
         {r.required && !r.enforced && <p className="muted">{t("ops.settings.ssoNotEnforced")}</p>}
+        {r.outage_until && <p role="status"><Pill kind="warn">{t("ops.settings.ssoOutageOpen")}</Pill> {t("ops.settings.ssoOutageUntil", { time: new Date(r.outage_until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) })}</p>}
         {r.can_set && <div style={{ display: "flex", gap: 8 }}>
           {r.required
             ? <button className="btn ghost" type="button" disabled={busy} onClick={() => void save(false)}>{t("ops.settings.stopRequiring")}</button>
@@ -174,6 +175,7 @@ function SupportAccessCard() {
                 <small>{t("ops.settings.askedForMinutes", { at: r.asked_at.slice(0, 16).replace("T", " "), minutes: r.minutes })}
                   {r.ends_at && r.state === "active" ? t("ops.settings.endsAt", { time: r.ends_at.slice(11, 16) }) : ""}
                   {r.decided_by ? t("ops.settings.decidedBy", { who: r.decided_by }) : ""}{t(r.uses === 1 ? "ops.settings.looksOne" : "ops.settings.looksMany", { count: r.uses })}</small>
+                {r.working_from && <small>{t("ops.settings.supportWorkingFrom", { country: r.working_from })}</small>}
                 <small>{t("ops.settings.supportWhy", { reason: r.reason })}</small>
                 <small>{t("ops.settings.supportWouldSee", { scopes: r.scopes.map((s) => labels[s] ?? s).join("; ") })}</small>
               </div>

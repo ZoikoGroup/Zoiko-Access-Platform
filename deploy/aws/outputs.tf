@@ -7,7 +7,7 @@ output "app_urls" {
 }
 
 output "image_repository" {
-  description = "Push the production image here, tagged with var.image_tag."
+  description = "Push the production image here, tagged with var.image_tag. Tasks start from var.image_digest."
   value       = aws_ecr_repository.app.repository_url
 }
 

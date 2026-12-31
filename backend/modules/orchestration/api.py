@@ -21,6 +21,7 @@ from .engine import (
     adopt_ownerless,
     advance,
     advance_automatically,
+    ask_partners_for_update,
     closure_export,
     escalate_partner_stops,
     fire_all_tenants,
@@ -44,7 +45,8 @@ from .engine import (
 
 __all__ = [
     "integrity", "unresolved",
-    "advance", "advance_automatically", "approve_plan", "subjects_moved_on",
+    "advance", "advance_automatically", "approve_plan", "ask_partners_for_update",
+    "subjects_moved_on",
     "create_definition", "create_from_template",
     "adopt_all_tenants", "adopt_ownerless", "edit_definition",
     "fire_all_tenants", "fire_due_timers", "reroute_orphaned_escalations",

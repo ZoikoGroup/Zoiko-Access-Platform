@@ -27,6 +27,7 @@ from foundation.timeutil import utc_now
 from modules.catalog import api as catalog
 from modules.evidence import api as evidence
 from modules.integration import api as integration
+from modules.jurisdiction import api as jurisdiction
 from modules.policy import api as policy
 from modules.scheduling import api as scheduling
 from modules.trust import api as trust
@@ -56,6 +57,18 @@ def _customer(customer_id: str) -> dict[str, str]:
     return found
 
 
+def _transfer_ok(customer: dict[str, str], place: str) -> bool:
+    """AT-29 (DEV-752): support working from another country than the customer's needs an open
+    corridor from the customer's country to that one, for support access. Blank means the
+    customer's own country. A customer with no country recorded can only be served from blank."""
+    if not place or place.upper() == customer.get("country", "").upper():
+        return True
+    if not customer.get("country"):
+        return False
+    with tenant_transaction():
+        return jurisdiction.transfers.authorized(customer["country"], place, "support_access")
+
+
 def _label(auth: trust.Authenticated) -> str:
     with tenant_transaction():
         return trust.support_requester_label(auth.actor_public_id)
@@ -78,11 +91,14 @@ def platform_support_access(request: HttpRequest, auth: trust.Authenticated) -> 
         body = json_body(request)
         customer = _customer(str(body.get("customer", "")))
         label = _label(auth)
+        place = str(body.get("working_from") or "")
+        if not _transfer_ok(customer, place):
+            raise ZoikoError(ErrorCode.POLICY_DENIED, fields=["transfer"])
         with tenant_transaction(trust.context_for(customer["public_id"])):
             made = trust.request_support_access(
                 requester_ref=auth.actor_public_id, requester_label=label,
                 ticket=body.get("ticket"), reason=body.get("reason"),
-                scopes=body.get("scopes"), minutes=body.get("minutes"))
+                scopes=body.get("scopes"), minutes=body.get("minutes"), working_from=place)
         _platform_record(auth, "support.access_requested", made["id"],
                          customer=customer["public_id"])
         return JsonResponse({"access": {**made, "customer": _short(customer)}}, status=201)
@@ -130,7 +146,12 @@ def platform_support_access_view(
     require_recent_second_step(auth)
     customer = _customer(customer_id)
     with tenant_transaction(trust.context_for(customer["public_id"])):
-        why = trust.use_support_access(access_id, requester_ref=auth.actor_public_id, scope=scope)
+        grant = next((r for r in trust.support_access_list(requester_ref=auth.actor_public_id)
+                      if r["id"] == access_id), None)
+    ok = _transfer_ok(customer, grant["working_from"] if grant else "")
+    with tenant_transaction(trust.context_for(customer["public_id"])):
+        why = trust.use_support_access(access_id, requester_ref=auth.actor_public_id, scope=scope,
+                                       transfer_ok=ok)
     _platform_record(auth, "support.access_used", access_id, customer=customer["public_id"],
                      scope=scope if scope in trust.SUPPORT_SCOPES else "unknown",
                      refused=why or "no")

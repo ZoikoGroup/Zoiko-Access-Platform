@@ -14,6 +14,12 @@ prints `problem:` lines when you run it before a release.
 4. **`not from our registry`**: the image came from somewhere else. Do not release it.
 5. **`expired on ...`**: a deploy credential in `deploy/deploy_credentials.json` ran out. Renew it
    with its owner, then change the date. A warning (14 days before) is the time to do it.
+   **`no delegated, time-limited grant for <region>`, `delegation ... ended`, `no more than 30 days`**
+   (when releasing with `--region`): a credential marked `global` may deploy into one region only
+   under a grant naming that region, who granted it, and a start and end day at most 30 days apart.
+   Ask the person who can grant it to write a new one in `deploy/deploy_credentials.json`; do not
+   widen the dates past 30 days. A credential made for one region says `"scope": "regional"` and its
+   `"region"`.
 6. **Image scan failed**: a critical flaw with a fix. Update the package or base image. A flaw that
    cannot be fixed yet needs a signed entry in `backend/security/vulnerability_exceptions.json`.
 7. **`refused: not approved; blocked by ...` (the migration task stopped)**: the readiness register

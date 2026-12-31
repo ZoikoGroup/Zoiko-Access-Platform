@@ -20,8 +20,8 @@
   "req_id": "A-03",
   "group": "Isolation, jurisdiction and IaC",
   "title": "Global telemetry receives subject identifier -> DLP rejects export, records regional privacy incident.",
-  "status": "partly",
-  "evidence": "Metric labels are route patterns only, never a subject identifier (test_metrics.py). There is no export path or data-loss filter."
+  "status": "met",
+  "evidence": "Everything that leaves the cell as telemetry goes through one export filter that refuses the whole batch when a label is not on the short list or holds a person or object identifier, email address, telephone number, NHS number, secret or free text, and opens one platform privacy incident; the metrics endpoint answers \"withheld\" instead (test_telemetry_export.py, test_metrics.py, robot 101; platform page Privacy filter). No external exporter is configured yet, so the filter guards the metrics endpoint and any future exporter that uses it."
  },
  {
   "source": "GHE-18",
@@ -36,8 +36,8 @@
   "req_id": "A-05",
   "group": "Isolation, jurisdiction and IaC",
   "title": "Regional account project state opened by global deployer -> Access denied unless delegated, time-bound regional grant.",
-  "status": "not_built",
-  "evidence": "The deploy credentials register names who may deploy and when each credential runs out (test_pipeline_checks.py). There are no regional cloud accounts or delegated, time-limited access between a global and a regional deployer."
+  "status": "partly",
+  "evidence": "The deploy credentials register names who may deploy and when each credential runs out (test_pipeline_checks.py). When a release names its region (`--region`), every credential that can deploy there must be regional for it, or global under a delegation naming the region, who granted it, and a start and end day at most 30 days apart that has not ended; a credential with no grant, a wrong region, an over-long or ended grant, or no stated scope holds the release (DEV-771, test_pipeline_checks.py). There are still no regional cloud accounts, so nothing has been checked against a real account."
  },
  {
   "source": "GHE-18",
@@ -53,15 +53,15 @@
   "group": "Isolation, jurisdiction and IaC",
   "title": "Manual prod security group drift -> Drift detection alerts and generates remediation ticket.",
   "status": "partly",
-  "evidence": "A weekly workflow (`.github/workflows/drift.yml`) plans against the real account and fails when it differs from the files, with a runbook step to reconcile (DEV-633, docs/runbooks/10-release-gate-failed.md). It has never run, because nothing has been applied, and it does not generate the fix."
+  "evidence": "A weekly workflow (`.github/workflows/drift.yml`) plans against the real account and fails when it differs from the files, with a runbook step to reconcile (DEV-633, docs/runbooks/10-release-gate-failed.md). A difference now also opens one ticket in the repository (and a later difference comments on the open one) naming the run and the runbook, and holds the next release (DEV-753, DEV-764, test_rollout_checks.py). It has never run, because nothing has been applied, so the ticket step is untried."
  },
  {
   "source": "GHE-18",
   "req_id": "A-08",
   "group": "Isolation, jurisdiction and IaC",
   "title": "Region failover points to another country with no clearance -> Failover prevented; continuity channel engaged.",
-  "status": "not_built",
-  "evidence": "There is no failover to another region, so there is nothing to veto. The restore rehearsal runs on one machine (scripts/recovery_drill.py)."
+  "status": "partly",
+  "evidence": "A proposed failover to another country is checked before it happens: the target must be a country patient data may be held in or have an open disaster-recovery transfer corridor from the source country, and a veto keeps the service where it is and engages the continuity channel (platform/recovery-check, test_recovery_plan.py, robot 102). Still a dry-run check for a person to run: there is no automatic failover to stop."
  },
  {
   "source": "GHE-18",
@@ -69,7 +69,7 @@
   "group": "Isolation, jurisdiction and IaC",
   "title": "Production data copied to synthetic staging -> Data scanner rejects and quarantines.",
   "status": "partly",
-  "evidence": "A scanner flags real-looking email addresses, NHS numbers and phone numbers in seed, demo and robot data (test_synthetic_data.py, DEV-473), and it runs on every build as a CI step (\"Demo and robot data names no real person\", DEV-627). It scans files in the repository only: it does not scan data copied into a staging database, and nothing quarantines such a copy."
+  "evidence": "A scanner flags real-looking email addresses, NHS numbers and phone numbers in seed, demo and robot data (test_synthetic_data.py, DEV-473), and it runs on every build as a CI step (DEV-627). `scripts/check_synthetic_data.py --copy FILE` also scans a data copy (SQL, CSV, JSON, gzipped) headed for staging: a copy with a finding, or one it cannot read as text such as a binary pg_dump archive, is moved to a quarantine folder with a note of lines and kinds, never values, and the exit is 1 (test_staging_copy_scan.py, DEV-758). Nothing runs this automatically on a real staging load yet."
  },
  {
   "source": "GHE-18",
@@ -93,15 +93,15 @@
   "group": "Keys, access and release supply chain",
   "title": "Untrusted container digest -> Admission gate denies deployment.",
   "status": "partly",
-  "evidence": "The release gate refuses an image named by a tag, or from a registry that is not ours, and CI fails on a critical flaw that has a fix; release tags in the registry cannot move (DEV-633, test_pipeline_checks.py, deploy/aws/app.tf). There is no admission controller at the platform that checks a digest when a task starts, and nothing proves the digest was built by this pipeline."
+  "evidence": "The release gate refuses an image named by a tag, or from a registry that is not ours, and CI fails on a critical flaw that has a fix; release tags in the registry cannot move (DEV-633, test_pipeline_checks.py, deploy/aws/app.tf). Both Terraform setups now start tasks only from a digest: AWS takes `image_digest` (a full sha256, a tag is refused at `terraform plan`) and builds the task image from it, GCP's `image` must end in `@sha256:` and 64 hex characters (DEV-772, test_pipeline_checks.py). A real admission check that the digest was signed by this pipeline is still not in the platform: the signature is checked by the release gate before deploy (DEV-747), and none of this has run against a real cloud account."
  },
  {
   "source": "GHE-18",
   "req_id": "B-03",
   "group": "Keys, access and release supply chain",
   "title": "Signed binary but absent SBOM -> Mandatory artifact attestation gate blocks promotion.",
-  "status": "partly",
-  "evidence": "The build produces a bill of materials for the server, each app and the production image (CI), and a gate fails the release when one is missing, unreadable or lists no parts (`scripts/release_gate.py`, DEV-633, test_pipeline_checks.py). Nothing signs the image or checks a signature, so a signed binary with no attestation is not detected."
+  "status": "met",
+  "evidence": "The build produces a bill of materials for the server, each app and the production image (CI), and a gate fails the release when one is missing, unreadable or lists no parts (`scripts/release_gate.py`, DEV-633, test_pipeline_checks.py). The person releasing also signs the image digest together with the SHA-256 of every bill (`scripts/attest_release.py`, Ed25519, key kept outside the repository), and whenever an image is named the gate requires that attestation: none, a signature that is not from our release key, another image, an edited attestation or a bill that changed after signing all block the release (DEV-747, test_pipeline_checks.py). CI does not sign: the key is held by whoever releases."
  },
  {
   "source": "GHE-18",
@@ -148,8 +148,8 @@
   "req_id": "B-09",
   "group": "Keys, access and release supply chain",
   "title": "Unapproved infrastructure drift during release -> Release held pending reconciliation.",
-  "status": "not_built",
-  "evidence": "The build validates the Terraform and refuses risky settings in it (scripts/check_iac.py, test_pipeline_checks.py), and a signed country pack that drifted is announced and refuses a start (test_pack_drift.py). Nothing compares the deployed infrastructure with the code, so a change made by hand does not hold a release."
+  "status": "partly",
+  "evidence": "The release gate holds a release unless a drift check no more than 8 days old found the infrastructure the same as the files; a difference, a plan that could not run, a missing, old or unreadable check all hold it (scripts/release_gate.py, scripts/drift_report.py, test_rollout_checks.py). The weekly drift workflow writes the report but has never run against a real account, so it is not yet proven end to end."
  },
  {
   "source": "GHE-18",
@@ -157,7 +157,7 @@
   "group": "Keys, access and release supply chain",
   "title": "Cloud vendor outage affects KMS -> Safe fail-closed with visible protected queue backlog.",
   "status": "partly",
-  "evidence": "When the key service cannot be reached, the cell reports itself unavailable and does not fall back to a weaker key (/readyz answers 503 with no detail, and recovers when the service does: test_health_db.py). Work that could not be sent waits in the outbox and the mail queue, whose counts the platform's status page shows (test_platform.py). There is no alert specific to a key-service outage."
+  "evidence": "When the key service cannot be reached, the cell reports itself unavailable and does not fall back to a weaker key (/readyz answers 503 with no detail, and recovers when the service does: test_health_db.py). Work that could not be sent waits in the outbox and the mail queue. The probe now remembers when the outage began; past two minutes it opens ONE platform incident (a safety-impact one, no key id or error text), and the platform overview says how long the key has been unreachable and how many events and emails are waiting (test_key_outage.py, browser robot 104, DEV-759). The count is per web process, and no real key service has been cut off to try it."
  },
  {
   "source": "GHE-18",
@@ -245,7 +245,7 @@
   "group": "Backups, DR and lawful failover",
   "title": "Scheduled backup missing -> Backup coverage alert, recovery objective marked at risk.",
   "status": "partly",
-  "evidence": "The Google Cloud setup turns on daily Cloud SQL backups with point-in-time recovery and e-mails the on-call address when Cloud SQL logs an error about a backup (DEV-196, DEV-201, `deploy/gcp/`, passes `terraform validate`). A backup that is silently missing (no run at all) is not detected, the log filter still has to be checked against a real instance, and no recovery objective is tracked."
+  "evidence": "The Google Cloud setup turns on daily Cloud SQL backups with point-in-time recovery and e-mails the on-call address when Cloud SQL logs an error about a backup (DEV-196, DEV-201). It now also counts backups logged as finished and e-mails when none is seen for 26 hours, so a backup that never ran is noticed (monitoring.tf, tested by file in test_staging_copy_scan.py, DEV-758). The log wording must be checked against a real instance, and nothing is applied: there is no live account. A platform check now says when the last finished backup is older than 26 hours, marks the recovery objective at risk on the Failover and restore check screen and audits it (test_recovery_plan.py, robot 102, DEV-775)."
  },
  {
   "source": "GHE-18",
@@ -260,24 +260,24 @@
   "req_id": "D-03",
   "group": "Backups, DR and lawful failover",
   "title": "PITR restores to time beyond actual log coverage -> Measured RPO gap reported; objective fails if out of bounds.",
-  "status": "not_built",
-  "evidence": "The database keeps 30 days of backups on AWS and point-in-time recovery on GCP (deploy/aws/database.tf, deploy/gcp/main.tf), and a restored copy is checked for what it must still hold (test_restore_check.py, scripts/recovery_drill.py). Nothing measures how far a restore fell short of the time asked for, so no recovery-point gap is reported."
+  "status": "partly",
+  "evidence": "A restore's gap is measured as the time asked for against the last moment the logs reach, reported in seconds and failed when past the recovery point objective (ZOIKO_RPO_SECONDS, default 300; platform/recovery-check, test_recovery_plan.py). It is a calculation on times a person enters; nothing yet reads the real log coverage of a restored database."
  },
  {
   "source": "GHE-18",
   "req_id": "D-04",
   "group": "Backups, DR and lawful failover",
   "title": "DR target has weaker patient data residency policy -> Failover veto.",
-  "status": "not_built",
-  "evidence": "There is no disaster-recovery target in another place, so there is no failover whose data rules could be compared. The restore rehearsal runs on one machine (scripts/recovery_drill.py)."
+  "status": "partly",
+  "evidence": "A failover target whose data policy allows a country the source's does not is vetoed, as is a vendor that is not approved (platform/recovery-check, test_recovery_plan.py). The target's policy is stated by the person running the check; there is no real disaster-recovery target to read it from."
  },
  {
   "source": "GHE-18",
   "req_id": "D-05",
   "group": "Backups, DR and lawful failover",
   "title": "Split brain DB promotion attempted -> Quorum/durable fence prevents divergent writers.",
-  "status": "not_built",
-  "evidence": "There is one primary database and no promotion step, so there is no second writer to fence off. Failover is not built."
+  "status": "partly",
+  "evidence": "A promotion is vetoed unless a majority of the witnesses agree the old primary is down, the old primary is fenced off, and the new fence number is higher than the last one used (platform/recovery-check, test_recovery_plan.py). This is a check made before promoting, not a fence the database enforces itself; there is no automatic promotion."
  },
  {
   "source": "GHE-18",
@@ -389,7 +389,7 @@
   "group": "E",
   "title": "Cross-cell global dashboard requests raw patient trace -> Authorization denies; safe aggregate only.",
   "status": "partly",
-  "evidence": "The platform page shows route patterns and counts only (test_metrics.py). There is no cross-cell dashboard."
+  "evidence": "The platform page shows route patterns and counts only (test_metrics.py). A new Safe totals page gives cross-customer counts split by country (customers, patients, bookings) with no name, person or trace; a group of fewer than five is hidden, a hidden group is padded with the next smallest until what is hidden together reaches five, and the grand total is withheld when it would reveal a small group (test_small_numbers.py, browser robot 107, DEV-763). There is no cross-cell dashboard for raw traces to be requested from."
  },
  {
   "source": "GHE-18",
@@ -404,8 +404,8 @@
   "req_id": "F-01",
   "group": "F",
   "title": "Canary reports safety sentinel violation -> Deployment halts even if CPU and latency healthy.",
-  "status": "not_built",
-  "evidence": "A release needs the safety gate, named roles and a passing build before it reaches a server (scripts/release_gate.py, test_readiness.py, test_named_roles.py). There is no canary or staged rollout, so no live safety indicator halts a deployment."
+  "status": "partly",
+  "evidence": "The release gate halts a release when the canary report shows any safety sentinel violation, even with healthy load numbers, and treats a report that does not say as a violation (test_rollout_checks.py). There is still no staged rollout or live canary to produce that report, so a person supplies it."
  },
  {
   "source": "GHE-18",
@@ -468,8 +468,8 @@
   "req_id": "F-09",
   "group": "F",
   "title": "Canary exceeds capacity envelope -> Auto pause and capacity investigation.",
-  "status": "not_built",
-  "evidence": "Requests are rate limited per partner and per address, and a 30-day error budget holds risky releases (test_error_budget.py). There is no canary and no capacity envelope to pause one against."
+  "status": "partly",
+  "evidence": "The release gate pauses a release when the canary report goes past the capacity envelope (requests a second, 95th percentile time, error rate, CPU; deploy/capacity_envelope.json) or lacks a number (test_rollout_checks.py). The envelope's numbers are a starting guess, to be set from a real load test, and there is no live canary yet."
  },
  {
   "source": "GHE-18",
@@ -477,7 +477,7 @@
   "group": "F",
   "title": "Partner sandbox data accidentally points production -> Connector environment guard blocks operation.",
   "status": "partly",
-  "evidence": "The pretend partner and the pretend payment provider can only be registered when development or test settings switch them on, and a real server refuses to start while either is switched on or payments point at the pretend provider (test_release_check.py, test_connector.py, test_payments.py, DEV-227). There is no real partner sandbox yet, so a sandbox address or token reaching production is not checked."
+  "evidence": "The pretend partner and the pretend payment provider can only be registered when development or test settings switch them on, and a real server refuses to start while either is switched on or payments point at the pretend provider (test_release_check.py, test_connector.py, test_payments.py, DEV-227). A real server also refuses to register, approve or send to an outgoing address that names itself a sandbox, staging, test, demo or local system (sandbox.partner.com, lab.uat.nhs.uk, a private IP number), even if it was approved earlier (test_environment_guard.py, DEV-762). Only the NAME is judged, so it backs up a person's approval and does not replace it, and there is still no real partner sandbox to check a token against."
  },
  {
   "source": "GHE-18",
@@ -517,7 +517,7 @@
   "group": "G",
   "title": "Cloud console outage prevents admin access -> Offline local runbook and contacts accessible.",
   "status": "partly",
-  "evidence": "Runbooks are files in the repository (docs/runbooks), and `scripts/export_runbooks.py` writes every one of them, with the team's own on-call contacts file when given, into one plain-text offline copy that names the date and commit; runbook 11 says how to keep it on each on-call laptop and printed, and what to do while the console is down (test_offline_runbooks.py, DEV-700). The contacts file itself is the team's to write and keep outside the repository, and nothing checks that a current copy is held."
+  "evidence": "Runbooks are files in the repository (docs/runbooks), and `scripts/export_runbooks.py` writes every one of them, with the team's own on-call contacts file when given, into one plain-text offline copy that names the date, the commit and a fingerprint of the runbook text; runbook 11 says how to keep it on each on-call laptop and printed (test_offline_runbooks.py, DEV-700). `deploy/runbook_copies.json` records who holds which fingerprint and when they confirmed it, and the release gate (with --require-offline-copies) fails when fewer than two people hold a copy of the current runbooks, a copy predates a runbook change, or a confirmation is over 90 days old (test_offline_copies.py, DEV-760). Nobody is recorded yet, CI does not pass the flag until the on-call team has confirmed, and the contacts file stays the team's to write outside the repository."
  },
  {
   "source": "GHE-18",
@@ -564,8 +564,8 @@
   "req_id": "H-01",
   "group": "H",
   "title": "Approved launch estimate multiplied by stress burst -> Cell maintains tested essential safety functions or controlled degradation.",
-  "status": "not_built",
-  "evidence": "Rate limits and the error budget protect the service under load (test_error_budget.py). There is no launch estimate, no stress test and no statement of which safety functions must survive a burst."
+  "status": "partly",
+  "evidence": "Rate limits and the error budget protect the service under load (test_error_budget.py). A launch estimate file (`deploy/launch_estimate.json`: peak load, burst factor, and the functions that must survive: liveness, readiness and refusing an unsigned caller) waits for a named approver. `scripts/burst_check.py` sends peak times burst at a running copy and writes a report. With `--require-burst-test` the release gate holds a release unless the estimate is approved and a burst test under 30 days old reached the full burst, kept every essential function working (halt otherwise) and degraded everything else only by refusing with 429 or 503, never by crashing (DEV-768, test_burst_check.py). The test has never been run against a real server, and the estimate's numbers are placeholders until the team approves them."
  },
  {
   "source": "GHE-18",
@@ -605,7 +605,7 @@
   "group": "H",
   "title": "Monitoring dashboard inaccessible to keyboard-only operator -> WCAG 2.2 AA accessibility test fails release.",
   "status": "partly",
-  "evidence": "The accessibility scan (WCAG 2.2 AA, robot 10) passes on the Service levels page and every other page. A serious or critical finding fails the robots job, and the release gate job in the build now needs that job, so it fails too (test_journey_indicator.py, DEV-686). A person deploying by hand runs the release gate script, which does not itself rerun the scan, and a person with a screen reader and keyboard still has to test."
+  "evidence": "The accessibility scan (WCAG 2.2 AA, robot 10) passes on the Service levels page and every other page. A serious or critical finding fails the robots job, and the release gate job in the build needs that job, so it fails too (test_journey_indicator.py, DEV-686). The release gate script itself now also holds a release unless the build's robot report shows the scan ran and passed every time (a missing report, no scan, or a skipped, failed or errored scan all hold it), and the build's gate job passes it that report (test_rollout_checks.py, DEV-764). A person with a screen reader and keyboard still has to test."
  },
  {
   "source": "GHE-18",

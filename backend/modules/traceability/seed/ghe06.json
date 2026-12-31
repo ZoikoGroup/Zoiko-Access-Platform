@@ -76,8 +76,8 @@
   "req_id": "AT-10",
   "group": "Acceptance",
   "title": "High probabilistic score but source rejects assignment",
-  "status": "partly",
-  "evidence": "One \"not the same person\" answer closes a match case (DEV-549, test_cross_matching.py); there is no probabilistic score. (updated 2026-12-08)"
+  "status": "met",
+  "evidence": "A pair gets a score in bits (Fellegi-Sunter style, a reason per detail, banded strong, possible or weak) and a weak pair is not suggested (scoring.py, DEV-621). The score only orders and explains: a top score links nothing, and one \"not the same person\" answer closes the case for good, so every later answer and suggestion is refused and audited (test_cross_matching.py, DEV-549, DEV-621). (updated 2026-12-31)"
  },
  {
   "source": "GHE-06",
@@ -188,8 +188,8 @@
   "req_id": "AT-24",
   "group": "Acceptance",
   "title": "Approved OAuth scope with missing lawful-purpose flow",
-  "status": "partly",
-  "evidence": "A doctor states a purpose that the rules check against their role (test_purpose.py). There is no OAuth."
+  "status": "met",
+  "evidence": "A doctor states a purpose that the rules check against their role (test_purpose.py). A partner app agrees scopes through OAuth (DEV-765), and the one scope that touches an order, orders:read, is refused unless the call states its lawful purpose (Zoiko-Purpose: fulfil_order), before anything is looked up, and then needs the relationship and the patient's agreement (test_order_reads.py, DEV-778)."
  },
  {
   "source": "GHE-06",
@@ -228,8 +228,8 @@
   "req_id": "AT-29",
   "group": "Acceptance",
   "title": "Overseas support session without transfer authorization",
-  "status": "partly",
-  "evidence": "Support looks at a customer's setup only after that customer's administrator approves, for a short time, with every look recorded (test_support_access.py); no location or transfer check, because Zoiko staff are not placed by country."
+  "status": "met",
+  "evidence": "Support names the country it works from (blank means the customer's own). From another country, asking and every look need an open corridor for support access from the customer's country, so ending the corridor stops the next look; the refusal is recorded and the customer sees where support works from (test_support_corridor.py, robot 100). The country is declared by the support officer, not detected, and a customer with no country recorded can only be served from its own."
  },
  {
   "source": "GHE-06",
@@ -301,7 +301,7 @@
   "group": "Acceptance",
   "title": "Identity provider outage during urgent care",
   "status": "partly",
-  "evidence": "With an outside sign-in provider unreachable, the password still signs a person in (test_identity_failures.py). There is no urgent-care mode, and a person with no password has no other way in. Not for a customer that requires organization sign-in for staff (DEV-614): there staff have no password fallback until the rule is turned off; awaiting a clinical-safety decision."
+  "evidence": "With an outside sign-in provider unreachable, the password still signs a person in (test_identity_failures.py). For a customer that requires organization sign-in for staff (DEV-614) there was no password fallback, so Zoiko support can now open the staff password form for that one customer for at most four hours, with a written reason, while the provider is down: the password must still be right, two-step sign-in still applies, patients are untouched, it ends by itself or when support ends it, it is written to the customer's own audit chain and the platform's, and one safety-impact platform incident opens (test_sso_outage.py, browser robot 105, DEV-761). There is still no urgent-care mode for a person who has no password at all."
  },
  {
   "source": "GHE-06",

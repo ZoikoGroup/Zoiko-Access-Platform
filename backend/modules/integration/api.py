@@ -18,6 +18,7 @@ from .fhir import (
 from .hl7 import ACK_MEDIA_TYPE as HL7_ACK_MEDIA_TYPE
 from .hl7 import ack as hl7_ack
 from .hl7 import commit_code as hl7_commit_code
+from .imaging import list_studies as list_imaging_evidence
 from .inbound import (
     create_client,
     hold_workflow_message,
@@ -36,7 +37,12 @@ from .inbound import (
 from .jobs_retry import retry_all_tenants
 from .models import FhirQuarantineState
 from .notices import list_notices as list_partner_notices
+from .oauth import approve as approve_oauth
+from .oauth import describe as describe_oauth
+from .oauth import exchange as exchange_oauth
+from .oauth import set_redirects as set_client_redirects
 from .offboarding import offboard
+from .order_reads import read_order as read_order_status  # DEV-778
 from .public_keys import ApiCaller
 from .public_keys import authenticate as authenticate_api_key
 from .public_keys import require_scope as require_api_scope
@@ -68,11 +74,13 @@ __all__ = [
     "partner_slo",
     "subprocessors",
     "ApiCaller", "authenticate_api_key", "require_api_scope",          # DEV-393
+    "read_order_status",                                                 # DEV-778
     "ask_egress", "decide_egress", "egress_mode", "egress_permits",     # DEV-384
     "retry_all_tenants",
     "retry_code_held",
     "retry_quarantined",
     "FhirQuarantineState",
+    "approve_oauth", "describe_oauth", "exchange_oauth", "set_client_redirects",
     "create_client",
     "create_endpoint",
     "deliver_all_tenants",
@@ -85,6 +93,7 @@ __all__ = [
     "support_attempts",
     "list_endpoints",
     "list_events",
+    "list_imaging_evidence",
     "list_partner_notices",
     "list_quarantined",
     "pending_for_platform",

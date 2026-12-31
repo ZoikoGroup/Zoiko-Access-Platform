@@ -9,6 +9,9 @@ export interface TenantRow {
   status: string;
   self_registration: boolean;
   country?: string;
+  /** AT-38 (DEV-761) */
+  staff_sso_required?: boolean;
+  sso_outage_until?: string;
   capabilities?: { on: string[]; off: string[] };
   created_at: string;
   counts: { patients: number; organizations: number; staff: number; roles_in_force: number; care_links: number };
@@ -27,6 +30,8 @@ export interface Overview {
   pack_gating?: string;
   outbox: { pending: number; quarantined: number; oldest_pending_seconds: number | null };
   mail: { queued: number; failed: number; failed_attempts_24h?: number; rejected?: number; accepted_attempts_24h?: number };
+  /** Whether this process cannot load its field key (B-10, DEV-759). */
+  key_service?: { down: boolean; down_seconds: number | null; grace_seconds: number; incident_open: boolean };
   tenants: TenantRow[];
   /** What the platform team itself has open: counts only (titles are on the Incidents page). */
   work: {

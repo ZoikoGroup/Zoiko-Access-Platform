@@ -37,7 +37,7 @@ us-east-1 holds only what AWS requires to be there: the CloudFront certificate a
 2. **Check, then create.** In `deploy/aws`, run `terraform init`, `terraform validate` and `terraform plan -out plan`. Have the plan reviewed by a second engineer, and name them in the release note. Then run `terraform apply plan`.
 
    The web tasks will not start yet. That is expected: there is no image (step 3) and no field key (step 5).
-3. **Build and push the image** from `backend/`, tagged with the same value as `image_tag`:
+3. **Build and push the image** from `backend/`, tagged with the same value as `image_tag`. ECS starts tasks from the digest, so put what `docker push` printed (`sha256:...`) into `image_digest`; a tag is refused at `terraform plan`:
 
    ```
    aws ecr get-login-password --region eu-west-2 | docker login --username AWS --password-stdin <image_repository>
@@ -45,14 +45,18 @@ us-east-1 holds only what AWS requires to be there: the CloudFront certificate a
    docker push <image_repository>:<image_tag>
    ```
 
-   **Then run the release gate** on what you are about to deploy (DEV-633). Take the digest `docker push` printed (`sha256:...`), download the `sbom` and `image-sbom` artifacts of the CI run for the same commit, and run, from the repository root:
+   **Then sign what you are releasing and run the release gate** (DEV-633, DEV-747). Take the digest `docker push` printed (`sha256:...`) and download the `sbom` and `image-sbom` artifacts of the CI run for the same commit. Sign them together with the release key (`python scripts/attest_release.py --generate-key` makes a pair once: the private half stays in the secret store of whoever releases, the public half goes to the gate):
 
    ```
+   ZOIKO_RELEASE_SIGNING_KEY=<private key> python scripts/attest_release.py --sbom sbom \
+     --image-sbom image-sbom/image.cdx.json --image <image_repository>@sha256:<digest> --out attestation.json
    python scripts/release_gate.py --sbom sbom --image-sbom image-sbom/image.cdx.json \
-     --image <image_repository>@sha256:<digest> --registry <registry host> --require-credentials
+     --image <image_repository>@sha256:<digest> --registry <registry host> --require-credentials \
+     --attestation attestation.json --release-public-key <public key> \
+     --drift-report drift-report.json --canary canary.json
    ```
 
-   It stops the release if a part has no software bill of materials, if the image is named by a tag or comes from another registry, or if a deploy credential in `deploy/deploy_credentials.json` has run out. Record the credential you deploy with there (its name, owner and last day, never the secret) before the first release. Deploy the digest, not the tag. If it fails, see `docs/runbooks/10-release-gate-failed.md`.
+   It stops the release if a part has no software bill of materials, if the signed attestation is missing, not signed by our release key, for another image, or a bill changed after it was signed, if the image is named by a tag or comes from another registry, if the latest drift check (the `drift-report` artifact of the weekly `drift` workflow, at most 8 days old) is missing, found a difference or could not run (**held** until the infrastructure is reconciled and checked again, B-09), if the canary report (`canary.json`: `safety_violations`, `peak_requests_per_second`, `p95_ms`, `error_rate`, `cpu_percent`) shows any safety sentinel violation (**halt**, even when load and errors look healthy, F-01) or goes past `deploy/capacity_envelope.json` (**pause** for a capacity look, F-09), or if a deploy credential in `deploy/deploy_credentials.json` has run out. The envelope's numbers are a starting guess: set them from your own load test. Record the credential you deploy with there (its name, owner and last day, never the secret) before the first release. Deploy the digest, not the tag. If it fails, see `docs/runbooks/10-release-gate-failed.md`.
 
    CI already runs the infrastructure policy (`scripts/check_iac.py`), scans and builds the image, and checks the bills of materials on every push. The `drift` workflow plans weekly against the real account and fails when it differs from these files; it needs `AWS_DRIFT_ROLE_ARN` (a read-only role) set in the repository's variables and the state in S3.
 4. **Create the application login.** The app connects as `zoiko_app`. That login must not own the tables and must not bypass row-level security (DEV-083).
@@ -105,7 +109,7 @@ us-east-1 holds only what AWS requires to be there: the CloudFront certificate a
 ## Every later release
 
 1. Build and push the image with a new tag.
-2. Set `image_tag` and `build` to it, then run `terraform plan` and `terraform apply`. ECS rolls the services one at a time, and the circuit breaker rolls back a release that does not become healthy.
+2. Set `image_tag`, `image_digest` (what `docker push` printed) and `build`, then run `terraform plan` and `terraform apply`. ECS rolls the services one at a time, and the circuit breaker rolls back a release that does not become healthy.
 3. Run the migration task before the new web tasks take traffic. Migrations only ever add (DEV-212), so the old version keeps working during the roll.
 4. Release signing (DEV-397) still applies: the deploy step refuses anything not signed by the CTO and the clinical safety lead.
 

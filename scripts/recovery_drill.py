@@ -42,7 +42,7 @@ from modules.trust import api as trust
 from modules.readiness.api import restore_check
 
 out = {"database": connection.settings_dict["NAME"], "chains": [], "skipped": 0,
-       "names_readable": 0, "names_stored": 0, "keys_in_use": {}, "queues": {},
+       "names_readable": 0, "names_stored": 0, "keys_in_use": {}, "queues": {}, "permissions": {},
        "workflows_disagreeing": 0, "evidence_failing": 0}
 with connection.cursor() as c:
     c.execute("select distinct tenant_id from evidence_auditevent")
@@ -58,11 +58,13 @@ for tenant in tenants:
             for key_id, n in restore_check.key_ids_in_use().items():
                 out["keys_in_use"][key_id] = out["keys_in_use"].get(key_id, 0) + n
             out["queues"][str(tenant)] = restore_check.queue_state()
+            out["permissions"][str(tenant)] = restore_check.permission_state()
             out["workflows_disagreeing"] += restore_check.workflows_disagreeing()
             out["evidence_failing"] += restore_check.evidence_failing()
     except Exception as error:
         out["skipped"] += 1
 out["keys_missing"] = restore_check.missing_keys(out["keys_in_use"])
+out["policy_fingerprint"] = restore_check.policy_fingerprint()
 # D-07 (DEV-466): what retention had anonymised must not come back with the restore.
 from modules.retention.api import reapply_all_tenants
 out["retention_reapplied"] = reapply_all_tenants()
@@ -78,13 +80,16 @@ from foundation.cell_context import CellContext, tenant_transaction
 from modules.readiness.api import restore_check
 
 out = {}
+permissions = {}
 with connection.cursor() as c:
     c.execute("select distinct tenant_id from evidence_auditevent")
     tenants = [r[0] for r in c.fetchall()]
 for tenant in tenants:
     with tenant_transaction(CellContext(settings.ZOIKO_CELL_ID, tenant)):
         out[str(tenant)] = restore_check.queue_state()
-print("QUEUES " + json.dumps(out))
+        permissions[str(tenant)] = restore_check.permission_state()
+print("QUEUES " + json.dumps({"queues": out, "permissions": permissions,
+                              "policy": restore_check.policy_fingerprint()}))
 '''
 
 
@@ -101,6 +106,20 @@ def live_queues():
 def sh(args, input_text=None):
     done = subprocess.run(args, capture_output=True, text=True, input=input_text)
     return done.returncode, done.stdout, done.stderr
+
+
+def permission_regressions(live, restored):
+    """The same words as modules/readiness/restore_check.permission_regressions (AT-32, DEV-756)."""
+    found = []
+    if restored.get("grants_withdrawn", 0) < live.get("grants_withdrawn", 0):
+        found.append(f"{live['grants_withdrawn'] - restored.get('grants_withdrawn', 0)} role grant(s) "
+                     "withdrawn on the live system are in force again")
+    if restored.get("logins_stopped", 0) < live.get("logins_stopped", 0):
+        found.append(f"{live['logins_stopped'] - restored.get('logins_stopped', 0)} suspended or closed "
+                     "login(s) are active again")
+    if restored.get("grants_in_force", 0) > live.get("grants_in_force", 0):
+        found.append("the restored copy holds more role grants in force than the live system")
+    return found
 
 
 def restore_check_differences(at_backup, restored):
@@ -133,7 +152,10 @@ def run() -> int:
     timings: dict[str, float] = {}
 
     before = counts('"$POSTGRES_DB"')
-    queues_before = live_queues()
+    live_before = live_queues()
+    queues_before = live_before["queues"]
+    live_permissions = live_before["permissions"]
+    live_policy = live_before["policy"]
 
     t = time.time()
     code, _, err = in_db(f'pg_dump -Fc -U "$POSTGRES_USER" "$POSTGRES_DB" -f {DUMP}')
@@ -144,7 +166,7 @@ def run() -> int:
     size_bytes = int(size_out.strip() or 0)
 
     after = counts('"$POSTGRES_DB"')
-    queues_after = live_queues()
+    queues_after = live_queues()["queues"]
     stable = before == after
     checks.append(("The live database did not change while the backup ran", stable,
                    "" if stable else "it changed: run the drill again when nothing is happening"))
@@ -196,6 +218,17 @@ def run() -> int:
     checks.append(((f"The work still to do came back exactly as it was ({waiting} unsent or open "
                     f"items across {len(queues_before)} customers)"), bool(verify) and not queue_problems,
                    "; ".join(queue_problems[:5])))
+    permission_problems = []
+    restored_permissions = verify.get("permissions", {})
+    for tenant in sorted(set(live_permissions) | set(restored_permissions)):
+        for problem in permission_regressions(live_permissions.get(tenant, {}),
+                                              restored_permissions.get(tenant, {})):
+            permission_problems.append(f"customer {tenant[:8]}: {problem}")
+    if live_policy != verify.get("policy_fingerprint"):
+        permission_problems.append("the access rules or signed country packs differ from the live system")
+    checks.append(("The restored copy brought back no permission the live system had withdrawn, and "
+                   "replays the same access rules and signed packs (AT-32)",
+                   bool(verify) and not permission_problems, "; ".join(permission_problems[:5])))
     disagreeing = verify.get("workflows_disagreeing", 0)
     checks.append(("No live workflow in the restored copy disagrees with its stored history (C-09)",
                    bool(verify) and disagreeing == 0,

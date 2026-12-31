@@ -400,12 +400,32 @@ def redrive(
 
 
 # ------------------------------------------------------------------ queueing events
+UPDATE_REQUEST = "partner_workflow.update_requested.v1"
+REQUEST_CODES = "https://zoiko.example/fhir/CodeSystem/partner-request"
+WORKFLOW_IDS = "https://zoiko.example/fhir/NamingSystem/workflow"
+
+
+def update_request_resource(event: PublishedEvent) -> dict[str, Any]:
+    """GHE-16 TC57 (DEV-769): Zoiko's own ask of a partner, as a FHIR CommunicationRequest. It
+    names the workflow by reference and holds nothing about a person: no subject, no text."""
+    return {
+        "resourceType": "CommunicationRequest", "id": str(event.payload.get("request_ref", "")),
+        "status": "active",
+        "category": [{"coding": [{"system": REQUEST_CODES, "code": "update-requested"}]}],
+        "authoredOn": event.occurred_at.isoformat(),
+        "about": [{"identifier": {"system": WORKFLOW_IDS,
+                                  "value": str(event.payload.get("instance_ref", ""))}}],
+    }
+
+
 def _body_of(event: PublishedEvent) -> str:
+    data = (update_request_resource(event) if event.event_type == UPDATE_REQUEST
+            else event.payload)
     return json.dumps({
         "id": str(event.event_id), "type": event.event_type,
         "occurred_at": event.occurred_at.isoformat(),
         "aggregate": {"type": event.aggregate_type, "ref": event.aggregate_ref},
-        "data": event.payload,
+        "data": data,
     }, separators=(",", ":"), sort_keys=True)
 
 

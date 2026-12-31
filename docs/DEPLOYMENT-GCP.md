@@ -30,9 +30,9 @@ failing on network time-outs here (backlog A7).
 
 1. **Account and project.** Create the project and turn billing on (a person with authority).
 2. **Fill in the values.** Copy `deploy/gcp/terraform.tfvars.example` to `terraform.tfvars` and fill it in. Git ignores that file. No secrets go in it.
-3. **Check, then create.** In `deploy/gcp`: `terraform init`, `terraform validate`, `terraform plan`. Have the plan reviewed, then run `terraform apply`. The first apply creates the registry, so the web service will fail until an image is pushed. That is expected: push the image in step 4, then apply again.
+3. **Check, then create.** In `deploy/gcp`: `terraform init`, `terraform validate`, `terraform plan`. Have the plan reviewed, then run `terraform apply`. The first apply creates the registry, so the web service will fail until an image is pushed. That is expected: push the image in step 4, then apply again. `image` must be named by its digest (`.../backend@sha256:...`), which `terraform validate` and `plan` enforce; until the first push, use the all-zero example digest.
 4. **Build and push the image** from `backend/`:
-   `docker build -f Dockerfile.production -t <image_repository>/backend:<build> .`, then `docker push`.
+   `docker build -f Dockerfile.production -t <image_repository>/backend:<build> .`, then `docker push`. Put the digest it prints (`sha256:...`) after `@` in `image`; a tag is refused.
 5. **Create the application login.** The app connects as `zoiko_app`, which must not own the tables and must not bypass row-level security. On Cloud SQL, connect as `zoiko_owner` (password in Secret Manager) and run `deploy/create_db_roles.sql`, using the `db-app-password` secret as the app password. On Cloud SQL the "superuser" rules differ from a plain server, so check afterwards that `zoiko_app` has `rolbypassrls = false` and owns nothing. The app refuses to start otherwise (DEV-083).
 6. **Migrate.** Run `gcloud run jobs execute zoiko-uk-01-migrate --region europe-west2 --wait`.
 7. **Check the deployment settings.** Run `python manage.py check --deploy` in the image with the production values. It refuses development settings, placeholder secrets, local mail servers and `DEV-` cell ids (DEV-088).

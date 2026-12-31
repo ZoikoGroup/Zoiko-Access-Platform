@@ -21,7 +21,36 @@ PATTERNS = ("scripts/seed_*.py", "scripts/set_demo_passwords.py", "scripts/dev_l
             "frontend/e2e/*.json", "deploy/**/*.example")
 
 
+def check_copies(args: list[str]) -> int:
+    """`--copy FILE... [--quarantine DIR]`: a data copy headed for staging. A copy with a finding,
+    or one that cannot be read as text, is moved into the quarantine folder and the exit is 1."""
+    quarantine_dir = Path("quarantine")
+    files: list[Path] = []
+    it = iter(args)
+    for a in it:
+        if a == "--quarantine":
+            quarantine_dir = Path(next(it, "quarantine"))
+        else:
+            files.append(Path(a))
+    if not files:
+        print("give at least one file after --copy")
+        return 2
+    bad = 0
+    for path in files:
+        verdict = synthetic_data.scan_copy(path)
+        if verdict.clean:
+            print(f"{path.name}: clean")
+            continue
+        bad += 1
+        where = synthetic_data.quarantine(verdict, quarantine_dir)
+        print(f"{path.name}: refused ({len(verdict.found)} finding(s)"
+              f"{'; ' + verdict.unreadable if verdict.unreadable else ''}), moved to {where}")
+    return 1 if bad else 0
+
+
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == "--copy":
+        return check_copies(sys.argv[2:])
     files = sorted({p for pattern in PATTERNS for p in ROOT.glob(pattern)
                     if "node_modules" not in p.parts})
     count = 0

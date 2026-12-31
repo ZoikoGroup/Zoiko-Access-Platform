@@ -15,6 +15,7 @@ function concerns(d: OverviewData): Concern[] {
     if (tn.audit.failed_logins >= 5) out.push({ kind: "warn", text: t("plat.overview.nameFailedLoginsFailed", { name: tn.name, failed_logins: tn.audit.failed_logins }) });
   }
   const w = d.work;
+  if (d.key_service?.down) out.push({ kind: "bad", text: t("plat.overview.keysDown", { minutes: Math.max(1, Math.round((d.key_service.down_seconds ?? 0) / 60)), events: d.outbox.pending, emails: d.mail.queued }), go: "incidents" });
   if (w.high_incidents > 0) out.push({ kind: "bad", text: t(w.high_incidents === 1 ? "plat.overview.highIncidentsOne" : "plat.overview.highIncidentsMany", { count: w.high_incidents }), go: "incidents" });
   if (w.open_incidents > w.high_incidents) out.push({ kind: "warn", text: t((w.open_incidents - w.high_incidents) === 1 ? "plat.overview.otherIncidentsOne" : "plat.overview.otherIncidentsMany", { count: (w.open_incidents - w.high_incidents) }), go: "incidents" });
   if (w.suspensions_waiting > 0) out.push({ kind: "warn", text: t(w.suspensions_waiting === 1 ? "plat.overview.suspensionsOne" : "plat.overview.suspensionsMany", { count: w.suspensions_waiting }), go: "settings" });

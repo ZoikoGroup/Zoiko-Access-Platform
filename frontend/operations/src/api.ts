@@ -444,6 +444,9 @@ export const startWorkflow = (body: {
 }) => post("staff/workflows", body);
 export const workflowStep = (id: string, step: "advance" | "resume" | "overlay" | "reassign", body: Record<string, unknown>) =>
   post(`staff/workflows/${encodeURIComponent(id)}/${step}`, body);
+/** Ask every partner that worked on this workflow for an update (by reference only; once an hour each). */
+export const askPartnersForUpdate = (id: string) =>
+  post<{ asked: number; already_asked: number }>(`staff/workflows/${encodeURIComponent(id)}/ask-partner`, {});
 
 /** One request to a payment provider to pay one of the clinic's invoices. */
 export interface PaymentAttempt {
@@ -583,6 +586,16 @@ export const partnerStep = async (id: string, step: "suspend" | "resume" | "revo
 /** DEV-826: name the partner an existing results sender speaks for (changeable, never cleared). */
 export const setPartnerSource = async (id: string, speaks_for: string) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/speaks-for`, { speaks_for })).client;
+/** T-09 (DEV-765): where a partner app may be sent back to after a person agrees (exact addresses). */
+export const setPartnerRedirects = async (id: string, redirect_uris: string[]) =>
+  (await post<{ client: { public_id: string; redirect_uris: string[] } }>(`staff/integrations/partners/${encodeURIComponent(id)}/redirects`, { redirect_uris })).client;
+export interface OAuthApp { label: string; environment: string; scopes: string[]; redirect_uris: string[] }
+/** What the consent screen shows; nothing is granted by asking. */
+export const getOAuthApp = async (clientId: string, scope: string) =>
+  (await v1<{ app: OAuthApp }>(`staff/oauth/authorize?${new URLSearchParams({ client_id: clientId, ...(scope ? { scope } : {}) }).toString()}`)).app;
+/** A person who manages partners agrees; the answer is where to send the browser, with the code. */
+export const approveOAuth = (body: { client_id: string; redirect_uri: string; code_challenge: string; code_challenge_method: string; scope: string; state: string }) =>
+  post<{ redirect_to: string; scopes: string[] }>("staff/oauth/authorize", body);
 export const setPartnerAuthority = async (id: string, authority: string) =>
   (await post<{ client: PartnerClient }>(`staff/integrations/partners/${encodeURIComponent(id)}/patient-authority`, { authority })).client;
 export interface CriticalCover {
@@ -1016,6 +1029,14 @@ export interface PartnerNotice {
 export const listPartnerNotices = async () =>
   (await v1<{ items: PartnerNotice[] }>("staff/fhir/partner-notices")).items;
 
+/** GHE-13 T-28: imaging studies a partner filed by identity, which passed Zoiko's checks. */
+export interface ImagingEvidence {
+  id: string; request: string; study_uid: string; version: number; series: number;
+  state: "current" | "superseded"; partner: string; received_at: string;
+}
+export const listImagingEvidence = async () =>
+  (await v1<{ items: ImagingEvidence[] }>("staff/fhir/imaging")).items;
+
 /** GHE-06 AT40 (DEV-452): what Zoiko told this clinic about an incident that affects it. */
 export interface IncidentNotice {
   public_id: string; title: string; severity: string; message: string; sent_at: string;
@@ -1081,6 +1102,8 @@ export const setTwoStepRule = (required: boolean) => post<TwoStepRule>("staff/tw
 export interface SsoRule {
   required: boolean; enforced: boolean; providers_offered: number; mine_linked: boolean;
   staff_without_sso: number; can_set: boolean;
+  /** AT-38 (DEV-761): until when support has opened the password form because the provider is down; empty = not open. */
+  outage_until?: string;
   /** DEV-674 (GHE-06 AT-06): staff organization sign-ins must come from these domains; empty = any. */
   domains?: string[];
 }

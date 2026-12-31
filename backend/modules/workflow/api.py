@@ -8,6 +8,7 @@ from .history import item_history
 from .services import (
     MAX_CLOSED_DAYS,
     claim,
+    handoffs_waiting_count,
     list_closed,
     list_items,
     open_count,
@@ -22,5 +23,6 @@ __all__ = [
     "MAX_CLOSED_DAYS", "claim", "item_history", "list_closed", "list_items",
     "partner_told", "register_subscribers", "release",
     "release_all_held_by",                                    # TC11, DEV-436
+    "handoffs_waiting_count",                                 # WF-T58, DEV-748
     "open_count",                                             # D-09, DEV-478
 ]

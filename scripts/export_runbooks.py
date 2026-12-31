@@ -18,6 +18,10 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "backend"))
+
+from foundation import offline_copies  # noqa: E402
+
 RUNBOOKS = ROOT / "docs" / "runbooks"
 LISTED = re.compile(r"\]\((\d\d-[a-z0-9-]+\.md)\)")
 
@@ -37,9 +41,11 @@ def build(contacts: Path | None = None, *, runbooks: Path = RUNBOOKS, made: str 
     that is not there."""
     readme = (runbooks / "README.md").read_text(encoding="utf-8")
     names = list(dict.fromkeys(LISTED.findall(readme)))
+    fingerprint = offline_copies.runbook_fingerprint(runbooks)
     parts = [f"ZOIKO RUNBOOKS, OFFLINE COPY\nMade {at or dt.date.today()} from commit "
-             f"{made or commit()}.\nPrint it or keep it on your own machine; make a new one after "
-             f"any change.\n"]
+             f"{made or commit()}.\nRunbook fingerprint: {fingerprint} (record it in "
+             f"deploy/runbook_copies.json when you confirm you hold this copy).\n"
+             f"Print it or keep it on your own machine; make a new one after any change.\n"]
     if contacts is not None:
         parts.append("ON-CALL CONTACTS (kept outside the repository)\n"
                      + contacts.read_text(encoding="utf-8").strip() + "\n")

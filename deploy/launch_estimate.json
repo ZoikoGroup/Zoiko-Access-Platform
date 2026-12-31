@@ -1,0 +1,16 @@
+{
+  "approved_by": "",
+  "approved_on": "",
+  "peak_requests_per_second": 10,
+  "burst_factor": 5,
+  "min_essential_success": 0.99,
+  "essential": [
+    {"name": "liveness", "method": "GET", "path": "/healthz", "expect": [200]},
+    {"name": "readiness", "method": "GET", "path": "/readyz", "expect": [200]},
+    {"name": "unsigned callers refused", "method": "GET", "path": "/api/v1/me", "expect": [401]}
+  ],
+  "degradable": [
+    {"name": "sign-in", "method": "POST", "path": "/api/v1/auth/login",
+     "body": {"organization": "burst-check", "login": "nobody", "password": "not-a-password"}}
+  ]
+}

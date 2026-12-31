@@ -158,7 +158,7 @@ def staff_sso_rule(request: HttpRequest, auth: trust.Authenticated) -> HttpRespo
         "required": st["required"], "enforced": st["enforced"],
         "providers_offered": st["providers_offered"], "mine_linked": st["mine_linked"],
         "staff_without_sso": st["staff_without_sso"], "domains": st["domains"],
-        "can_set": "R13" in auth.roles})
+        "outage_until": st["outage_until"], "can_set": "R13" in auth.roles})
 
 
 @endpoint("POST")

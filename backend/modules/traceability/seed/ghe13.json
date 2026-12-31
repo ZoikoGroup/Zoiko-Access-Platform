@@ -68,8 +68,8 @@
   "req_id": "T-09",
   "group": "Authentication and authorization",
   "title": "Interactive OAuth flow enforces PKCE and exact registered redirect URI.",
-  "status": "partly",
-  "evidence": "Single sign-on uses PKCE and a one-time state when Zoiko signs people in through an outside provider (test_sso.py). Zoiko offers no interactive OAuth flow of its own."
+  "status": "met",
+  "evidence": "Single sign-on uses PKCE and a one-time state when Zoiko signs people in through an outside provider (test_sso.py). Zoiko now offers its own interactive OAuth flow for partner apps (DEV-765, test_oauth_partner.py): authorization-code with PKCE S256 only (a plain challenge is refused), a clinic manager approves in the operations app, the redirect address must match one registered for the app exactly (https only, no wildcard), the single-use code lasts 60 seconds, and a code used twice revokes the token it made. The token lasts one hour and carries only the agreed scopes."
  },
  {
   "source": "GHE-13",
@@ -84,8 +84,8 @@
   "req_id": "T-11",
   "group": "Authentication and authorization",
   "title": "Partner whose read scope exists but lacks relationship/purpose cannot fetch patient resources.",
-  "status": "partly",
-  "evidence": "The public API holds no patient data and no scope opens any (only events:send and catalog:read exist). A key holding every scope fetches nothing about a patient, no such scope can be requested, and a new scope or route that reads patient data fails test_partner_patient_reads.py until it carries a relationship and purpose check. There is no check to fail today because there is nothing to read."
+  "status": "met",
+  "evidence": "The one patient-related read, the status of an order (scope orders:read), shows no patient detail and works only for a partner the order was sent to, while it is open and the patient agrees to share with that partner, with the purpose stated; every other failure is the same 404 and is audited (test_order_reads.py, DEV-778). Any other scope or route that reads patient data, and any patient-record read by a key holding every scope, fails test_partner_patient_reads.py."
  },
  {
   "source": "GHE-13",
@@ -124,8 +124,8 @@
   "req_id": "T-16",
   "group": "Authentication and authorization",
   "title": "Cross-border API request is denied without explicit GHE-04/05 transfer authority.",
-  "status": "partly",
-  "evidence": "No outgoing destination outside the allowed countries (test_residency.py). There is no cross-border transfer authority to record, because no transfer is allowed."
+  "status": "met",
+  "evidence": "An outgoing address in a country patient data may not normally go to is approved only over an open transfer corridor (both countries approved, platform/transfers), and is checked again before every send, so ending the corridor stops the next send; refused sends are audited (test_transfer_corridors.py, test_egress.py, test_residency.py). Corridors cover partner messages only so far; other flows still stay in the allowed countries."
  },
  {
   "source": "GHE-13",
@@ -220,8 +220,8 @@
   "req_id": "T-28",
   "group": "Healthcare interoperability",
   "title": "DICOM UIDs, study identity and version are verified before viewing or forwarding imaging evidence.",
-  "status": "not_built",
-  "evidence": "No imaging."
+  "status": "partly",
+  "evidence": "A partner can file a FHIR ImagingStudy by identity only (study UID, version, series UIDs, the order and patient); no image or description is accepted. Zoiko checks UID format, that one study belongs to one order, a series never moves between studies, a new version is newer and keeps every series, and a filed version is never overwritten. Failures are held in the FHIR quarantine with a reason. Verified studies are listed for staff. Not built: viewing or forwarding images."
  },
  {
   "source": "GHE-13",
@@ -292,8 +292,8 @@
   "req_id": "T-37",
   "group": "Idempotency and consistency",
   "title": "Out-of-order old event never regresses source version or overrides clinical correction.",
-  "status": "partly",
-  "evidence": "test_orchestration.py: a late event cannot move a workflow backwards. There are no source versions or corrections."
+  "status": "met",
+  "evidence": "test_orchestration.py: a late event cannot move a workflow backwards. A partner's workflow message may also carry a source version that only goes up in its own system: the workflow keeps the newest one used, a message naming an older or the same version is held with the reason and changes nothing, and once versions are named a message without one is held too (test_source_versions.py, DEV-746). A person's clinical correction is never undone: a partner can only move a workflow forward one state, never into a review, handoff or closing. Staff see the held message and why on the Integrations page."
  },
  {
   "source": "GHE-13",
@@ -364,8 +364,8 @@
   "req_id": "T-46",
   "group": "Sandbox and certification",
   "title": "Failed privacy/DPIA/country pack check blocks production enablement.",
-  "status": "partly",
-  "evidence": "A real partner's booking system can be switched on for a clinic only while a signed, current, unsuspended country pack for the customer's country allows partner bookings, and only once the partner's interface is live: it goes sandbox, certified, live with three different people, and a clinic cannot use one that is not live even with a pack (test_partner_pack_gate.py, DEV-224, DEV-229; test_connector_certification.py, DEV-230). A pack is signed only with legal, privacy (DPIA) and security evidence recorded. When the pack lapses later, the partner is no longer asked and staff confirm by hand. Other kinds of partner (a laboratory or pharmacy) are held back by their go-live checklist (test_partner_checklist.py), not by the country pack."
+  "status": "met",
+  "evidence": "A real partner's booking system can be switched on for a clinic only while a signed, current, unsuspended country pack for the customer's country allows partner bookings, and only once the partner's interface is live: it goes sandbox, certified, live with three different people, and a clinic cannot use one that is not live even with a pack (test_partner_pack_gate.py, DEV-224, DEV-229; test_connector_certification.py, DEV-230). A pack is signed only with legal, privacy (DPIA) and security evidence recorded. When the pack lapses later, the partner is no longer asked and staff confirm by hand. Other kinds of partner (a laboratory or pharmacy) are held back by their go-live checklist (test_partner_checklist.py), not by the country pack. A live partner now also cannot get its secret until its own privacy impact assessment (DPIA) is recorded as reviewed, naming it (DEV-770, test_partner_checklist.py); a sandbox key, which sees only synthetic data, needs none."
  },
  {
   "source": "GHE-13",
@@ -397,7 +397,7 @@
   "group": "Observability, incident and offboarding",
   "title": "Global logs, support tickets and metric labels reveal no patient identifiers or clinical data.",
   "status": "partly",
-  "evidence": "test_metrics.py: metric labels are route patterns only. Logs record error type and place, never messages. Support tickets do not exist."
+  "evidence": "Metric labels are route patterns only (test_metrics.py), logs have secrets and clinical values replaced (test_log_redaction.py), and anything leaving as telemetry passes a filter that refuses identifiers, emails, phone numbers, NHS numbers, secrets and free text (test_telemetry_export.py). Support tickets do not exist, so that part cannot be tested."
  },
  {
   "source": "GHE-13",
@@ -412,8 +412,8 @@
   "req_id": "T-52",
   "group": "Observability, incident and offboarding",
   "title": "Spoofed source or forged source-review attestation is rejected and alerted.",
-  "status": "partly",
-  "evidence": "A forged or unknown signature is refused (test_partner_events.py). Five wrong signatures for one real key within a minute also open one platform incident that names the key and holds no message; a key that does not exist counts for nothing, so guessing cannot flood the log (test_partner_forgery.py, DEV-599). A forged source-review attestation is not modelled."
+  "status": "met",
+  "evidence": "A forged or unknown signature is refused (test_partner_events.py). Five wrong signatures for one real key within a minute also open one platform incident that names the key and holds no message; a key that does not exist counts for nothing, so guessing cannot flood the log (test_forged_signatures.py, DEV-599). A clinical review attestation is signed by Zoiko with a key kept outside the database; a caller cannot send a signature, and a review step without a valid one freezes the workflow and raises the safety incident (test_review_signature.py, test_workflow_integrity.py, DEV-821)."
  },
  {
   "source": "GHE-13",
@@ -509,6 +509,6 @@
   "group": "Clinical safety and user-facing claims",
   "title": "Final production evidence includes independent partner test proof, security signoff and clinical safety signoff when applicable.",
   "status": "partly",
-  "evidence": "Security and clinical sign-offs are recorded before go-live (test_readiness.py, test_partner_checklist.py, DEV-397, DEV-401). There is no independent partner proof."
+  "evidence": "Security and clinical sign-offs are recorded before go-live (test_readiness.py, test_partner_checklist.py, DEV-397, DEV-401). The independent partner proof is a recorded statement only. A live partner now also needs independent test proof: a sixth check naming the test report, recorded by a different Zoiko person from the one who recorded the sandbox test, in either order (DEV-766, test_partner_checklist.py). It is still a person's statement: Zoiko cannot verify the report itself."
  }
 ]

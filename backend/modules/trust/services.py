@@ -13,6 +13,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q, QuerySet
 
+from foundation import control_plane
 from foundation.cell_context import (
     CellContext,
     build_context,
@@ -157,6 +158,7 @@ def assign_role(
     clock: Clock | None = None,
 ) -> RoleAssignment:
     """Let an actor hold a role at an organization. This grants no access by itself."""
+    control_plane.refuse_if_lost("role_grant")
     now = utc_now(clock)
     if effective_until is not None:
         if _aware(effective_until, "effective_until") <= now:
@@ -300,6 +302,8 @@ def list_tenants() -> list[dict[str, str]]:
     return [
         {"public_id": t.public_id, "name": t.name, "type": t.type, "status": t.status,
          "self_registration": str(t.self_registration).lower(), "country": t.country,
+         "staff_sso_required": str(t.staff_sso_required).lower(),
+         "sso_outage_until": t.sso_outage_until.isoformat() if t.sso_outage_until else "",
          "created_at": t.created_at.isoformat()}
         for t in rows
     ]

@@ -7152,3 +7152,286 @@ These entries were written on the maruthi branch while main used the same number
 - **Needs attention:** one migration (`evidence/0007`, a new table). Nothing is marked until the check is run.
 - **Matrix:** ghe18 D-06 moves from partly to met.
 - **Checked:** `test_evidence_hashes.py` (4) with the clinical-note, claim and workflow-integrity suites.
+
+### DEV-746: a late partner update never undoes a newer one (T-37)
+
+- **What was found:** a workflow could not be moved backwards by a late partner message, but messages carried no source version, so a stale update that happened to name the next state was used.
+- **What:** a partner's workflow message (progress or outcome unknown) may carry `source_version`, a whole number from 1 that only goes up in the partner's own system. The workflow keeps the newest one it has used. A message naming an older or the same version is held (`workflow_source_old`) and changes nothing; once a workflow has a version, a message with none is held too (`workflow_source_missing`); a version that is not a whole number from 1 to 2147483647 is held as unreadable. The Integrations page lists the held message with the reason in words.
+- **Choice made:** the version is per workflow, not per partner key, so two partners on one workflow share one ordering; a partner that never sends versions works exactly as before. A partner can only move a workflow forward one state and never into a review, handoff or closing, so a person's clinical correction cannot be overridden by any message, versioned or not. Held messages are not retried.
+- **Needs attention:** one migration (`orchestration/0007`, a new column with default 0).
+- **Matrix:** ghe13 T-37 moves from partly to met.
+- **Checked:** `test_source_versions.py` (12 cases) with the partner-workflow, orchestration, integrity and event-catalog suites; browser robot 96 (axe, 320 px).
+
+### DEV-747: a release needs a signed attestation tying the image to its bills of materials (B-03)
+
+- **What was found:** the release gate refused a release with a missing or empty bill of materials, but nothing signed the image or checked a signature, so a signed (or merely named) image released without its attestation was not detected.
+- **What:** `scripts/attest_release.py` signs (Ed25519) the image digest together with the SHA-256 of each bill of materials, with a release key kept outside the repository (`--generate-key` makes a pair). `scripts/release_gate.py` now requires that attestation whenever `--image` is given, with `--attestation` and the release public key (`--release-public-key` or `ZOIKO_RELEASE_PUBLIC_KEY`). It blocks the release when the attestation is missing, not signed by our key, for another image, edited, or a bill changed after signing. `docs/DEPLOYMENT-AWS.md` shows the two commands.
+- **Choice made:** signing happens at release time, by the person releasing, not in CI: the image digest only exists after the push and the private key should not sit in the build. The CI gate (no image yet) is unchanged. No screen: this is pipeline tooling.
+- **Matrix:** ghe18 B-03 moves from partly to met.
+- **Checked:** `test_pipeline_checks.py` (6 new cases, including the script run end to end).
+
+### DEV-748: a restore keeps running timers, open escalations and unanswered handoffs (WF-T58)
+
+- **What was found:** the drill compared queued mail and open work after a restore, but not the timers that chase a late partner or clinical step, the escalations nobody had taken, or care offered to a person who had not answered.
+- **What:** `restore_check.queue_state()` also counts `timers_running`, `escalations_open` and `handoffs_waiting`; the existing drill compares them at backup and after the restore and names any that differ. A test proves an overdue timer in a restored copy fires once on the next sweep.
+- **Choice made:** counts, not contents, matching the other queue checks, so nothing patient-related is read. No migration, no screen: it is part of the recovery drill. A real regional restore in the cloud is still to be rehearsed by the people running it.
+- **Matrix:** ghe12 WF-T58 moves from partly to met, with that limit written in its evidence.
+- **Checked:** `test_restore_timers.py` (4) with the restore-check suite.
+
+### DEV-749: a claim is made against the patient's policy on file
+
+- **What was found:** a claim carried a typed member id and an insurer name, with no link to the policy the patient had shared, so a claim could name a different insurer, an expired policy or one the patient never shared. A claim with a problem in its authorization also failed with a server error instead of a message.
+- **What:** staff may choose the patient's policy when sending a claim. It must be the patient's, active, with the same insurer as the payer, in force on the service date and shared with the clinic; the member id then comes from the policy (a typed one must match). If a patient has an in-force policy with that payer, a claim must name it; otherwise a typed member id is accepted and shown as "not checked". The claim records which policy it was made against. The authorization error now gives a field message.
+- **Choice made:** a typed member id stays allowed when the patient has no policy with that insurer, since many patients never use the app; it is marked unchecked, not refused.
+- **Needs attention:** one migration (`claim/0008`, a new column with default empty).
+- **Checked:** `test_claim_policy.py` (9) with the claims, coverage and capability-gate suites; browser robot 97 (axe, 320 px).
+
+### DEV-750: an accepted referral puts the patient on the waiting list
+
+- **What was found:** accepting a referral recorded the decision but left the patient to find and book a time on their own.
+- **What:** accepting a referral adds the patient to the receiving clinic's waiting list for that service (urgent referrals as urgent, reason clinical urgency), or keeps the entry already there. The referral and the entry point at each other; staff see "From an accepted referral" on the waiting list and a line on the referral.
+- **Choice made:** it joins even when free time exists, so the patient is offered the next time rather than being refused. Declining or asking for more information changes nothing.
+- **Needs attention:** two migrations (`waitlist/0005`, `referral/0003`, new columns with default empty).
+- **Checked:** `test_referral_booking.py` (5) with the referral and waiting-list suites; browser robot 99 (axe, 320 px).
+
+### DEV-751: moving patient data between two countries needs both countries' approval (AT-23)
+
+- **What was found:** nothing allowed patient data to leave the allowed countries, and there was no way for it to do so even when both countries agreed.
+- **What:** a transfer corridor (from country, to country, purpose) is asked for by support. It opens only when two different safety officers each approve one side, and neither is the person who asked. Either may end it with a reason; an ended corridor counts for nothing. Approving an outgoing address in a country outside the allowed list now succeeds only when the customer's own country has an open corridor to it for partner messages. A new "Data transfers between countries" page on the platform shows the corridors and which side has approved.
+- **Choice made:** safety officers stand in for each country's own regulator, as they do for country packs, until the real approvers are known (please confirm). A customer with no country set can never use a corridor. Only the outgoing-address check uses corridors so far; referrals and results sharing still stay in the allowed countries.
+- **Needs attention:** one migration (`jurisdiction/0008`, a new table).
+- **Matrix:** ghe04 AT-23 moves from not built to met.
+- **Checked:** `test_transfer_corridors.py` (10) with the egress, residency and pack suites; browser robot 98 (axe, 320 px).
+
+### DEV-752: the transfer corridor also governs a send to another country and support working from one (T-16, WF-T50, AT-29)
+
+- **What was found:** DEV-751 let two countries approve a corridor, but only the moment an outgoing address was approved looked at it, so ending a corridor changed nothing for an address already approved, and support could work from anywhere.
+- **What:** (1) An approved outgoing address now remembers the country its data is kept in. Before every send to a country patient data may not normally go to, the corridor is checked again: ending it stops the next send. (2) Support names the country it works from when asking for access (blank means the customer's own). From another country, asking and every look need an open "support access" corridor from the customer's country; ending the corridor stops the next look, the refusal is recorded on the customer's own log, and the customer sees where support works from.
+- **Choice made:** the country support works from is declared by the officer, not detected, because staff are not placed by country; the audit records the declaration. An address approved before this was recorded has no country and is unchanged (all were in allowed countries). A customer with no country recorded can only be served from its own country.
+- **Needs attention:** two migrations (`integration/0019` and `trust/0062`, new columns with default empty).
+- **Matrix:** ghe13 T-16, ghe12 WF-T50 and ghe06 AT-29 move from partly to met.
+- **Checked:** `test_support_corridor.py` (6) and two new send cases in `test_transfer_corridors.py`, with the egress, residency and support-access suites (71 passed); browser robot 100 (axe, 320 px).
+
+### DEV-753: a release is held on infrastructure drift, halted by a canary safety violation, paused past its capacity envelope (B-09, F-01, F-09)
+
+- **What was found:** the release gate checked bills of materials, the image and its signature, but nothing stopped a release while the real infrastructure differed from the files, or acted on a canary's own report.
+- **What:** `release_gate.py` now needs, whenever an image is released, (1) a drift check no more than 8 days old that found no difference (`drift_report.py` writes it from the weekly plan; a difference, a plan that could not run, or no check holds the release), and (2) a canary report: any safety sentinel violation halts the deployment however healthy the load numbers are, and a report that does not say counts as a violation; load past `deploy/capacity_envelope.json` (requests a second, 95th percentile, error rate, CPU) pauses it. The weekly drift workflow now saves its report as an artifact.
+- **Choice made:** strict on missing or unclear: no report holds or halts, never passes. The envelope numbers (50 a second, 800 ms, 1 % errors, 70 % CPU) are a starting guess to be set from a real load test. There is no screen: this is release tooling.
+- **Needs attention:** the three rows move from not built to partly, not met: there is still no live canary or staged rollout to produce the report, and the drift workflow has never run against a real account. The release process now needs those two files before an image is released.
+- **Checked:** `test_rollout_checks.py` (about 30 cases, including the scripts run end to end).
+
+### DEV-754: telemetry leaves the cell only through a privacy filter (A-03, with T-50 and TC52)
+
+- **What was found:** metric labels were route patterns and the log filter redacted secrets and clinical values, but nothing stood between any telemetry export and the outside, and a refusal opened no incident.
+- **What:** `foundation/telemetry_export.py` is now the one way metrics, trace attributes and dashboard rows leave. It refuses the WHOLE batch when a label is not on a short list or its value is a person or object identifier, an email address, a telephone number, an NHS number, a secret, or free text (over 80 characters or four words, which is where a message body would show up). The `/metrics` endpoint answers "telemetry withheld" (503) and a privacy incident opens once while one stands, kinds and counts only. A platform page, Privacy filter for telemetry, shows what may leave and how many items were refused by kind.
+- **Choice made:** whole-batch refusal, not silent dropping, so a leak is noticed; a new label name is a code-review decision. Counts since the server started are held in memory like the existing metrics; the incident list keeps the history.
+- **Needs attention:** no migration. There is still no external exporter or tracing tool, so the filter guards `/metrics` and anything built on it.
+- **Matrix:** ghe18 A-03 moves from partly to met; T-50 and TC52 stay partly with new evidence.
+- **Checked:** `test_telemetry_export.py` (22 cases) with the metrics, log-redaction and leaked-secret suites (77 passed); browser robot 101 (axe, 320 px).
+
+### DEV-755: a failover is checked before it happens, and a restore reports how far it fell short (A-08, D-03, D-04, D-05, WF-T52)
+
+- **What was found:** there was no failover and so no rule about where one may go; a point-in-time restore did not say how much data it lost.
+- **What:** `foundation/recovery_plan.py` and `platform/recovery-check` (a dry run) give a verdict on a proposed failover: it is VETOED when the target country is not one patient data may be held in and has no open "disaster recovery" transfer corridor from the source country, when the target's data policy allows a country the source's does not, when the vendor is not approved (`ZOIKO_DR_VENDORS`), or when a split brain could follow (fewer than a majority of witnesses agree the old primary is down, the old primary is not fenced, or the fence number is not higher than the last). A veto keeps the service where it is and engages the continuity channel; anything missing or unclear is a veto. A restore's gap is the time asked for against the time the logs reach, failed when past `ZOIKO_RPO_SECONDS` (default 300). Every verdict is audited. A platform page, Failover and restore check, runs both.
+- **Choice made:** it is a check a person runs before moving or restoring, because there is no automatic failover to stop; the target's policy and the log coverage are entered by the person, not read from a real disaster-recovery site. The fence number is checked, not enforced by the database. Corridors gained a purpose, disaster recovery.
+- **Needs attention:** no migration. A-08, D-03, D-04, D-05 and WF-T52 move from not built to partly, not met, for the reasons above.
+- **Checked:** `test_recovery_plan.py` (35 cases) with the transfer-corridor suite; browser robot 102 (axe, 320 px).
+
+### DEV-756: a restore is checked for permissions the live system had withdrawn (AT-32)
+
+- **What was found:** the recovery drill compared work queues and records but not who may do what, so a restored copy could quietly bring back a role grant or login that had been taken away since the backup.
+- **What:** the drill now counts each customer's role grants and logins, in force and withdrawn, on the live system and on the restored copy, and fails naming how many withdrawn grants are in force again, how many stopped logins are active again, and whether the copy holds more grants in force than the live system. It also compares one fingerprint of the access rules and every signed country pack.
+- **Choice made:** counts and a fingerprint, not a row-by-row comparison, so the drill report never carries who holds which role. A restored copy that has FEWER permissions than live is not flagged (that is the safe direction).
+- **Needs attention:** no migration. There is no real regional restore, so AT-32 moves from not built to partly. There is no screen: this is drill tooling.
+- **Matrix:** ghe04 AT-32 not built to partly (PACKS-TRACE 27/8/1).
+- **Checked:** `test_restore_permissions.py` with the restore-check and restore-timer suites.
+
+### DEV-757: with the global control plane lost, the cell grants nothing new (AT-18)
+
+- **What was found:** nothing separated "may keep running" from "may add access" when the global side could not be reached.
+- **What:** `foundation/control_plane.py` holds a lost-contact mode, switched by `ZOIKO_CONTROL_PLANE_LOST`. While it is on, giving a person a role, a country approving a transfer corridor and a customer approving support access are refused (503, nothing written). Ending a role, suspending a login, refusing or ending support access, and everything already granted carry on. A platform page, Control plane contact, shows the mode and both lists.
+- **Choice made:** the operator declares the loss; there is no separate control plane here to detect it from, and a detector that guessed wrong would lock a clinic out of onboarding.
+- **Needs attention:** no migration. Set the variable in the deployment's settings and restart. AT-18 moves from not built to partly.
+- **Matrix:** ghe04 AT-18 not built to partly (PACKS-TRACE 27/9/0).
+- **Checked:** `test_control_plane.py` (7 cases); browser robot 103 (axe, 320 px).
+
+### DEV-758: a data copy is scanned before staging, and a missing backup is alarmed for (A-09, D-01)
+
+- **What was found:** the synthetic-data scanner covered files in the repository only, and the backup alert fired on an error but not on a backup that never ran.
+- **What:** `check_synthetic_data.py --copy FILE...` scans a text export (SQL, CSV, JSON, gzipped). A copy with a real-looking email address, NHS number or phone number, or one that cannot be read as text (a binary `pg_dump` archive), is moved into a quarantine folder with a note of lines and kinds, never values, and the script exits 1. Cloud monitoring now counts backups logged as finished and e-mails the on-call address when none is seen for 26 hours.
+- **Choice made:** a copy nobody could check is refused rather than passed; staging loads must use a plain SQL export. The 26-hour window is the daily 02:00 backup plus two hours of slack.
+- **Needs attention:** no migration and no screen (tooling and infrastructure files). The log wording for finished backups must be checked against a real instance; nothing is applied to a cloud account. A-09 and D-01 stay partly.
+- **Checked:** `test_staging_copy_scan.py` (7 cases).
+
+### DEV-759: a key-service outage opens one incident and the overview shows what is waiting (B-10)
+
+- **What was found:** the readiness probe failed closed when the field key could not be loaded, but nobody was told, and the platform overview did not link the outage to the work piling up behind it.
+- **What:** `foundation/key_outage.py` remembers when the key check began to fail. Past a two-minute grace period it opens ONE safety-impact platform incident (how long, what to check; no key id, no error text). The platform overview shows "The field key has been unreachable for N minutes ... X events and Y emails are waiting" in its attention list. Recovery clears it and a later outage reports again.
+- **Choice made:** the state is per web process, in memory, like the metrics; the incident list keeps the history. The database check and the key check are now separate so a database outage is not reported as a key outage.
+- **Needs attention:** no migration. B-10 stays partly: no real key service has been cut off to try it.
+- **Checked:** `test_key_outage.py` (5 cases) with the health and platform suites; browser robot 104 (axe, 320 px).
+
+### DEV-760: the release gate checks that on-call people hold a current offline runbook copy (G-05)
+
+- **What was found:** the offline runbook copy could be made, but nothing showed that anyone held a current one.
+- **What:** each offline copy now carries a fingerprint of the runbook text it was made from. `deploy/runbook_copies.json` records each holder (by role or initials, never a phone number or e-mail), the fingerprint they hold and the day they confirmed. `release_gate.py --require-offline-copies` fails when fewer than two holders have a copy of the CURRENT runbooks, when a copy was made before a runbook changed, or when a confirmation is over 90 days old, and warns from 75 days. Runbook 11 says how to record it.
+- **Choice made:** changing any runbook makes every held copy stale on purpose, so a changed procedure is sent round. The flag is off in CI until the on-call team has recorded itself, otherwise every build would fail on day one.
+- **Needs attention:** no migration and no screen (pipeline tooling). The team must make the first copies and fill the register, then turn the flag on in the release job. G-05 stays partly.
+- **Checked:** `test_offline_copies.py` (7 cases) with `test_offline_runbooks.py` and the pipeline checks.
+
+### DEV-761: support can open the staff password form while a customer's identity provider is down (AT-38)
+
+- **What was found:** a customer that requires organization sign-in for staff (DEV-614) had no password fallback, so an outage at its provider locked every member of staff out during care. The row said this was awaiting a clinical-safety decision.
+- **What:** Zoiko support (a platform writer) may declare an outage for ONE customer that has the requirement on: a reason of at least 10 characters and 1 to 240 minutes. Until it ends, staff of that customer can sign in with their password (still checked, two-step sign-in still applies). It ends by itself, or support closes it early. It is written to the customer's audit chain (the customer's administrator also sees it on their Settings screen) and the platform's, and one safety-impact security incident opens. A platform Settings card lists customers that require organization sign-in, with open and close controls.
+- **Choice made:** support declares it, not the customer, because the customer's own administrator is locked out too; the four-hour cap and the incident make a mistaken or abused declaration visible. It never turns the requirement off and does nothing for a customer without it. We did not build an urgent-care mode for a person who has no password at all: such a person is a patient, never a staff login subject to the requirement.
+- **Needs attention:** migration `trust/0063` (two columns on the customer record), so the backend needs a restart to apply it. AT-38 stays partly.
+- **Checked:** `test_sso_outage.py` (7 cases) with the SSO rule and identity-failure suites; browser robot 105 (axe, 320 px).
+
+### DEV-762: a real server never sends real data to a sandbox address (F-10)
+
+- **What was found:** the pretend partner and payment provider were kept off real servers, but a partner's own sandbox address, registered by mistake, looks like any other web address and would receive real references.
+- **What:** `foundation/environment_guard.py` judges an outgoing address by its name: a label such as sandbox, staging, uat, test, demo, dev or mock, a reserved testing suffix (.test, .example, .invalid, .internal), or a local or private IP number. On a real server (DEBUG and the development sign-in off, the release check's own test) such an address cannot be asked for (422, field `sandbox_address`), cannot be approved, and is not sent to even when approved earlier. In report-only mode it is logged and sent, as for any other refusal. A development server is left alone.
+- **Also fixed:** the platform Outgoing addresses page's Approve button sent no country, which the server has required since the residency rule, so approving always failed; it now sends the country where the address keeps the data (default GB, editable), and says so in words when a sandbox address is refused.
+- **Choice made:** judge by name only and say so; the approver's decision stays the real control. The word list is short on purpose.
+- **Needs attention:** no migration. F-10 stays partly: no real partner sandbox exists to check a sandbox TOKEN against production.
+- **Checked:** `test_environment_guard.py` with the egress and transfer-corridor suites; browser robot 106 (axe, 320 px).
+
+### DEV-763: cross-customer totals hide small groups (E-09, AT-24)
+
+- **What was found:** the platform saw per-customer numbers, and nothing stopped a cross-customer table, split by country, from naming one clinic's patients through a group of one.
+- **What:** `foundation/small_numbers.py` and `platform/aggregates` give totals across all customers by country (customers, patients, bookings waiting and confirmed). Counts only: no name, id, person or trace. A group of fewer than five is hidden; if what is hidden together is still under five, the next smallest group is hidden too, and the grand total is withheld when it would give a small group away. Zero is shown as zero. A platform page, Safe totals, shows it, with "Hidden (small group)" in place of a number.
+- **Choice made:** five is the minimum, held in code, not a setting, so a lower figure is a code review. Only platform staff with platform read can reach it; a clinic login is refused.
+- **Needs attention:** no migration. E-09 stays partly (there is no cross-cell dashboard to try it on) and AT-24 stays partly (no global registry or notification service).
+- **Checked:** `test_small_numbers.py` (7 cases); browser robot 107 (axe, 320 px).
+
+### DEV-764: drift opens a ticket, and the release gate script checks the accessibility scan itself (A-07, H-06)
+
+- **What was found:** the weekly drift check failed a run but left no ticket to work from, and the release gate SCRIPT (used by whoever deploys by hand) did not look at the accessibility scan, only the build's job ordering did.
+- **What:** when the weekly plan finds a difference, the drift workflow opens one repository ticket (label `drift`) naming the run and the runbook; a later difference comments on the open ticket instead of opening another. `release_gate.py --robot-report junit.xml` holds a release unless the build's robot report contains the accessibility scan (robot 10) and every one passed; a missing report, no scan, or a skipped, failed or errored scan all hold it. It is asked for whenever `--image` is given, and the build's gate job now downloads and passes the report.
+- **Choice made:** a scan that did not run counts as a failure, never a pass. The ticket holds no part of the plan, which can show resource names and settings.
+- **Needs attention:** no migration and no screen (pipeline). The ticket step has never run: nothing has been applied to a cloud account, and the workflow needs the repository's Issues feature on. A-07 and H-06 stay partly.
+- **Checked:** `test_rollout_checks.py` (the 4 new cases, as text checks of the workflow files and real parsing of the report).
+
+### DEV-765: partner apps can ask a clinic for access with OAuth and PKCE (T-09)
+
+- **What was found:** the only OAuth in Zoiko was for signing people in through an outside provider. A partner app had no interactive way to be given access except a key handed over by hand.
+- **What:** authorization-code flow for partner apps. A person who manages partners approves in the operations app (`/authorize`); the app swaps the single-use code (60 seconds) and its PKCE verifier at `POST /oauth/token` for a one-hour token. Tokens and codes are kept only as hashes. The public API accepts such a token for the agreed scopes only, never more than the app's own key allows. A clinic registers up to five return addresses per app on the Partners page.
+- **Choice made:** S256 only; return address must match exactly (https only, http on localhost only in development, no wildcard, fragment or login in it); no refresh token (the app asks again each hour); a code used twice revokes the token it made; every failure gives the same answer.
+- **Needs attention:** migration `integration/0020_oauth` (restart needed). T-09 is now met. AT-24 stays partly (no global registry or notification service).
+- **Checked:** `test_oauth_partner.py` (12 cases); browser robot 108 (axe, 320 px).
+
+### DEV-766: a live partner needs independent test proof from a second person (T-64)
+
+- **What was found:** go-live needed four checks, and the sandbox test run was recorded by one person with nobody else involved, so no independent proof existed.
+- **What:** a live partner needs a sixth check, `independent_test`, with a note naming the test report. It must be recorded by a different Zoiko person from the one who recorded the sandbox test, in either order; the same person gets a refusal naming the field `independent`. A sandbox partner needs no such proof. The Zoiko partner-checks page and the clinic's Partners page show it.
+- **Choice made:** independence means a second Zoiko person, not an outside company, because the report itself cannot be verified by the system; the note names where it is kept.
+- **Needs attention:** no migration. Every live partner still waiting for its secret now has one more check to wait for. T-64 stays partly.
+- **Checked:** `test_partner_checklist.py` (4 new cases, 3 updated); browser robot 109 (axe, 320 px).
+
+### DEV-767: patients and the administrator of a suspended customer can reset their password (AT-30)
+
+- **What was found:** suspending a customer left its patients and administrator able to sign in for data requests, but a forgotten password could not be reset, so anyone who forgot theirs lost access to their rights until reinstatement.
+- **What:** the forgot-password request and the reset link now work for a suspended customer, only for a patient or an administrator (the same people who may sign in while suspended). Other staff get the same quiet answer and no email, and a link sent to them before the suspension no longer works. An ended customer still gets nothing.
+- **Choice made:** the answer to the request is identical in every case, so it still reveals nothing about the account. Outside sign-in stays unavailable during a suspension.
+- **Needs attention:** no migration and no new screen: the existing forgot-password and reset pages are used. AT-30 stays partly (no other controlling entities or cells).
+- **Checked:** `test_suspended_reset.py` (5 cases), with `test_suspended_rights.py` and `test_email.py` as regression.
+
+### DEV-768: the launch estimate times a stress burst, with named essential functions (H-01)
+
+- **What was found:** rate limits and the error budget protect the service, but nothing said how much load to expect at launch, which functions must survive a burst, or tested it.
+- **What:** `deploy/launch_estimate.json` holds the peak load, the burst factor (peak times factor is the test rate), and the essential functions: liveness, readiness, and refusing an unsigned caller. `scripts/burst_check.py` sends that rate at a running copy and writes a report. `release_gate.py --require-burst-test` holds a release unless the estimate is approved by a named person and a burst test no more than 30 days old reached the full burst, kept every essential function at 99% or better, and made everything else fail only by refusing (429 or 503), never by crashing.
+- **Choice made:** the essentials are the three that need no data, so the test can run on a staging copy with synthetic data. Sending at least the approved burst is required, so a gentler test does not count. The gate asks for the check only when told to, until the numbers are approved.
+- **Needs attention:** no migration and no screen (tooling). The placeholder numbers (peak 10 a second, factor 5) and the approver must be filled in by the team, then `--require-burst-test` added to the release job. The test has never run against a real server. H-01 is now partly.
+- **Checked:** `test_burst_check.py` (pure rules, plus the real script against a stand-in server).
+
+### DEV-769: Zoiko can ask a partner for an update with a FHIR CommunicationRequest (TC57)
+
+- **What was found:** a partner could ask Zoiko to tell a patient something, but Zoiko had no way to start a request to a partner.
+- **What:** on a running workflow, staff press "Ask partner for an update". Every partner key that worked on it is sent, at its own registered webhook address, a FHIR CommunicationRequest (code `update-requested`) naming the workflow by reference, with no subject and no text. A partner is asked at most once an hour per workflow, and a closed or cancelled workflow cannot be asked about. The ask is audited. The new event `partner_workflow.update_requested.v1` carries only references.
+- **Choice made:** the request is built from the event when it is delivered, so the event itself stays flat references (the payload rule). It goes only through the partner's own signed, approved address, as the cancellation notice does (DEV-827). Staff roles R04 and R13 may ask.
+- **Approval (DEV-830):** the new event was approved on 30 December 2026 by Maruthi, as integration lead and as clinical safety officer, recorded in `foundation/event_approvals.json`. Replace or add to it when those roles are filled by others.
+- **Needs attention:** no migration. A partner must have a verified webhook address subscribed to `partner_workflow.` to receive it. TC57 is now met.
+- **Checked:** `test_partner_update_request.py` (6 cases); browser robot 110 (axe, 320 px).
+
+### DEV-770: a live partner needs its privacy impact assessment reviewed before it goes live (T-46)
+
+- **What was found:** the country pack could only be signed with privacy (DPIA) evidence, but a partner's own assessment was not part of its go-live checks, so a laboratory or pharmacy could go live with no assessment of what it would handle.
+- **What:** a live partner needs a seventh check, `dpia`, with a note naming the assessment and where it is kept, recorded by a Zoiko support person like the other checks. A sandbox partner needs none. The Zoiko partner-checks page and the clinic's Partners page show it.
+- **Choice made:** the check records that a person reviewed the assessment; it does not read the assessment. It needs no second person (the independent proof of DEV-766 already does).
+- **Needs attention:** no migration. Every live partner still waiting for its secret now has one more check. T-46 is now met.
+- **Checked:** `test_partner_checklist.py` (3 new cases, 3 updated); the partner and public API tests that issue secrets; browser robot 109 extended.
+
+### DEV-771: a global deployer needs a time-limited regional grant (A-05)
+
+- **What was found:** the deploy credentials register named who may deploy and when each credential ends, but not where, so nothing stopped a global credential from deploying into a region's account.
+- **What:** `release_gate.py --region <region>` checks every credential that can deploy there. A regional credential must name its region (one for another region is ignored). A global one needs a delegation naming that region, who granted it, and start and end days at most 30 days apart, not ended and not starting in the future. A credential that does not say global or regional is refused. Without `--region` the old checks run unchanged.
+- **Choice made:** 30 days is the longest a grant may run, held in code; a longer need is renewed by a person, not widened. Nothing in the file is a secret.
+- **Needs attention:** no migration and no screen (tooling). There are no regional cloud accounts yet, so it has never been checked against a real one; add `--region` to the release job when the first regional account exists. A-05 is now partly.
+- **Checked:** `test_pipeline_checks.py` (6 new cases, including a parametrised set of wrong grants).
+
+### DEV-772: production tasks start from an image digest, never a tag (B-02)
+
+- **What was found:** the release gate required a digest, but the AWS setup started tasks from `repository:tag`, so a person releasing by hand could deploy something other than the image that was checked and signed.
+- **What:** AWS takes a new variable `image_digest` (a full `sha256:` and 64 hex characters, refused at `terraform plan` otherwise) and starts every task from `repository@digest`. GCP's `image` must now end in `@sha256:` and 64 hex characters. The image tag stays as a label for people, and the registry still refuses to move a tag. The deployment guides and example files are updated.
+- **Choice made:** the platform-side check is the digest rule itself (a tag cannot be planned). A signature check at the platform (binary authorization) was left out because it cannot be tested here and would be wrong to claim.
+- **Needs attention:** no migration and no screen (infrastructure). Releasers now copy the digest from `docker push` into `image_digest` (or `image`). None of it has been applied to a real account. B-02 stays partly.
+- **Checked:** `test_pipeline_checks.py` (3 new text checks); the existing infrastructure checks still pass.
+
+### DEV-773: two-column and three-column cards no longer overflow a 320 px screen (H-06 polish)
+
+- **What was found:** the grid used by the cards on every app's pages asked for columns at least 380 px (or 300 px) wide, wider than the room on a 320 px phone. The platform overview's "Needs attention" card ran past the screen edge, so the text and its "Open" buttons were cut off. The page-width check did not see it because the page scrolls inside its own panel.
+- **What:** a column is now never wider than the space it has (`min(380px, 100%)`, `min(300px, 100%)`) in all five apps, and a list row may wrap its button below its text. Wider screens look the same.
+- **Needs attention:** no migration and no backend change. H-06 stays partly (it still needs a person on a real device).
+- **Checked:** new browser robot 111 (the button is inside its card and on the screen at 320 px, axe, screenshot looked at); robots 104, 107, 108 and 110 still pass.
+
+### DEV-774: imaging evidence is checked by identity only (GHE-13 T-28)
+
+- **What was decided:** a partner may file a FHIR `ImagingStudy` that carries only identity: the study UID, a version, the series UIDs, the order and the patient. Zoiko never accepts an image or a description. This is the part of T-28 that can be checked without an image viewer.
+- **What:** a study UID and series UIDs must be well-formed DICOM UIDs (digits and dots, at most 64 characters, no leading zeros). One study belongs to one order, and a series never moves to another study. A new version must be newer than the filed one, must keep every earlier series, and a filed version is never overwritten. A study that fails is held in the FHIR quarantine with the reason; a good one is listed for staff on the Integrations page ("Imaging evidence from partners"). The order and patient checks are the same as for partner messages.
+- **Needs attention:** one new table (`integration/0021`, with row-level security), so a migration and a backend restart. No event was added, so no approval was needed. T-28 is partly: viewing or forwarding images is not built.
+- **Checked:** `test_imaging_identity.py`; the FHIR, partner-notice and capability-gate tests still pass; browser robot 112 (screenshot looked at at 320 px).
+
+### DEV-775: a missing scheduled backup marks the recovery objective at risk (GHE-18 D-01)
+
+- **What was decided:** the person on call types the time the last backup finished (from the cloud console) into the existing Failover and restore check. Zoiko compares it with the allowed age, 26 hours (`ZOIKO_BACKUP_MAX_AGE_HOURS`), the same limit the cloud alert uses. Zoiko does not read the cloud account itself.
+- **What:** older than the limit shows "Recovery objective at risk" with the age and the limit; recent enough shows "Covered". A time with no zone, one in the future or one that cannot be read is refused. Each answer is audited (`recovery.backup_coverage_checked`), an at-risk one as denied.
+- **Also:** GHE-06 AT-10 moves to met. Its score was built in DEV-621 and a test already shows a rejection winning over a top score; the matrix text had not caught up.
+- **Needs attention:** no migration. D-01 stays partly: nothing reads the real backup time and the alert wording is not yet checked on a real instance.
+- **Checked:** `test_recovery_plan.py` (3 new tests), `test_cross_matching.py`, browser robot 102 extended (screenshot at 320 px).
+
+### DEV-776: a forged review attestation counts as covered (GHE-13 T-52)
+
+- **What was decided:** T-52 asks that a spoofed source or a forged source-review attestation is rejected and alerted. Spoofed sources were done in DEV-599. The review attestation was already protected in DEV-821 (a caller cannot send a signature; an unsigned review freezes the workflow and raises the safety incident) but the matrix still said "not modelled".
+- **What:** matrix text corrected, T-52 moves to met. No code changed.
+- **Needs attention:** nothing. No migration, no screen.
+- **Checked:** `test_review_signature.py`, `test_workflow_integrity.py`, `test_forged_signatures.py`, matrix document tests.
+
+### DEV-777: one command lists everything still to do before launch
+
+- **What was decided:** a read-only script, `scripts/launch_readiness.py`, lists every launch gap at once with what to do about it. It reads the same registers as the release gate, so the two cannot disagree. It checks six things: the approved launch estimate, two current offline runbook copies, deploy credentials in date, the infrastructure policy, the release public key, and an on-call contacts file kept outside the repository.
+- **What:** each item shows "ready" or "TO DO" with the reason and the step; exit code 1 while any item is not ready. It never prints a secret: the release key is only checked for being a usable public key, and the contacts file is only checked for existing and not being empty.
+- **Needs attention:** no migration and no screen (tooling). Today it shows 1 of 6 ready; the other five need the team's own details.
+- **Checked:** `test_launch_readiness.py` (4 tests, including running the script).
+
+### DEV-778: a partner may read the status of one order it was given (GHE-13 T-11, GHE-06 AT-24)
+
+- **What was decided:** until now no partner key could read anything about a patient. We add exactly one read, and keep it narrow: `GET /api/public/v1/orders/<id>` with the scope `orders:read`. It returns the order's reference, kind, status and whether the result is preliminary. It never returns a name, a patient reference or a result value.
+- **What:** it works only when the call states its purpose (`Zoiko-Purpose: fulfil_order`; anything else is refused before any lookup), the order is the key's own clinic's, it was sent to the organisation this partner speaks for, it is still open, and the patient agreed to share with that partner. Every other failure is the same 404, so a partner cannot learn whether an order exists. Each read and each refusal is audited in the clinic's chain. A sandbox key sees a made-up order. A clinic can give a key the scope on the API keys screen, and a person approving an app sees it named in plain words.
+- **Needs attention:** no migration. The guard test `test_partner_patient_reads.py` now lists `orders:read` as the one allowed patient scope and still fails for any other.
+- **Checked:** `test_order_reads.py` (10), the guard tests, public API and OAuth tests, OpenAPI and matrix tests; browser robot 113 (screenshot at 320 px).
+
+### DEV-779: the mail server gets a circuit breaker (GHE-08 AT26)
+
+- **What was decided:** the text provider and partner connectors already pause themselves when their outside service stops answering. Email did not: a mail outage used up each email's tries one by one. It now behaves like texts.
+- **What:** five failures in a row to reach the mail server pause sending for five minutes. Mail waits in the queue with every try intact, including sign-in and reset links, and goes out when the server answers. A server that refuses one email (a bad address, for example) counts as an answer, not an outage. While paused, one platform incident says so, with counts only and no address, and the Service levels page shows "paused after repeated failures" and how many emails wait.
+- **Also fixed:** "Ask partner for an update" (DEV-769) shared the generic workflow-step route, whose answer the frozen API promises always holds the instance. It has its own route now. The consumer contract files were refreshed for the new screens.
+- **Needs attention:** no migration (it reuses the existing breaker table). AT26 stays partly: push notifications, the database and a partition inside Zoiko are not covered.
+- **Checked:** `test_mail_breaker.py` (5), mail, contract, OpenAPI and capability tests, browser robot 114 (screenshot at 320 px).
+
+### DEV-780: push notifications get the same circuit breaker (GHE-08 AT26)
+
+- **What was decided:** after email (DEV-779), push is the other outside service that could fail quietly. Partner webhook deliveries were left alone on purpose: they already back off and share fairly per endpoint, and a global pause would let one clinic's broken endpoint stop everyone else's.
+- **What:** email and push now share one breaker (`foundation/breaker.py`). Five failures in a row to reach the push service (a timeout, no connection, a 5xx or "slow down") pause pushing for five minutes; pushes wait with their tries intact, and one good send closes it. A service that turns one device away, or says a device is gone, is answering and does not count. One platform incident says so, with counts only, and the Service levels page has a "Push notifications" card.
+- **Also fixed (CI):** imaging evidence (DEV-774) is classified as "kept" in a patient merge, which a merge test requires of every table with a patient reference. A made-up link token in `origin/venky` was added to `.gitleaksignore`.
+- **Needs attention:** no migration. AT26 stays partly: the database and a partition inside Zoiko are not covered.
+- **Checked:** `test_push_breaker.py` (6), the mail and text breakers, 36 mail and push test files, OpenAPI, identity merge, matrix tests; browser robot 114 (both cards).

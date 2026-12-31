@@ -115,6 +115,8 @@ class PartnerClient(CellScopedModel):
     scopes = models.JSONField(default=list, blank=True)
     environment = models.CharField(max_length=8, default="live")
     created_by_ref = models.CharField(max_length=22)
+    # GHE-13 T-09 (DEV-765): the exact addresses an authorization may send the browser back to.
+    redirect_uris = models.JSONField(default=list, blank=True)
     # GHE-13 T-27 (DEV-604): the partner organisation this sender speaks for. When set, a result it
     # sends answers only an order that went to that organisation: a colliding or mistaken order
     # reference from another source is held, never filed. Blank: a sender registered before this.
@@ -242,6 +244,9 @@ class EgressPermit(CellScopedModel):
     decided_by_ref = models.CharField(max_length=22, blank=True, default="")
     decided_at = models.DateTimeField(null=True, blank=True)
     reason = models.CharField(max_length=300, blank=True, default="")
+    # AT-23 (DEV-752): where the destination keeps the data, as named when it was approved. Empty
+    # for a permit approved before this was recorded (those were all in an allowed country).
+    data_country = models.CharField(max_length=2, blank=True, default="", db_default="")
 
     class Meta(CellScopedModel.Meta):
         constraints = [
@@ -283,3 +288,53 @@ class PartnerNotice(CellScopedModel):
             models.Index(fields=["cell_id", "tenant_id"], name="partner_notice_scope_idx"),
             models.Index(fields=["request_ref"], name="partner_notice_request_idx"),
         ]
+
+
+class ImagingEvidence(CellScopedModel):
+    """Imaging evidence a partner filed for one order, by identity only (GHE-13 T-28, DEV-774): the
+    study's DICOM UID, its version, the UIDs of its series, and the order and person it is for. No
+    image and no description. One row per (study, version); the newest version is `current`, the
+    ones it replaced are `superseded`."""
+
+    client = models.ForeignKey(PartnerClient, on_delete=models.PROTECT, related_name="+")
+    partner_ref = models.CharField(max_length=64)             # the ImagingStudy's id
+    study_uid = models.CharField(max_length=64, db_index=True)
+    version = models.PositiveIntegerField(default=1)
+    request_ref = models.CharField(max_length=22)             # exchange request (the order)
+    person_ref = models.CharField(max_length=22)              # trust Person.public_id
+    series = models.JSONField(default=list)                   # the series UIDs
+    state = models.CharField(max_length=12, default="current")
+    digest = models.CharField(max_length=64)                  # of the message, for idempotence
+
+    class Meta(CellScopedModel.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=["cell_id", "tenant_id", "study_uid", "version"],
+                                    name="imaging_one_row_per_version"),
+        ]
+        indexes = [
+            models.Index(fields=["cell_id", "tenant_id"], name="imaging_scope_idx"),
+            models.Index(fields=["request_ref"], name="imaging_request_idx"),
+        ]
+
+
+class OAuthGrant(CellScopedModel):
+    """One interactive authorization (GHE-13 T-09, DEV-765): a person who manages partners agreed
+    that a partner app may act with some of its scopes. It is first a single-use CODE (kept only as
+    a hash, 60 seconds) and, once exchanged with the PKCE verifier, an access TOKEN (kept only as a
+    hash, one hour). The plain values are shown once and never stored."""
+
+    client = models.ForeignKey(PartnerClient, on_delete=models.PROTECT, related_name="grants")
+    code_hash = models.CharField(max_length=64, db_index=True)
+    redirect_uri = models.CharField(max_length=300)
+    code_challenge = models.CharField(max_length=64)
+    scopes = models.JSONField(default=list)
+    approved_by_ref = models.CharField(max_length=22)
+    code_expires_at = models.DateTimeField()
+    code_used_at = models.DateTimeField(null=True, blank=True)
+    token_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    token_expires_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(CellScopedModel.Meta):
+        indexes = [models.Index(fields=["cell_id", "tenant_id"], name="oauthgrant_scope_idx")]
+

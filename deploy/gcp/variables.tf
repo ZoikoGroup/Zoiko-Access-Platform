@@ -59,8 +59,13 @@ variable "first_run" {
 }
 
 variable "image" {
-  description = "The production image, built from backend/Dockerfile.production and pushed to the registry."
+  description = "The production image, built from backend/Dockerfile.production and pushed to the registry, named by its digest (repository/name@sha256:...), never a tag (GHE-18 B-02)."
   type        = string
+
+  validation {
+    condition     = can(regex("@sha256:[0-9a-f]{64}$", var.image))
+    error_message = "image must be named by its digest (repository/name@sha256:, then 64 hexadecimal characters), not by a tag."
+  }
 }
 
 variable "domain" {

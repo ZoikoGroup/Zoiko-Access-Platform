@@ -174,7 +174,7 @@ UNGATED: dict[str, str] = {
         "exchange/requests/<str:request_id>/history", "exchange/requests/<str:request_id>/result",
         "exchange/requests/<str:request_id>/trend", "fhir", "hl7", "staff/fhir/quarantine",
         "staff/fhir/quarantine/<str:quarantine_id>/<str:step>",
-        "staff/fhir/partner-notices")},                                  # GHE-16 TC57-58
+        "staff/fhir/partner-notices", "staff/fhir/imaging")},            # GHE-16 TC57-58, T-28
     **{r: _SAFETY for r in (
         "people/<str:person_id>/coverage", "people/<str:person_id>/death",
         "people/<str:person_id>/contact-problems",
@@ -202,6 +202,7 @@ UNGATED: dict[str, str] = {
         "staff/work/<str:item_id>/partner-told",      # DEV-589: tidying up after a cancellation
         "staff/workflows", "staff/workflows/<str:instance_id>",
         "staff/workflows/<str:instance_id>/closure-export",                   # WF-T34
+        "staff/workflows/<str:instance_id>/ask-partner",                      # TC57
         "staff/workflows/<str:instance_id>/<str:step>", "staff/workflows/definitions",
         "staff/workflows/escalations", "staff/workflows/definitions/<str:definition_id>/<str:step>",
         "staff/workflows/escalations/<str:escalation_id>/record", "staff/ai/permits",
@@ -258,7 +259,7 @@ UNGATED: dict[str, str] = {
         "staff/connector/circuits/<str:connector_key>/reset", "staff/integrations/deliveries",
         "staff/integrations/deliveries/<str:delivery_id>/redrive",
         "staff/integrations/inbound", "staff/integrations/offboard", "staff/integrations/partners",
-        "staff/integrations/partners/<str:client_id>/<str:step>",
+        "staff/integrations/partners/<str:client_id>/<str:step>", "staff/oauth/authorize",
         "staff/integrations/webhooks", "staff/integrations/webhooks/<str:endpoint_id>/<str:step>",
         "webhooks/sendgrid/events", "webhooks/twilio/status", "webhooks/ses/events",
         "webhooks/stripe/events")},

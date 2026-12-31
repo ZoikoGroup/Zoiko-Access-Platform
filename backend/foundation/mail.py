@@ -34,11 +34,17 @@ from django.conf import settings
 from django.core.mail import EmailMessage
 from django.db import IntegrityError, connection, transaction
 
+from . import breaker
 from .errors import ErrorCode, ZoikoError
 from .models import EmailAttempt, MailState, QueuedEmail
 from .timeutil import Clock, utc_now
 
 MAX_ATTEMPTS = 5
+# GHE-08 AT26: when the mail server cannot be reached, foundation/breaker.py pauses sending; mail
+# waits in the queue, untouched, and goes when the server answers.
+BREAK_AFTER = breaker.BREAK_AFTER
+BREAK_FOR = breaker.BREAK_FOR
+CIRCUIT = "email"
 REJECTED = "rejected"          # last_error of an email the mail server refused (GHE-16 TC23)
 log = logging.getLogger("zoiko.mail")
 
@@ -156,10 +162,29 @@ def _backoff(attempts: int) -> dt.timedelta:
     return dt.timedelta(seconds=min(3600, 30 * 2 ** max(attempts - 1, 0)))
 
 
+def _breaker_open(now: dt.datetime) -> bool:
+    return breaker.is_open(CIRCUIT, now)
+
+
+def _note(ok: bool, now: dt.datetime) -> None:
+    """Record one outcome of reaching the mail server. A server refusing one email's content or
+    address is an answer, so it counts as reached."""
+    breaker.note(CIRCUIT, ok, now)
+
+
+def circuit_state(clock: Clock | None = None) -> dict[str, object]:
+    """For the platform screen: the breaker and what is waiting. Counts only, never an address."""
+    now = utc_now(clock)
+    return {**breaker.state(CIRCUIT, now), "waiting": QueuedEmail.objects.filter(
+        state__in=[MailState.QUEUED, MailState.SENDING]).count()}
+
+
 def send_due(*, limit: int = 20, clock: Clock | None = None) -> SendResult:
     """Send due emails. Claims rows in a short transaction, sends OUTSIDE it (no database
     transaction is held open during the network call), then records the result."""
     now = utc_now(clock)
+    if _breaker_open(now):
+        return SendResult(0, 0, 0)                 # the mail server is resting: mail waits (AT26)
     with transaction.atomic():
         due = (
             QueuedEmail.objects.select_for_update(skip_locked=True)
@@ -186,12 +211,17 @@ def send_due(*, limit: int = 20, clock: Clock | None = None) -> SendResult:
         mine = QueuedEmail.objects.filter(pk=pk, state=MailState.SENDING)
         if not mine.exists():
             continue
+        if _breaker_open(now):
+            # It opened part-way through this batch: give the rest back with their tries intact.
+            mine.update(state=MailState.QUEUED, attempts=attempts - 1, locked_until=None)
+            continue
         try:
             EmailMessage(subject=subject, body=body, to=[address],
                          from_email=settings.DEFAULT_FROM_EMAIL,
                          headers={"X-Zoiko-Ref": ref}).send(fail_silently=False)
         except Exception as exc:  # noqa: BLE001 - any failure means "try again later"
             error = type(exc).__name__[:64]
+            _note(_refused(exc), now)
             if _refused(exc):
                 # TC23: failed now, no retry, body wiped; logged with no content and no address
                 # (the server's answer may quote the message, so it is never kept).
@@ -210,6 +240,7 @@ def send_due(*, limit: int = 20, clock: Clock | None = None) -> SendResult:
                             next_attempt_at=now + _backoff(attempts))
                 retrying += 1
         else:
+            _note(True, now)
             _record_attempt(ref, attempts, "accepted")
             # Wipe the body (it may hold a one-time link) and keep only a masked address.
             QueuedEmail.objects.filter(pk=pk).update(

@@ -88,6 +88,13 @@ ZOIKO_PROXY_HOPS = int(env("ZOIKO_PROXY_HOPS", "0"))
 # release check refuses it). A customer, a country pack and an outgoing destination outside
 # this list are refused.
 ZOIKO_DATA_COUNTRIES = env("ZOIKO_DATA_COUNTRIES", "GB")
+# DEV-755: vendors that may hold a disaster-recovery replica or backups, and the recovery point
+# objective (the most data, in seconds, a restore may lose) the restore check holds results to.
+ZOIKO_DR_VENDORS = env("ZOIKO_DR_VENDORS", "aws,gcp")
+ZOIKO_RPO_SECONDS = int(env("ZOIKO_RPO_SECONDS", "300"))
+# GHE-04 AT-18 (DEV-757): set to "true" while the global control plane cannot be reached; the cell
+# then grants nothing new (roles, transfer approvals, support access) and keeps what it has.
+ZOIKO_CONTROL_PLANE_LOST = env("ZOIKO_CONTROL_PLANE_LOST", "")
 # GHE-18 A-02 (DEV-742): where this cell runs (an ISO code) and the places the business approved
 # for each cell ("UK-01=GB,UK-02=GB"). A real server whose cell has no approval, or is asked for
 # somewhere else, refuses to start and says which.

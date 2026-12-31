@@ -205,7 +205,7 @@
   "group": "Acceptance",
   "title": "Network partition enters audited safe degraded state.",
   "status": "partly",
-  "evidence": "test_connector_circuit.py: five failures in a row open a circuit breaker and work waits locally, one trial call closes it, and staff can confirm by hand while a booking system is down. Other kinds of partition are not modelled."
+  "evidence": "test_connector_circuit.py: five failures in a row open a circuit breaker and work waits locally, one trial call closes it, and staff can confirm by hand while a booking system is down. The text provider (test_text_breaker.py) and the mail server now have the same breaker: five failures in a row pause sending for five minutes, mail waits with its tries kept, one platform incident says so with counts only, and the Service levels page shows it (test_mail_breaker.py, browser robot 114, DEV-779). A server that refuses one email is an answer, not an outage. Push notifications now have it too, on the same shared breaker (test_push_breaker.py, DEV-780). Not covered: the database and a partition inside Zoiko itself."
  },
  {
   "source": "GHE-08",

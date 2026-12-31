@@ -58,3 +58,51 @@ def check_text_budget_alert(*, clock: Clock | None = None) -> dict[str, Any] | N
         safety_impact=False,
         clock=clock,
     )
+
+
+EMAIL_INCIDENT_TITLE = "Email server circuit breaker open"
+
+
+def check_email_breaker_alert(*, clock: Clock | None = None) -> dict[str, Any] | None:
+    """GHE-08 AT26: one unassessed platform incident while the email breaker is open. Counts only,
+    never an address. Queued mail waits, including sign-in and reset links."""
+    from foundation.mail import circuit_state as email_state
+
+    state = email_state(clock=clock)
+    if state["breaker"] != "open":
+        return None
+    return trust.open_platform_incident(
+        title=EMAIL_INCIDENT_TITLE,
+        details=(
+            f"Email sending paused after {state['failures_in_a_row']} consecutive failures "
+            f"(opened {state['times_opened']} time(s); paused until {state['open_until']}). "
+            f"{state['waiting']} email(s) are waiting, including sign-in and reset links, and go "
+            "out when the mail server answers again."
+        ),
+        safety_impact=False,
+        clock=clock,
+    )
+
+
+PUSH_INCIDENT_TITLE = "Push service circuit breaker open"
+
+
+def check_push_breaker_alert(*, clock: Clock | None = None) -> dict[str, Any] | None:
+    """GHE-08 AT26: one unassessed platform incident while the push breaker is open. Counts only.
+    A push is only a nudge: the same news is in the app and in the other channels."""
+    from foundation.push import circuit_state as push_state
+
+    state = push_state(clock=clock)
+    if state["breaker"] != "open":
+        return None
+    return trust.open_platform_incident(
+        title=PUSH_INCIDENT_TITLE,
+        details=(
+            f"Push notifications paused after {state['failures_in_a_row']} consecutive failures "
+            f"(opened {state['times_opened']} time(s); paused until {state['open_until']}). "
+            f"{state['waiting']} push(es) are waiting. The news is still in the app and goes by "
+            "the patient's other channels."
+        ),
+        safety_impact=False,
+        clock=clock,
+    )

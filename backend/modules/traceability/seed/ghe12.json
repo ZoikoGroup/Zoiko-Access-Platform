@@ -396,8 +396,8 @@
   "req_id": "WF-T50",
   "group": "Regional",
   "title": "Cross-border receiver is unapproved while source is valid.",
-  "status": "partly",
-  "evidence": "Only approved outgoing addresses are used, and none outside the allowed countries (test_egress.py, test_residency.py). A receiving organization's own approval is not modelled."
+  "status": "met",
+  "evidence": "A receiver outside the allowed countries is used only while the customer's country and the receiver's country have each approved a corridor, checked at approval and before every send; an unapproved or ended corridor refuses the send and leaves it for review (test_transfer_corridors.py, test_egress.py). Applies to partner and webhook messages; safety officers stand in for each country's approver."
  },
  {
   "source": "GHE-12",
@@ -412,8 +412,8 @@
   "req_id": "WF-T52",
   "group": "Regional",
   "title": "Regional failure triggers failover to unauthorized region.",
-  "status": "not_built",
-  "evidence": "No failover."
+  "status": "partly",
+  "evidence": "A failover to a country that is not cleared, with no open recovery corridor, is vetoed and the continuity channel engages (platform/recovery-check, test_recovery_plan.py, robot 102). A dry-run check only: there is no automatic failover."
  },
  {
   "source": "GHE-12",
@@ -460,8 +460,8 @@
   "req_id": "WF-T58",
   "group": "Operations",
   "title": "SRE tests regional restore with active timer and open safety handoff.",
-  "status": "partly",
-  "evidence": "All state, history and timers are in the database, but no restore with an active timer has been rehearsed."
+  "status": "met",
+  "evidence": "All state, history and timers are in the database. The restore drill and `restore_check.queue_state()` now count each customer's running timers, open escalations and care handed on but not yet accepted at backup, and fail naming any the restored copy lost or gained; an overdue timer in a restored copy still fires exactly once on the next sweep, not twice and not never (test_restore_timers.py, DEV-748). A real regional restore with the cloud provider has not been rehearsed: the drill restores into a scratch database."
  },
  {
   "source": "GHE-12",

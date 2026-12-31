@@ -55,9 +55,17 @@ class CommsConfig(AppConfig):
 
         # Every 30 seconds the worker sends text messages that are due (DEV-194) and alerts the
         # platform incident log if the provider breaker opens (DEV-434, TC42).
-        from .breaker_alerts import send_texts_and_alert
+        from .breaker_alerts import (
+            check_email_breaker_alert,
+            check_push_breaker_alert,
+            send_texts_and_alert,
+        )
 
         periodic.register("comms.texts", 30.0, lambda: send_texts_and_alert())
+        periodic.register(
+            "comms.email_alert", 30.0, lambda: int(check_email_breaker_alert() is not None))
+        periodic.register(
+            "comms.push_alert", 30.0, lambda: int(check_push_breaker_alert() is not None))
 
         # Every 30 seconds: push notifications that are due, then end devices that are gone (A11).
         from .push import send_and_tidy

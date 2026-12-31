@@ -97,6 +97,10 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     # partner's own webhook addresses (receiver kind "partner").
     "partner_workflow.cancelled.v1": ("workflow", ("instance_ref", "partner_client_ref", "state"),
                                       ()),
+    # GHE-16 TC57 (DEV-769): staff ask a partner that worked on a workflow for an update. By
+    # reference only; the partner's address is sent it as a FHIR CommunicationRequest.
+    "partner_workflow.update_requested.v1": (
+        "workflow", ("instance_ref", "partner_client_ref", "request_ref"), ()),
     "access.denied.v1": ("access_decision", ("operation", "purpose", "reason"), ()),
     # Possible duplicate patients (DEV-180) and merging them (DEV-365). Published since DEV-180 but
     # missed by the catalogue (the type is built with an f-string); listed now.

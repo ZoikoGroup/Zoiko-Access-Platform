@@ -18,7 +18,7 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from foundation import fhir, metrics, pagination, synthetic
+from foundation import fhir, key_outage, metrics, pagination, synthetic
 from foundation.cell_context import bind_context, require_context, tenant_transaction
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.idempotency import IdempotentOutcome
@@ -2367,6 +2367,8 @@ def platform_overview(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
                     "status": t["status"],
                     "self_registration": t["self_registration"] == "true",
                     "country": t["country"],
+                    "staff_sso_required": t["staff_sso_required"] == "true",
+                    "sso_outage_until": t["sso_outage_until"],
                     "capabilities": caps,
                     "created_at": t["created_at"],
                     "counts": trust.counts(),
@@ -2402,6 +2404,7 @@ def platform_overview(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
             "pack_gating": gating_mode(),
             "outbox": backlog_stats(),
             "mail": mail_stats(),
+            "key_service": key_outage.status(),
             "work": platform_work,
             "tenants": rows,
         }
@@ -2453,10 +2456,163 @@ def platform_releases(request: HttpRequest, auth: trust.Authenticated) -> HttpRe
 
 
 # ------------------------------------------------------------------ service levels (DEV-130)
+def push_health() -> dict[str, Any]:
+    from foundation.push import circuit_state
+
+    return circuit_state()
+
+
+def email_health() -> dict[str, Any]:
+    from foundation.mail import circuit_state
+
+    return circuit_state()
+
+
 def texts_health() -> dict[str, Any]:
     from foundation.texts import circuit_state
 
     return circuit_state()
+
+
+def _backup_coverage_reply(plan: dict[str, Any], actor: str) -> HttpResponse:
+    """D-01: is the last finished backup recent enough? Audited, so an at-risk answer is kept."""
+    import datetime as dt
+
+    from django.conf import settings as django_settings
+
+    from foundation import recovery_plan
+
+    now = dt.datetime.now(dt.timezone.utc)
+    try:
+        last = dt.datetime.fromisoformat(str(plan["last_backup_at"]).replace("Z", "+00:00"))
+        if last.tzinfo is None or last > now:
+            raise ValueError
+    except (KeyError, ValueError):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["last_backup_at"]) from None
+    allowed = int(getattr(django_settings, "ZOIKO_BACKUP_MAX_AGE_HOURS", 26))
+    out = recovery_plan.backup_coverage(last, now, allowed)
+    with tenant_transaction():
+        evidence.record(
+            actor_ref=actor, action="recovery.backup_coverage_checked",
+            object_type="backup", object_ref=actor,
+            outcome=(evidence.AuditOutcome.DENIED if out["objective_at_risk"]
+                     else evidence.AuditOutcome.ALLOWED),
+            reason_code="objective_at_risk" if out["objective_at_risk"] else "covered")
+    return JsonResponse({"backup": out})
+
+
+def _restore_gap_reply(plan: dict[str, Any]) -> HttpResponse:
+    import datetime as dt
+
+    from django.conf import settings as django_settings
+
+    from foundation import recovery_plan
+
+    try:
+        asked = dt.datetime.fromisoformat(str(plan["asked_for"]).replace("Z", "+00:00"))
+        reach = dt.datetime.fromisoformat(str(plan["logs_reach"]).replace("Z", "+00:00"))
+        if asked.tzinfo is None or reach.tzinfo is None:
+            raise ValueError
+    except (KeyError, ValueError):
+        raise ZoikoError(ErrorCode.VALIDATION_FAILED, fields=["asked_for", "logs_reach"]) from None
+    objective = int(getattr(django_settings, "ZOIKO_RPO_SECONDS", 300))
+    return JsonResponse({"restore": recovery_plan.restore_gap(asked, reach, objective)})
+
+
+@endpoint("POST")
+def platform_recovery_check(
+    request: HttpRequest, auth: trust.Authenticated
+) -> HttpResponse:
+    """A dry run: would this failover be allowed, or vetoed (GHE-18 A-08, D-04, D-05; GHE-12
+    WF-T52, DEV-755). Changes nothing; the verdict is audited so a veto leaves a record."""
+    from django.conf import settings as django_settings
+
+    from foundation import recovery_plan, residency
+
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    plan = json_body(request)
+    if "last_backup_at" in plan:                     # D-01: is a scheduled backup missing?
+        return _backup_coverage_reply(plan, auth.actor_public_id)
+    if "asked_for" in plan:                          # D-03: how far did a restore fall short?
+        return _restore_gap_reply(plan)
+    source = str(plan.get("source_country") or "").strip().upper()
+
+    def corridor_open(src: str, dst: str) -> bool:
+        return jurisdiction.transfers.authorized(src, dst, "disaster_recovery")
+
+    vendors = frozenset(v.strip().lower() for v in str(
+        getattr(django_settings, "ZOIKO_DR_VENDORS", "")).split(",") if v.strip())
+    with tenant_transaction():
+        verdict = recovery_plan.failover_verdict(
+            plan, allowed=residency.allowed, corridor_open=corridor_open,
+            source_policy=residency.countries() if source else frozenset(), vendors=vendors)
+        evidence.record(
+            actor_ref=auth.actor_public_id, action="recovery.failover_checked",
+            object_type="failover_plan", object_ref=auth.actor_public_id,
+            outcome=(evidence.AuditOutcome.ALLOWED if verdict["allowed"]
+                     else evidence.AuditOutcome.DENIED),
+            reason_code=(verdict["vetoes"] or ["allowed"])[0])
+    return JsonResponse({"verdict": verdict, "vetoes_known": list(recovery_plan.VETOES)})
+
+
+@endpoint("GET")
+def platform_telemetry_filter(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """What the telemetry export filter allows and what it has refused since this process started
+    (GHE-18 A-03, DEV-754). Kinds and counts only: never a value, a label name or a source."""
+    from foundation import telemetry_export
+
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    refused = telemetry_export.refused_since_start()
+    return JsonResponse({
+        "allowed_labels": sorted(telemetry_export.ALLOWED_LABELS),
+        "max_characters": telemetry_export.MAX_VALUE, "max_words": telemetry_export.MAX_WORDS,
+        "refused": [{"kind": k, "count": refused.get(k, 0)} for k in telemetry_export.KINDS],
+        "refused_total": sum(refused.values()),
+    })
+
+
+@endpoint("GET")
+def platform_control_plane(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Whether this cell is running without the global control plane (GHE-04 AT-18, DEV-757):
+    in that mode it grants nothing new and keeps what it has."""
+    from foundation import control_plane
+
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    return JsonResponse(control_plane.status())
+
+
+@endpoint("GET")
+def platform_aggregates(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """Totals across every customer, split by country, with small groups hidden (GHE-18 E-09,
+    DEV-763). Counts only: never a name, a person, or a trace; a group of fewer than five is
+    hidden, and so is anything that would let it be worked out."""
+    from foundation import small_numbers
+
+    org = _platform_only(auth)
+    _authorize(auth, "read:platform", organization_public_id=org)
+    measures = ("customers", "patients", "bookings_requested", "bookings_confirmed")
+    by_country: dict[str, dict[str, int]] = {m: {} for m in measures}
+    with tenant_transaction():
+        tenants = [t for t in trust.list_tenants() if t["type"] != "platform"]
+    for t in tenants:
+        place = t["country"] or "not set"
+        with tenant_transaction(trust.context_for(t["public_id"])):
+            counts, booked = trust.counts(), scheduling.booking_counts()
+        for m, n in (("customers", 1), ("patients", counts["patients"]),
+                     ("bookings_requested", booked["requested"]),
+                     ("bookings_confirmed", booked["confirmed"])):
+            by_country[m][place] = by_country[m].get(place, 0) + n
+    places = sorted({p for m in measures for p in by_country[m]})
+    out = []
+    for m in measures:
+        full = {p: by_country[m].get(p, 0) for p in places}
+        shown, total = small_numbers.protect(full)
+        out.append({"measure": m, "total": total, "groups": [
+            {"country": p, "count": shown[p]} for p in places]})
+    return JsonResponse({"minimum_group": small_numbers.K, "measures": out})
 
 
 @endpoint("GET")
@@ -2475,6 +2631,8 @@ def platform_slo(request: HttpRequest, auth: trust.Authenticated) -> HttpRespons
                 "latency_share": metrics.LATENCY_TARGET,
             },
             "texts": texts_health(),
+            "email": email_health(),
+            "push": push_health(),
             "limits": [
                 "One web process only; a restart resets the numbers.",
                 "The longest window is one hour: the 30-day budget needs a metrics store.",
@@ -3895,6 +4053,27 @@ def platform_customer_country(
         platform_organization_public_id=org,
         decision=decision,
     )
+    return JsonResponse({"customer": made})
+
+
+@endpoint("POST")
+def platform_customer_sso_outage(
+    request: HttpRequest, auth: trust.Authenticated, customer_id: str
+) -> HttpResponse:
+    """Support opens (`{"minutes", "reason"}`) or ends (`{"end": true}`) the staff password form for
+    a customer whose outside identity provider is down (GHE-06 AT-38, DEV-761)."""
+    org = _platform_only(auth)
+    body = json_body(request)
+    decision = _authorize(auth, "write:platform", organization_public_id=org)
+    if body.get("end") is True:
+        made = trust.end_sso_outage(
+            customer_public_id=customer_id, actor_public_id=auth.actor_public_id,
+            platform_organization_public_id=org, decision=decision)
+    else:
+        made = trust.declare_sso_outage(
+            customer_public_id=customer_id, minutes=body.get("minutes"), reason=body.get("reason"),
+            actor_public_id=auth.actor_public_id, platform_organization_public_id=org,
+            decision=decision)
     return JsonResponse({"customer": made})
 
 
@@ -9375,10 +9554,28 @@ def staff_workflow_closure_export(
 
 
 @endpoint("POST")
+def staff_workflow_ask_partner(
+    request: HttpRequest, auth: trust.Authenticated, instance_id: str
+) -> HttpResponse:
+    """GHE-16 TC57 (DEV-769): ask the partners that worked on this workflow for an update. It
+    changes no state and names no version, so it has its own route: the generic step route's
+    answer is promised to always hold the instance (the frozen API, DEV-597)."""
+    org = _staff_only(auth)
+    if org is None:
+        raise ZoikoError(ErrorCode.POLICY_DENIED)
+    decision = _authorize(auth, "write:workflow", organization_public_id=org)
+    with tenant_transaction():
+        asked = orchestration.ask_partners_for_update(
+            instance_ref=instance_id, organization_ref=org,
+            actor_public_id=auth.actor_public_id, decision=decision)
+    return JsonResponse(asked)
+
+
+@endpoint("POST")
 def staff_workflow_step(
     request: HttpRequest, auth: trust.Authenticated, instance_id: str, step: str
 ) -> HttpResponse:
-    """advance | resume | overlay | reassign. Every one names the version it expects."""
+    """advance | resume | overlay | reassign each name the version they expect."""
     org = _staff_only(auth)
     if org is None or step not in ("advance", "resume", "overlay", "reassign"):
         raise ZoikoError(ErrorCode.NOT_FOUND if org else ErrorCode.POLICY_DENIED)
@@ -9607,6 +9804,28 @@ def staff_integrations_offboard(request: HttpRequest, auth: trust.Authenticated)
     return JsonResponse({"offboarding": done})
 
 
+@endpoint("GET", "POST")
+def staff_oauth_authorize(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """A partner app's authorization (GHE-13 T-09, DEV-765). GET ?client_id&scope: what the consent
+    screen shows. POST {client_id, redirect_uri, code_challenge, code_challenge_method: "S256",
+    scope, state}: a person who manages partners agrees; the answer is the address to send the
+    browser back to, with a single-use code. Nothing is granted by GET."""
+    org = _manager(auth)
+    decision = _authorize(auth, "write:integration", organization_public_id=org)
+    with tenant_transaction():
+        if request.method == "GET":
+            return JsonResponse({"app": integration.describe_oauth(
+                key_id=request.GET.get("client_id"), scope=request.GET.get("scope"))})
+        body = json_body(request)
+        done = integration.approve_oauth(
+            key_id=body.get("client_id"), redirect_uri=body.get("redirect_uri"),
+            code_challenge=body.get("code_challenge"),
+            code_challenge_method=body.get("code_challenge_method"), scope=body.get("scope"),
+            state=body.get("state"), actor_public_id=auth.actor_public_id, decision=decision,
+            organization_ref=org)
+    return JsonResponse(done)
+
+
 @endpoint("POST")
 def staff_partner_step(
     request: HttpRequest, auth: trust.Authenticated, client_id: str, step: str
@@ -9616,7 +9835,7 @@ def staff_partner_step(
     speaks-for {speaks_for}: the partner whose results it sends (DEV-826)."""
     org = _manager(auth)
     if step not in ("suspend", "resume", "revoke", "rotate-secret", "issue-secret",
-                    "patient-authority", "approve-subprocessors", "speaks-for"):
+                    "patient-authority", "approve-subprocessors", "speaks-for", "redirects"):
         raise ZoikoError(ErrorCode.NOT_FOUND)
     decision = _authorize(auth, "write:integration", organization_public_id=org)
     me = auth.actor_public_id
@@ -9635,6 +9854,10 @@ def staff_partner_step(
                 client_ref=client_id, authority=json_body(request).get("authority"),
                 actor_public_id=me, decision=decision, organization_ref=org
             )
+        elif step == "redirects":                             # T-09 (DEV-765)
+            done = integration.set_client_redirects(
+                client_ref=client_id, uris=json_body(request).get("redirect_uris"),
+                actor_public_id=me, decision=decision, organization_ref=org)
         elif step == "speaks-for":                            # DEV-826
             done = integration.set_speaks_for(
                 client_ref=client_id, speaks_for=json_body(request).get("speaks_for"),
@@ -10083,6 +10306,17 @@ def staff_partner_notices(request: HttpRequest, auth: trust.Authenticated) -> Ht
     _authorize(auth, "read:integration", organization_public_id=org)
     with tenant_transaction():
         items = integration.list_partner_notices(request.GET.get("request") or None)
+    return JsonResponse({"items": items})
+
+
+@endpoint("GET")
+def staff_imaging(request: HttpRequest, auth: trust.Authenticated) -> HttpResponse:
+    """The imaging evidence partners filed for this clinic's orders, by identity only (GHE-13 T-28,
+    DEV-774). `?request=<order>` for one order. The same people as the held FHIR list."""
+    org = _manager(auth)
+    _authorize(auth, "read:integration", organization_public_id=org)
+    with tenant_transaction():
+        items = integration.list_imaging_evidence(request.GET.get("request") or None)
     return JsonResponse({"items": items})
 
 

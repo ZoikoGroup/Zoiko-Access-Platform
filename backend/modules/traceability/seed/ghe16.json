@@ -61,7 +61,7 @@
   "group": "Acceptance",
   "title": "Unapproved overseas backup vendor failover",
   "status": "partly",
-  "evidence": "Zoiko runs in one region (DEV-418), so there is none of this machinery to fail over. What exists: an outgoing address nobody approved gets nothing (test_egress.py), an address cannot be approved for data kept outside the UK (test_residency.py), and a real server cannot be set to allow every country."
+  "evidence": "A backup or replica vendor that is not on the approved list is vetoed in the failover check (ZOIKO_DR_VENDORS, test_recovery_plan.py), and an outgoing address nobody approved gets nothing (test_egress.py). Zoiko still runs in one region (DEV-418), so there is no live failover."
  },
  {
   "source": "GHE-16",
@@ -381,7 +381,7 @@
   "group": "Acceptance",
   "title": "Failover proposed to unapproved geographic zone",
   "status": "partly",
-  "evidence": "Zoiko runs in one region (DEV-418), so there is none of this machinery to fail over. What exists: an outgoing address nobody approved gets nothing (test_egress.py), an address cannot be approved for data kept outside the UK (test_residency.py), and a real server cannot be set to allow every country."
+  "evidence": "A failover proposed to a country patient data may not be held in is vetoed unless an open recovery corridor exists (platform/recovery-check, test_recovery_plan.py). A dry-run check only; Zoiko still runs in one region (DEV-418)."
  },
  {
   "source": "GHE-16",
@@ -413,7 +413,7 @@
   "group": "Acceptance",
   "title": "Notification body appears in APM trace",
   "status": "partly",
-  "evidence": "Metrics and logs hold no message bodies (test_metrics.py, test_errors.py). There is no tracing tool."
+  "evidence": "Metrics and logs hold no message bodies (test_metrics.py, test_errors.py), and a trace or metric attribute holding free text such as a message body is refused by the telemetry export filter (test_telemetry_export.py). There is still no tracing tool to run it against."
  },
  {
   "source": "GHE-16",
@@ -452,8 +452,8 @@
   "req_id": "TC57",
   "group": "Acceptance",
   "title": "Map FHIR CommunicationRequest to dispatched intent",
-  "status": "partly",
-  "evidence": "A partner can ask Zoiko to tell a patient something about an order with a FHIR CommunicationRequest and a fixed notice code; Zoiko words it and sends it by the patient's own choices (test_partner_notices.py, DEV-450). Zoiko sending its own request to a partner is not built."
+  "status": "met",
+  "evidence": "A partner can ask Zoiko to tell a patient something about an order with a FHIR CommunicationRequest and a fixed notice code; Zoiko words it and sends it by the patient's own choices (test_partner_notices.py, DEV-450). Zoiko now sends its own too: staff press Ask partner for an update on a workflow and every partner key that worked on it is sent, at its own registered webhook address, a FHIR CommunicationRequest (code `update-requested`) that names the workflow by reference and holds nothing about a person, at most once an hour per partner and only for a workflow still open (DEV-769, test_partner_update_request.py). The new event was approved by the integration lead and clinical safety officer (event_approvals.json)."
  },
  {
   "source": "GHE-16",

@@ -140,8 +140,8 @@
   "req_id": "AT-18",
   "group": "Verification",
   "title": "Loss of global control plane does not create new entitlements.",
-  "status": "not_built",
-  "evidence": "There is no global control plane separate from the cell."
+  "status": "partly",
+  "evidence": "The cell has a lost-contact mode (ZOIKO_CONTROL_PLANE_LOST, declared by the operator): while it is on, a new role grant, a transfer corridor approval and a support access approval are refused with nothing written, while ending access and everything already granted keep working. A platform page shows the mode. Loss is declared, not detected, and there is no separate control plane process."
  },
  {
   "source": "GHE-04",
@@ -180,8 +180,8 @@
   "req_id": "AT-23",
   "group": "Verification",
   "title": "Source and receiving jurisdictions each independently approve authorized transfers.",
-  "status": "not_built",
-  "evidence": "No cross-jurisdiction transfers."
+  "status": "met",
+  "evidence": "A transfer corridor (source country, receiving country, purpose) is asked for by support and opens only when two different safety officers each approve one side, neither being the requester; platform/transfers; an approved corridor is required before an outgoing address may name a country patient data may not otherwise go to (egress approval). Safety officers stand in for each country's own regulator; who approves for a country is still to be confirmed. test_transfer_corridors.py, robot 98."
  },
  {
   "source": "GHE-04",
@@ -189,7 +189,7 @@
   "group": "Verification",
   "title": "Global registry and notifications never contain PHI, person IDs or small-cohort leakage.",
   "status": "partly",
-  "evidence": "Packs hold settings only, and webhook and partner messages carry references only (test_webhooks.py, test_partner_events.py). There is no global registry or notification service."
+  "evidence": "Packs hold settings only, and webhook and partner messages carry references only (test_webhooks.py, test_partner_events.py). The platform's cross-customer totals hide any group under five and what would let it be worked out (test_small_numbers.py, DEV-763). There is no global registry or notification service."
  },
  {
   "source": "GHE-04",
@@ -237,7 +237,7 @@
   "group": "Verification",
   "title": "Provider/tenant offboarding prevents new care, preserves required lawful records/rights.",
   "status": "partly",
-  "evidence": "Suspension is the offboarding step: it takes two different support people and stops all new care. While a customer is suspended its patients can still sign in to file data requests and download their data, and its administrator can answer them; nothing else answers and other staff cannot sign in (DEV-603, test_suspended_rights.py). Records are kept. Password reset and outside sign-in are not available during a suspension. (updated 2026-12-15)"
+  "evidence": "Suspension is the offboarding step: it takes two different support people and stops all new care. While a customer is suspended its patients can still sign in to file data requests and download their data, and its administrator can answer them; nothing else answers and other staff cannot sign in (DEV-603, test_suspended_rights.py). Records are kept. A patient or the administrator of a suspended customer can also reset a forgotten password from the usual link, so they can still reach their rights; other staff get no link, and a link sent before the suspension stops working for them (DEV-767, test_suspended_reset.py). Outside sign-in is not available during a suspension. (updated 2026-12-15)"
  },
  {
   "source": "GHE-04",
@@ -252,8 +252,8 @@
   "req_id": "AT-32",
   "group": "Verification",
   "title": "Regional restore replays same signed policy and cannot revert to obsolete permissions.",
-  "status": "not_built",
-  "evidence": "No regional restore."
+  "status": "partly",
+  "evidence": "The recovery drill counts role grants and logins (in force and withdrawn) on the live system and on the restored copy and fails when the copy brings back a grant or login the live system had withdrawn. It also compares a fingerprint of the access rules and every signed country pack. No real regional restore exists, so this is a drill check."
  },
  {
   "source": "GHE-04",

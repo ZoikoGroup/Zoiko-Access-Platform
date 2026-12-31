@@ -101,6 +101,10 @@ def queue_state() -> dict[str, int]:
         "texts_waiting": QueuedText.objects.filter(state__in=WAITING, **scope).count(),
         "pushes_waiting": QueuedPush.objects.filter(state__in=WAITING, **scope).count(),
         "open_work": workflow.open_count(),
+        # WF-T58 (DEV-748): a running timer, an unanswered escalation and care handed on but not
+        # yet accepted all live in the database and must come back with it.
+        **orchestration.integrity.waiting_here(),
+        "handoffs_waiting": workflow.handoffs_waiting_count(),
     }
 
 
@@ -109,6 +113,54 @@ def queue_differences(at_backup: dict[str, int], restored: dict[str, int]) -> li
     return [f"{name}: {at_backup.get(name, 0)} at backup, {restored.get(name, 0)} restored"
             for name in sorted(set(at_backup) | set(restored))
             if at_backup.get(name, 0) != restored.get(name, 0)]
+
+
+def permission_state() -> dict[str, int]:
+    """AT-32 (DEV-756): the bound customer's role grants and logins, in force and withdrawn."""
+    from modules.trust import api as trust
+
+    return trust.permission_counts()
+
+
+def policy_fingerprint() -> str:
+    """AT-32 (DEV-756): one value for the access rules in force and every country pack that has
+    been signed. Finds the platform tenant itself; "" when there is none (a fresh install)."""
+    import hashlib
+
+    from foundation.cell_context import tenant_transaction
+    from modules.jurisdiction import api as jurisdiction
+    from modules.policy import api as policy
+    from modules.trust import api as trust
+
+    platform = next((t for t in trust.list_tenants()
+                     if t["type"] == "platform" and t["status"] == "active"), None)
+    packs = ""
+    if platform is not None:
+        with tenant_transaction(trust.context_for(platform["public_id"])):
+            packs = jurisdiction.signed_fingerprint()
+    return hashlib.sha256(f"{policy.POLICY_DIGEST}|{packs}".encode()).hexdigest()
+
+
+def permission_regressions(live: dict[str, int], restored: dict[str, int]) -> list[str]:
+    """AT-32: what a restored copy gives back that the live system had taken away. A grant
+    withdrawn or a login stopped since the copy was made would show as fewer withdrawn here and
+    more in force; a restore must never be able to revert to obsolete permissions."""
+    found = []
+    if restored.get("grants_withdrawn", 0) < live.get("grants_withdrawn", 0):
+        n = live["grants_withdrawn"] - restored.get("grants_withdrawn", 0)
+        found.append(f"{n} role grant(s) withdrawn on the live system are in force again")
+    if restored.get("logins_stopped", 0) < live.get("logins_stopped", 0):
+        n = live["logins_stopped"] - restored.get("logins_stopped", 0)
+        found.append(f"{n} suspended or closed login(s) are active again")
+    if restored.get("grants_in_force", 0) > live.get("grants_in_force", 0):
+        found.append("the restored copy holds more role grants in force than the live system")
+    return found
+
+
+def policy_problem(live: str, restored: str) -> list[str]:
+    """AT-32: the restored copy must replay the same access rules and signed packs."""
+    return [] if live == restored else [
+        "the access rules or signed country packs differ from the live system"]
 
 
 def evidence_failing() -> int:

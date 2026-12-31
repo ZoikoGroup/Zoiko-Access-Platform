@@ -17,6 +17,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from foundation import dicom
 from foundation.identifiers import contains_nhs_number
 
 FHIR_VERSION = "4.0.1"
@@ -183,6 +184,19 @@ _ALLOWED = {
         "basedOn",
         "authoredOn",
     },
+    # GHE-13 T-28 (DEV-774): imaging evidence for an order, by identity only. The study
+    # and its version are named by identifiers (foundation/dicom.py), each series by its UID. No
+    # image, no description, no text: only enough to check who the study belongs to.
+    "ImagingStudy": {
+        "resourceType",
+        "id",
+        "identifier",
+        "status",
+        "subject",
+        "basedOn",
+        "numberOfSeries",
+        "series",
+    },
     # GHE-16 TC58: what happened when the partner contacted the patient. No content of what was
     # said: only whether, when and how.
     "Communication": {
@@ -204,7 +218,9 @@ _REQUIRED = {
     "Observation": ("status", "code", "subject"),
     "CommunicationRequest": ("id", "status", "category", "subject"),
     "Communication": ("id", "status", "subject"),
+    "ImagingStudy": ("id", "status", "subject", "basedOn", "identifier"),
 }
+IMAGING_STATUS = {"registered", "available", "cancelled", "entered-in-error", "unknown"}
 OBSERVATION_STATUS = {
     "registered", "preliminary", "final", "amended", "corrected", "cancelled",
     "entered-in-error", "unknown",
@@ -414,7 +430,7 @@ def validate(resource: Any, profile: str | None = None) -> list[Issue]:
     if kind not in _ALLOWED:
         return [Issue("resourceType", "value",
                       "only ServiceRequest, DiagnosticReport, Observation, "
-                      "CommunicationRequest, Communication or a Bundle")]
+                      "CommunicationRequest, Communication, ImagingStudy or a Bundle")]
     for name in resource:
         if name in _FORBIDDEN:
             _issue(out, name, "forbidden", "not accepted: it could hold personal data")
@@ -455,6 +471,8 @@ def validate(resource: Any, profile: str | None = None) -> list[Issue]:
         _communication_request(out, resource)
     elif kind == "Communication":
         _communication(out, resource)
+    elif kind == "ImagingStudy":
+        _imaging_study(out, resource)
     else:
         _diagnostic_report(out, resource)
     if profile == UK_CORE:
@@ -528,6 +546,23 @@ def medium_of(resource: dict[str, Any]) -> str:
             if c.get("system") == PARTICIPATION_MODE_SYSTEM:
                 return str(c.get("code", ""))[:32]
     return ""
+
+
+def _imaging_study(out: list[Issue], r: dict[str, Any]) -> None:
+    """GHE-13 T-28 (DEV-774): the identity of a study, never its content."""
+    if "status" in r:
+        _one_of(out, "status", r["status"], IMAGING_STATUS)
+    _based_on(out, r)
+    series = r.get("series")
+    if "series" in r and not isinstance(series, list):
+        _issue(out, "series", "format", "a list of series")
+        return
+    for i, s in enumerate(series or []):
+        if not isinstance(s, dict) or not set(s) <= {"uid", "number"}:
+            _issue(out, f"series[{i}]", "format", "a series holds `uid` and `number` only")
+    if not any(i.path.startswith("series") for i in out):      # the shape is sound: judge the names
+        for path, reason in dicom.problems(r):
+            _issue(out, path, "dicom", reason)
 
 
 def _communication(out: list[Issue], r: dict[str, Any]) -> None:

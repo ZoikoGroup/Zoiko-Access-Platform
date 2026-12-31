@@ -412,6 +412,9 @@ def _accept_fhir(
     if resource_type in ("CommunicationRequest", "Communication"):   # GHE-16 TC57-TC59
         return _route_notice(client, data, resource_type, delivery_id, digest, raw_body, clock)
 
+    if resource_type == "ImagingStudy":                         # GHE-13 T-28 (DEV-774)
+        return _route_imaging(client, data, delivery_id, digest, raw_body)
+
     if resource_type == "ServiceRequest":
         record(
             actor_ref=client.public_id,
@@ -450,6 +453,22 @@ def _accept_fhir(
         id=q.public_id,
         error="unsupported_resource",
     )
+
+
+def _route_imaging(
+    client: PartnerClient, data: dict[str, Any], delivery_id: str, digest: str, raw_body: bytes,
+) -> Answer:
+    """A partner's imaging study, by identity only: see imaging.py. One that fails a check is held
+    here like any other message, with the reason."""
+    from . import imaging
+
+    def hold(path: str, code: str, text: str, error: str) -> dict[str, Any]:
+        q = _quarantine(client=client, delivery_id=delivery_id, resource_type="ImagingStudy",
+                        partner_ref=str(data.get("id", ""))[:64], digest=digest,
+                        raw_body=raw_body, issues=[{"path": path, "code": code, "text": text}])
+        return {"received": True, "quarantined": True, "id": q.public_id, "error": error}
+
+    return _reply(202, **imaging.file_study(client, data, digest, hold))
 
 
 def _route_notice(

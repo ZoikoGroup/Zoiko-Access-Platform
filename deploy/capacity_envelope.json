@@ -1,0 +1,6 @@
+{
+  "max_requests_per_second": 50,
+  "max_p95_ms": 800,
+  "max_error_rate": 0.01,
+  "max_cpu_percent": 70
+}

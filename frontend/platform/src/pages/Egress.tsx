@@ -24,6 +24,7 @@ export function Egress() {
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState<Record<string, string>>({});
+  const [country, setCountry] = useState<Record<string, string>>({});
   const [form, setForm] = useState({ customer: "", host: "", purpose: "connector" });
 
   const load = useCallback(async () => {
@@ -37,7 +38,7 @@ export function Egress() {
     catch (e) {
       const code = (e as { code?: string }).code;
       setError(code === "POLICY_DENIED" ? t("plat.egress.youCannotApproveAn")
-        : code === "VALIDATION_FAILED" ? t("plat.egress.giveAnExactHost")
+        : code === "VALIDATION_FAILED" ? ((e as { fields?: string[] }).fields?.[0] === "sandbox_address" ? t("plat.egress.sandboxRefused") : t("plat.egress.giveAnExactHost"))
         : code === "CONFLICT_VERSION" ? t("plat.egress.itHasAlreadyBeen")
         : e instanceof Error ? e.message : t("common.didNotWork"));
     } finally { setBusy(false); }
@@ -65,7 +66,9 @@ export function Egress() {
                 <input aria-label={t("plat.egress.reasonForHost", { host: x.host })} placeholder={t("plat.egress.reasonNeededToRefuse")} maxLength={300}
                   value={reason[x.id] ?? ""} onChange={(e) => setReason({ ...reason, [x.id]: e.target.value })} />
                 {x.state === "proposed" && <>
-                  <button className="btn" disabled={busy} onClick={() => void run(() => decideEgress(x.id, "approve", ""), `${x.host} approved.`)}>{t("part.claim.approve")}</button>
+                  <input aria-label={t("plat.egress.dataCountryFor", { host: x.host })} maxLength={2} style={{ width: 64 }} value={country[x.id] ?? "GB"}
+                    onChange={(e) => setCountry({ ...country, [x.id]: e.target.value.toUpperCase() })} />
+                  <button className="btn" disabled={busy || (country[x.id] ?? "GB").length !== 2} onClick={() => void run(() => decideEgress(x.id, "approve", "", country[x.id] ?? "GB"), `${x.host} approved.`)}>{t("part.claim.approve")}</button>
                   <button className="btn ghost" disabled={busy || (reason[x.id] ?? "").trim().length < 3}
                     onClick={() => void run(() => decideEgress(x.id, "refuse", reason[x.id] ?? ""), `${x.host} refused.`)}>{t("plat.egress.refuse")}</button>
                 </>}

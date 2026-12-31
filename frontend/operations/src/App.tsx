@@ -1,3 +1,4 @@
+import { OAuthConsent, keepOAuthRequest, readOAuthRequest } from "./pages/OAuthConsent";
 import { ReadOnlyBanner } from "@shared/readOnly";
 import { LostLinkNotice } from "@shared/lostLink";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -65,6 +66,13 @@ const PATHS: PathTable<PageId> = {
 const isPage = (p: string): p is PageId => NAV.some((n) => n.id === p);
 
 export default function App() {
+  keepOAuthRequest();
+  const [path, setPath] = useState(window.location.pathname);
+  useEffect(() => {
+    const follow = () => setPath(window.location.pathname);
+    window.addEventListener("popstate", follow);
+    return () => window.removeEventListener("popstate", follow);
+  }, []);
   const [session, setSessionState] = useState<Session | null>(loadSession());
   useEffect(() => { if (session) dropDevLogin(); }, [session]);   // development only
   const [link, setLink] = useState(readLinkAction);
@@ -74,6 +82,10 @@ export default function App() {
   }
   if (!session) {
     return <SignIn onSignedIn={(s) => { setSession(s); setSessionState(s); }} />;
+  }
+  // Sign-in puts the address back to "/authorize" (or home) after this render, so those all count.
+  if (["/authorize", "/login", "/"].includes(path.toLowerCase().replace(/(.)\/+$/, "$1")) && readOAuthRequest()) {
+    return <OAuthConsent />;        // a partner app asks to act for this clinic (T-09, DEV-765)
   }
   const signOut = () => { void signOutEverywhere().then(() => setSessionState(null)); };
   return <Console session={session} onSignOut={signOut} />;

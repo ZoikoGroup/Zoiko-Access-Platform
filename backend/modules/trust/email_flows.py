@@ -34,7 +34,13 @@ from foundation.mail import (
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 
-from .auth import check_current_password, check_password_rules, set_password
+from .auth import (
+    SIGN_IN_WHILE_SUSPENDED,
+    check_current_password,
+    check_password_rules,
+    may_use_while_suspended,
+    set_password,
+)
 from .models import (
     Actor,
     ActorType,
@@ -47,6 +53,7 @@ from .models import (
     TokenPurpose,
 )
 from .people import preferred_language
+from .services import active_roles
 
 VERIFY_TTL = dt.timedelta(hours=48)
 RESET_TTL = dt.timedelta(hours=1)
@@ -128,10 +135,20 @@ def _open(token: str, purpose: str | tuple[str, ...], now: dt.datetime) -> tuple
     return row, Credential.objects.filter(actor=row.actor).first()
 
 
-def _tenant_for(token: str) -> Tenant:
+def _may_reset(tenant: Tenant, actor: Actor, now: dt.datetime) -> bool:
+    """Whose password may be reset: anyone's while the customer is active; while it is suspended
+    only those who may still sign in to use their rights (GHE-04 AT-30, DEV-767)."""
+    if tenant.status == Status.ACTIVE:
+        return True
+    return may_use_while_suspended(
+        actor.actor_type, [r for r, _ in active_roles(actor.public_id, at=now)])
+
+
+def _tenant_for(token: str, *, suspended_ok: bool = False) -> Tenant:
     tenant_public_id = token.partition(".")[0]
     tenant = Tenant.objects.filter(
-        public_id=tenant_public_id, cell_id=settings.ZOIKO_CELL_ID, status=Status.ACTIVE).first()
+        public_id=tenant_public_id, cell_id=settings.ZOIKO_CELL_ID,
+        status__in=SIGN_IN_WHILE_SUSPENDED if suspended_ok else (Status.ACTIVE,)).first()
     if tenant is None or "." not in token:
         raise _bad_link()
     return tenant
@@ -281,8 +298,8 @@ def request_password_reset(*, tenant_name: str, login: str, clock: Clock | None 
     address. Always returns normally, so the answer never reveals which case it was."""
     now = utc_now(clock)
     tenant = Tenant.objects.filter(
-        cell_id=settings.ZOIKO_CELL_ID, name__iexact=tenant_name.strip(), status=Status.ACTIVE
-    ).first() if tenant_name.strip() else None
+        cell_id=settings.ZOIKO_CELL_ID, name__iexact=tenant_name.strip(),
+        status__in=SIGN_IN_WHILE_SUSPENDED).first() if tenant_name.strip() else None
     if tenant is None:
         return
     with tenant_transaction(build_context(tenant.id)):
@@ -290,7 +307,7 @@ def request_password_reset(*, tenant_name: str, login: str, clock: Clock | None 
         cred = Credential.objects.select_related("actor").filter(
             cell_id=ctx.cell_id, tenant_id=ctx.tenant_id, login=login.strip().lower()).first()
         if (cred is None or not cred.email or cred.email_verified_at is None
-                or cred.actor.status != Status.ACTIVE):
+                or cred.actor.status != Status.ACTIVE or not _may_reset(tenant, cred.actor, now)):
             return
         recent = AuthToken.objects.filter(
             actor=cred.actor, purpose=TokenPurpose.RESET_PASSWORD,
@@ -393,10 +410,11 @@ def reset_password(token: str, new_password: str, *, clock: Clock | None = None)
     (AT-02: the old address is put back as confirmed, and every other link is cancelled). The
     link is only used up if the password is accepted. Signs the person out everywhere."""
     now = utc_now(clock)
-    tenant = _tenant_for(token)
+    tenant = _tenant_for(token, suspended_ok=True)
     with tenant_transaction(build_context(tenant.id)):
         row, cred = _open(token, (TokenPurpose.RESET_PASSWORD, TokenPurpose.UNDO_EMAIL), now)
-        if cred is None or row.actor.status != Status.ACTIVE:
+        if (cred is None or row.actor.status != Status.ACTIVE
+                or not _may_reset(tenant, row.actor, now)):
             raise _bad_link()
         check_password_rules(new_password, cred.login)       # refused BEFORE the link is used up
         if row.purpose == TokenPurpose.UNDO_EMAIL:
