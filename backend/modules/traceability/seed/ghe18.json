@@ -445,7 +445,7 @@
   "group": "F",
   "title": "Code rollback would delete required data -> Destructive rollback prohibited; restore compatibility instead.",
   "status": "met",
-  "evidence": "Migrations may only add (test_contracts.py), so rolling the code back never needs a data-losing step, and `migrate` now refuses to undo any migration unless `--allow-backwards` is given on purpose, then names what it undoes (test_no_backward_migrate.py, DEV-638). Someone with direct database access can still run SQL by hand."
+  "evidence": "Migrations may only add (test_contracts.py), so rolling the code back never needs a data-losing step, and `migrate` now refuses to undo any migration unless `--allow-backwards` is given on purpose, then names what it undoes (test_migrate_guard.py, DEV-638). Someone with direct database access can still run SQL by hand."
  },
  {
   "source": "GHE-18",

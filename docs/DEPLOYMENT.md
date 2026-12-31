@@ -112,6 +112,10 @@ restart the web server and the worker  (as zoiko_app)
 the app fails on it, loudly, instead of quietly using something nobody reviewed. `db_grants` starts from a
 clean slate each time, so a right added by hand is taken away again.
 
+## Before the first launch
+
+Run `python scripts/launch_readiness.py` and fill in what it lists, following [LAUNCH-READINESS.md](LAUNCH-READINESS.md). It covers the approved launch estimate, offline runbook copies, deploy credentials, the release signing key and the on-call contacts.
+
 ## What was rehearsed (2026-11-04, PostgreSQL 16, scratch database)
 
 - The script created both logins (neither a superuser nor `BYPASSRLS`, neither able to create databases or
