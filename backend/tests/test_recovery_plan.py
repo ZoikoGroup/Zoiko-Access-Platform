@@ -174,3 +174,53 @@ def test_customers_and_unauthenticated_callers_cannot_use_it():
     from django.test import Client
     r = Client().post("/api/v1/platform/recovery-check", "{}", content_type="application/json")
     assert r.status_code in (401, 403)
+
+
+# ------------------------------------------------------- D-03: read where the logs reach (DEV-799)
+def test_log_reach_is_read_from_the_archive_or_the_standby_and_never_guessed(monkeypatch):
+    from foundation import log_reach
+
+    when = dt.datetime(2026, 12, 1, 10, 30, tzinfo=dt.timezone.utc)
+
+    class Cur:
+        def __init__(self, replica, value):
+            self.replica, self.value, self.sql = replica, value, ""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, sql):
+            self.sql = sql
+
+        def fetchone(self):
+            return (self.replica,) if "pg_is_in_recovery" in self.sql else (self.value,)
+
+    def using(replica, value):
+        monkeypatch.setattr(log_reach.connection, "cursor", lambda: Cur(replica, value))
+        return log_reach.read()
+
+    assert using(False, when) == {"reach": when.isoformat(), "source": "wal_archive"}
+    assert using(True, when) == {"reach": when.isoformat(), "source": "replica_replay"}
+    assert using(False, None) == {"reach": None, "source": "unknown"}     # nothing archived yet
+
+    def broken():
+        raise RuntimeError("password=hunter2")
+    monkeypatch.setattr(log_reach.connection, "cursor", broken)
+    assert log_reach.read() == {"reach": None, "source": "unknown"}
+
+
+def test_the_platform_can_read_the_log_reach_and_the_read_is_audited(zoiko, settings):
+    from foundation import log_reach
+
+    r = check(zoiko, {"read_logs": True})
+    body = json.loads(r.content)
+    assert r.status_code == 200 and body["logs"]["source"] in log_reach.SOURCES
+    assert set(body["logs"]) == {"reach", "source"}
+    from foundation.cell_context import tenant_transaction
+    from modules.evidence.models import AuditEvent
+    with tenant_transaction(zoiko.ctx):
+        events = AuditEvent.objects.filter(action="recovery.log_reach_read")
+        assert [e.outcome for e in events] == ["allowed"]

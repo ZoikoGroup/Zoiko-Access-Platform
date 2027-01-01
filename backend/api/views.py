@@ -2526,6 +2526,19 @@ def _restore_gap_reply(plan: dict[str, Any]) -> HttpResponse:
     return JsonResponse({"restore": recovery_plan.restore_gap(asked, reach, objective)})
 
 
+def _log_reach_reply(actor: str) -> HttpResponse:
+    """D-03 (DEV-799): read where the database's logs reach, instead of a person typing it."""
+    from foundation import log_reach
+
+    found = log_reach.read()
+    with tenant_transaction():
+        evidence.record(
+            actor_ref=actor, action="recovery.log_reach_read",
+            object_type="database", object_ref=actor, outcome=evidence.AuditOutcome.ALLOWED,
+            reason_code=found["source"])
+    return JsonResponse({"logs": found})
+
+
 @endpoint("POST")
 def platform_recovery_check(
     request: HttpRequest, auth: trust.Authenticated
@@ -2543,6 +2556,8 @@ def platform_recovery_check(
         return _backup_coverage_reply(plan, auth.actor_public_id)
     if "asked_for" in plan:                          # D-03: how far did a restore fall short?
         return _restore_gap_reply(plan)
+    if plan.get("read_logs") is True:                # D-03: where do the logs really reach?
+        return _log_reach_reply(auth.actor_public_id)
     source = str(plan.get("source_country") or "").strip().upper()
 
     def corridor_open(src: str, dst: str) -> bool:

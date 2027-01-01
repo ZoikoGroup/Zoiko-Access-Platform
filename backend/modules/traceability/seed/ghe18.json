@@ -261,7 +261,7 @@
   "group": "Backups, DR and lawful failover",
   "title": "PITR restores to time beyond actual log coverage -> Measured RPO gap reported; objective fails if out of bounds.",
   "status": "partly",
-  "evidence": "A restore's gap is measured as the time asked for against the last moment the logs reach, reported in seconds and failed when past the recovery point objective (ZOIKO_RPO_SECONDS, default 300; platform/recovery-check, test_recovery_plan.py). It is a calculation on times a person enters; nothing yet reads the real log coverage of a restored database."
+  "evidence": "A restore's gap is measured as the time asked for against the last moment the logs reach, reported in seconds and failed when past the recovery point objective (ZOIKO_RPO_SECONDS, default 300; platform/recovery-check, test_recovery_plan.py). The platform page can read where the database's own logs reach (the last log file archived, or the last change a standby replayed) and fill it in, or say it is unknown (test_recovery_plan.py, browser robot 120, DEV-799). The time asked for is still typed in, and no real restored database has been measured."
  },
  {
   "source": "GHE-18",

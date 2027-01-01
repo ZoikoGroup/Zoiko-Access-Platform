@@ -22227,6 +22227,7 @@
          "asked_for": {},
          "last_backup_at": {},
          "logs_reach": {},
+         "read_logs": {},
          "source_country": {}
         },
         "type": "object"
@@ -22242,6 +22243,7 @@
         "schema": {
          "properties": {
           "backup": {},
+          "logs": {},
           "restore": {},
           "verdict": {},
           "vetoes_known": {}

@@ -946,5 +946,9 @@ export const checkFailover = (plan: FailoverPlan) =>
 export interface BackupCoverage { last_backup_at: string; age_hours: number; allowed_hours: number; covered: boolean; objective_at_risk: boolean }
 export const checkBackup = (last_backup_at: string) =>
   v1<{ backup: BackupCoverage }>("platform/recovery-check", { method: "POST", body: JSON.stringify({ last_backup_at }) });
+export interface LogReach { reach: string | null; source: "replica_replay" | "wal_archive" | "unknown" }
+// Where the database's own logs reach, read from the database (D-03, DEV-799).
+export const readLogReach = () =>
+  v1<{ logs: LogReach }>("platform/recovery-check", { method: "POST", body: JSON.stringify({ read_logs: true }) });
 export const checkRestore = (asked_for: string, logs_reach: string) =>
   v1<{ restore: RestoreGap }>("platform/recovery-check", { method: "POST", body: JSON.stringify({ asked_for, logs_reach }) });

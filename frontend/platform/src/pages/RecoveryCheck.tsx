@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { checkBackup, checkFailover, checkRestore, type BackupCoverage, type FailoverVerdict, type RestoreGap } from "../api";
+import { checkBackup, checkFailover, checkRestore, readLogReach, type BackupCoverage, type FailoverVerdict, type RestoreGap } from "../api";
 import { Card, Pill } from "../ui";
 
 import { t } from "@shared/i18n";
@@ -16,6 +16,7 @@ export function RecoveryCheck() {
   const [r, setR] = useState({ asked: "", reach: "" });
   const [b, setB] = useState({ last: "" });
   const [backup, setBackup] = useState<BackupCoverage | null>(null);
+  const [readNote, setReadNote] = useState("");
   const whole = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v) : -1);
 
   async function run(work: () => Promise<void>) {
@@ -78,6 +79,15 @@ export function RecoveryCheck() {
           style={{ display: "grid", gap: 8, maxWidth: 520 }}>
           <label>{t("plat.recovery.asked")}<input className="field" value={r.asked} onChange={(e) => setR({ ...r, asked: e.target.value })} /></label>
           <label>{t("plat.recovery.reach")}<input className="field" value={r.reach} onChange={(e) => setR({ ...r, reach: e.target.value })} /></label>
+          <div>
+            <button className="btn ghost" type="button" disabled={busy}
+              onClick={() => void run(async () => {
+                const { logs } = await readLogReach();
+                if (logs.reach) { setR((cur) => ({ ...cur, reach: logs.reach ?? "" })); setReadNote(t("plat.recovery.readFrom", { source: t(`plat.recovery.source_${logs.source}` as "plat.recovery.source_unknown") })); }
+                else setReadNote(t("plat.recovery.readNone"));
+              })}>{t("plat.recovery.readLogs")}</button>
+            {readNote && <p role="status" className="muted">{readNote}</p>}
+          </div>
           <div><button className="btn" type="submit" disabled={busy || !r.asked.trim() || !r.reach.trim()}>{t("plat.recovery.measure")}</button></div>
         </form>
         {gap && (
