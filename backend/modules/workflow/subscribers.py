@@ -30,6 +30,8 @@ MESSAGE_CONSUMER = "workflow.message_queue"
 RIGHTS_CONSUMER = "workflow.rights_queue"
 PARTNER_CONSUMER = "workflow.partner_queue"
 CONTACT_CONSUMER = "workflow.contact_queue"
+EMERGENCY_CONSUMER = "workflow.emergency_queue"
+EMERGENCY_REVIEW_HOURS = 24      # the administrator is asked to look within a day (DEV-797)
 
 
 def _due(organization_ref: str) -> dt.datetime:
@@ -196,6 +198,19 @@ def on_contact_event(event: PublishedEvent) -> None:
         close_item(kind=Kind.CONTACT_PATIENT, subject_ref=ref, actor_ref=_closer(event))
 
 
+def on_emergency_event(event: PublishedEvent) -> None:
+    """A doctor opened emergency access: the clinic's administrators are asked to review it within a
+    day, and the work closes when someone has (DEV-797). The event names the use, never the
+    patient or the reason."""
+    ref = str(event.payload.get("access_ref", ""))
+    if event.event_type == "emergency.access_opened.v1":
+        open_item(organization_ref=str(event.payload.get("organization_ref", "")),
+                  kind=Kind.REVIEW_EMERGENCY, subject_ref=ref,
+                  due_at=utc_now() + dt.timedelta(hours=EMERGENCY_REVIEW_HOURS))
+    elif event.event_type == "emergency.access_reviewed.v1":
+        close_item(kind=Kind.REVIEW_EMERGENCY, subject_ref=ref, actor_ref=_closer(event))
+
+
 def register_subscribers() -> None:
     """Idempotent: safe to call at start-up and again from tests."""
     for consumer, prefix, handler in (
@@ -205,6 +220,7 @@ def register_subscribers() -> None:
         (RIGHTS_CONSUMER, "rights.", on_rights_event),
         (PARTNER_CONSUMER, "connector.operation.", on_partner_event),
         (CONTACT_CONSUMER, "comms.contact_", on_contact_event),
+        (EMERGENCY_CONSUMER, "emergency.", on_emergency_event),
     ):
         if not any(s.consumer == consumer for s in subscriptions()):
             subscribe(consumer, prefix, handler)

@@ -3071,6 +3071,7 @@ export const en = {
   "ops.work.openReferrals": "Open referrals",
   "ops.work.openMessages": "Open messages",
   "ops.work.openDataRequests": "Open data requests",
+  "ops.work.openCompliance": "Open Compliance",
   "ops.work.openPartnerSystems": "Open partner systems",
   "ops.work.spanMin": "{n} min",
   "ops.work.spanHours": "{n} h",

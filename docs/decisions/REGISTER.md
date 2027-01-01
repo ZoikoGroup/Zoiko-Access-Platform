@@ -7435,3 +7435,119 @@ These entries were written on the maruthi branch while main used the same number
 - **Also fixed (CI):** imaging evidence (DEV-774) is classified as "kept" in a patient merge, which a merge test requires of every table with a patient reference. A made-up link token in `origin/venky` was added to `.gitleaksignore`.
 - **Needs attention:** no migration. AT26 stays partly: the database and a partition inside Zoiko are not covered.
 - **Checked:** `test_push_breaker.py` (6), the mail and text breakers, 36 mail and push test files, OpenAPI, identity merge, matrix tests; browser robot 114 (both cards).
+
+### DEV-781: a guide for the team to fill in the go-live records
+
+- **What was decided:** the launch checklist script (DEV-777) lists six gaps, but nothing told the team how to fill each one. A single guide, `docs/LAUNCH-READINESS.md`, now does: who owns each item, which file, an example of each record with made-up values marked as examples, the exact commands (burst test, offline runbook copies, release gate flags), and the limits the checks enforce (a burst report over 30 days old, a runbook confirmation over 90 days old, a delegation over 30 days).
+- **What was deliberately not done:** the registers (`launch_estimate.json`, `runbook_copies.json`, `deploy_credentials.json`) stay as they are. Filling them with invented names or numbers would make the checks pass without proving anything.
+- **Needs attention:** no code, no migration and no screen. The team supplies the approver's name, the real peak load, two runbook holders, the deploy credentials and expiry days, the release public key and the on-call contacts file.
+- **Checked:** the secret, synthetic-data and outbound-rule scripts pass with the new file; the guide's commands and limits were read against the code.
+
+### DEV-782: the matrix may only cite tests and robots that exist
+
+- **What was decided:** the requirements matrix is the record of what is proved, so a row must not name proof nobody can run. Earlier, the T-52 row cited `test_partner_forgery.py`, which did not exist, and nothing caught it.
+- **What:** a new test reads the seed text of every requirement and fails when a cited `test_*.py` file is missing from `backend/tests`, or a cited browser robot number has no matching file in `frontend/e2e/tests` (skipped where the front-end source is not visible). It found one more wrong name at once: F-06 cited `test_no_backward_migrate.py`; the real file is `test_migrate_guard.py`. Both the seed and `OPERATIONS-TRACE.md` are corrected.
+- **Needs attention:** no migration and no screen. Anyone who renames or removes a test file must now update the matrix evidence in the same change.
+- **Checked:** `test_matrix_evidence.py` (4 tests), `test_matrix_documents.py` and `test_traceability.py` still pass; the checker is itself tested against a made-up name.
+
+### DEV-783: One command that runs the checks CI would catch
+
+- **What was decided:** the last two CI failures (type errors in tests, a new table not classified for patient merges) were things a local run would have shown. `scripts/guard_tests.py` now runs them in CI's order: ruff, `mypy .` over everything including tests, import-linter, the migration check, the five `check_*.py` scripts, and the guard tests that look at every table, route, event, public id and matrix row.
+- **What:** `python scripts/guard_tests.py --docker` runs it inside the backend container on your working tree (uncommitted work included); `--quick` skips the guard tests (about 2 minutes instead of about 15). A tool that is not installed counts as a failure, not a pass. A test checks the list covers every `check_*.py` script CI runs and that every listed test file exists.
+- **Needs attention:** no migration, no screen (tooling). When a new guard-style test is added, add its name to `GUARD_TESTS`.
+- **Checked:** the static run in the container passed all nine steps.
+
+### DEV-784: Runbooks for the email and push circuit breakers
+
+- **What was decided:** DEV-779 and DEV-780 open an incident when the email or push breaker opens, but the on-call person had no page to open. Two runbooks now cover them: `12-email-circuit-open.md` (queued mail includes sign-in and reset links, so say what to tell support) and `13-push-circuit-open.md` (a push is only a nudge; nothing is lost). Both are in the runbook index, so the offline copy (DEV-700) picks them up.
+- **Needs attention:** no code, no migration, no screen (documents). Because the offline copy is a fingerprint of the runbooks, anyone who has already filled `deploy/runbook_copies.json` must make a new offline copy.
+- **Checked:** the offline-runbook tests (index lists every file) pass.
+
+### DEV-785: The dev server reloads the requirements matrix at every start
+
+- **What was decided:** after matrix seed changes the platform's "Requirements matrix" page kept showing old numbers until someone ran `load_traceability` by hand (once it showed 28 "not built" for exactly this reason). The dev backend now runs it right after the migrations, every start.
+- **What:** `docker-compose.yml` backend command is `migrate && load_traceability && runserver`. The command is idempotent and changes only reference data. Production is unchanged (deployment step 9 still runs it once).
+- **Needs attention:** no code, no migration, no screen. The change takes effect at the next backend restart.
+- **Checked:** `docker compose config` is valid; `load_traceability` was run by hand against the dev database several times with the same result.
+
+### DEV-786: Block a capability by patient condition, with a coded flag (GHE-08 AT07)
+
+- **What was decided:** condition data lives only in encrypted clinical notes, which the server must never read to decide anything. So a treating doctor sets a **coded flag** from a short fixed list of broad categories (pregnancy, weakened immune system, heart condition, diabetes, epilepsy, kidney impairment, cognitive impairment). A flag is a code and nothing else: no text, no date, no values. A capability's approved statement can list the codes it is **not approved for**; a patient with an active flag for one is refused with the same "policy denied" answer as any other refusal, so the answer does not say which condition. This is the safety officer's call to make per statement.
+- **What:** new table `safety_patientcondition` (tenant row-level security, never deleted: clearing keeps the row) and a new column `excluded_conditions` on intended-purpose statements (migration `safety/0013`). Doctors set and clear flags at `clinician/patients/<id>/conditions` and `clinician/conditions/<id>/clear` (needs an allowed `attest:diagnostic` decision: a treating doctor with a care relationship, in-date credentials). The patient reads their own at `my/conditions`. The check sits beside the age check at every place it already ran (the patient for themselves, and a doctor, guardian or clinic starting a booking, thread, referral, waiting-list entry or exchange), so it follows `ZOIKO_PACK_GATING` (report mode only logs, off checks nothing). A flag **moves with the patient** in a record merge. Screens: platform "Intended purposes" form has the checkboxes and the list shows them; the doctor's patient list has a Flags card; the patient's health records page shows what is recorded.
+- **Limits, stated plainly:** a patient with no flag is not stopped, so the rule is only as good as what doctors record. Work already open is not stopped, as for the age limit. The list of codes is fixed in code (`conditions.CONDITIONS`); adding one is a code change.
+- **Needs attention:** migration `safety/0013` (dev applies it at the next backend start). AT07 is now **met** (SAFETY-TRACE 47 met, 7 partly).
+- **Checked:** `test_condition_flags.py` (10 tests), browser robot 115 (3 tests, axe, 320 px).
+
+### DEV-787: Circuit history for email, push and texts (AT26 evidence)
+
+- **What was decided:** the Service levels cards show only the live state of each breaker. On-call also needs to know how often and for how long a provider was down, and an auditor wants evidence the breakers really open and close. Each open and each close is now kept: service, time, failures in a row, and on a close how long it was down. Times and counts only, never an address or message.
+- **What:** new table `foundation_circuitchange` (migration `foundation/0019`, not tenant-scoped, like `ProviderCircuit`); `foundation/breaker.record_change` is called by the shared breaker (email, push) and the texts breaker. The newest 500 per service are kept. The 20 newest appear as "Circuit history" on the platform's Service levels page (`breaker_history` in the `platform/slo` answer). A second open while still paused is not recorded again.
+- **Needs attention:** migration `foundation/0019` (dev applies it at the next backend start). AT26 stays partly: it still needs a real provider outage to prove the whole chain.
+- **Checked:** `test_breaker_history.py` (6) plus the text, email and push breaker, metrics, grants and row-level-security tests (83 passed); browser robot 114 extended and passing (axe, 320 px).
+
+### DEV-788: A picker that names the tests a change can reach
+
+- **What was decided:** a full local test run takes about 36 minutes, and the team asks again and again for "only the affected tests". Choosing them by hand is slow and easy to get wrong, so `scripts/affected_tests.py` reads your uncommitted work (and, with `--base origin/main`, everything since that point) and prints what to run.
+- **What:** a changed test file runs itself. A changed backend file runs the tests that name it (or, if none does, those whose own name carries its package). A change to the API, a model, a migration or an identifier list adds the guard tests of DEV-783, because those look at every route and table. A changed front-end page names the app to type-check and the browser robots that mention it. `--run` runs the backend picks in the container. It is a heuristic and says so: a test that reaches the code only indirectly can be missed, so `guard_tests.py` before a push and CI remain the safety net.
+- **Needs attention:** no migration and no screen (tooling).
+- **Checked:** `test_affected_tests.py` (7 tests); on this branch's uncommitted work it picks 71 backend test files instead of the whole suite.
+
+### DEV-789: Scan what is staged for secrets before every commit
+
+- **What was decided:** CI (the repository scan and gitleaks) only catches a secret after it is pushed, when it is already in history and in build logs. The last time, a fake token in a test file reached CI. The same scan now also runs on your machine, before the commit exists.
+- **What:** `python scripts/check_secrets.py --staged` scans the STAGED content of each added or changed file (so a secret removed from the working copy after staging still counts), and refuses by name a file that holds secrets by nature: environment files, `.pem`/`.key`/`.p12` files, private-key files, SSH keys and the on-call contacts file (DEV-700). Examples (`.env.example`) and public keys are allowed. It prints the file and line, never the value. `python scripts/install_hooks.py` installs it as a git pre-commit hook (`--remove` takes it out); it never replaces a hook that is not its own. `git commit --no-verify` skips it once, on purpose.
+- **Needs attention:** the hook lives in `.git/hooks` and is never committed, so each person installs it once. It is NOT installed yet on this machine: run `python scripts/install_hooks.py`. No migration, no screen (tooling).
+- **Checked:** 12 new tests (names refused, staged-content scan against a real throw-away git repository, the installer); the four tests that need git skip in the container and were checked by hand on this machine; the full static check set passes.
+
+### DEV-790: The home-care partner could not open its Incoming requests
+
+- **What was found:** signed in as the home-care login (R09) in the partner app, **Incoming requests** answered "Not permitted" and "Your role does not include this screen". The rules table gave the lab, pharmacy and payer roles a "partner" right but not the home-care role, so a home-care referral could be sent but never answered. No test covered a home-care partner on the exchange.
+- **What was decided:** give R09 the same "partner" right, read and write for its own organisation, as the lab and pharmacy roles (`modules/policy/rules.py`). It reaches only requests addressed to its own customer and only of its own kind (a home-care referral); a lab still cannot answer one and a home-care partner still cannot answer a lab order.
+- **Needs attention:** this widens what R09 may do, to what its documentation already said it could. No migration, no screen change; the backend needs a restart to pick it up.
+- **Checked:** new `test_a_home_care_partner_answers_a_home_care_referral_all_the_way` (send, consent, open, accept, start, deliver, doctor reviews, wrong role refused); it fails without the fix and passes with it; partner portal, policy and capability-gate tests pass (72).
+
+### DEV-791: A test that walks every partner menu page for every kind of login
+
+- **What was decided:** DEV-790 was found by a person looking at a screen: the home-care login's menu offered "Incoming requests" and the server refused it. The same mistake could hide for any role and page, so a test now makes it impossible to miss.
+- **What:** `test_partner_pages_open.py` reads the partner app's menu (`frontend/partners/src/nav.ts`), and for each kind of login (lab, pharmacy, home care, payer, employer, developer) asks the server for what each page it offers loads first. Any refusal (401 or 403) fails it, naming the role, page and route. A new menu page that the test does not know fails a second test until it is added, so it cannot be forgotten.
+- **Needs attention:** no migration, no screen. It only checks that a page is not refused, not that its content is right.
+- **Checked:** 7 tests pass; with the DEV-790 fix removed it fails for exactly the home-care role.
+
+### DEV-792: The same page-by-page guard for the staff, doctor, patient and platform apps
+
+- **What was decided:** after DEV-790 (home-care page refused) and DEV-791 (the partner app's menus), the other four apps get the same protection, without a hand-kept list of routes.
+- **What:** `test_app_pages_open.py` reads each app's own source (`frontend/<app>/src`) for the plain GET addresses every screen asks for when it opens, and asks the server for each as each kind of login: receptionist and administrator (staff console), doctor, patient, support and safety officer (platform console). A refusal (401 or 403) fails unless it is listed with its reason. The list today: six screens the receptionist is offered but only the clinic administrator may open (AI permits, critical cover, integrations, partners, safety cards, team); and the platform's Support access page, which is for support (R11) with two-step sign-in only. A listed refusal that stops happening fails too, so the list stays true.
+- **Needs attention:** no migration, no screen. It checks that a screen is not refused, not that its content is right, and it skips addresses that need an id or a query. The receptionist's menu still offers the six administrator screens; hiding them is a design choice for the team.
+- **Checked:** 5 tests pass; on the first run (before the reasons were listed) it named exactly the six receptionist screens and the platform page.
+
+### DEV-793: Do not offer the receptionist the administrator's screens
+
+- **What was decided:** the staff console's menu offered every screen to everyone, and a receptionist who opened Team, Integrations or AI permits got "Your role does not include this screen". The guard test of DEV-792 listed exactly these. A menu that offers what the server will refuse is confusing, and nothing is gained by showing it, so the choice is to hide them.
+- **What:** the three screens are marked `adminOnly` in the staff console's menu (`nav.ts`). The sidebar and the quick-search box show them only to the clinic administrator (R13). Opening one by its address as a receptionist still gives the same "not for your role" message, and the server still refuses it: the menu was never the security, only what is offered. Pieces of other screens that only the administrator may use (the critical-cover card, emergency reviews, the departed-staff list) already hide themselves.
+- **Needs attention:** no migration and no restart (front-end only).
+- **Checked:** browser robot 116 against the real server: the receptionist sees Appointments and Patients but none of the three; the administrator sees all of them; axe, and a 320 px width check; the staff console type-checks.
+
+### DEV-794: The staff Patients page reads the registry a page at a time
+- **Why:** the staff patient list answered with every patient in the clinic. Fine for a small clinic, slow and heavy for a large one.
+- **What:** `staff/patients` takes the usual `?limit=` and `?cursor=` (newest first, 50 by default, signed cursor tied to the login). Without them it answers exactly as before, so the pickers on Billing, Claims, Messages and the rest still get everyone. The Patients page now shows a page and a "Show more patients" button; the title reads "50+ patients" until all are loaded, and a note says search and filters look through the loaded patients only.
+- **Needs attention:** no migration. The backend must restart to serve the page (the screens work unchanged until then).
+- **Checked:** `test_patient_paging.py` (pages join up with nobody repeated or missing; a bad limit or forged cursor is refused), the staff and identity tests, and browser robot 117 (stubbed pages, axe, 320 px).
+
+### DEV-795: Demo script covers the other partners and the listing review
+- **Why:** the script stopped at the lab and said a colleague reviews a listing, without saying who that colleague is on a demo.
+- **What:** Act 4 now says to add `colleague@lab.example` under My team, accept the invitation from the mail inbox, and review and publish as them. A new optional Act 8 walks through home care, employer and developer. The home-care login is in the logins table.
+- **Needs attention:** none. Documents only: no code, no UI, no restart.
+- **Checked:** page and menu names against `nav.ts` in the staff console, doctor app and partners app. Not run end to end: rehearse once, as the script says.
+
+### DEV-796: Staff find a patient by name across the whole registry
+- **Why:** with the list paged (DEV-794) the Patients search only looked through the patients already loaded, so a patient on a later page could not be found by name. Names are stored encrypted, so the database cannot search them.
+- **What:** a new table `PersonNameKey` holds a keyed fingerprint (HMAC, per customer and purpose, `crypto.blind_index`) for every start of each name word from three letters up, rebuilt whenever a patient's name is saved and by `manage.py rebuild_match_keys`. `staff/patients?q=` finds patients whose name has a word starting with each word typed, or whose reference starts with it; under three letters is refused (422). A fingerprint shows only that two values are equal, never a name. The Patients page sends a search of three or more letters to the server a moment after typing stops, and shorter searches and filters still look through the loaded patients, with a note saying so. A name is found by the start of a word, not the middle.
+- **Needs attention:** **migration** `trust/0064_person_name_keys` (new table with row-level security). Patients saved before this have no fingerprints until `python manage.py rebuild_match_keys` runs; the dev compose start now runs it, so a backend restart is enough in development. In production run it once after the upgrade, as for the duplicate-finding fingerprints; after a key rotation it must be run again.
+- **Checked:** `test_patient_search.py` (word starts, changed names, paging, short search refused, only 64-character fingerprints stored), the profile, rotation, identity and staff tests, and browser robot 117 (stubbed server, axe, 320 px).
+
+### DEV-797: An emergency access is put in front of the clinic's administrators at once
+- **Why:** a doctor breaking the glass was only found when the administrator happened to open the review list, and an unreviewed use never became late. Nobody was asked to look.
+- **What:** opening emergency access now publishes `emergency.access_opened.v1` (the use and the clinic, nothing about the patient or the reason). The work queue opens "Review an emergency access", due in 24 hours, with an "Open Compliance" button to the existing review list. Reviewing publishes `emergency.access_reviewed.v1`, which closes the job. An unreviewed use now shows as overdue after a day like any other work. Both events are in the event catalogue, the AsyncAPI snapshot and the approvals record (approved: Maruthi, both roles).
+- **Needs attention:** **migration** `workflow/0012_review_emergency` (a new kind of work; no new table). Backend restart. The job is visible to all staff who see the queue, as every job is, and says only the kind of work; reviewing stays with the administrator.
+- **Checked:** `test_emergency_review_work.py` (job opens due in a day, closes on review, never names the patient or reason), the emergency, event catalogue and approval tests, and browser robot 118 (stubbed queue, axe, 320 px).
+- **Not done:** no email or push to the administrator; the queue and the dashboard count are the alert.

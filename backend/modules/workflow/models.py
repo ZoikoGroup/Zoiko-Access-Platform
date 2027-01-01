@@ -24,6 +24,8 @@ class Kind(models.TextChoices):
     FOLLOW_UP_RESULT = "follow_up_result", "Find someone to follow up a reviewed result"
     # A handoff nobody accepted within the approved escalation protocol (GHE-18 E-10, DEV-741)
     ESCALATED_HANDOFF = "escalated_handoff", "A handoff nobody has accepted yet"
+    # A doctor opened emergency access to a patient; the administrator must review it (DEV-797)
+    REVIEW_EMERGENCY = "review_emergency", "Review an emergency access"
 
 
 class Status(models.TextChoices):

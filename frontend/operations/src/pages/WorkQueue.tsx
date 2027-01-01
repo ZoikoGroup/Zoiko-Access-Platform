@@ -18,6 +18,7 @@ const WHERE: Partial<Record<WorkItem["kind"], { page: PageId; textKey: MessageKe
   answer_data_request: { page: "rights", textKey: "ops.work.openDataRequests" },
   settle_partner_op: { page: "partner-systems", textKey: "ops.work.openPartnerSystems" },
   tell_cancelled: { page: "partner-systems", textKey: "ops.work.openPartnerSystems" },
+  review_emergency: { page: "compliance", textKey: "ops.work.openCompliance" },
 };
 
 // On a narrow screen the table scrolls; a button's words never break into letters.

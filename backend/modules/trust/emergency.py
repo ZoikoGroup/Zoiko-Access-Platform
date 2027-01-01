@@ -16,6 +16,7 @@ from django.db import models, transaction
 
 from foundation.cell_context import require_context
 from foundation.errors import ErrorCode, ZoikoError
+from foundation.outbox import emit
 from foundation.timeutil import Clock, utc_now
 from modules.evidence.api import AuditOutcome, record
 
@@ -107,6 +108,9 @@ def start(*, actor_public_id: str, person_public_id: str, organization_ref: str,
             expires_at=until, **_scope())
         record(actor_ref=actor_public_id, action="trust.emergency_access", object_type="person",
                object_ref=person_public_id, outcome=AuditOutcome.ALLOWED, reason_code=reason)
+        emit(event_type="emergency.access_opened.v1", aggregate_type="emergency_access",
+             aggregate_ref=row.public_id,
+             payload={"access_ref": row.public_id, "organization_ref": organization_ref})
         return access_dict(row, now)
 
 
@@ -184,6 +188,8 @@ def review(*, access_ref: str, organization_ref: str, outcome: Any, note: Any,
         record(actor_ref=actor_public_id, action=f"trust.emergency_access_{outcome}",
                object_type="emergency_access", object_ref=row.public_id,
                outcome=AuditOutcome.ALLOWED)
+        emit(event_type="emergency.access_reviewed.v1", aggregate_type="emergency_access",
+             aggregate_ref=row.public_id, payload={"access_ref": row.public_id})
         return access_dict(row)
 
 

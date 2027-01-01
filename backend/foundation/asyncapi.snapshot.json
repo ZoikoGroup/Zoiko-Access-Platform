@@ -161,6 +161,22 @@
     }
    }
   },
+  "emergency_access_opened_v1": {
+   "address": "emergency.access_opened.v1",
+   "messages": {
+    "emergency_access_opened_v1": {
+     "$ref": "#/components/messages/emergency_access_opened_v1"
+    }
+   }
+  },
+  "emergency_access_reviewed_v1": {
+   "address": "emergency.access_reviewed.v1",
+   "messages": {
+    "emergency_access_reviewed_v1": {
+     "$ref": "#/components/messages/emergency_access_reviewed_v1"
+    }
+   }
+  },
   "exchange_consent_needed_v1": {
    "address": "exchange.consent_needed.v1",
    "messages": {
@@ -1166,6 +1182,49 @@
      "x-aggregate": "delegation"
     },
     "x-schema-hash": "0b2542d416eccc9d"
+   },
+   "emergency_access_opened_v1": {
+    "contentType": "application/json",
+    "name": "emergency.access_opened.v1",
+    "payload": {
+     "additionalProperties": false,
+     "properties": {
+      "access_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "type": "string"
+      },
+      "organization_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "access_ref",
+      "organization_ref"
+     ],
+     "type": "object",
+     "x-aggregate": "emergency_access"
+    },
+    "x-schema-hash": "64fe96d6dc057fe4"
+   },
+   "emergency_access_reviewed_v1": {
+    "contentType": "application/json",
+    "name": "emergency.access_reviewed.v1",
+    "payload": {
+     "additionalProperties": false,
+     "properties": {
+      "access_ref": {
+       "pattern": "^[A-Za-z0-9_.:-]{1,64}$",
+       "type": "string"
+      }
+     },
+     "required": [
+      "access_ref"
+     ],
+     "type": "object",
+     "x-aggregate": "emergency_access"
+    },
+    "x-schema-hash": "91e12113955f6682"
    },
    "exchange_consent_needed_v1": {
     "contentType": "application/json",
@@ -2276,6 +2335,20 @@
     "$ref": "#/channels/delegation_revoked_v1"
    },
    "summary": "Zoiko publishes delegation.revoked.v1"
+  },
+  "publish_emergency_access_opened_v1": {
+   "action": "send",
+   "channel": {
+    "$ref": "#/channels/emergency_access_opened_v1"
+   },
+   "summary": "Zoiko publishes emergency.access_opened.v1"
+  },
+  "publish_emergency_access_reviewed_v1": {
+   "action": "send",
+   "channel": {
+    "$ref": "#/channels/emergency_access_reviewed_v1"
+   },
+   "summary": "Zoiko publishes emergency.access_reviewed.v1"
   },
   "publish_exchange_consent_needed_v1": {
    "action": "send",

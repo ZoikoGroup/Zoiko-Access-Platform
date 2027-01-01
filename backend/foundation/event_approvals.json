@@ -7,6 +7,20 @@
       "integration_lead": "Maruthi",
       "safety_officer": "Maruthi",
       "approved_on": "2026-12-30"
+    },
+    {
+      "event": "emergency.access_opened.v1",
+      "schema_hash": "64fe96d6dc057fe4",
+      "integration_lead": "Maruthi",
+      "safety_officer": "Maruthi",
+      "approved_on": "2026-12-31"
+    },
+    {
+      "event": "emergency.access_reviewed.v1",
+      "schema_hash": "91e12113955f6682",
+      "integration_lead": "Maruthi",
+      "safety_officer": "Maruthi",
+      "approved_on": "2026-12-31"
     }
   ],
   "baseline": {

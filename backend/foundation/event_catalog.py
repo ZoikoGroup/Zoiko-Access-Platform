@@ -66,6 +66,9 @@ EVENTS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
     "referral.issued.v1": _REFERRAL,
     "referral.decided.v1": _REFERRAL,
     "referral.acknowledged.v1": _REFERRAL,
+    # A doctor broke the glass, and the clinic's administrator reviewed it (DEV-797).
+    "emergency.access_opened.v1": ("emergency_access", ("access_ref", "organization_ref"), ()),
+    "emergency.access_reviewed.v1": ("emergency_access", ("access_ref",), ()),
     "rights.requested.v1": ("rights_case", ("case_ref",), ()),
     "rights.withdrawn.v1": ("rights_case", ("case_ref", "side"), ()),
     "rights.closed.v1": ("rights_case", ("case_ref", "actor_ref"), ()),
