@@ -236,12 +236,12 @@ def test_the_check_says_covered_with_the_patients_share(payer):
 
 def test_the_check_always_says_exactly_why_not(payer):
     plan_id = body(plan(payer))["plan"]["id"]
-    member(payer, valid_from="2026-01-01", valid_until="2026-12-31")
+    member(payer, valid_from="2020-01-01", valid_until="2099-12-31")   # far dates: never "today"
     member(payer, member_id="MEM-0002")
     assert check(payer, member_id="MEM-9999")["reason"] == "no_member"
     assert check(payer, category="dentistry")["reason"] == "not_covered"
-    assert check(payer, on="2025-06-01")["reason"] == "outside_dates"
-    assert check(payer, on="2027-06-01")["reason"] == "outside_dates"
+    assert check(payer, on="2019-06-01")["reason"] == "outside_dates"
+    assert check(payer, on="2100-06-01")["reason"] == "outside_dates"
     member_id = body(payer.get("portal/members", subject="pay"))["members"][-1]["id"]
     payer.post(f"portal/members/{member_id}/end", {}, subject="pay")
     assert check(payer, member_id="MEM-0001")["reason"] == "member_ended"
