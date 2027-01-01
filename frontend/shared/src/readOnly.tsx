@@ -32,8 +32,15 @@ export function isReadOnlyRefusal(status: number, body: unknown): boolean {
   return status === 503 && Array.isArray(fields) && fields.includes("read_only");
 }
 
-/** The words to show for a read-only refusal, or null for any other answer. */
+/** True when the server could not reach its records (DEV-798): nothing was done, try again soon. */
+export function isDatabaseRefusal(status: number, body: unknown): boolean {
+  const fields = typeof body === "object" && body !== null ? (body as { fields?: unknown }).fields : undefined;
+  return status === 503 && Array.isArray(fields) && fields.includes("database");
+}
+
+/** The words to show for a read-only or records-unreachable refusal, or null for any other answer. */
 export function readOnlyMessage(status: number, body: unknown): string | null {
+  if (isDatabaseRefusal(status, body)) return t("common.databaseRefused");
   if (!isReadOnlyRefusal(status, body)) return null;
   set(true);
   return t("common.readOnlyRefused");

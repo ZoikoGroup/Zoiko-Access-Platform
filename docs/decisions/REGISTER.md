@@ -7551,3 +7551,8 @@ These entries were written on the maruthi branch while main used the same number
 - **Needs attention:** **migration** `workflow/0012_review_emergency` (a new kind of work; no new table). Backend restart. The job is visible to all staff who see the queue, as every job is, and says only the kind of work; reviewing stays with the administrator.
 - **Checked:** `test_emergency_review_work.py` (job opens due in a day, closes on review, never names the patient or reason), the emergency, event catalogue and approval tests, and browser robot 118 (stubbed queue, axe, 320 px).
 - **Not done:** no email or push to the administrator; the queue and the dashboard count are the alert.
+
+### DEV-798: A database that cannot be reached is a plain 503, not a 500
+- **Decision:** We chose (the team is the lead) to answer any dropped or refused database connection with 503 `SERVICE_UNAVAILABLE`, field `database`, `Retry-After: 30`, the same shape as read-only mode. Before, it became a generic 500 that looked like a bug. The apps' shared request helper turns it into "We cannot reach your records right now, so this was not done. Keep what you entered and try again in a minute." in all five apps.
+- **Needs attention:** backend restart only (no migration). Locks and timeouts (also database operational errors) get the same retry answer, which is right for them too. Runbook 03 now says what people see.
+- **Checked:** `test_database_unreachable.py` (3), `test_read_only.py`, error tests, ruff, mypy, and browser robot 119 (stubbed answer, axe, 320 px). AT26 stays partly met: a partition inside Zoiko itself is not covered.

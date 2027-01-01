@@ -143,6 +143,27 @@ def read_only_refusal() -> HttpResponse:
     return response
 
 
+def database_unreachable(exc: BaseException | None) -> bool:
+    """True when the database could not be reached or dropped the connection (DEV-798). Walks the
+    chain of causes, like `read_only.is_read_only_error`. Says nothing about WHY."""
+    from django.db.utils import InterfaceError, OperationalError
+
+    seen = 0
+    while exc is not None and seen < 5:
+        if isinstance(exc, OperationalError | InterfaceError):
+            return True
+        exc = exc.__cause__ or exc.__context__
+        seen += 1
+    return False
+
+
+def database_refusal() -> HttpResponse:
+    """503 `database` (AT26, DEV-798): the records cannot be reached; nothing was done."""
+    response = problem_response(ErrorCode.SERVICE_UNAVAILABLE, ["database"])
+    response["Retry-After"] = "30"
+    return response
+
+
 class ReadOnlyMiddleware:
     """While the database can only be read: refuse writes up front, mark reads (C-07)."""
 
@@ -170,6 +191,9 @@ class ErrorHandlingMiddleware:
         if read_only.is_read_only_error(exception):          # C-07: never a 500 for this
             logger.warning("read_only_write_refused at=%s", _safe_location(exception))
             return read_only_refusal()
+        if database_unreachable(exception):                  # AT26: never a 500 for this
+            logger.warning("database_unreachable at=%s", _safe_location(exception))
+            return database_refusal()
         if isinstance(exception, ZoikoError):
             response = problem_response(exception.code, exception.fields)
             wait = getattr(exception, "retry_after", None)       # a rate limit (DEV-387)

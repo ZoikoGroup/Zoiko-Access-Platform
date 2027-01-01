@@ -2,6 +2,9 @@
 
 **Signs:** `GET /readyz` does not answer "ready"; every page fails; the logs show database
 connection errors.
+People see "We cannot reach your records right now" and nothing they tried was saved; the server
+answers 503 `database` with a 30-second retry (DEV-798), and logs `database_unreachable` with the
+file and line only.
 
 ## Check
 1. Is the database server running? (`docker compose ps db`, or the cloud console.)

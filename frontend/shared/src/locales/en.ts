@@ -14,6 +14,7 @@ export const en = {
   "common.unknownAddress": "That link does not lead to a page here. It may be out of date or mistyped, so you are on the home page instead.",
   "common.dismiss": "Dismiss",
   "common.readOnlyRefused": "Changes are paused for now, so this was not saved. Keep what you entered and try again in a minute.",
+  "common.databaseRefused": "We cannot reach your records right now, so this was not done. Keep what you entered and try again in a minute.",
   "common.register": "Register",
   "common.backToSignIn": "Back to sign in",
   "common.organization": "Organization",
