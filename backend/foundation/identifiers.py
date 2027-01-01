@@ -100,6 +100,9 @@ IDENTIFIERS: dict[str, Kind] = {
     "note_ref": _ref("a consultation note (clinicalnote ClinicalNote)", leaves=False),
     "claim_ref": _ref(
         "a claim to a payer (claim Claim), carried in an event only", in_models=False),
+    "access_ref": _ref(
+        "an emergency access (trust EmergencyAccess), carried in an event only",
+        in_models=False),                                                            # DEV-797
     "email_ref": _ref("a queued email (foundation QueuedEmail)", leaves=False),
     "subscription_ref": _ref("a device that gets push notifications (comms PushSubscription)",
                              leaves=False),                                          # A11
@@ -230,6 +233,7 @@ FIELDS: dict[str, str] = {
     "destination_organization_ref": "organization_ref",
     "follow_up_note_ref": "note_ref",                                # DEV-812
     "follows_up_ref": "note_ref",                                    # DEV-813
+    "access_ref": "access_ref",                                      # DEV-797
     "supersedes_ref": "note_ref", "superseded_by_ref": "note_ref", "claim_ref": "claim_ref",
     "service_ref": "service_ref", "location_ref": "location_ref",
     "booking_ref": "booking_ref", "related_ref": "booking_ref",

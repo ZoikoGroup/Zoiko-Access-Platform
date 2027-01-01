@@ -2,15 +2,16 @@
 import json
 
 from django.db.utils import InterfaceError, OperationalError
+from django.http import HttpResponse
 from django.test import RequestFactory
 
 from foundation.errors import ErrorCode, ZoikoError
 from foundation.middleware import ErrorHandlingMiddleware, database_unreachable
 
 
-def answer(exc: Exception):
+def answer(exc: Exception) -> HttpResponse:
     request = RequestFactory().get("/api/v1/my/bookings")
-    return ErrorHandlingMiddleware(lambda r: None).process_exception(request, exc)
+    return ErrorHandlingMiddleware(lambda r: HttpResponse()).process_exception(request, exc)
 
 
 def test_a_dropped_connection_is_a_503_that_says_nothing_was_done():
